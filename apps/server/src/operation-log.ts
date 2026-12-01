@@ -1,8 +1,9 @@
 import type { Store } from "@codex-omni/db";
-import { captureGitCheckpoint, restoreGitCheckpoint } from "./project-git.js";
+import { captureGitCheckpoint, resolveGitRepository, restoreGitCheckpoint } from "./project-git.js";
 
 export type GitUndoSnapshot = {
   type: "git-checkpoint";
+  repository?: string;
   isRepository: boolean;
   head: string | null;
   branch: string | null;
@@ -15,6 +16,7 @@ export async function snapshotForUndo(rootPath: string): Promise<GitUndoSnapshot
   const snapshot = await captureGitCheckpoint(rootPath);
   return {
     type: "git-checkpoint",
+    repository: rootPath,
     isRepository: snapshot.isRepository,
     head: snapshot.head,
     branch: snapshot.branch,
@@ -56,14 +58,20 @@ export async function undoOperation(store: Store, rootPath: string, operationId:
     throw Object.assign(new Error("撤销数据无效"), { statusCode: 400 });
   }
   if (undo.type === "git-checkpoint") {
-    return restoreGitCheckpoint(rootPath, {
-      isRepository: Boolean(undo.isRepository),
-      head: typeof undo.head === "string" ? undo.head : null,
-      branch: typeof undo.branch === "string" ? undo.branch : null,
-      status: typeof undo.status === "string" ? undo.status : "",
-      patch: typeof undo.patch === "string" ? undo.patch : "",
-      files: Array.isArray(undo.files) ? undo.files.map((item) => String(item)) : []
-    });
+    return restoreGitCheckpoint(
+      await resolveGitRepository(
+        rootPath,
+        typeof undo.repository === "string" ? undo.repository : undefined
+      ),
+      {
+        isRepository: Boolean(undo.isRepository),
+        head: typeof undo.head === "string" ? undo.head : null,
+        branch: typeof undo.branch === "string" ? undo.branch : null,
+        status: typeof undo.status === "string" ? undo.status : "",
+        patch: typeof undo.patch === "string" ? undo.patch : "",
+        files: Array.isArray(undo.files) ? undo.files.map((item) => String(item)) : []
+      }
+    );
   }
   throw Object.assign(new Error("该操作无法自动撤销"), { statusCode: 400 });
 }

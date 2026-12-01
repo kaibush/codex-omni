@@ -1,10 +1,12 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  discoverGitRepositories,
+  resolveGitRepository,
   applyGitHunk,
   checkoutGitBranch,
   createGitBranch,
@@ -212,5 +214,59 @@ describe("git checkpoints", () => {
     await restoreGitCheckpoint(root, snapshot);
     const restored = await readFile(path.join(root, "src", "a.ts"), "utf8");
     expect(restored).toContain("changed");
+  });
+});
+
+describe("project Git repository selection", () => {
+  it("discovers independent, nested and ignored repositories without following symlinks", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "codex-omni-repositories-"));
+    temps.push(root);
+    const first = path.join(root, "apps", "first");
+    const nested = path.join(first, "nested");
+    const ignored = path.join(root, ".reference", "other");
+    const dependency = path.join(root, "node_modules", "dependency");
+    for (const directory of [first, nested, ignored, dependency]) {
+      await mkdir(directory, { recursive: true });
+      await git(directory, ["init"]);
+    }
+    const outside = await repo();
+    await symlink(outside, path.join(root, "linked"));
+    const result = await discoverGitRepositories(root);
+    expect(result.truncated).toBe(false);
+    expect(result.repositories.map((item) => item.relativePath).sort()).toEqual([
+      ".reference/other",
+      "apps/first",
+      "apps/first/nested"
+    ]);
+    await writeFile(path.join(first, "first.txt"), "first");
+    await writeFile(path.join(ignored, "other.txt"), "other");
+    const selected = await resolveGitRepository(root, "apps/first");
+    expect(selected).toBe(first);
+    expect((await gitStatus(selected)).files.map((file) => file.path)).toContain("first.txt");
+    expect(
+      (await gitStatus(await resolveGitRepository(root, ignored))).files.map((file) => file.path)
+    ).toEqual(["other.txt"]);
+    await expect(resolveGitRepository(root, outside)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(resolveGitRepository(root, "linked")).rejects.toMatchObject({ statusCode: 403 });
+    await mkdir(path.join(first, "src"));
+    await expect(resolveGitRepository(root, "apps/first/src")).rejects.toMatchObject({
+      statusCode: 400
+    });
+  });
+
+  it("recognizes a parent repository and worktrees with a .git file", async () => {
+    const root = await repo();
+    const workspace = path.join(root, "workspace");
+    await mkdir(workspace);
+    const worktree = path.join(workspace, "worktree");
+    await git(root, ["worktree", "add", "-b", "workspace-test", worktree]);
+    const result = await discoverGitRepositories(workspace);
+    expect(result.repositories.map((item) => item.path)).toEqual([root, worktree]);
+    expect(await resolveGitRepository(workspace, root)).toBe(root);
+    expect(await resolveGitRepository(workspace, "worktree")).toBe(worktree);
+    const blame = await gitBlame(workspace, "worktree/src/a.ts");
+    expect(blame.available).toBe(true);
+    expect(blame.path).toBe("worktree/src/a.ts");
+    expect(blame.lines).toHaveLength(3);
   });
 });

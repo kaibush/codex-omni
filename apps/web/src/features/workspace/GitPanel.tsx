@@ -19,10 +19,18 @@ import {
   Sparkles,
   Trash2
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api as baseApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
 import type { OperationEvent, Project } from "@/types";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { commitDiffLabel, commitDiffPath } from "./git-diff";
@@ -118,6 +126,67 @@ export function GitPanel({
   focusCommit?: { hash: string; nonce: number } | null | undefined;
   onChangeCount?: ((count: number) => void) | undefined;
 }) {
+  const [repositories, setRepositories] = useState<
+    Array<{ path: string; relativePath: string; name: string }>
+  >([]);
+  const [repository, setRepository] = useState("");
+  const [repositoryProject, setRepositoryProject] = useState("");
+  const [scanTruncated, setScanTruncated] = useState(false);
+  const projectScope = `${project.id}:${project.realPath}`;
+  const projectScopeRef = useRef(projectScope);
+  projectScopeRef.current = projectScope;
+  const repositoryRef = useRef(repository);
+  repositoryRef.current = repository;
+  const api = async <T,>(url: string, init?: RequestInit): Promise<T> => {
+    if (url.includes(`/projects/${project.id}/git/`)) {
+      url += `${url.includes("?") ? "&" : "?"}repository=${encodeURIComponent(repository)}`;
+    }
+    const result = await baseApi<T>(url, init);
+    if (projectScopeRef.current !== projectScope || repositoryRef.current !== repository)
+      throw new Error("Git 仓库已切换");
+    return result;
+  };
+  const openRepositoryFile = (filePath: string, line: number | null) => {
+    const prefix = repositories.find((item) => item.path === repository)?.relativePath;
+    const parts: string[] = [];
+    for (const part of `${prefix ?? "."}/${filePath}`.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === ".." && parts.length && parts.at(-1) !== "..") parts.pop();
+      else parts.push(part);
+    }
+    if (parts[0] === "..") {
+      toast.error("该文件位于项目目录之外，请打开它所属的项目后编辑");
+      return;
+    }
+    onOpenFile?.(parts.join("/"), line);
+  };
+  const discover = async () => {
+    setLoading(true);
+    try {
+      const result = await baseApi<{ repositories: typeof repositories; truncated: boolean }>(
+        `/api/projects/${project.id}/git/repositories`
+      );
+      if (projectScopeRef.current !== projectScope) return;
+      setRepositories(result.repositories);
+      setScanTruncated(result.truncated);
+      const saved = localStorage.getItem(`git-repository:${project.id}`);
+      const selected =
+        result.repositories.find((item) => item.path === repositoryRef.current) ??
+        result.repositories.find((item) => item.path === saved) ??
+        result.repositories[0];
+      setRepository(selected?.path ?? "");
+      setRepositoryProject(project.id);
+      if (!selected) {
+        setStatus({ isRepository: false, files: [] });
+        setLoading(false);
+      } else if (selected.path === repositoryRef.current) {
+        await refresh();
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      setLoading(false);
+    }
+  };
   const [tab, setTab] = useState<GitTab>("changes");
   const [operations, setOperations] = useState<OperationEvent[]>([]);
   const [status, setStatus] = useState<GitStatus | null>(null);
@@ -151,9 +220,11 @@ export function GitPanel({
       setExpanded({});
       setOperations(await api<OperationEvent[]>(`/api/projects/${project.id}/operations`));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setLoading(false);
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setLoading(false);
     }
   };
   const loadBranches = async () => {
@@ -163,7 +234,8 @@ export function GitPanel({
       );
       setBranches(result.branches);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     }
   };
   const loadHistory = async (options?: { skip?: number; scope?: "branch" | "all" }) => {
@@ -189,7 +261,8 @@ export function GitPanel({
       });
     } catch (reason) {
       if (historyRequest.current !== requestId) return;
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       if (historyRequest.current === requestId) setHistoryLoading(false);
     }
@@ -198,7 +271,8 @@ export function GitPanel({
     try {
       setOperations(await api<OperationEvent[]>(`/api/projects/${project.id}/operations`));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     }
   };
   const openCommitFile = async (
@@ -224,7 +298,8 @@ export function GitPanel({
       setHistoryDiff(nextDiff);
       return nextCache;
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
       return cache;
     } finally {
       setWorking(null);
@@ -246,19 +321,40 @@ export function GitPanel({
         setHistoryFile(null);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setWorking(null);
     }
   };
   useEffect(() => {
-    void refresh();
+    setRepositoryProject("");
+    setStatus(null);
+    void discover();
   }, [project.id, project.realPath]);
   useEffect(() => {
+    if (repositoryProject !== project.id || !repository) return;
+    localStorage.setItem(`git-repository:${project.id}`, repository);
+    historyRequest.current += 1;
+    setStatus(null);
+    setExpanded({});
+    setMessage("");
+    setBranches([]);
+    setNewBranch("");
+    setHistoryHasMore(false);
+    setCommits([]);
+    setDetail(null);
+    setHistoryFile(null);
+    setHistoryDiff("");
+    setHistoryDiffs({});
+    void refresh();
+  }, [project.id, repositoryProject, repository]);
+  useEffect(() => {
+    if (repositoryProject !== project.id || !repository) return;
     if (tab === "branches") void loadBranches();
     if (tab === "history") void loadHistory({ skip: 0, scope: historyScope });
     if (tab === "timeline") void loadOperations();
-  }, [project.id, project.realPath, tab, historyScope]);
+  }, [project.id, project.realPath, repositoryProject, repository, tab, historyScope]);
   const focusedCommit = useRef<number | null>(null);
   useEffect(() => {
     if (!focusCommit || focusedCommit.current === focusCommit.nonce) return;
@@ -294,7 +390,8 @@ export function GitPanel({
       });
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setWorking(null);
     }
@@ -318,7 +415,8 @@ export function GitPanel({
       );
       setExpanded((current) => cacheDiff(current, key, result.diff || "暂无文本差异"));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setWorking(null);
     }
@@ -344,7 +442,8 @@ export function GitPanel({
       });
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setWorking(null);
     }
@@ -368,7 +467,8 @@ export function GitPanel({
       await refresh();
       toast.success(`提交完成 · ${result.hash}`, { description: result.output });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setWorking(null);
     }
@@ -384,7 +484,8 @@ export function GitPanel({
       await refresh();
       toast.success(action, { description: result.output || "完成" });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setWorking(null);
     }
@@ -402,8 +503,11 @@ export function GitPanel({
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 text-center text-muted-foreground">
         <GitCompare className="mb-3 size-10 text-muted-foreground" />
-        <b className="text-sm text-foreground">当前目录不是 Git 仓库</b>
-        <p className="mt-1 text-xs">在项目目录执行 git init 后，刷新此面板即可查看变更。</p>
+        <b className="text-sm text-foreground">项目中未发现 Git 仓库</b>
+        <p className="mt-1 text-xs">支持自动识别项目根目录及子目录中的 Git 仓库。</p>
+        <Button variant="outline" size="sm" className="mt-3" onClick={() => void discover()}>
+          重新扫描
+        </Button>
       </div>
     );
 
@@ -412,7 +516,7 @@ export function GitPanel({
       diff={diff}
       path={file.path}
       hunkKind={kind}
-      onOpenFile={onOpenFile}
+      onOpenFile={openRepositoryFile}
       onHunkAction={(hunkIndex, action) => void applyHunk(file, kind, hunkIndex, action)}
     />
   );
@@ -448,7 +552,7 @@ export function GitPanel({
           </button>
           <button
             className="panel-icon-button !size-7"
-            onClick={() => onOpenFile?.(file.path, 1)}
+            onClick={() => openRepositoryFile(file.path, 1)}
             title="在编辑器打开"
           >
             <FileCode2 className="size-3.5" />
@@ -483,6 +587,41 @@ export function GitPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
+        <Select
+          value={repository}
+          onValueChange={setRepository}
+          disabled={working !== null || loading || historyLoading || suggesting !== null}
+        >
+          <SelectTrigger className="min-w-0 flex-1" aria-label="当前 Git 仓库">
+            <SelectValue placeholder="选择 Git 仓库" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {repositories.map((item) => (
+                <SelectItem key={item.path} value={item.path}>
+                  {item.relativePath === "." ? `${item.name}（项目根目录）` : item.relativePath}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8"
+          disabled={working !== null || loading}
+          onClick={() => void discover()}
+          title="重新扫描 Git 仓库"
+        >
+          <RefreshCw data-icon="inline-start" />
+        </Button>
+      </div>
+      {scanTruncated && (
+        <p className="px-3 py-1 text-xs text-muted-foreground">
+          目录数量超过扫描上限，部分仓库可能未列出。
+        </p>
+      )}
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-5">
         <GitBranch className="size-4 text-violet-500" />
         <span className="truncate text-xs font-semibold text-foreground">{status.branch}</span>
@@ -556,7 +695,7 @@ export function GitPanel({
                     <span className="min-w-0 flex-1 truncate text-xs">{file.path}</span>
                     <button
                       className="text-[11px] text-primary"
-                      onClick={() => onOpenFile?.(file.path, 1)}
+                      onClick={() => openRepositoryFile(file.path, 1)}
                     >
                       打开
                     </button>
@@ -891,7 +1030,7 @@ export function GitPanel({
                         diff={historyDiff}
                         path={historyFile}
                         fill
-                        onOpenFile={onOpenFile}
+                        onOpenFile={openRepositoryFile}
                       />
                     ) : (
                       <p className="git-empty">选择一个文件查看这次提交的差异</p>

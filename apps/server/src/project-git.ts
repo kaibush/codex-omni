@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -95,6 +95,69 @@ export async function isGitRepository(cwd: string) {
   } catch {
     return false;
   }
+}
+
+export type GitRepository = { path: string; relativePath: string; name: string };
+
+async function gitTopLevel(cwd: string): Promise<string | null> {
+  try {
+    return await realpath((await runGit(cwd, ["rev-parse", "--show-toplevel"])).stdout.trim());
+  } catch {
+    return null;
+  }
+}
+
+// Do not follow symlinks or traverse dependency / Git metadata directories.
+export async function discoverGitRepositories(projectPath: string) {
+  const root = await realpath(projectPath);
+  const repositories = new Map<string, GitRepository>();
+  const add = (repo: string) =>
+    repositories.set(repo, {
+      path: repo,
+      relativePath: path.relative(root, repo).replaceAll("\\", "/") || ".",
+      name: path.basename(repo)
+    });
+  const inherited = await gitTopLevel(root);
+  if (inherited) add(inherited);
+  const pending = [root];
+  const excluded = new Set([".git", "node_modules", ".pnpm", ".venv", "venv"]);
+  let visited = 0;
+  while (pending.length && visited < 20_000) {
+    const directory = pending.pop()!;
+    visited += 1;
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+    if (entries.some((entry) => entry.name === ".git")) {
+      const repo = await gitTopLevel(directory);
+      if (repo) add(repo);
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !excluded.has(entry.name)) {
+        pending.push(path.join(directory, entry.name));
+      }
+    }
+  }
+  return {
+    repositories: [...repositories.values()].sort((a, b) => {
+      if (a.path === inherited) return -1;
+      if (b.path === inherited) return 1;
+      return a.relativePath.localeCompare(b.relativePath);
+    }),
+    truncated: pending.length > 0
+  };
+}
+
+export async function resolveGitRepository(projectPath: string, repository?: string) {
+  const root = await realpath(projectPath);
+  if (!repository) return root;
+  const selected = await realpath(path.resolve(root, repository)).catch(() => null);
+  const inherited = await gitTopLevel(root);
+  if (!selected || (selected !== inherited && selected !== root && !isPathInside(selected, root))) {
+    throw httpError(403, "Git 仓库不在项目范围内");
+  }
+  if ((await gitTopLevel(selected)) !== selected) {
+    throw httpError(400, "请选择 Git 仓库根目录");
+  }
+  return selected;
 }
 
 function assertGitPath(rootPath: string, relativePath: string) {
@@ -506,16 +569,26 @@ export async function gitBlame(
   content?: string
 ): Promise<GitBlameResult> {
   const filePath = assertGitPath(rootPath, relativePath);
-  if (!(await isGitRepository(rootPath)))
-    return blameUnavailable(filePath, "当前目录不是 Git 仓库");
+  const directory = await realpath(path.dirname(path.resolve(rootPath, filePath))).catch(
+    () => null
+  );
+  const projectRoot = await realpath(rootPath);
+  if (directory && directory !== projectRoot && !isPathInside(directory, projectRoot)) {
+    throw httpError(403, "文件不在项目目录内");
+  }
+  const repository = directory ? await gitTopLevel(directory) : null;
+  if (!repository) return blameUnavailable(filePath, "当前目录不是 Git 仓库");
   if (content !== undefined && Buffer.byteLength(content) > 2 * 1024 * 1024) {
     throw httpError(400, "文件超过 2 MB，无法计算 Blame");
   }
   const args = ["blame", "--line-porcelain"];
   if (content !== undefined) args.push("--contents", "-");
-  args.push("--", filePath);
+  args.push(
+    "--",
+    path.relative(repository, path.resolve(rootPath, filePath)).replaceAll("\\", "/")
+  );
   try {
-    const { stdout } = await runGitBlame(rootPath, args, content);
+    const { stdout } = await runGitBlame(repository, args, content);
     return { path: filePath, available: true, message: "", lines: parseGitBlame(stdout) };
   } catch (reason) {
     const message = reason instanceof Error ? reason.message : String(reason);

@@ -96,6 +96,8 @@ import { UpdateCheckService } from "./update-check.js";
 import { resolveStaticDir } from "./static-dir.js";
 import { resolveDatabasePath } from "./database-path.js";
 import {
+  discoverGitRepositories,
+  resolveGitRepository,
   applyGitHunk,
   checkoutGitBranch,
   createGitBranch,
@@ -956,12 +958,21 @@ app.put(
     });
   }
 );
-app.get("/api/projects/:id/git/status", { preHandler: auth }, async (req) => {
+const getGitRoot = async (req: Parameters<typeof routeId>[0] & { query: unknown }) => {
   const { rootPath } = await getProjectRoot(routeId(req));
+  const repository = z.string().min(1).optional().parse(queryValue(req, "repository"));
+  return { rootPath: await resolveGitRepository(rootPath, repository) };
+};
+app.get("/api/projects/:id/git/repositories", { preHandler: auth }, async (req) => {
+  const { rootPath } = await getProjectRoot(routeId(req));
+  return discoverGitRepositories(rootPath);
+});
+app.get("/api/projects/:id/git/status", { preHandler: auth }, async (req) => {
+  const { rootPath } = await getGitRoot(req);
   return gitStatus(rootPath);
 });
 app.get("/api/projects/:id/git/diff", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const query = z
     .object({
       path: z.string().min(1),
@@ -981,7 +992,7 @@ app.get("/api/projects/:id/git/diff", { preHandler: auth }, async (req) => {
 });
 app.post("/api/projects/:id/git/stage", { preHandler: auth }, async (req) => {
   const projectId = routeId(req);
-  const { rootPath } = await getProjectRoot(projectId);
+  const { rootPath } = await getGitRoot(req);
   const { paths } = z.object({ paths: gitPathList }).parse(req.body);
   const undo = await snapshotForUndo(rootPath);
   await runGit(rootPath, ["add", "--", ...paths]);
@@ -996,7 +1007,7 @@ app.post("/api/projects/:id/git/stage", { preHandler: auth }, async (req) => {
 });
 app.post("/api/projects/:id/git/unstage", { preHandler: auth }, async (req) => {
   const projectId = routeId(req);
-  const { rootPath } = await getProjectRoot(projectId);
+  const { rootPath } = await getGitRoot(req);
   const { paths } = z.object({ paths: gitPathList }).parse(req.body);
   const undo = await snapshotForUndo(rootPath);
   try {
@@ -1015,7 +1026,7 @@ app.post("/api/projects/:id/git/unstage", { preHandler: auth }, async (req) => {
 });
 app.post("/api/projects/:id/git/commit", { preHandler: auth }, async (req) => {
   const projectId = routeId(req);
-  const { rootPath } = await getProjectRoot(projectId);
+  const { rootPath } = await getGitRoot(req);
   const { message } = z.object({ message: z.string().trim().min(1).max(5000) }).parse(req.body);
   const result = await runGit(rootPath, ["commit", "-m", message]);
   const hash = (await runGit(rootPath, ["rev-parse", "--short", "HEAD"])).stdout.trim();
@@ -1028,14 +1039,14 @@ app.post("/api/projects/:id/git/commit", { preHandler: auth }, async (req) => {
   return { ok: true, output: result.stdout.trim(), hash };
 });
 app.post("/api/projects/:id/git/suggest-message", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const { kind } = z
     .object({ kind: z.enum(["commit", "summary", "release"]).default("commit") })
     .parse(req.body ?? {});
   return suggestGitMessage(rootPath, kind);
 });
 app.post("/api/projects/:id/git/hunk", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const body = z
     .object({
       path: z.string().min(1),
@@ -1063,7 +1074,7 @@ app.post("/api/projects/:id/git/hunk", { preHandler: auth }, async (req) => {
 });
 app.post("/api/projects/:id/git/discard", { preHandler: auth }, async (req) => {
   const projectId = routeId(req);
-  const { rootPath } = await getProjectRoot(projectId);
+  const { rootPath } = await getGitRoot(req);
   const { paths } = z.object({ paths: gitPathList }).parse(req.body);
   const undo = await snapshotForUndo(rootPath);
   const result = await discardGitFiles(rootPath, paths);
@@ -1077,28 +1088,28 @@ app.post("/api/projects/:id/git/discard", { preHandler: auth }, async (req) => {
   return result;
 });
 app.get("/api/projects/:id/git/branches", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   return { branches: await listGitBranches(rootPath) };
 });
 app.post("/api/projects/:id/git/branches", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const body = z
     .object({ name: z.string().min(1).max(200), checkout: z.boolean().optional() })
     .parse(req.body);
   return createGitBranch(rootPath, body.name, body.checkout === true);
 });
 app.post("/api/projects/:id/git/checkout", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const body = z.object({ name: z.string().min(1).max(200) }).parse(req.body);
   return checkoutGitBranch(rootPath, body.name);
 });
 app.delete("/api/projects/:id/git/branches", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const name = z.string().min(1).parse(queryValue(req, "name"));
   return deleteGitBranch(rootPath, name);
 });
 app.get("/api/projects/:id/git/log", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const query = z
     .object({
       limit: z.coerce.number().int().min(1).max(200).optional(),
@@ -1113,7 +1124,7 @@ app.get("/api/projects/:id/git/log", { preHandler: auth }, async (req) => {
   });
 });
 app.get("/api/projects/:id/git/blame", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const relativePath = z.string().min(1).parse(queryValue(req, "path"));
   return gitBlame(rootPath, relativePath);
 });
@@ -1121,22 +1132,22 @@ app.post(
   "/api/projects/:id/git/blame",
   { preHandler: auth, bodyLimit: MAX_EDITABLE_FILE_BYTES * 6 + 64 * 1024 },
   async (req) => {
-    const { rootPath } = await getProjectRoot(routeId(req));
+    const { rootPath } = await getGitRoot(req);
     const body = z.object({ path: z.string().min(1), content: z.string() }).parse(req.body);
     return gitBlame(rootPath, body.path, body.content);
   }
 );
 app.get("/api/projects/:id/git/commit/:hash", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   return gitCommitDetail(rootPath, routeParam(req, "hash"));
 });
 app.post("/api/projects/:id/git/remote", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const body = z.object({ action: z.enum(["fetch", "pull", "push"]) }).parse(req.body);
   return gitRemoteAction(rootPath, body.action);
 });
 app.post("/api/projects/:id/git/conflict", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const { rootPath } = await getGitRoot(req);
   const body = z
     .object({
       path: z.string().min(1),
