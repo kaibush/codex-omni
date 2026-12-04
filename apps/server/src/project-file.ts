@@ -37,6 +37,7 @@ export type ProjectTextFile = {
 };
 
 export type ProjectFileMeta = {
+  absolutePath: string;
   path: string;
   type: "file" | "directory" | "symlink";
   size: number;
@@ -421,6 +422,7 @@ export async function statProjectFile(
   }
   return {
     path: location.normalized,
+    absolutePath: await realpath(location.targetPath),
     type,
     size: Number(info.size),
     ...listedTimes(info),

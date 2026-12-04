@@ -148,7 +148,8 @@ describe("file workspace helpers", () => {
     expect(previewKindFor(".codex-uploads/foo.png")).toBe("image");
     expect(previewKindFor("/tmp/gamepad.png")).toBe("image");
     expect(previewKindFor("spec.pdf")).toBe("pdf");
-    expect(previewKindFor("note.md")).toBe("markdown");
+    expect(previewKindFor("note.md", true)).toBe("markdown");
+    expect(previewKindFor("note.md", false)).toBe("binary");
     expect(previewKindFor("app.ts", true)).toBe("text");
     expect(previewKindFor("blob.bin")).toBe("binary");
   });

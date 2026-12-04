@@ -27,6 +27,7 @@ export type FilePreview = {
 };
 
 export type FileMeta = {
+  absolutePath?: string;
   path: string;
   type: "file" | "directory" | "symlink";
   size: number;
@@ -718,7 +719,7 @@ export function previewKindFor(path: string, text = false): PreviewKind {
   if (extension === "pdf") return "pdf";
   if (["mp3", "wav", "ogg", "m4a", "flac", "aac"].includes(extension)) return "audio";
   if (["mp4", "webm", "mov", "mkv"].includes(extension)) return "video";
-  if (["md", "mdx", "markdown"].includes(extension)) return "markdown";
+  if (text && ["md", "mdx", "markdown"].includes(extension)) return "markdown";
   if (text) return "text";
   return "binary";
 }

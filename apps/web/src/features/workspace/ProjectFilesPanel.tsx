@@ -296,6 +296,70 @@ function isExternalEditorPath(path: string) {
   return isFilesystemAbsolutePath(path);
 }
 
+function BinaryFilePreview({ projectId, tab }: { projectId: string; tab: EditorTab }) {
+  const [content, setContent] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setContent("");
+    setError("");
+    void (async () => {
+      try {
+        const response = await fetch(mediaUrl(projectId, tab.path), { signal: controller.signal });
+        if (!response.ok) throw new Error("读取文件失败");
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error("无法读取文件内容");
+        // Bound preview memory even when the download endpoint streams a large file.
+        const limit = 64 * 1024;
+        const bytes = new Uint8Array(limit);
+        let length = 0;
+        try {
+          while (length < limit) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            const part = chunk.value.subarray(0, limit - length);
+            bytes.set(part, length);
+            length += part.length;
+          }
+        } finally {
+          await reader.cancel();
+        }
+        const lines: string[] = [];
+        for (let offset = 0; offset < length; offset += 16) {
+          const row = bytes.subarray(offset, Math.min(offset + 16, length));
+          const hex = Array.from(row, (byte) => byte.toString(16).padStart(2, "0")).join(" ");
+          const text = Array.from(row, (byte) =>
+            byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : "."
+          ).join("");
+          lines.push(offset.toString(16).padStart(8, "0") + "  " + hex.padEnd(47) + "  " + text);
+        }
+        if (!controller.signal.aborted) setContent(lines.join("\n"));
+      } catch (reason) {
+        if (!controller.signal.aborted)
+          setError(reason instanceof Error ? reason.message : String(reason));
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [projectId, tab.path, tab.revision]);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center gap-3 border-b px-4 py-2 text-xs text-muted-foreground">
+        <span>十六进制 / 字符预览{tab.size > 65536 ? " · 显示前 64 KiB" : ""}</span>
+        <a className="ml-auto text-primary" href={mediaUrl(projectId, tab.path)} download>
+          下载文件
+        </a>
+      </div>
+      <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-xs leading-5">
+        {loading ? "正在读取…" : error || content || "文件为空"}
+      </pre>
+    </div>
+  );
+}
+
 function FilePreviewPane({
   tab,
   theme,
@@ -309,6 +373,8 @@ function FilePreviewPane({
   useEffect(() => {
     setMediaError(false);
   }, [tab.path, tab.previewKind, projectId]);
+
+  if (mediaError) return <BinaryFilePreview projectId={projectId} tab={tab} />;
 
   if (tab.previewKind === "image") {
     return (
@@ -340,7 +406,12 @@ function FilePreviewPane({
   if (tab.previewKind === "audio") {
     return (
       <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center p-6">
-        <audio controls src={mediaUrl(projectId, tab.path)} className="w-full max-w-xl" />
+        <audio
+          controls
+          src={mediaUrl(projectId, tab.path)}
+          className="w-full max-w-xl"
+          onError={() => setMediaError(true)}
+        />
       </div>
     );
   }
@@ -348,6 +419,7 @@ function FilePreviewPane({
     return (
       <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-auto p-4">
         <video
+          onError={() => setMediaError(true)}
           controls
           src={mediaUrl(projectId, tab.path)}
           className="max-h-full max-w-full rounded-lg bg-black"
@@ -356,20 +428,7 @@ function FilePreviewPane({
     );
   }
   if (tab.previewKind === "binary") {
-    return (
-      <div className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">
-        <div>
-          <p>该文件是二进制内容，无法在编辑器中打开。</p>
-          <a
-            className="mt-3 inline-flex text-primary"
-            href={mediaUrl(projectId, tab.path)}
-            download
-          >
-            下载文件
-          </a>
-        </div>
-      </div>
-    );
+    return <BinaryFilePreview projectId={projectId} tab={tab} />;
   }
   if (isMarkdownFile(tab.path) || tab.previewKind === "markdown") {
     return (
@@ -1160,6 +1219,22 @@ function FilesWorkspace({
     else toast.error("复制失败");
   };
 
+  const copyAbsolutePath = async (path: string) => {
+    try {
+      const meta = await api<FileMeta>(fileMetaUrl(project.id, path));
+      const absolutePath =
+        meta.absolutePath ?? (isFilesystemAbsolutePath(meta.path) ? meta.path : null);
+      if (!absolutePath) throw new Error("未获取到文件绝对路径");
+      const copied = await copyTextToClipboard(absolutePath);
+      if (copied) toast.success("已复制绝对路径");
+      else toast.error("复制失败");
+    } catch (reason) {
+      toast.error("复制路径失败", {
+        description: reason instanceof Error ? reason.message : String(reason)
+      });
+    }
+  };
+
   const copyPathContent = async (path: string) => {
     const openTab = tabsRef.current.find((tab) => tab.path === path);
     if (openTab) {
@@ -1266,6 +1341,9 @@ function FilesWorkspace({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem onSelect={() => void copyAbsolutePath(entry.path)}>
+          复制绝对路径
+        </DropdownMenuItem>
         {entry.type !== "directory" && (
           <>
             <DropdownMenuItem onSelect={() => void openPath(entry.path)}>打开</DropdownMenuItem>

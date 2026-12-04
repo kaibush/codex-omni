@@ -405,6 +405,7 @@ describe("project file workspace operations", () => {
     const meta = await statProjectFile(root, "src/index.ts");
     expect(meta).toMatchObject({ path: "src/index.ts", type: "file", text: true });
     expect(meta.revision).toBeTruthy();
+    expect(meta.absolutePath).toBe(path.join(root, "src/index.ts"));
 
     await expect(
       writeProjectBinaryFile({
