@@ -13,11 +13,13 @@ import {
   GitFork,
   Menu,
   MessageSquareText,
+  Moon,
   MoreHorizontal,
   Pencil,
   Pin,
   PinOff,
   RefreshCw,
+  Sun,
   TerminalSquare,
   Trash2
 } from "lucide-react";
@@ -34,6 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
 import { ThemeSwitch } from "@/components/theme-switch";
+import { useTheme } from "@/context/theme-provider";
 import { HostResourceStatus } from "./HostResourceStatus";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { api } from "@/lib/api";
@@ -132,6 +135,7 @@ export function WorkspaceHeader({
   onToggleRecent: () => void;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
+  const { resolvedTheme, setTheme } = useTheme();
   const currentViewLabel =
     workspaceView === "terminal-chat"
       ? "终端"
@@ -157,119 +161,160 @@ export function WorkspaceHeader({
             ? TerminalSquare
             : MessageSquareText;
 
+  const titleTooltip = activeSession
+    ? [
+        sessionDisplayTitle ?? activeSession.title,
+        activeProject.displayPath,
+        activeSession.createdAt ? `会话 ${formatDateTime(activeSession.createdAt)}` : "",
+        runElapsed && runState?.status !== "running" ? `耗时 ${runElapsed}` : "",
+        runFirstResponse ? `首响 ${runFirstResponse}` : "",
+        runTokenLabel ? `${runTokenLabel} tok` : "",
+        selectedProvider?.runtimeHome
+          ? `客户端目录 ${selectedProvider.runtimeHome}`
+          : runtimeClientHome
+            ? `客户端目录 ${runtimeClientHome}`
+            : ""
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : activeProject.displayPath;
+
   return (
-    <header className="workspace-header flex shrink-0 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-5 sm:py-0">
-      <div className="order-1 flex min-w-0 flex-1 items-center gap-2">
+    <header className="workspace-header relative flex shrink-0 items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:gap-3 sm:px-5 sm:py-0">
+      {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
+      <div className="order-1 flex min-w-0 flex-1 items-center gap-2 lg:max-w-[38%]">
         {(!sidebar || isMobile) && (
           <Button
             size="icon"
             variant="ghost"
-            className="size-8 shrink-0 rounded-full"
+            className="size-8 shrink-0 rounded-full text-foreground/85 hover:bg-muted"
             aria-label="打开项目侧栏"
             onClick={() => setSidebar(true)}
           >
             <Menu className="size-4" />
           </Button>
         )}
+
         <div className="min-w-0 flex-1">
-          <h1 className="studio-display flex min-w-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight">
-            {activeSession ? (
-              <>
-                <SessionIcon session={activeSession} labelled />
-                {renamingSessionId === activeSession.id ? (
-                  <Input
-                    ref={sessionTitleInputRef}
-                    autoFocus
-                    value={renameDraft}
-                    onChange={(event) => setRenameDraft(event.target.value)}
-                    onBlur={() => saveSessionTitle(activeSession.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") saveSessionTitle(activeSession.id);
-                      if (event.key === "Escape") {
-                        setRenamingSessionId("");
-                        setRenameDraft("");
-                      }
-                    }}
-                    className="h-7 min-w-0 max-w-md px-2 text-sm"
-                    aria-label="编辑 Session 标题"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="min-w-0 truncate text-left hover:opacity-75"
-                    onDoubleClick={() => beginRenameSession(activeSession)}
-                    title={[
-                      sessionDisplayTitle ?? activeSession.title,
-                      activeProject.displayPath,
-                      activeSession.createdAt ? `会话 ${formatDateTime(activeSession.createdAt)}` : "",
-                      selectedProvider?.runtimeHome
-                        ? `客户端目录 ${selectedProvider.runtimeHome}`
-                        : runtimeClientHome
-                          ? `客户端目录 ${runtimeClientHome}`
-                          : ""
-                    ]
-                      .filter(Boolean)
-                      .join("\n")}
-                  >
-                    {sessionDisplayTitle ?? activeSession.title}
-                  </button>
-                )}
-                {runState?.status === "running" ? (
-                  <span
-                    aria-label={runState.reconnecting ? "重连中" : "运行中"}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="omni-pulse-dot size-1.5 rounded-full bg-current"
-                    />
-                    <span className="hidden sm:inline">
-                      {runState.reconnecting
-                        ? `重连 ${runState.reconnecting.attempt}/${runState.reconnecting.maxAttempts}`
-                        : taskStatusLabel(runState.status)}
-                    </span>
-                  </span>
-                ) : null}
-              </>
-            ) : (
-              <span className="min-w-0 truncate">{activeProject.name}</span>
-            )}
-          </h1>
-          <p className="mt-0.5 hidden truncate font-mono text-[11px] leading-3.5 text-muted-foreground/80 lg:block">
-            {[
-              activeProject.name,
-              activeSession?.createdAt ? formatCompactDateTime(activeSession.createdAt) : "",
-              runState && runState.status !== "running" && runElapsed ? runElapsed : "",
-              runFirstResponse ? `首响 ${runFirstResponse}` : "",
-              runTokenLabel ? `${runTokenLabel} tok` : ""
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+          {/* Mobile micro-eyebrow showing project context + live dot */}
+          <div className="flex items-center gap-1.5 sm:hidden">
+            <span className="truncate font-mono text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
+              {activeProject.name}
+            </span>
             {runState?.status === "running" ? (
-              <>
-                {" · "}
-                <LiveDuration startedAt={runState.startedAt} />
-              </>
+              <span
+                aria-label={runState.reconnecting ? "重连中" : "运行中"}
+                className="omni-pulse-dot size-1.5 shrink-0 rounded-full bg-emerald-500 text-emerald-500"
+              />
             ) : null}
-          </p>
+          </div>
+
+          <div className="flex min-w-0 items-center gap-1.5">
+            {/* Desktop breadcrumb project prefix */}
+            <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
+              <span
+                className="max-w-[9rem] truncate rounded-md bg-muted/65 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
+                title={activeProject.displayPath}
+              >
+                {activeProject.name}
+              </span>
+              {activeSession ? (
+                <span className="font-mono text-xs text-muted-foreground/45" aria-hidden="true">
+                  /
+                </span>
+              ) : null}
+            </span>
+
+            <h1 className="studio-display flex min-w-0 items-center gap-1.5 text-[14px] font-semibold tracking-tight sm:text-[14.5px]">
+              {activeSession ? (
+                <>
+                  <span className="hidden shrink-0 sm:inline-flex">
+                    <SessionIcon session={activeSession} className="size-3.5" labelled />
+                  </span>
+                  {renamingSessionId === activeSession.id ? (
+                    <Input
+                      ref={sessionTitleInputRef}
+                      autoFocus
+                      value={renameDraft}
+                      onChange={(event) => setRenameDraft(event.target.value)}
+                      onBlur={() => saveSessionTitle(activeSession.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") saveSessionTitle(activeSession.id);
+                        if (event.key === "Escape") {
+                          setRenamingSessionId("");
+                          setRenameDraft("");
+                        }
+                      }}
+                      className="h-7 min-w-0 max-w-md px-2 text-sm"
+                      aria-label="编辑 Session 标题"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="min-w-0 truncate text-left transition-opacity hover:opacity-75"
+                      onDoubleClick={() => beginRenameSession(activeSession)}
+                      title={titleTooltip}
+                    >
+                      {sessionDisplayTitle ?? activeSession.title}
+                    </button>
+                  )}
+                  {runState?.status === "running" ? (
+                    <span
+                      aria-label={runState.reconnecting ? "重连中" : "运行中"}
+                      className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-600 sm:inline-flex dark:text-emerald-400"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="omni-pulse-dot size-1.5 rounded-full bg-current"
+                      />
+                      <span>
+                        {runState.reconnecting
+                          ? `重连 ${runState.reconnecting.attempt}/${runState.reconnecting.maxAttempts}`
+                          : taskStatusLabel(runState.status)}
+                      </span>
+                      <span className="hidden text-emerald-600/80 xl:inline dark:text-emerald-400/80">
+                        · <LiveDuration startedAt={runState.startedAt} />
+                      </span>
+                    </span>
+                  ) : null}
+                </>
+              ) : (
+                <span className="min-w-0 truncate sm:hidden">{activeProject.name}</span>
+              )}
+            </h1>
+          </div>
+
+          {/* Ultra-quiet wide desktop inline telemetry (only when idle & space allows) */}
+          {activeSession && runState?.status !== "running" && (runElapsed || runTokenLabel) ? (
+            <p className="mt-0.5 hidden truncate font-mono text-[10px] leading-3 text-muted-foreground/70 2xl:block">
+              {[
+                activeSession.createdAt ? formatCompactDateTime(activeSession.createdAt) : "",
+                runElapsed || "",
+                runFirstResponse ? `首响 ${runFirstResponse}` : "",
+                runTokenLabel ? `${runTokenLabel} tok` : ""
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
         </div>
       </div>
 
-      {/* Single-row Mobile View Switcher Dropdown (< 640px — eliminates the old 2nd header row!) */}
+      {/* Mobile Compact View Switcher Capsule (< 640px) */}
       <div className="order-2 flex shrink-0 items-center sm:hidden">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               aria-label="切换工作区视图"
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2.5 text-xs font-medium text-foreground"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
             >
               <CurrentViewIcon className="size-3.5" />
               <span>{currentViewLabel}</span>
               <ChevronDown className="size-3 opacity-55" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuContent align="end" className="w-44 rounded-xl">
             <DropdownMenuItem onSelect={() => changeWorkspaceView("chat")}>
               <MessageSquareText /> 对话
             </DropdownMenuItem>
@@ -282,16 +327,20 @@ export function WorkspaceHeader({
             <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
               <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
+              <TerminalSquare /> 打开终端
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      {/* Desktop Center Floating Sliding Views (>= 640px) */}
-      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex">
+      {/* Desktop Centered Floating Glass Capsule View Switcher (>= 640px) */}
+      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex lg:absolute lg:left-1/2 lg:-translate-x-1/2">
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"
-          className="shrink-0"
+          className="shrink-0 border border-border/70 bg-card/85 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md"
           value={workspaceView === "terminal" ? ("" as WorkspaceView) : workspaceView}
           onChange={(value) => changeWorkspaceView(value)}
           options={[
@@ -329,7 +378,7 @@ export function WorkspaceHeader({
         />
         {workspaceView === "terminal" ? (
           <span
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-xs font-medium text-background shadow-2xs"
             aria-current="page"
           >
             <TerminalSquare className="size-3.5" />
@@ -338,10 +387,16 @@ export function WorkspaceHeader({
         ) : null}
       </div>
 
+      {/* Right Utility Actions */}
       <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
-        <HostResourceStatus host={host} className="hidden lg:inline-flex" />
+        <HostResourceStatus
+          host={host}
+          className="hidden h-7 rounded-full border border-border/65 bg-muted/40 px-2.5 xl:inline-flex"
+        />
         <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
-        <ThemeSwitch />
+        <span className="hidden sm:inline-flex">
+          <ThemeSwitch />
+        </span>
         {activeSession ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -357,7 +412,7 @@ export function WorkspaceHeader({
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="w-48"
+              className="w-52 rounded-xl"
               onCloseAutoFocus={(event) => {
                 if (renamingSessionId === activeSession.id) {
                   event.preventDefault();
@@ -365,6 +420,14 @@ export function WorkspaceHeader({
                 }
               }}
             >
+              <DropdownMenuItem
+                className="sm:hidden"
+                onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              >
+                {resolvedTheme === "dark" ? <Sun /> : <Moon />}
+                {resolvedTheme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="sm:hidden" />
               <DropdownMenuItem onSelect={() => beginRenameSession(activeSession)}>
                 <Pencil /> 重命名
               </DropdownMenuItem>
@@ -464,7 +527,11 @@ export function WorkspaceHeader({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        ) : null}
+        ) : (
+          <span className="inline-flex sm:hidden">
+            <ThemeSwitch />
+          </span>
+        )}
       </div>
     </header>
   );

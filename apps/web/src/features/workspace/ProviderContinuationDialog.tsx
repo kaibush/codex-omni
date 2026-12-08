@@ -27,16 +27,18 @@ export function ProviderContinuationDialog({
   }, [open, target?.id]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>切换供应商</DialogTitle>
-        <DialogDescription>选择如何使用新的供应商继续当前工作。</DialogDescription>
-        <div className="my-4 flex min-w-0 items-center gap-3 rounded-lg border bg-muted p-3 text-sm">
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      <DialogContent className="rounded-2xl border-border/80 sm:max-w-md">
+        <DialogTitle className="studio-display text-base font-semibold">切换供应商</DialogTitle>
+        <DialogDescription className="text-xs leading-relaxed">
+          选择如何使用新的供应商继续当前工作。
+        </DialogDescription>
+        <div className="my-3 flex min-w-0 items-center gap-2.5 rounded-xl border border-border/75 bg-muted/45 px-3 py-2.5 text-xs">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
             <ClientIcon client={source?.clientType} />
             <span className="truncate">{source?.title}</span>
           </span>
-          <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
             <ClientIcon client={clientType(target?.kind)} />
             <span className="truncate">
               {clientName(target?.kind)} · {target?.name}
@@ -49,7 +51,7 @@ export function ProviderContinuationDialog({
             role="radio"
             aria-checked={mode === "same-session"}
             onClick={() => setMode("same-session")}
-            className={`flex w-full gap-3 rounded-lg border p-3 text-left ${mode === "same-session" ? "border-primary bg-accent" : "hover:bg-muted"}`}
+            className={`flex w-full gap-3 rounded-xl border p-3.5 text-left transition-colors ${mode === "same-session" ? "border-foreground bg-foreground/[0.04]" : "border-border/80 hover:bg-muted/50"}`}
           >
             <MessageSquareText className="mt-0.5 size-4 shrink-0" />
             <span>
@@ -64,7 +66,7 @@ export function ProviderContinuationDialog({
             role="radio"
             aria-checked={mode === "new-session"}
             onClick={() => setMode("new-session")}
-            className={`flex w-full gap-3 rounded-lg border p-3 text-left ${mode === "new-session" ? "border-primary bg-accent" : "hover:bg-muted"}`}
+            className={`flex w-full gap-3 rounded-xl border p-3.5 text-left transition-colors ${mode === "new-session" ? "border-foreground bg-foreground/[0.04]" : "border-border/80 hover:bg-muted/50"}`}
           >
             <GitFork className="mt-0.5 size-4 shrink-0" />
             <span>
@@ -75,20 +77,20 @@ export function ProviderContinuationDialog({
             </span>
           </button>
         </div>
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+        <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
           当前对话使用 {clientName(source?.clientType)}，只能切换同一客户端的供应商。
           新建续接对话会带入最近的文字上下文，过长内容会截断。
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button
-            className="h-8 rounded-lg"
+            className="h-9 rounded-full px-4"
             variant="outline"
             disabled={busy}
             onClick={() => onOpenChange(false)}
           >
             取消
           </Button>
-          <Button className="h-8 rounded-lg" disabled={busy} onClick={() => onConfirm(mode)}>
+          <Button className="h-9 rounded-full px-4" disabled={busy} onClick={() => onConfirm(mode)}>
             {busy ? "正在切换…" : mode === "same-session" ? "在当前对话继续" : "创建续接对话"}
           </Button>
         </div>

@@ -1,8 +1,33 @@
+/** @vitest-environment jsdom */
+
+import { act, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { displayTimelineEvents } from "@/lib/timeline";
 import { fromMessage } from "./workspace-model";
 import { EventCard } from "./EventCard";
+
+function renderAndOpenMessageMenu(element: ReactElement) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  act(() => {
+    root.render(element);
+  });
+  const trigger = container.querySelector('button[aria-label="消息操作"]') as HTMLButtonElement;
+  expect(trigger).toBeTruthy();
+  act(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const menu = document.body.querySelector('[role="menu"]');
+  const cleanup = () => {
+    act(() => root.unmount());
+    container.remove();
+  };
+  return { container, trigger, menu, cleanup };
+}
 
 describe("EventCard copy controls", () => {
   it("renders the table and source link from an affected Claude history reply once", () => {
@@ -44,7 +69,7 @@ describe("EventCard copy controls", () => {
     expect(html).not.toContain("markdown-stream-pre");
   });
 
-  it("offers full-message and fenced-code copy controls for assistant messages", () => {
+  it("offers full-message menu and fenced-code copy controls for assistant messages", () => {
     const html = renderToStaticMarkup(
       <EventCard
         item={{
@@ -55,7 +80,7 @@ describe("EventCard copy controls", () => {
       />
     );
 
-    expect(html).toContain('aria-label="复制整条消息"');
+    expect(html).toContain('aria-label="消息操作"');
     expect(html).toContain('aria-label="复制代码"');
     expect(html).toContain('class="markdown-code-language">ts</span>');
     expect(html).toContain("language-typescript");
@@ -101,23 +126,29 @@ describe("EventCard copy controls", () => {
     expect(html).not.toContain("markdown-code-language");
   });
 
-  it("renders fenced code in user bubbles with its own copy control", () => {
+  it("renders fenced code in user bubbles with its own copy control and compact message menu", () => {
     const html = renderToStaticMarkup(
       <EventCard
         item={{ id: "user-1", kind: "user", text: "```sh\npnpm test\npnpm typecheck\n```" }}
       />
     );
 
-    expect(html).toContain('aria-label="复制整条消息"');
+    expect(html).toContain('aria-label="消息操作"');
     expect(html).toContain('aria-label="复制代码"');
     expect(html).toContain('class="markdown-code-language">sh</span>');
   });
 
-  it("offers a fork action on user messages", () => {
-    const html = renderToStaticMarkup(
-      <EventCard item={{ id: "user-2", kind: "user", text: "hello" }} onFork={() => undefined} />
+  it("offers a fork action inside the user message overflow menu", () => {
+    const onFork = vi.fn();
+    const { menu, cleanup } = renderAndOpenMessageMenu(
+      <EventCard item={{ id: "user-2", kind: "user", text: "hello" }} onFork={onFork} />
     );
-    expect(html).toContain('aria-label="从此处分叉"');
+    try {
+      expect(menu?.textContent).toContain("从此处分叉");
+      expect(menu?.textContent).toContain("复制整条消息");
+    } finally {
+      cleanup();
+    }
   });
 
   it("marks automatic failure retries on user messages", () => {
@@ -135,7 +166,7 @@ describe("EventCard copy controls", () => {
     expect(html).toContain("自动重试");
   });
 
-  it("offers edit, retry, quote, copy-link and create-file actions", () => {
+  it("offers edit, retry, quote, copy-link and create-file actions via compact overflow menu", () => {
     const html = renderToStaticMarkup(
       <EventCard
         item={{
@@ -151,16 +182,38 @@ describe("EventCard copy controls", () => {
         onOpenFile={() => undefined}
       />
     );
+    expect(html).toContain('aria-label="消息操作"');
     expect(html).not.toContain('aria-label="收藏消息"');
     expect(html).not.toContain('aria-label="标记为项目笔记"');
     expect(html).not.toContain('aria-label="生成摘要"');
-    expect(html).toContain('aria-label="编辑并重新发送"');
-    expect(html).toContain('aria-label="重试本 turn"');
-    expect(html).toContain('aria-label="引用到输入框"');
-    expect(html).toContain('aria-label="复制消息链接"');
     expect(html).toContain('aria-label="在项目中创建文件"');
     expect(html).toContain("file-ref-link");
     expect(html).toContain("src/app.ts:12");
+
+    const { menu, cleanup } = renderAndOpenMessageMenu(
+      <EventCard
+        item={{
+          id: "user-3",
+          kind: "user",
+          text: "see src/app.ts:12\n```ts\nconst answer = 42;\nconst next = answer + 1;\n```"
+        }}
+        onEdit={() => undefined}
+        onRetry={() => undefined}
+        onQuote={() => undefined}
+        onCopyLink={() => undefined}
+        onRewind={() => undefined}
+      />
+    );
+    try {
+      expect(menu?.textContent).toContain("编辑并重新发送");
+      expect(menu?.textContent).toContain("重试本 turn");
+      expect(menu?.textContent).toContain("引用到输入框");
+      expect(menu?.textContent).toContain("回退到此处");
+      expect(menu?.textContent).toContain("复制消息链接");
+      expect(menu?.textContent).toContain("导出消息");
+    } finally {
+      cleanup();
+    }
   });
 
   it("renders markdown lists and bold text in user bubbles", () => {
@@ -286,17 +339,23 @@ describe("EventCard copy controls", () => {
     expect(html).toContain("正在渲染图表");
   });
 
-  it("offers quote, copy-link and export on assistant messages", () => {
-    const html = renderToStaticMarkup(
+  it("offers quote, copy-link and export inside the assistant message overflow menu", () => {
+    const { menu, cleanup } = renderAndOpenMessageMenu(
       <EventCard
         item={{ id: "assistant-2", kind: "assistant", text: "done" }}
         onQuote={() => undefined}
         onCopyLink={() => undefined}
       />
     );
-    expect(html).toContain('aria-label="引用到输入框"');
-    expect(html).toContain('aria-label="复制消息链接"');
-    expect(html).toContain('aria-label="导出消息"');
+    try {
+      expect(menu?.textContent).toContain("复制整条消息");
+      expect(menu?.textContent).toContain("引用到输入框");
+      expect(menu?.textContent).toContain("复制消息链接");
+      expect(menu?.textContent).toContain("导出消息");
+      expect(menu?.textContent).toContain("4 字");
+    } finally {
+      cleanup();
+    }
   });
 
   it("renders grouped activity summaries", () => {

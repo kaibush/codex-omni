@@ -31,6 +31,7 @@ import {
   Link2,
   ListChecks,
   LoaderCircle,
+  MoreHorizontal,
   Pencil,
   Quote,
   RotateCcw,
@@ -40,6 +41,13 @@ import {
   Wrench,
   type LucideIcon
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { Highlight, themes, type Language } from "prism-react-renderer";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -1152,6 +1160,110 @@ function ActivityRailCard({
   );
 }
 
+function MessageActionsMenu({
+  copyText,
+  exportId,
+  createdAt,
+  providerName,
+  onEdit,
+  onRetry,
+  onQuote,
+  onFork,
+  onRewind,
+  onCopyLink
+}: {
+  copyText: string;
+  exportId: string;
+  createdAt?: number | undefined;
+  providerName?: string | undefined;
+  onEdit?: (() => void) | undefined;
+  onRetry?: (() => void) | undefined;
+  onQuote?: (() => void) | undefined;
+  onFork?: (() => void) | undefined;
+  onRewind?: (() => void) | undefined;
+  onCopyLink?: (() => void) | undefined;
+}) {
+  const charCount = copyText.trim().length;
+  const metaParts = [
+    charCount > 0 ? `${charCount.toLocaleString()} 字` : "",
+    providerName || "",
+    createdAt ? formatMessageTime(createdAt) : ""
+  ].filter(Boolean);
+
+  const handleCopy = () => {
+    void copyTextToClipboard(copyText).then((copied) => {
+      if (copied) toast.success("已复制消息内容");
+      else toast.error("复制失败，请长按选择文本");
+    });
+  };
+
+  return (
+    <span className="message-actions">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="copy-button copy-button-message message-more-trigger"
+            aria-label="消息操作"
+            title="消息操作"
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52 rounded-xl">
+          {metaParts.length > 0 ? (
+            <>
+              <div className="px-2 py-1.5 font-mono text-[10.5px] text-muted-foreground">
+                {metaParts.join(" · ")}
+              </div>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
+          <DropdownMenuItem disabled={!copyText} onSelect={handleCopy}>
+            <Copy /> 复制整条消息
+          </DropdownMenuItem>
+          {onEdit ? (
+            <DropdownMenuItem onSelect={onEdit}>
+              <Pencil /> 编辑并重新发送
+            </DropdownMenuItem>
+          ) : null}
+          {onRetry ? (
+            <DropdownMenuItem onSelect={onRetry}>
+              <RotateCcw /> 重试本 turn
+            </DropdownMenuItem>
+          ) : null}
+          {onQuote ? (
+            <DropdownMenuItem onSelect={onQuote}>
+              <Quote /> 引用到输入框
+            </DropdownMenuItem>
+          ) : null}
+          {onFork || onRewind || onCopyLink || copyText ? <DropdownMenuSeparator /> : null}
+          {onFork ? (
+            <DropdownMenuItem onSelect={onFork}>
+              <GitFork /> 从此处分叉
+            </DropdownMenuItem>
+          ) : null}
+          {onRewind ? (
+            <DropdownMenuItem onSelect={onRewind}>
+              <CornerUpLeft /> 回退到此处
+            </DropdownMenuItem>
+          ) : null}
+          {onCopyLink ? (
+            <DropdownMenuItem onSelect={onCopyLink}>
+              <Link2 /> 复制消息链接
+            </DropdownMenuItem>
+          ) : null}
+          {copyText ? (
+            <DropdownMenuItem onSelect={() => downloadTextFile(`${exportId}.md`, copyText)}>
+              <Download /> 导出消息
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+}
+
 function EventCardComponent({
   item,
   clientType,
@@ -1248,83 +1360,23 @@ function EventCardComponent({
             <span className="provider-pill max-w-40 truncate">{providerName}</span>
           )}
           {item.createdAt ? <EventTime value={item.createdAt} className="ml-auto" /> : null}
-          <span className="message-actions">
-            {onRewind ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="回退到此处"
-                title="回退到此处"
-                onClick={onRewind}
-              >
-                <CornerUpLeft aria-hidden="true" />
-              </button>
-            ) : null}
-            {onEdit ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="编辑并重新发送"
-                title="编辑并重新发送"
-                onClick={onEdit}
-              >
-                <Pencil aria-hidden="true" />
-              </button>
-            ) : null}
-            {onRetry ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="重试本 turn"
-                title="重试本 turn"
-                onClick={onRetry}
-              >
-                <RotateCcw aria-hidden="true" />
-              </button>
-            ) : null}
-            {onQuote ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="引用到输入框"
-                title="引用到输入框"
-                onClick={onQuote}
-              >
-                <Quote aria-hidden="true" />
-              </button>
-            ) : null}
-            {onFork ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="从此处分叉"
-                title="从此处分叉"
-                onClick={onFork}
-              >
-                <GitFork aria-hidden="true" />
-              </button>
-            ) : null}
-            {onCopyLink ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="复制消息链接"
-                title="复制消息链接"
-                onClick={onCopyLink}
-              >
-                <Link2 aria-hidden="true" />
-              </button>
-            ) : null}
-            <CopyButton
-              text={
-                userVisibleText ||
-                userAttachments.map((file) => file.path).join("\n") ||
-                item.text ||
-                ""
-              }
-              variant="message"
-            />
-          </span>
+          <MessageActionsMenu
+            copyText={
+              userVisibleText ||
+              userAttachments.map((file) => file.path).join("\n") ||
+              item.text ||
+              ""
+            }
+            exportId={item.id}
+            createdAt={item.createdAt}
+            providerName={providerName}
+            onEdit={onEdit}
+            onRetry={onRetry}
+            onQuote={onQuote}
+            onFork={onFork}
+            onRewind={onRewind}
+            onCopyLink={onCopyLink}
+          />
         </header>
         <div className="markdown">
           {userVisibleText ? (
@@ -1361,51 +1413,15 @@ function EventCardComponent({
           )}
           {item.streaming && <span className="stream-dot" />}
           {item.createdAt ? <EventTime value={item.createdAt} className="ml-auto" /> : null}
-          <span className="message-actions">
-            {onRewind ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="回退到此处"
-                title="回退到此处"
-                onClick={onRewind}
-              >
-                <CornerUpLeft aria-hidden="true" />
-              </button>
-            ) : null}
-            {onQuote ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="引用到输入框"
-                title="引用到输入框"
-                onClick={onQuote}
-              >
-                <Quote aria-hidden="true" />
-              </button>
-            ) : null}
-            {onCopyLink ? (
-              <button
-                type="button"
-                className="copy-button copy-button-message"
-                aria-label="复制消息链接"
-                title="复制消息链接"
-                onClick={onCopyLink}
-              >
-                <Link2 aria-hidden="true" />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="copy-button copy-button-message"
-              aria-label="导出消息"
-              title="导出消息"
-              onClick={() => downloadTextFile(`${item.id}.md`, item.text ?? "")}
-            >
-              <Download aria-hidden="true" />
-            </button>
-            <CopyButton text={item.text ?? ""} variant="message" />
-          </span>
+          <MessageActionsMenu
+            copyText={item.text ?? ""}
+            exportId={item.id}
+            createdAt={item.createdAt}
+            providerName={providerName}
+            onQuote={onQuote}
+            onRewind={onRewind}
+            onCopyLink={onCopyLink}
+          />
         </header>
         <div className="markdown">
           <MarkdownContent

@@ -142,7 +142,9 @@ export function WorkspaceComposer({
   send,
   sendNotice,
   activeProject,
-  enhanceNonce = 0
+  enhanceNonce = 0,
+  hasConversation = false,
+  continuationOpen = false
 }: {
   clientType?: ClientType;
   onClientChange?: (client: ClientType) => void;
@@ -208,6 +210,8 @@ export function WorkspaceComposer({
   sendNotice: string;
   activeProject: Project | undefined;
   enhanceNonce?: number;
+  hasConversation?: boolean;
+  continuationOpen?: boolean;
 }) {
   const pendingApprovals = { length: pendingApprovalsCount };
   const [enhanceOpen, setEnhanceOpen] = useState(false);
@@ -267,6 +271,9 @@ export function WorkspaceComposer({
     if (!enhanceNonce) return;
     openEnhance();
   }, [enhanceNonce]);
+  useEffect(() => {
+    if (continuationOpen) setMobileSheet("none");
+  }, [continuationOpen]);
   const sandbox = sandboxMeta(workspaceSettings.sandbox);
   const SandboxIcon = sandbox.icon;
   const runtimeButtonRef = useRef<HTMLButtonElement>(null);
@@ -917,6 +924,7 @@ export function WorkspaceComposer({
         clientType={clientType}
         onClientChange={onClientChange}
         clientLocked={Boolean(activeSession)}
+        hasConversation={hasConversation}
         running={runState?.status === "running"}
         providerId={providerId}
         setProviderId={setProviderId}

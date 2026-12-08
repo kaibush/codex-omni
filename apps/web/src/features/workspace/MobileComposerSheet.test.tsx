@@ -161,4 +161,80 @@ describe("MobileComposerSheet", () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: "high" }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it("closes the drawer when switching providers in an active conversation and keeps it open before messages exist", () => {
+    qc = new QueryClient();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    const setProviderId = vi.fn();
+    const onClose = vi.fn();
+
+    act(() => {
+      root?.render(
+        <QueryClientProvider client={qc!}>
+          <MobileModelProviderSheet
+            open
+            onClose={onClose}
+            clientType="codex"
+            clientLocked
+            hasConversation
+            running={false}
+            providerId="p1"
+            setProviderId={setProviderId}
+            providers={sampleProviders}
+            selectedProvider={sampleProviders[0]}
+            model="gpt-5.4"
+            setModel={() => undefined}
+            availableModels={sampleProviders[0]!.models!}
+          />
+        </QueryClientProvider>
+      );
+    });
+
+    const backupBtn = [...document.body.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Backup Codex")
+    );
+    expect(backupBtn).toBeTruthy();
+    act(() => {
+      backupBtn?.click();
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(setProviderId).toHaveBeenCalledWith("p2");
+
+    setProviderId.mockClear();
+    onClose.mockClear();
+
+    act(() => {
+      root?.render(
+        <QueryClientProvider client={qc!}>
+          <MobileModelProviderSheet
+            open
+            onClose={onClose}
+            clientType="codex"
+            clientLocked={false}
+            hasConversation={false}
+            running={false}
+            providerId="p1"
+            setProviderId={setProviderId}
+            providers={sampleProviders}
+            selectedProvider={sampleProviders[0]}
+            model="gpt-5.4"
+            setModel={() => undefined}
+            availableModels={sampleProviders[0]!.models!}
+          />
+        </QueryClientProvider>
+      );
+    });
+
+    const backupBtnFresh = [...document.body.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("Backup Codex")
+    );
+    act(() => {
+      backupBtnFresh?.click();
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(setProviderId).toHaveBeenCalledWith("p2");
+  });
 });

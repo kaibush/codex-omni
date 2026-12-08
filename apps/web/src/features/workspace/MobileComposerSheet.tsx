@@ -96,10 +96,10 @@ export function MobileBottomSheet({
       }}
     >
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-[2px]" />
+        <Drawer.Overlay className="fixed inset-0 z-[45] bg-black/45 backdrop-blur-[2px] data-[state=closed]:pointer-events-none" />
         <Drawer.Content
           aria-label={title}
-          className="fixed inset-x-0 bottom-0 z-[71] mx-auto flex max-h-[84dvh] w-full max-w-[540px] flex-col rounded-t-[20px] border-t border-border bg-background outline-none shadow-[0_-12px_40px_-10px_rgba(0,0,0,0.22)] pb-[max(0.9rem,env(safe-area-inset-bottom))]"
+          className="fixed inset-x-0 bottom-0 z-[46] mx-auto flex max-h-[84dvh] w-full max-w-[540px] flex-col rounded-t-[20px] border-t border-border bg-background outline-none shadow-[0_-12px_40px_-10px_rgba(0,0,0,0.22)] pb-[max(0.9rem,env(safe-area-inset-bottom))] data-[state=closed]:pointer-events-none"
         >
           <div className="flex h-6 shrink-0 items-center justify-center" aria-hidden="true">
             <span className="h-1 w-9 rounded-full bg-foreground/20" />
@@ -142,6 +142,7 @@ export function MobileModelProviderSheet({
   clientType,
   onClientChange,
   clientLocked,
+  hasConversation = false,
   running,
   providerId,
   setProviderId,
@@ -156,6 +157,7 @@ export function MobileModelProviderSheet({
   clientType: ClientType;
   onClientChange?: ((client: ClientType) => void) | undefined;
   clientLocked: boolean;
+  hasConversation?: boolean;
   running: boolean;
   providerId: string;
   setProviderId: (id: string) => void;
@@ -228,6 +230,8 @@ export function MobileModelProviderSheet({
             </p>
             {running ? (
               <span className="text-[11px] text-muted-foreground">运行中不可切换</span>
+            ) : hasConversation ? (
+              <span className="text-[11px] text-muted-foreground">切换将选择续接方式</span>
             ) : null}
           </div>
           <div className="flex flex-col gap-1.5">
@@ -238,7 +242,11 @@ export function MobileModelProviderSheet({
                   key={provider.id}
                   type="button"
                   disabled={running}
-                  onClick={() => setProviderId(provider.id)}
+                  onClick={() => {
+                    if (provider.id === providerId) return;
+                    if (hasConversation) onClose();
+                    setProviderId(provider.id);
+                  }}
                   className={`omni-sheet-option ${active ? "is-active" : "bg-muted/40"}`}
                 >
                   <ClientIcon

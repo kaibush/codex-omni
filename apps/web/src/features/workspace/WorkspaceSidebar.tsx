@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Clock3,
   Copy,
+  Crosshair,
   Download,
   Folder,
   FolderInput,
@@ -29,7 +30,6 @@ import {
   KeyRound,
   ListChecks,
   LoaderCircle,
-  MessageSquare,
   MessageSquarePlus,
   MoreHorizontal,
   PanelLeftClose,
@@ -43,7 +43,6 @@ import {
   Star,
   TerminalSquare,
   Trash2,
-  Wifi,
   WifiOff
 } from "lucide-react";
 import { toast } from "sonner";
@@ -77,10 +76,20 @@ import {
   type WorkspaceView
 } from "./workspace-model";
 
+function workspaceMonogram(name: string): string {
+  const clean = name.trim();
+  if (!clean) return "W";
+  const parts = clean.split(/[-_\s/]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
 function SettingsToolsMenu({
   projectId,
   side = "top",
-  align = "start",
+  align = "end",
   setTaskBoardOpen,
   setKnowledgeOpen,
   setSkillsOpen,
@@ -103,7 +112,7 @@ function SettingsToolsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent side={side} align={align} className="min-w-48">
+      <DropdownMenuContent side={side} align={align} className="min-w-48 rounded-xl">
         <DropdownMenuItem disabled={!projectId} onSelect={() => setTaskBoardOpen(true)}>
           <ListChecks />
           任务看板
@@ -416,19 +425,19 @@ export function WorkspaceSidebar({
     });
     setLocateTarget(null);
   });
+
   const locateCurrentProjectButton = (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
+        <button
           type="button"
-          variant="ghost"
-          size="icon"
+          className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
           aria-label={sessionId ? "定位当前对话" : "定位当前项目"}
           disabled={!projectList.some((project) => project.id === projectId)}
           onClick={locateCurrentProject}
         >
-          <MessageSquare data-icon="inline-start" />
-        </Button>
+          <Crosshair className="size-3.5" />
+        </button>
       </TooltipTrigger>
       <TooltipContent side={sidebarCollapsed && !isMobile ? "right" : "top"}>
         {sessionId ? "展开所在项目并定位当前对话" : "展开并定位当前项目"}
@@ -436,139 +445,174 @@ export function WorkspaceSidebar({
     </Tooltip>
   );
 
+  const isCollapsedRail = sidebarCollapsed && !isMobile;
+
   return (
     <>
       {isMobile && sidebar && (
         <button
           type="button"
           aria-label="关闭项目侧栏"
-          className="fixed inset-0 z-30 bg-black/45 backdrop-blur-sm"
+          className="fixed inset-0 z-30 bg-black/45 backdrop-blur-xs"
           onClick={() => setSidebar(false)}
         />
       )}
       {sidebar && (
         <aside
           className={`workspace-sidebar fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col shadow-2xl md:relative md:z-auto md:shadow-none ${
-            sidebarCollapsed && !isMobile
-              ? "is-collapsed w-12"
+            isCollapsedRail
+              ? "is-collapsed w-[3.25rem]"
               : isMobile
-                ? "w-[min(88vw,20rem)]"
+                ? "w-[min(86vw,21rem)] rounded-r-[22px]"
                 : ""
           }`}
           style={sidebarCollapsed || isMobile ? undefined : { width: sidebarWidth }}
         >
+          {/* Minimal Studio Brand Bar */}
           <div
-            className={`flex h-12 shrink-0 items-center border-b border-border ${
-              sidebarCollapsed && !isMobile ? "justify-center px-1" : "gap-2.5 px-2.5"
+            className={`flex h-13 shrink-0 items-center ${
+              isCollapsedRail ? "justify-center px-1" : "justify-between gap-2 px-3"
             }`}
           >
-            {!(sidebarCollapsed && !isMobile) ? (
+            {!isCollapsedRail ? (
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1 text-left transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="最近对话首页"
-                title="最近对话首页"
+                title="返回工作台首页"
                 onClick={openHome}
               >
-                <BrandMark className="size-8 rounded-lg" />
+                <BrandMark className="size-7 shrink-0 rounded-lg" />
                 <span className="min-w-0 flex-1">
-                  <b className="block truncate text-sm">Codex Omni</b>
-                  <span className="block truncate text-[11px] text-muted-foreground">
-                    项目与会话工作台
+                  <span className="studio-display flex items-center gap-1.5 truncate text-[14px] font-bold tracking-tight text-foreground">
+                    Omni
+                    <span className="rounded bg-muted px-1 py-0.5 font-mono text-[9px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                      Studio
+                    </span>
                   </span>
                 </span>
               </button>
             ) : null}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
-              aria-label={sidebarCollapsed && !isMobile ? "展开项目侧栏" : "折叠项目侧栏"}
-              onClick={() => {
-                if (isMobile) setSidebar(false);
-                else setSidebarCollapsed((value) => !value);
-              }}
-            >
-              {sidebarCollapsed && !isMobile ? (
-                <PanelLeftOpen className="size-4 shrink-0" />
-              ) : (
-                <PanelLeftClose className="size-4 shrink-0" />
-              )}
-            </Button>
+            <div className="flex shrink-0 items-center gap-1">
+              {!isCollapsedRail ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={beginNewSession}
+                      disabled={!projectId || startSessionPending}
+                      aria-label="新建对话"
+                      title="新建对话"
+                      className="grid size-8 shrink-0 place-items-center rounded-xl bg-foreground text-background shadow-2xs transition-transform hover:opacity-90 active:scale-95 disabled:opacity-35"
+                    >
+                      <MessageSquarePlus className="size-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">新建对话</TooltipContent>
+                </Tooltip>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0 rounded-xl text-muted-foreground hover:text-foreground"
+                aria-label={isCollapsedRail ? "展开项目侧栏" : "折叠项目侧栏"}
+                onClick={() => {
+                  if (isMobile) setSidebar(false);
+                  else setSidebarCollapsed((value) => !value);
+                }}
+              >
+                {isCollapsedRail ? (
+                  <PanelLeftOpen className="size-4 shrink-0" />
+                ) : (
+                  <PanelLeftClose className="size-4 shrink-0" />
+                )}
+              </Button>
+            </div>
           </div>
-          {sidebarCollapsed && !isMobile ? (
-            <div className="flex min-h-0 flex-1 flex-col items-center gap-1 px-1 py-2">
+
+          {isCollapsedRail ? (
+            /* Collapsed Tactile Studio Rail (Watermelon Dock feel) */
+            <div className="flex min-h-0 flex-1 flex-col items-center gap-1.5 px-1.5 py-2">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className={`size-8 shrink-0 rounded-lg${!projectId ? " bg-sidebar-accent" : ""}`}
+                  <button
+                    type="button"
+                    className={`grid size-9 shrink-0 place-items-center rounded-xl transition-all hover:scale-105 ${
+                      !projectId
+                        ? "bg-foreground text-background shadow-xs"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
                     aria-label="最近对话首页"
                     onClick={openHome}
                   >
                     <History className="size-4 shrink-0" />
-                  </Button>
+                  </button>
                 </TooltipTrigger>
-                <TooltipContent side="right">最近对话首页</TooltipContent>
+                <TooltipContent side="right">工作台首页</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    className="size-8 shrink-0"
+                  <button
+                    type="button"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl bg-foreground text-background shadow-2xs transition-all hover:scale-105 disabled:opacity-35"
                     onClick={beginNewSession}
                     disabled={!projectId || startSessionPending}
                     aria-label="新建对话"
                   >
                     <MessageSquarePlus className="size-4 shrink-0" />
-                  </Button>
+                  </button>
                 </TooltipTrigger>
                 <TooltipContent side="right">新建对话</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    className="size-8 shrink-0"
+                  <button
+                    type="button"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/75 bg-background text-muted-foreground transition-all hover:scale-105 hover:text-foreground"
                     onClick={() => setPaletteOpen(true)}
                     aria-label="搜索所有"
                   >
                     <Search className="size-4 shrink-0" />
-                  </Button>
+                  </button>
                 </TooltipTrigger>
-                <TooltipContent side="right">搜索所有</TooltipContent>
+                <TooltipContent side="right">全局搜索 ⌘K</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    size="icon"
-                    variant={workspaceView === "terminal" ? "secondary" : "ghost"}
-                    className="size-8 shrink-0"
+                  <button
+                    type="button"
+                    className={`grid size-9 shrink-0 place-items-center rounded-xl transition-all hover:scale-105 disabled:opacity-35 ${
+                      workspaceView === "terminal"
+                        ? "bg-foreground text-background"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
                     disabled={!projectId}
                     aria-label="打开终端"
                     onClick={openTerminal}
                   >
                     <TerminalSquare className="size-4 shrink-0" />
-                  </Button>
+                  </button>
                 </TooltipTrigger>
                 <TooltipContent side="right">终端</TooltipContent>
               </Tooltip>
-              <div className="mt-1 flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-auto">
+
+              <div className="my-1 h-px w-6 bg-border/80" />
+
+              <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-auto py-0.5">
                 {projectList.map((project) => {
                   const running = (project.id === projectId ? projectSessions : []).some(
                     (session) => session.status === "running"
                   );
+                  const active = project.id === projectId;
                   return (
                     <Tooltip key={project.id}>
                       <TooltipTrigger asChild>
                         <button
                           type="button"
-                          className={`relative grid size-8 shrink-0 place-items-center rounded-lg ${
-                            project.id === projectId
-                              ? "bg-sidebar-accent text-foreground"
-                              : "text-muted-foreground hover:bg-muted"
+                          className={`relative grid size-9 shrink-0 place-items-center rounded-xl font-mono text-[11px] font-bold transition-all hover:scale-105 ${
+                            active
+                              ? "bg-foreground text-background shadow-xs"
+                              : "bg-muted/75 text-foreground/80 hover:bg-muted"
                           }`}
                           aria-label={project.name}
                           onClick={() => {
@@ -576,7 +620,7 @@ export function WorkspaceSidebar({
                             setSidebarCollapsed(false);
                           }}
                         >
-                          <Folder className="size-4 shrink-0" />
+                          {workspaceMonogram(project.name)}
                           {project.pinnedAt ? (
                             <Star className="absolute -right-0.5 -top-0.5 size-2.5 fill-amber-400 text-amber-400" />
                           ) : null}
@@ -593,31 +637,32 @@ export function WorkspaceSidebar({
                   );
                 })}
               </div>
-              <div className="mt-auto flex flex-col items-center gap-1 pb-2">
+
+              <div className="mt-auto flex flex-col items-center gap-1.5 border-t border-border/60 pt-2 pb-1">
                 {locateCurrentProjectButton}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      className="relative grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
+                      className="relative grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-all hover:scale-105 hover:bg-muted hover:text-foreground"
                       aria-label="运行中心"
                       onClick={() => setRunningCenterOpen(true)}
                     >
                       <Activity className="size-4 shrink-0" />
                       {activeRunsCount > 0 ? (
-                        <span className="absolute -right-0.5 -top-0.5 rounded-full bg-primary px-1 text-[9px] text-primary-foreground">
+                        <span className="absolute -right-0.5 -top-0.5 rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-semibold text-white">
                           {activeRunsCount}
                         </span>
                       ) : null}
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="right">运行中 {activeRunsCount}</TooltipContent>
+                  <TooltipContent side="right">运行中心 · {activeRunsCount}</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      className="relative grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
+                      className="relative grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-all hover:scale-105 hover:bg-muted hover:text-foreground"
                       aria-label="供应商"
                       onClick={() => setProviderManager(true)}
                     >
@@ -626,7 +671,7 @@ export function WorkspaceSidebar({
                         <ClientIcon client="claude-code" className="size-3.5" />
                       </span>
                       {providersCount > 0 ? (
-                        <span className="absolute -right-0.5 -top-0.5 rounded-full bg-muted px-1 text-[9px] text-muted-foreground">
+                        <span className="absolute -right-0.5 -top-0.5 rounded-full bg-muted px-1 font-mono text-[9px] text-muted-foreground">
                           {providersCount}
                         </span>
                       ) : null}
@@ -649,7 +694,7 @@ export function WorkspaceSidebar({
                 >
                   <button
                     type="button"
-                    className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
+                    className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground transition-all hover:scale-105 hover:bg-muted hover:text-foreground"
                     aria-label="系统设置"
                     title={host?.app.version ? `系统设置 · v${host.app.version}` : "系统设置"}
                   >
@@ -660,115 +705,152 @@ export function WorkspaceSidebar({
             </div>
           ) : (
             <>
-              <div className="shrink-0 px-2.5 pb-1.5 pt-2.5">
-                <Button
-                  className="w-full justify-start"
-                  onClick={beginNewSession}
-                  disabled={!projectId || startSessionPending}
-                >
-                  <MessageSquarePlus className="size-4" />
-                  新建对话
-                </Button>
-                <button
-                  type="button"
-                  className="mt-1.5 flex h-8 w-full items-center gap-2 rounded-lg border border-border bg-background px-2.5 text-left text-xs text-muted-foreground hover:bg-muted"
-                  onClick={() => setPaletteOpen(true)}
-                >
-                  <Search className="size-3.5" />
-                  <span className="min-w-0 flex-1 truncate">搜索所有</span>
-                  <kbd className="command-kbd">
-                    {typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
-                      ? "⌘K"
-                      : "Ctrl+K"}
-                  </kbd>
-                </button>
-                <button
-                  type="button"
-                  className={`mt-1 flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs disabled:pointer-events-none disabled:opacity-50 ${
-                    workspaceView === "terminal"
-                      ? "bg-primary/10 font-medium text-primary"
-                      : "text-muted-foreground hover:bg-muted"
-                  }`}
-                  disabled={!projectId}
-                  aria-label="打开终端"
-                  onClick={openTerminal}
-                >
-                  <TerminalSquare className="size-3.5" />
-                  <span className="min-w-0 flex-1 truncate">终端</span>
-                </button>
-                <button
-                  type="button"
-                  className={`mt-1 flex h-7 w-full items-center gap-2 rounded-lg px-2.5 text-left text-xs ${
-                    showArchived
-                      ? "bg-primary/10 font-medium text-primary"
-                      : "text-muted-foreground hover:bg-muted"
-                  }`}
-                  onClick={() => setShowArchived((value) => !value)}
-                >
-                  {showArchived ? (
-                    <ArchiveRestore className="size-3.5" />
-                  ) : (
-                    <Archive className="size-3.5" />
-                  )}
-                  <span className="min-w-0 flex-1 truncate">
-                    {showArchived ? "隐藏归档" : "显示归档"}
-                  </span>
-                  <span className="tabular-nums" title="已展开项目中的归档会话">
-                    {archivedCount}
-                  </span>
-                </button>
-              </div>
-              <div ref={projectListRef} className="mt-1 min-h-0 flex-1 overflow-auto px-2 pb-1.5">
-                <div className="mb-1 flex items-center gap-0.5 px-1 text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
-                  <span className="min-w-0 flex-1 truncate">工程项目</span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                        aria-label="工程排序规则"
-                        title={projectSort === "updated" ? "最近更新" : "创建时间"}
-                      >
-                        <ArrowUpDown className="size-3.5" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="min-w-36">
-                      <DropdownMenuItem onSelect={() => setProjectSort("created")}>
-                        创建时间
-                        {projectSort === "created" ? <Check className="ms-auto size-3.5" /> : null}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setProjectSort("updated")}>
-                        最近更新
-                        {projectSort === "updated" ? <Check className="ms-auto size-3.5" /> : null}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+              {/* Unified Raycast-Style Command Strip (replaces 4 stacked old rows!) */}
+              <div className="shrink-0 px-3 pb-2.5 pt-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label="新建工程"
-                    onClick={() => setNewProject(true)}
+                    className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border/75 bg-background/85 px-2.5 text-left text-xs text-muted-foreground shadow-2xs transition-colors hover:border-foreground/25 hover:text-foreground"
+                    onClick={() => setPaletteOpen(true)}
                   >
-                    <FolderPlus className="size-3.5" />
+                    <Search className="size-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">搜索所有…</span>
+                    <kbd className="command-kbd font-mono">
+                      {typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
+                        ? "⌘K"
+                        : "Ctrl+K"}
+                    </kbd>
                   </button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className={`grid size-9 shrink-0 place-items-center rounded-xl border transition-colors disabled:pointer-events-none disabled:opacity-35 ${
+                          workspaceView === "terminal"
+                            ? "border-foreground bg-foreground text-background"
+                            : "border-border/75 bg-background/85 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                        }`}
+                        disabled={!projectId}
+                        aria-label="打开终端"
+                        title="打开终端"
+                        onClick={openTerminal}
+                      >
+                        <TerminalSquare className="size-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">终端</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className={`relative grid size-9 shrink-0 place-items-center rounded-xl border transition-colors ${
+                          showArchived
+                            ? "border-foreground bg-foreground text-background"
+                            : "border-border/75 bg-background/85 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+                        }`}
+                        aria-label={showArchived ? "隐藏归档" : "显示归档"}
+                        aria-pressed={showArchived}
+                        title={
+                          showArchived
+                            ? `隐藏归档（${archivedCount}）`
+                            : `显示归档（${archivedCount}）`
+                        }
+                        onClick={() => setShowArchived((value) => !value)}
+                      >
+                        {showArchived ? (
+                          <ArchiveRestore className="size-4" />
+                        ) : (
+                          <Archive className="size-4" />
+                        )}
+                        {archivedCount > 0 ? (
+                          <span
+                            className={`absolute -right-1 -top-1 rounded-full px-1 font-mono text-[9px] font-semibold tabular-nums ${
+                              showArchived
+                                ? "bg-background text-foreground ring-1 ring-border"
+                                : "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {archivedCount}
+                          </span>
+                        ) : null}
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">
+                      {showArchived ? "隐藏归档会话" : `显示归档会话 (${archivedCount})`}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
+              </div>
+
+              {/* Workspaces & Conversations Tree */}
+              <div ref={projectListRef} className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+                <div className="mb-1.5 flex items-center gap-1 px-1.5">
+                  <span className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-muted-foreground/75 uppercase">
+                    Workspaces
+                  </span>
+                  <span className="rounded-full bg-muted/80 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground tabular-nums">
+                    {projectList.length}
+                  </span>
+                  <div className="ml-auto flex items-center gap-0.5">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="grid size-6 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                          aria-label="工程排序规则"
+                          title={projectSort === "updated" ? "最近更新" : "创建时间"}
+                        >
+                          <ArrowUpDown className="size-3.5" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="min-w-36 rounded-xl">
+                        <DropdownMenuItem onSelect={() => setProjectSort("created")}>
+                          创建时间
+                          {projectSort === "created" ? <Check className="ms-auto size-3.5" /> : null}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setProjectSort("updated")}>
+                          最近更新
+                          {projectSort === "updated" ? <Check className="ms-auto size-3.5" /> : null}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <button
+                      type="button"
+                      className="grid size-6 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                      aria-label="新建工程"
+                      title="打开或添加工程"
+                      onClick={() => setNewProject(true)}
+                    >
+                      <FolderPlus className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+
                 {projectList.map((project) => {
                   const query = projectQueries.get(project.id);
-                  const projectSessions = query?.data ?? [];
+                  const projectSessionsList = query?.data ?? [];
                   const sessionGroups = groupProjectSessions(
-                    projectSessions,
+                    projectSessionsList,
                     sessionSort,
                     showArchived
                   );
                   const sessionDisplayTitles = numberedDuplicateTitles(
-                    projectSessions.filter((session) => session.kind === "terminal-chat")
+                    projectSessionsList.filter((session) => session.kind === "terminal-chat")
                   );
                   const selectingSessions = selectingProjectId === project.id;
+                  const isExpanded = expandedProjectIds.includes(project.id);
+                  const isCurrentProject = project.id === projectId;
+
                   return (
-                    <div key={project.id} className="mb-1" data-project-id={project.id}>
+                    <div key={project.id} className="mb-1.5" data-project-id={project.id}>
                       <div
-                        ref={project.id === projectId ? currentProjectRef : undefined}
-                        className={`project-row group flex w-full items-center gap-0.5 rounded-lg px-1 py-1 text-sm ${project.id === projectId ? "active font-medium" : ""}`}
+                        ref={isCurrentProject ? currentProjectRef : undefined}
+                        className={`project-row group flex w-full items-center gap-1 rounded-xl px-1.5 py-1.5 text-sm transition-colors ${
+                          isCurrentProject
+                            ? "is-current-project bg-background/85 font-medium text-foreground shadow-2xs ring-1 ring-border/70"
+                            : "text-foreground/85 hover:bg-muted/70"
+                        }`}
                       >
                         {renamingProjectId === project.id ? (
                           <Input
@@ -790,43 +872,52 @@ export function WorkspaceSidebar({
                           <>
                             <button
                               type="button"
-                              aria-label={
-                                expandedProjectIds.includes(project.id)
-                                  ? `折叠 ${project.name}`
-                                  : `展开 ${project.name}`
-                              }
-                              aria-expanded={expandedProjectIds.includes(project.id)}
+                              aria-label={isExpanded ? `折叠 ${project.name}` : `展开 ${project.name}`}
+                              aria-expanded={isExpanded}
                               aria-controls={`project-sessions-${project.id}`}
-                              className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                              className="grid size-6 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                               onClick={(event) => {
                                 event.stopPropagation();
                                 toggleProjectExpanded(project.id);
                               }}
                             >
-                              {expandedProjectIds.includes(project.id) ? (
-                                <ChevronDown className="size-3" />
+                              {isExpanded ? (
+                                <ChevronDown className="size-3.5" />
                               ) : (
-                                <ChevronRight className="size-3" />
+                                <ChevronRight className="size-3.5" />
                               )}
                             </button>
                             <button
                               type="button"
                               aria-label={project.name}
-                              title="打开工程对话"
+                              title={`${project.name}\n${project.displayPath}`}
                               onClick={() => openProject(project.id)}
                               onDoubleClick={(event) => {
                                 event.preventDefault();
                                 beginRenameProject(project);
                               }}
-                              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left"
+                              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-0.5 text-left"
                             >
-                              <Folder className="size-4 shrink-0 text-primary" />
-                              <span className="min-w-0 truncate">
-                                <span className="block truncate">
-                                  {project.pinnedAt ? "★ " : ""}
+                              <span
+                                className={`relative grid size-7 shrink-0 place-items-center rounded-lg font-mono text-[10.5px] font-bold tracking-tight transition-colors ${
+                                  isCurrentProject
+                                    ? "bg-foreground text-background"
+                                    : "bg-muted text-foreground/75 group-hover:bg-foreground/10"
+                                }`}
+                              >
+                                {workspaceMonogram(project.name)}
+                                {project.pinnedAt ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-amber-400 ring-2 ring-sidebar"
+                                  />
+                                ) : null}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[13px] font-medium leading-tight">
                                   {project.name}
                                 </span>
-                                <span className="block truncate text-[10px] font-normal text-muted-foreground">
+                                <span className="mt-0.5 block truncate font-mono text-[10px] font-normal text-muted-foreground/80">
                                   {formatCompactDateTime(
                                     projectSort === "updated"
                                       ? project.updatedAt
@@ -840,7 +931,9 @@ export function WorkspaceSidebar({
                         <button
                           type="button"
                           aria-label={project.pinnedAt ? "取消收藏" : "收藏工程"}
-                          className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className={`shrink-0 rounded-lg p-1 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground ${
+                            project.pinnedAt ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                          }`}
                           onClick={(event) => {
                             event.stopPropagation();
                             updateProject.mutate({
@@ -858,12 +951,12 @@ export function WorkspaceSidebar({
                             <button
                               type="button"
                               aria-label={`${project.name} 菜单`}
-                              className="shrink-0 rounded-md p-1 text-muted-foreground opacity-100 hover:bg-accent md:opacity-0 md:group-hover:opacity-100"
+                              className="shrink-0 rounded-lg p-1 text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground md:opacity-0 md:group-hover:opacity-100"
                             >
                               <MoreHorizontal className="size-3.5" />
                             </button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
+                          <DropdownMenuContent align="end" className="rounded-xl">
                             <DropdownMenuItem onSelect={() => openProject(project.id)}>
                               <Folder /> 打开项目
                             </DropdownMenuItem>
@@ -909,29 +1002,30 @@ export function WorkspaceSidebar({
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
-                      {expandedProjectIds.includes(project.id) && (
+
+                      {isExpanded && (
                         <div
                           id={`project-sessions-${project.id}`}
                           role="group"
-                          className="ml-4 mt-0.5 border-l border-border pl-1.5"
+                          className="ml-4 mt-1 border-l border-border/65 pl-2"
                           aria-label={`${project.name} 的会话`}
                         >
-                          <div className="mb-0.5 flex items-center justify-between gap-1 px-1">
+                          <div className="mb-1 flex items-center justify-between gap-1 px-1">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <button
                                   type="button"
-                                  className="flex h-8 min-w-0 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                                  className="flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10.5px] text-muted-foreground hover:bg-muted hover:text-foreground"
                                   aria-label="对话排序规则"
                                   title={sessionSort === "updated" ? "更新时间" : "创建时间"}
                                 >
-                                  <ArrowUpDown className="size-3.5 shrink-0" />
+                                  <ArrowUpDown className="size-3 shrink-0" />
                                   <span className="truncate">
                                     {sessionSort === "updated" ? "更新时间" : "创建时间"}
                                   </span>
                                 </button>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className="min-w-36">
+                              <DropdownMenuContent align="start" className="min-w-36 rounded-xl">
                                 <DropdownMenuItem onSelect={() => setSessionSort("created")}>
                                   创建时间
                                   {sessionSort === "created" ? (
@@ -948,9 +1042,9 @@ export function WorkspaceSidebar({
                             </DropdownMenu>
                             <button
                               type="button"
-                              className={`h-8 rounded-lg px-2.5 text-xs ${
+                              className={`h-6 rounded-md px-2 text-[11px] transition-colors ${
                                 selectingSessions
-                                  ? "bg-muted text-foreground"
+                                  ? "bg-foreground font-medium text-background"
                                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
                               }`}
                               aria-pressed={selectingSessions}
@@ -965,16 +1059,17 @@ export function WorkspaceSidebar({
                               {selectingSessions ? "完成" : "多选"}
                             </button>
                           </div>
+
                           {query?.isPending ? (
                             <p
                               role="status"
-                              className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground"
+                              className="flex items-center gap-2 px-2 py-3.5 text-xs text-muted-foreground"
                             >
                               <LoaderCircle className="size-3.5 animate-spin" /> 正在加载会话…
                             </p>
                           ) : null}
                           {query?.isError ? (
-                            <Alert className="rounded-lg px-2 py-1">
+                            <Alert className="rounded-xl px-2 py-1">
                               <AlertDescription className="flex items-center justify-between gap-1">
                                 <span>会话加载失败</span>
                                 <Button variant="ghost" onClick={() => void query.refetch()}>
@@ -983,20 +1078,24 @@ export function WorkspaceSidebar({
                               </AlertDescription>
                             </Alert>
                           ) : null}
+
                           {sessionGroups.map((group) => (
-                            <section key={group.key} className="mb-1">
-                              <div className="flex h-5 items-center px-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                            <section key={group.key} className="mb-1.5">
+                              <div className="flex h-5 items-center px-1.5 font-mono text-[9.5px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
                                 {group.label} · {group.items.length}
                               </div>
                               {group.items.map((s) => {
                                 const displayTitle = sessionDisplayTitles?.get(s.id) ?? s.title;
+                                const isActiveSession = s.id === sessionId;
                                 return (
                                   <div
                                     key={s.id}
-                                    ref={s.id === sessionId ? currentSessionRef : undefined}
-                                    className={`session-row group my-px flex min-h-8 w-full items-center gap-0.5 rounded-md px-1 py-0.5 text-xs ${
-                                      s.id === sessionId ? "active" : "text-muted-foreground"
-                                    } ${s.archivedAt ? "opacity-75" : ""}`}
+                                    ref={isActiveSession ? currentSessionRef : undefined}
+                                    className={`session-row group my-0.5 flex min-h-9 w-full items-center gap-1 rounded-xl px-1.5 py-1 text-xs transition-all ${
+                                      isActiveSession
+                                        ? "is-active-session bg-background font-medium text-foreground shadow-2xs ring-1 ring-border/80"
+                                        : "text-muted-foreground hover:bg-muted/75 hover:text-foreground"
+                                    } ${s.archivedAt ? "opacity-70" : ""}`}
                                     style={
                                       s.color
                                         ? {
@@ -1018,7 +1117,7 @@ export function WorkspaceSidebar({
                                     {(() => {
                                       const Icon = sessionIcon(s.icon);
                                       return Icon ? (
-                                        <Icon className="ml-1 size-3.5 shrink-0" />
+                                        <Icon className="ml-0.5 size-3.5 shrink-0" />
                                       ) : (
                                         <span
                                           title={
@@ -1032,16 +1131,16 @@ export function WorkspaceSidebar({
                                                     ? "任务未完成（已中断）"
                                                     : "空闲"
                                           }
-                                          className={`ml-1 size-1.5 shrink-0 rounded-full ${
+                                          className={`ml-0.5 size-1.5 shrink-0 rounded-full ${
                                             s.status === "running"
                                               ? "omni-pulse-dot bg-emerald-500 text-emerald-500"
                                               : s.status === "failed"
                                                 ? "bg-red-500"
                                                 : s.status === "cancelled"
-                                                  ? "bg-muted-foreground"
+                                                  ? "bg-muted-foreground/50"
                                                   : s.status === "interrupted"
                                                     ? "bg-amber-500"
-                                                    : "bg-border"
+                                                    : "bg-foreground/20"
                                           }`}
                                         />
                                       );
@@ -1093,20 +1192,22 @@ export function WorkspaceSidebar({
                                         onTouchEnd={cancelSessionLongPress}
                                         onTouchMove={cancelSessionLongPress}
                                         onTouchCancel={cancelSessionLongPress}
-                                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left"
+                                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-0.5 py-0.5 text-left"
                                       >
                                         <SessionIcon session={s} className="size-3.5" labelled />
                                         <span className="min-w-0 flex-1">
                                           <span className="flex items-center gap-1">
                                             {s.pinnedAt ? (
-                                              <Pin className="size-3 shrink-0 text-primary" />
+                                              <Pin className="size-3 shrink-0 text-foreground/70" />
                                             ) : null}
-                                            <span className="truncate">{displayTitle}</span>
-                                            {s.id === sessionId && sessionLoading && (
-                                              <LoaderCircle className="size-3 shrink-0 animate-spin text-primary" />
+                                            <span className="truncate text-[12.5px] leading-snug">
+                                              {displayTitle}
+                                            </span>
+                                            {isActiveSession && sessionLoading && (
+                                              <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
                                             )}
                                           </span>
-                                          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
+                                          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground/80">
                                             <span
                                               className="truncate font-mono"
                                               title={`${sessionSort === "created" ? "创建于" : "更新于"} ${formatDateTime(sessionListTime(s, sessionSort))}`}
@@ -1129,7 +1230,7 @@ export function WorkspaceSidebar({
                                         <DropdownMenuTrigger asChild>
                                           <button
                                             type="button"
-                                            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-100 hover:bg-accent hover:text-foreground md:opacity-0 md:group-hover:opacity-100"
+                                            className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground md:opacity-0 md:group-hover:opacity-100"
                                             aria-label={`${displayTitle} 的更多操作`}
                                           >
                                             <MoreHorizontal className="size-3.5" />
@@ -1137,7 +1238,7 @@ export function WorkspaceSidebar({
                                         </DropdownMenuTrigger>
                                         <DropdownMenuContent
                                           align="end"
-                                          className="w-48"
+                                          className="w-48 rounded-xl"
                                           onCloseAutoFocus={(event) => {
                                             if (renamingSessionId === s.id) {
                                               event.preventDefault();
@@ -1287,7 +1388,7 @@ export function WorkspaceSidebar({
                           ))}
                           {query?.isSuccess &&
                           sessionGroups.every((group) => group.items.length === 0) ? (
-                            <p className="px-3 py-6 text-center text-[11px] text-muted-foreground">
+                            <p className="px-3 py-5 text-center text-[11px] text-muted-foreground">
                               暂无会话
                             </p>
                           ) : null}
@@ -1297,9 +1398,10 @@ export function WorkspaceSidebar({
                   );
                 })}
               </div>
+
               {selectingProjectId ? (
-                <div className="shrink-0 border-t border-border bg-background px-2 py-2">
-                  <div className="flex items-center gap-1">
+                <div className="shrink-0 border-t border-border/70 bg-background/90 px-3 py-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       className="h-8 shrink-0 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1340,18 +1442,65 @@ export function WorkspaceSidebar({
                   </div>
                 </div>
               ) : null}
-              <div className="shrink-0 border-t border-border bg-background/60 p-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
-                <div className="mb-1 flex items-center gap-1">
-                  <div className="sidebar-status-strip min-w-0 flex-1" aria-label="工作台状态">
-                    <span title="运行中的 Session">
-                      <Activity className="size-3" />
-                      运行中 {activeRunsCount}
+
+              {/* Bottom Tactile Studio Utility Dock (3-Tile Grid + Single-Line Telemetry Footer) */}
+              <div className="shrink-0 border-t border-border/65 bg-sidebar/95 px-2.5 pt-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+                <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border/70 bg-muted/50 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setRunningCenterOpen(true)}
+                    className="group relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-all hover:bg-background hover:text-foreground hover:shadow-2xs"
+                  >
+                    <span className="relative">
+                      <Activity className="size-4" />
+                      {activeRunsCount > 0 ? (
+                        <span className="absolute -right-2.5 -top-1.5 rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-bold leading-3.5 text-white tabular-nums">
+                          {activeRunsCount}
+                        </span>
+                      ) : null}
                     </span>
-                    <span title="待审批">
-                      <ShieldQuestion className="size-3" />
-                      待审批 {pendingApprovalCount}
+                    <span>运行中心</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProviderManager(true)}
+                    aria-label="供应商"
+                    className="group relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-all hover:bg-background hover:text-foreground hover:shadow-2xs"
+                  >
+                    <span className="relative">
+                      <KeyRound className="size-4" />
+                      {providersCount > 0 ? (
+                        <span className="absolute -right-2.5 -top-1.5 rounded-full bg-foreground/10 px-1 font-mono text-[9px] font-semibold leading-3.5 text-foreground tabular-nums">
+                          {providersCount}
+                        </span>
+                      ) : null}
                     </span>
+                    <span>供应商</span>
+                  </button>
+                  <SettingsToolsMenu
+                    projectId={projectId}
+                    setTaskBoardOpen={setTaskBoardOpen}
+                    setKnowledgeOpen={setKnowledgeOpen}
+                    setSkillsOpen={setSkillsOpen}
+                    setScheduleOpen={setScheduleOpen}
+                    setApprovalOpen={setApprovalOpen}
+                    setSettingsOpen={setSettingsOpen}
+                  >
+                    <button
+                      type="button"
+                      className="group flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-all hover:bg-background hover:text-foreground hover:shadow-2xs"
+                    >
+                      <Settings className="size-4" />
+                      <span>系统设置</span>
+                    </button>
+                  </SettingsToolsMenu>
+                </div>
+
+                {/* Single-line Live Status + Locate + Version Footer */}
+                <div className="mt-2 flex items-center justify-between gap-1.5 px-1 text-[11px] text-muted-foreground">
+                  <div className="flex min-w-0 items-center gap-1.5">
                     <span
+                      className="inline-flex items-center gap-1.5 truncate font-mono text-[10.5px]"
                       title={
                         connection === "connected"
                           ? "服务已连接"
@@ -1363,77 +1512,49 @@ export function WorkspaceSidebar({
                       }
                     >
                       {connection === "connected" ? (
-                        <Wifi className="size-3 text-emerald-500" />
+                        <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
                       ) : connection === "disconnected" ? (
-                        <WifiOff className="size-3 text-red-500" />
+                        <WifiOff className="size-3 shrink-0 text-red-500" />
                       ) : (
-                        <LoaderCircle className="size-3 animate-spin text-amber-500" />
+                        <LoaderCircle className="size-3 shrink-0 animate-spin text-amber-500" />
                       )}
-                      {connection === "connected"
-                        ? "已连接"
-                        : connection === "reconnecting"
-                          ? "重连中"
-                          : connection === "connecting"
-                            ? "连接中"
-                            : "已断开"}
+                      <span>
+                        {connection === "connected"
+                          ? "在线"
+                          : connection === "reconnecting"
+                            ? "重连中"
+                            : connection === "connecting"
+                              ? "连接中"
+                              : "离线"}
+                      </span>
                     </span>
+                    {pendingApprovalCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setApprovalOpen(true)}
+                        className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                        title="待审批"
+                      >
+                        <ShieldQuestion className="size-3" />
+                        {pendingApprovalCount}
+                      </button>
+                    ) : null}
                   </div>
-                  {locateCurrentProjectButton}
+                  <div className="flex shrink-0 items-center gap-1">
+                    {locateCurrentProjectButton}
+                    {host ? (
+                      <button
+                        type="button"
+                        className="rounded-lg px-1.5 py-1 font-mono text-[10.5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        title="检查更新"
+                        aria-label={`检查更新 v${host.app.version}`}
+                        onClick={() => requestSystemUpdateCheck()}
+                      >
+                        v{host.app.version}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="sidebar-tools">
-                  <button
-                    type="button"
-                    onClick={() => setRunningCenterOpen(true)}
-                    className="sidebar-action"
-                  >
-                    <Activity />
-                    运行中心
-                    <span className="ml-auto rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                      {activeRunsCount}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProviderManager(true)}
-                    className="sidebar-action"
-                    aria-label="供应商"
-                  >
-                    <KeyRound />
-                    供应商
-                    <span className="ml-auto flex shrink-0 items-center gap-2">
-                      <ClientIcon client="codex" labelled />
-                      <ClientIcon client="claude-code" labelled />
-                      <span className="text-[10px] text-muted-foreground">{providersCount}</span>
-                    </span>
-                  </button>
-                  <SettingsToolsMenu
-                    projectId={projectId}
-                    setTaskBoardOpen={setTaskBoardOpen}
-                    setKnowledgeOpen={setKnowledgeOpen}
-                    setSkillsOpen={setSkillsOpen}
-                    setScheduleOpen={setScheduleOpen}
-                    setApprovalOpen={setApprovalOpen}
-                    setSettingsOpen={setSettingsOpen}
-                  >
-                    <button type="button" className="sidebar-action">
-                      <Settings />
-                      系统设置
-                      <ChevronRight className="ml-auto size-4 text-muted-foreground" />
-                    </button>
-                  </SettingsToolsMenu>
-                </div>
-                {host ? (
-                  <button
-                    type="button"
-                    className="sidebar-host"
-                    title="检查更新"
-                    aria-label={`检查更新 v${host.app.version}`}
-                    onClick={() => requestSystemUpdateCheck()}
-                  >
-                    <span title={`版本 v${host.app.version}`}>v{host.app.version}</span>
-                    <span>检查更新</span>
-                  </button>
-                ) : null}
               </div>
             </>
           )}

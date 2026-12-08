@@ -3141,6 +3141,8 @@ export function Workspace() {
                     sendNotice={sendNotice}
                     activeProject={activeProject}
                     enhanceNonce={enhanceNonce}
+                    hasConversation={timelineHasConversation(events)}
+                    continuationOpen={Boolean(continuation)}
                   />
                 </ChatPreviewProvider>
               )}
@@ -3235,27 +3237,32 @@ export function Workspace() {
           </>
         ) : (
           <>
-            <header className="workspace-header flex shrink-0 flex-wrap items-center gap-3 px-3 py-1.5 sm:px-5 xl:flex-nowrap xl:py-0">
-              {(!sidebar || isMobile) && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 shrink-0"
-                  aria-label="打开项目侧栏"
-                  onClick={() => setSidebar(true)}
-                >
-                  <Menu className="size-4" />
-                </Button>
-              )}
-              <div className="min-w-0 flex-1">
-                <h1 className="text-sm font-semibold tracking-tight">Codex Omni</h1>
-                <p className="text-[11px] text-muted-foreground">选择对话，继续工作</p>
+            <header className="workspace-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/55 px-3 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2">
+                {(!sidebar || isMobile) && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 shrink-0 rounded-full"
+                    aria-label="打开项目侧栏"
+                    onClick={() => setSidebar(true)}
+                  >
+                    <Menu className="size-4" />
+                  </Button>
+                )}
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                  <span className="size-1.5 rounded-full bg-foreground/75" aria-hidden="true" />
+                  CODEX OMNI
+                  <span className="hidden text-muted-foreground/50 sm:inline">/ STUDIO</span>
+                </span>
               </div>
-              <ThemeSwitch />
-              <HostResourceStatus
-                host={runtime.data?.host}
-                className="w-full xl:order-none xl:w-auto"
-              />
+              <div className="flex shrink-0 items-center gap-1.5">
+                <HostResourceStatus
+                  host={runtime.data?.host}
+                  className="hidden h-7 rounded-full border border-border/70 bg-muted/40 px-2.5 sm:inline-flex"
+                />
+                <ThemeSwitch />
+              </div>
             </header>
             {projectId && projects.isPending ? (
               <div
@@ -3268,6 +3275,13 @@ export function Workspace() {
               <WorkspaceHome
                 projects={projectList}
                 projectsPending={projects.isPending}
+                host={runtime.data?.host}
+                activeRunsCount={activeRuns.data?.length ?? 0}
+                providersCount={providers.data?.length ?? 0}
+                onOpenPalette={() => setPaletteOpen(true)}
+                onOpenRunningCenter={() => setRunningCenterOpen(true)}
+                onOpenProviders={() => setProviderManager(true)}
+                onOpenSettings={() => navigate(settingsPath())}
                 onNewProject={() => setNewProject(true)}
                 onOpenProject={(id) => {
                   openWorkspace(id, "", false, "chat");

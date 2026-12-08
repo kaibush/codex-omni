@@ -730,10 +730,10 @@ export function WorkspaceTimeline({
                 />
               </TimelineErrorBoundary>
             ) : !activeSession ? (
-              <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-hidden rounded-3xl border border-border/60 bg-card/45 px-4 py-10 sm:px-8 sm:py-14">
+              <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:px-8 sm:py-14">
                 <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
                 <div className="relative z-[1] text-center">
-                  <p className="font-mono text-[11px] font-medium tracking-[0.22em] text-primary uppercase">
+                  <p className="font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
                     WORKSPACE SESSIONS
                   </p>
                   <h2 className="studio-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
@@ -751,7 +751,7 @@ export function WorkspaceTimeline({
                       <MagneticPull>
                         <Button
                           size="lg"
-                          className="omni-shimmer-btn rounded-xl px-5"
+                          className="omni-shimmer-btn rounded-full px-5"
                           onClick={() => onOpenSession(latestSession.id)}
                           disabled={startSessionPending}
                         >
@@ -767,7 +767,7 @@ export function WorkspaceTimeline({
                     <MagneticPull>
                       <Button
                         size="lg"
-                        className={latestSession ? "rounded-xl px-4" : "omni-shimmer-btn rounded-xl px-5"}
+                        className={latestSession ? "rounded-full px-4" : "omni-shimmer-btn rounded-full px-5"}
                         variant={latestSession ? "outline" : "default"}
                         onClick={beginNewSession}
                         disabled={startSessionPending}
@@ -777,7 +777,7 @@ export function WorkspaceTimeline({
                       </Button>
                     </MagneticPull>
                     {onShowRecent ? (
-                      <Button variant="ghost" size="lg" className="rounded-xl px-4" onClick={onShowRecent}>
+                      <Button variant="ghost" size="lg" className="rounded-full px-4" onClick={onShowRecent}>
                         <History className="size-4" />
                         全部最近对话
                       </Button>
@@ -786,33 +786,33 @@ export function WorkspaceTimeline({
                 </div>
                 {sessionsPending ? (
                   <div className="relative z-[1] flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                    <LoaderCircle className="size-4 animate-spin text-primary" />
+                    <LoaderCircle className="size-4 animate-spin" />
                     正在读取对话
                   </div>
                 ) : recentSessions.length ? (
-                  <div className="relative z-[1] space-y-2.5">
+                  <div className="relative z-[1] space-y-2">
                     <div className="flex items-center justify-between px-1">
-                      <p className="font-mono text-[11px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+                      <p className="font-mono text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
                         RECENT · {recentSessions.length}
                       </p>
                     </div>
                     {recentSessions.map((session) => (
                       <SpotlightCard
                         key={session.id}
-                        className="group rounded-2xl border border-border/80 bg-card/85 shadow-xs backdrop-blur-sm hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/10"
+                        className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
                       >
                         <button
                           type="button"
                           onClick={() => onOpenSession(session.id)}
-                          className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left"
+                          className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
                         >
-                          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-background text-primary shadow-xs">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/55 text-foreground">
                             <SessionIcon session={session} labelled />
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex min-w-0 items-center gap-1.5">
                               {session.pinnedAt ? (
-                                <Pin className="size-3 shrink-0 text-primary" />
+                                <Pin className="size-3 shrink-0 text-foreground/70" />
                               ) : null}
                               <span className="truncate text-sm font-semibold text-foreground">
                                 {session.title}
@@ -827,7 +827,7 @@ export function WorkspaceTimeline({
                                 .join(" · ")}
                             </span>
                           </span>
-                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-1 group-hover:text-primary" />
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
                         </button>
                       </SpotlightCard>
                     ))}
@@ -835,11 +835,11 @@ export function WorkspaceTimeline({
                 ) : null}
               </div>
             ) : (
-              <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/60 bg-card/45 px-4 py-10 sm:min-h-[55vh] sm:px-8">
+              <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:min-h-[55vh] sm:px-8">
                 <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
                 <div className="relative z-[1] mx-auto w-full max-w-2xl text-center">
-                  <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 font-mono text-[11px] font-medium tracking-[0.16em] text-primary uppercase">
-                    <span className="omni-pulse-dot size-1.5 rounded-full bg-primary" />
+                  <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/85 px-3 py-1 font-mono text-[10.5px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
                     OMNI STUDIO · READY
                   </div>
                   <h2 className="studio-display mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
@@ -848,11 +848,11 @@ export function WorkspaceTimeline({
                   <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
                     实时呈现思考过程、命令执行流与代码改动，完成后自动折叠不占屏。
                   </p>
-                  <div className="mt-7 grid gap-3 text-left sm:grid-cols-2">
+                  <div className="mt-7 grid gap-2.5 text-left sm:grid-cols-2">
                     {QUICK_START_PROMPTS.map(({ icon: Icon, title, description, prompt }, idx) => (
                       <SpotlightCard
                         key={title}
-                        className="group rounded-2xl border border-border/80 bg-card/85 shadow-xs backdrop-blur-sm hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/10"
+                        className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
                       >
                         <button
                           type="button"
@@ -862,7 +862,7 @@ export function WorkspaceTimeline({
                           }}
                           className="flex h-full w-full items-start gap-3.5 p-4 text-left"
                         >
-                          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-background text-primary shadow-xs transition-all duration-200 group-hover:scale-105 group-hover:border-primary/40 group-hover:bg-primary/15">
+                          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/60 text-foreground transition-colors duration-150 group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
                             <Icon className="size-4" />
                           </span>
                           <span className="min-w-0 flex-1">
@@ -872,7 +872,7 @@ export function WorkspaceTimeline({
                               </span>
                               <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground/60">
                                 0{idx + 1}
-                                <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                                <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
                               </span>
                             </span>
                             <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
