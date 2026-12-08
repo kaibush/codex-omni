@@ -10,7 +10,6 @@ import {
   Files,
   GitCompare,
   GitFork,
-  LoaderCircle,
   Menu,
   MessageSquareText,
   MoreHorizontal,
@@ -181,22 +180,25 @@ export function WorkspaceHeader({
                 )}
                 {runState && (
                   <span
-                    className={`hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium sm:inline-flex ${
+                    className={`hidden shrink-0 items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[10px] font-medium sm:inline-flex ${
                       runState.reconnecting
-                        ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                        ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                         : runState.status === "running"
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                           : runState.status === "completed"
-                            ? "bg-muted text-muted-foreground"
+                            ? "border-border/70 bg-muted/80 text-muted-foreground"
                             : runState.status === "cancelled"
-                              ? "bg-muted text-muted-foreground"
+                              ? "border-border/70 bg-muted/80 text-muted-foreground"
                               : runState.status === "interrupted"
-                                ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                                : "bg-destructive/10 text-destructive"
+                                ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                : "border-destructive/25 bg-destructive/10 text-destructive"
                     }`}
                   >
                     {runState.status === "running" && (
-                      <LoaderCircle className="size-3 animate-spin" />
+                      <span
+                        aria-hidden="true"
+                        className="omni-pulse-dot size-1.5 rounded-full bg-current"
+                      />
                     )}
                     {runState.reconnecting
                       ? `重连中 ${runState.reconnecting.attempt}/${runState.reconnecting.maxAttempts}`

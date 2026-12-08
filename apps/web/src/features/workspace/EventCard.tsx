@@ -1,6 +1,7 @@
 import { ApprovalPrompt, type ApprovalHandler } from "./ApprovalPrompt";
 import { clientName, type ClientType } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
+import { BorderBeam } from "@/components/ui/motion-primitives";
 import {
   Children,
   isValidElement,
@@ -883,6 +884,7 @@ function ReasoningCard({
       data-streaming={isStreaming ? "1" : "0"}
       className={`event-card event-card-bot reasoning-card${isStreaming ? " is-streaming" : ""}${highlightClass}`}
     >
+      <BorderBeam active={isStreaming} duration={4} />
       <button type="button" className="event-title reasoning-head w-full min-w-0" onClick={toggle}>
         <CollapseIcon open={open} />
         <span className={`reasoning-brain${isStreaming ? " is-streaming" : ""}`}>

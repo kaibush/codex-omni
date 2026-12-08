@@ -1034,7 +1034,7 @@ export function WorkspaceSidebar({
                                           }
                                           className={`ml-1 size-1.5 shrink-0 rounded-full ${
                                             s.status === "running"
-                                              ? "animate-pulse bg-emerald-500"
+                                              ? "omni-pulse-dot bg-emerald-500 text-emerald-500"
                                               : s.status === "failed"
                                                 ? "bg-red-500"
                                                 : s.status === "cancelled"

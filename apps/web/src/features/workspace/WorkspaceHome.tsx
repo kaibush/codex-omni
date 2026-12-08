@@ -12,6 +12,11 @@ import {
 import { SessionIcon } from "@/components/SessionIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  AuroraGridBackdrop,
+  SplitTextReveal,
+  SpotlightCard
+} from "@/components/ui/motion-primitives";
 import { api } from "@/lib/api";
 import { formatCompactDateTime, formatDateTime } from "@/lib/utils";
 import type { Project, RecentRun } from "@/types";
@@ -53,16 +58,17 @@ export function WorkspaceHome({
 
   return (
     <section
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-8"
+      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-8 sm:py-8"
       aria-labelledby="workspace-home-title"
     >
-      <div className="mx-auto w-full max-w-3xl">
+      <AuroraGridBackdrop tone="subtle" />
+      <div className="relative z-[1] mx-auto w-full max-w-3xl">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
-            <h2 id="workspace-home-title" className="text-lg font-semibold">
-              最近对话
+            <h2 id="workspace-home-title" className="text-lg font-semibold tracking-tight">
+              <SplitTextReveal text="最近对话" delayStepMs={28} />
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">选择一个对话继续。</p>
+            <p className="mt-1 text-sm text-muted-foreground">选择一个对话继续，或打开新工程。</p>
           </div>
           <Button variant="outline" className="h-8 shrink-0 rounded-lg" onClick={onNewProject}>
             <FolderPlus className="size-4" />
@@ -112,23 +118,27 @@ export function WorkspaceHome({
                   : "打开工程后即可开始对话。"}
             </p>
             {projects.length > 0 && (
-              <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
+              <div className="mt-5 grid gap-2.5 text-left sm:grid-cols-2">
                 {projects.map((project) => (
-                  <button
+                  <SpotlightCard
                     key={project.id}
-                    type="button"
-                    onClick={() => onOpenProject(project.id)}
-                    className="flex min-w-0 items-center gap-2 rounded-lg border border-border px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="group rounded-xl border border-border/80 bg-background/80 hover:-translate-y-0.5 hover:shadow-md hover:shadow-primary/5"
                   >
-                    <Folder className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm">{project.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {project.displayPath}
+                    <button
+                      type="button"
+                      onClick={() => onOpenProject(project.id)}
+                      className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Folder className="size-4 shrink-0 text-primary" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{project.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {project.displayPath}
+                        </span>
                       </span>
-                    </span>
-                    <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-                  </button>
+                      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" />
+                    </button>
+                  </SpotlightCard>
                 ))}
               </div>
             )}
@@ -139,7 +149,7 @@ export function WorkspaceHome({
           </p>
         ) : (
           <ul
-            className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+            className="divide-y divide-border/80 overflow-hidden rounded-xl border border-border/80 bg-card/90 shadow-xs backdrop-blur-xs"
             aria-label="最近对话列表"
           >
             {visible.map((session) => (
@@ -148,13 +158,13 @@ export function WorkspaceHome({
                   type="button"
                   onClick={() => onOpenSession(session)}
                   title={`${session.sessionTitle} · ${session.projectName}`}
-                  className="flex w-full min-w-0 items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
+                  className="group flex w-full min-w-0 items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
                 >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/60 bg-background/80 shadow-xs">
                     <SessionIcon session={session} className="size-4" labelled />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
+                    <span className="block truncate text-sm font-medium transition-colors group-hover:text-primary">
                       {session.sessionTitle}
                     </span>
                     <span className="mt-1 block truncate text-xs text-muted-foreground">

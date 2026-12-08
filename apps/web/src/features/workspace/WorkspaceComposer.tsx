@@ -33,6 +33,7 @@ import {
   X
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BorderBeam } from "@/components/ui/motion-primitives";
 import { api } from "@/lib/api";
 import {
   Select,
@@ -268,7 +269,7 @@ export function WorkspaceComposer({
       >
         <div className={COMPOSER_WIDTH_CLASS}>
           <div
-            className={COMPOSER_SHELL_CLASS}
+            className={`${COMPOSER_SHELL_CLASS}${runState?.status === "running" ? " is-running" : ""}`}
             data-drop={dragActive ? "true" : "false"}
             onDragEnter={(event) => {
               if (!event.dataTransfer.types.includes("Files")) return;
@@ -291,6 +292,7 @@ export function WorkspaceComposer({
               void addAttachments(filesFromDataTransfer(event.dataTransfer));
             }}
           >
+            <BorderBeam active={runState?.status === "running"} duration={4.5} />
             {queuedTurns.length > 0 && (
               <QueuedTurnsPanel
                 items={queuedTurns}
@@ -748,7 +750,7 @@ export function WorkspaceComposer({
                     >
                       <Button
                         size="icon"
-                        className="size-8 rounded-lg"
+                        className="omni-shimmer-btn size-8 rounded-lg"
                         onClick={send}
                         disabled={Boolean(blockReason)}
                         aria-label={blockReason ?? sendLabel}

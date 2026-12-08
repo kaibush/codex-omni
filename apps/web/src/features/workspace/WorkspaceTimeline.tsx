@@ -11,17 +11,28 @@ import {
 } from "react";
 import {
   ArrowDown,
+  ArrowUpRight,
+  Bug,
+  ChevronRight,
   CircleAlert,
   Clock3,
+  Compass,
   History,
   LoaderCircle,
   MessageSquarePlus,
   MessageSquareText,
   Pin,
-  TerminalSquare
+  ShieldCheck,
+  TerminalSquare,
+  TestTube2
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AuroraGridBackdrop,
+  SplitTextReveal,
+  SpotlightCard
+} from "@/components/ui/motion-primitives";
 import { SessionIcon } from "@/components/SessionIcon";
 import {
   liveFollowActionFromScroll,
@@ -48,6 +59,33 @@ import {
   TIMELINE_VIEW_OPTIONS,
   type TimelineView
 } from "@/lib/timeline";
+
+const QUICK_START_PROMPTS = [
+  {
+    icon: Compass,
+    title: "梳理工程架构",
+    description: "概览目录结构、核心入口与模块边界",
+    prompt: "请先梳理当前工程的目录结构、核心启动入口和主要模块职责，用清晰的结构总结。"
+  },
+  {
+    icon: Bug,
+    title: "排查定位问题",
+    description: "结合日志与代码链路定位根因并修复",
+    prompt: "帮我排查下面这个问题，先定位根因再给出最小可验证的修复方案："
+  },
+  {
+    icon: ShieldCheck,
+    title: "审查近期改动",
+    description: "检查 Git 变更中的边界风险与改进建议",
+    prompt: "请查看当前 Git 工作区和最近提交的改动，按严重程度列出潜在 Bug、边界遗漏和可优化点。"
+  },
+  {
+    icon: TestTube2,
+    title: "补齐自动化测试",
+    description: "覆盖关键路径与异常分支并运行验证",
+    prompt: "请检查当前工程的测试覆盖情况，为核心逻辑补充关键边界测试用例并运行验证。"
+  }
+];
 
 function useAutoHide(timeoutMs = 1800) {
   const [visible, setVisible] = useState(true);
@@ -420,10 +458,10 @@ export function WorkspaceTimeline({
         <Button
           type="button"
           variant="outline"
-          className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"
+          className="omni-glass-surface absolute bottom-4 left-1/2 z-20 h-8 -translate-x-1/2 rounded-lg px-3 text-xs font-medium transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
           onClick={resumeLiveTimeline}
         >
-          <ArrowDown className="size-4" />
+          <ArrowDown className="size-3.5 text-primary" />
           {hasDeferredLiveEvents ? "有新消息" : "返回最新"}
         </Button>
       ) : null}
@@ -693,22 +731,26 @@ export function WorkspaceTimeline({
                 />
               </TimelineErrorBoundary>
             ) : !activeSession ? (
-              <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-1 py-8 sm:py-12">
-                <div className="text-center">
-                  <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-card shadow-sm">
-                    <MessageSquareText className="size-6 text-muted-foreground" />
+              <div className="relative mx-auto flex w-full max-w-xl flex-col gap-5 overflow-hidden rounded-2xl px-2 py-8 sm:px-4 sm:py-12">
+                <AuroraGridBackdrop tone="subtle" className="rounded-2xl" />
+                <div className="relative z-[1] text-center">
+                  <span className="mx-auto grid size-14 place-items-center rounded-2xl border border-border/80 bg-card/90 shadow-md shadow-primary/10 backdrop-blur-sm">
+                    <MessageSquareText className="size-6 text-primary" />
                   </span>
-                  <h2 className="mt-4 font-semibold">选择对话</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <h2 className="mt-4 text-lg font-semibold tracking-tight">
+                    <SplitTextReveal text="选择对话" delayStepMs={28} />
+                  </h2>
+                  <p className="mt-1.5 text-sm text-muted-foreground">
                     {sessionsPending
                       ? "正在读取这个工程的对话。"
                       : latestSession
-                        ? "打开最近对话，或从下面的列表里选择。"
+                        ? "打开最近对话，或从下面的列表里继续。"
                         : "这个工程还没有对话，先新建一个。"}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                     {latestSession ? (
                       <Button
+                        className="omni-shimmer-btn rounded-lg"
                         onClick={() => onOpenSession(latestSession.id)}
                         disabled={startSessionPending}
                       >
@@ -721,6 +763,7 @@ export function WorkspaceTimeline({
                       </Button>
                     ) : null}
                     <Button
+                      className={latestSession ? "rounded-lg" : "omni-shimmer-btn rounded-lg"}
                       variant={latestSession ? "outline" : "default"}
                       onClick={beginNewSession}
                       disabled={startSessionPending}
@@ -729,7 +772,7 @@ export function WorkspaceTimeline({
                       新建对话
                     </Button>
                     {onShowRecent ? (
-                      <Button variant="outline" onClick={onShowRecent}>
+                      <Button variant="outline" className="rounded-lg" onClick={onShowRecent}>
                         <History className="size-4" />
                         全部最近对话
                       </Button>
@@ -737,56 +780,96 @@ export function WorkspaceTimeline({
                   </div>
                 </div>
                 {sessionsPending ? (
-                  <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                    <LoaderCircle className="size-4 animate-spin" />
+                  <div className="relative z-[1] flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                    <LoaderCircle className="size-4 animate-spin text-primary" />
                     正在读取对话
                   </div>
                 ) : recentSessions.length ? (
-                  <div className="space-y-2">
-                    <p className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  <div className="relative z-[1] space-y-2">
+                    <p className="px-1 text-xs font-medium tracking-wider text-muted-foreground uppercase">
                       最近对话
                     </p>
                     {recentSessions.map((session) => (
-                      <button
+                      <SpotlightCard
                         key={session.id}
-                        type="button"
-                        onClick={() => onOpenSession(session.id)}
-                        className="flex w-full items-start gap-3 rounded-xl border border-border bg-card px-3 py-3 text-left transition hover:bg-muted"
+                        className="group rounded-xl border border-border/80 bg-card/90 shadow-xs backdrop-blur-xs hover:-translate-y-0.5 hover:shadow-md hover:shadow-primary/5"
                       >
-                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-background text-primary shadow-sm">
-                          <SessionIcon session={session} labelled />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex min-w-0 items-center gap-1">
-                            {session.pinnedAt ? (
-                              <Pin className="size-3 shrink-0 text-primary" />
-                            ) : null}
-                            <span className="truncate text-sm font-medium">{session.title}</span>
+                        <button
+                          type="button"
+                          onClick={() => onOpenSession(session.id)}
+                          className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                        >
+                          <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/70 bg-background text-primary shadow-xs">
+                            <SessionIcon session={session} labelled />
                           </span>
-                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                            {[
-                              formatCompactDateTime(session.lastMessageAt ?? session.updatedAt),
-                              session.providerId ? providerNames.get(session.providerId) : null
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
+                          <span className="min-w-0 flex-1">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {session.pinnedAt ? (
+                                <Pin className="size-3 shrink-0 text-primary" />
+                              ) : null}
+                              <span className="truncate text-sm font-medium text-foreground">
+                                {session.title}
+                              </span>
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                              {[
+                                formatCompactDateTime(session.lastMessageAt ?? session.updatedAt),
+                                session.providerId ? providerNames.get(session.providerId) : null
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
                           </span>
-                        </span>
-                      </button>
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" />
+                        </button>
+                      </SpotlightCard>
                     ))}
                   </div>
                 ) : null}
               </div>
             ) : (
-              <div className="grid min-h-[45dvh] place-items-center px-4 text-center sm:min-h-[55vh]">
-                <div>
-                  <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-card shadow-sm">
-                    <TerminalSquare className="size-6 text-muted-foreground" />
+              <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-2xl px-3 py-8 sm:min-h-[55vh] sm:px-6">
+                <AuroraGridBackdrop tone="subtle" className="rounded-2xl" />
+                <div className="relative z-[1] mx-auto w-full max-w-xl text-center">
+                  <span className="mx-auto grid size-14 place-items-center rounded-2xl border border-border/80 bg-card/90 shadow-md shadow-primary/10 backdrop-blur-sm">
+                    <TerminalSquare className="size-6 text-primary" />
                   </span>
-                  <h2 className="mt-4 font-semibold">开始处理这个工程</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    询问代码、运行工具、编辑文件，事件会实时呈现在这里。
+                  <h2 className="mt-4 text-lg font-semibold tracking-tight">
+                    <SplitTextReveal text="开始处理这个工程" delayStepMs={22} />
+                  </h2>
+                  <p className="mt-1.5 text-sm text-muted-foreground">
+                    询问代码、实时查看思考过程、运行工具与编辑文件。
                   </p>
+                  <div className="mt-6 grid gap-2.5 text-left sm:grid-cols-2">
+                    {QUICK_START_PROMPTS.map(({ icon: Icon, title, description, prompt }) => (
+                      <SpotlightCard
+                        key={title}
+                        className="group rounded-xl border border-border/80 bg-card/90 shadow-xs backdrop-blur-xs hover:-translate-y-0.5 hover:shadow-md hover:shadow-primary/5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInput(prompt);
+                            requestAnimationFrame(() => inputRef.current?.focus());
+                          }}
+                          className="flex h-full w-full items-start gap-3 p-3.5 text-left"
+                        >
+                          <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border border-border/70 bg-background text-primary shadow-xs transition-colors group-hover:border-primary/30 group-hover:bg-primary/10">
+                            <Icon className="size-4" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center justify-between gap-1 text-sm font-medium text-foreground">
+                              <span className="truncate">{title}</span>
+                              <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                            </span>
+                            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                              {description}
+                            </span>
+                          </span>
+                        </button>
+                      </SpotlightCard>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
