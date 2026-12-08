@@ -1,7 +1,7 @@
 import { ApprovalPrompt, type ApprovalHandler } from "./ApprovalPrompt";
 import { clientName, type ClientType } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
-import { BorderBeam } from "@/components/ui/motion-primitives";
+import { KokonutWaveText } from "@/components/ui/motion-primitives";
 import {
   Children,
   isValidElement,
@@ -861,18 +861,19 @@ function ReasoningCard({
     <article
       data-message-id={item.id}
       data-streaming={isStreaming ? "1" : "0"}
-      className={`event-card event-card-bot exec-rail-card reasoning-card${isStreaming ? " is-streaming" : ""}${highlightClass}`}
+      className={`event-card event-card-bot timeline-stream-row exec-rail-card reasoning-card${isStreaming ? " is-streaming" : ""}${highlightClass}`}
     >
-      <BorderBeam active={isStreaming} duration={4} />
       <button type="button" className="event-title reasoning-head w-full min-w-0" onClick={toggle}>
         <CollapseIcon open={open} />
         <span className={`reasoning-brain${isStreaming ? " is-streaming" : ""}`}>
           <Brain className="size-3.5" />
         </span>
         <span className="flex min-w-0 items-center gap-2 truncate">
-          <span className={isStreaming ? "omni-shimmer font-medium" : "font-medium"}>
-            {isStreaming ? "正在思考…" : "Thinking"}
-          </span>
+          {isStreaming ? (
+            <KokonutWaveText text="正在思考…" className="font-medium text-foreground" />
+          ) : (
+            <span className="font-medium">Thinking</span>
+          )}
           <span className="font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
             {groupedCount > 1 ? `${groupedCount} 段 · ` : ""}
             {charCount.toLocaleString()} 字
@@ -884,7 +885,7 @@ function ReasoningCard({
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {item.createdAt ? <EventTime value={item.createdAt} /> : null}
           {isStreaming ? (
-            <LoaderCircle className="size-3.5 animate-spin text-primary" />
+            <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
           ) : null}
         </span>
       </button>
@@ -1095,9 +1096,8 @@ function ActivityRailCard({
     <article
       data-message-id={item.id}
       data-streaming={isStreaming ? "1" : "0"}
-      className={`event-card event-card-bot exec-rail-card activity-rail-card compact${isStreaming ? " is-streaming" : ""}${hasFailed ? " is-failed" : ""}${highlightClass}`}
+      className={`event-card event-card-bot timeline-stream-row exec-rail-card activity-rail-card compact${isStreaming ? " is-streaming" : ""}${hasFailed ? " is-failed" : ""}${highlightClass}`}
     >
-      <BorderBeam active={isStreaming} duration={4.5} />
       <button
         type="button"
         className="event-title exec-rail-head w-full min-w-0"
@@ -1110,16 +1110,18 @@ function ActivityRailCard({
         <CollapseIcon open={open} />
         <span className={`exec-rail-icon${isStreaming ? " is-streaming" : ""}`}>
           {isStreaming ? (
-            <LoaderCircle className="size-3.5 animate-spin text-primary" />
+            <LoaderCircle className="size-3.5 animate-spin text-foreground" />
           ) : hasFailed ? (
             <CircleAlert className="size-3.5 text-destructive" />
           ) : (
             <Wrench className="size-3.5" />
           )}
         </span>
-        <span className={isStreaming ? "omni-shimmer shrink-0 font-medium" : "shrink-0 font-medium"}>
-          执行过程
-        </span>
+        {isStreaming ? (
+          <KokonutWaveText text="执行过程" className="shrink-0 font-medium text-foreground" />
+        ) : (
+          <span className="shrink-0 font-medium">执行过程</span>
+        )}
         <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
           {toolCount ? `${toolCount} 个工具` : ""}
           {toolCount && fileCount ? " · " : ""}
@@ -1447,7 +1449,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact notice-card${failed ? " is-error" : ""}${highlightClass}`}
+        className={`event-card event-card-bot timeline-stream-row compact notice-card${failed ? " is-error" : ""}${highlightClass}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1491,7 +1493,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact${highlightClass}`}
+        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1525,7 +1527,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact${highlightClass}`}
+        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1560,7 +1562,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact notice-card${highlightClass}`}
+        className={`event-card event-card-bot timeline-stream-row compact notice-card${highlightClass}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1583,7 +1585,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact${highlightClass}`}
+        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1615,7 +1617,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact${highlightClass}`}
+        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1694,14 +1696,17 @@ function EventCardComponent({
     <article
       data-message-id={item.id}
       data-streaming={isLiveTool ? "1" : "0"}
-      className={`event-card event-card-bot exec-rail-card compact${isLiveTool ? " is-streaming" : ""} ${item.kind === "error" ? "border-red-200 bg-red-50/60" : ""}${highlightClass}`}
+      className={`event-card event-card-bot timeline-stream-row exec-rail-card compact${isLiveTool ? " is-streaming" : ""} ${item.kind === "error" ? "is-error-row" : ""}${highlightClass}`}
     >
-      <BorderBeam active={isLiveTool} duration={4.5} />
       <button type="button" className="event-title w-full min-w-0" onClick={toggleOpen}>
         <CollapseIcon open={open} />
         <span className="icon-muted">{icon}</span>
         <span className="min-w-0 truncate" title={isTool ? request || summary : title}>
-          <span className={isLiveTool ? "omni-shimmer" : undefined}>{title}</span>
+          {isLiveTool ? (
+            <KokonutWaveText text={title} className="font-medium text-foreground" />
+          ) : (
+            <span>{title}</span>
+          )}
           {summary && summary !== title ? (
             <span className="ml-2 font-mono text-[12px] font-normal text-muted-foreground">
               {summary}
@@ -1714,9 +1719,9 @@ function EventCardComponent({
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {item.createdAt ? <EventTime value={item.createdAt} /> : null}
           {isLiveTool ? (
-            <LoaderCircle className="size-3.5 animate-spin text-primary" />
+            <LoaderCircle className="size-3.5 animate-spin text-foreground" />
           ) : status === "failed" ? (
-            <CircleAlert className="size-3.5 text-red-500" />
+            <CircleAlert className="size-3.5 text-destructive" />
           ) : null}
         </span>
       </button>

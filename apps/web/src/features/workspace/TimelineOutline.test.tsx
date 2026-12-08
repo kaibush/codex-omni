@@ -59,7 +59,7 @@ describe("timeline chrome layout", () => {
     expect(timeline).toContain("timeline-view-toggle");
     expect(timeline).not.toMatch(/chat-content-width[\s\S]*timeline-view-float/);
     expect(css).toContain(".chat-pane:has(.timeline-chrome) .chat-scroll");
-    expect(css).toContain("top: 3rem;");
+    expect(css).toContain("padding-top: 2.35rem;");
     expect(css).toContain(
       ".timeline-chrome:has(.timeline-outline-toggle, .timeline-recent-toggle) .timeline-view-float"
     );

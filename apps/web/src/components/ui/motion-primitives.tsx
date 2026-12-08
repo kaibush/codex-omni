@@ -1,18 +1,20 @@
 import {
   useCallback,
-  useLayoutEffect,
+  useId,
   useRef,
-  useState,
   type CSSProperties,
   type HTMLAttributes,
   type PointerEvent,
   type ReactNode
 } from "react";
+import { ArrowUp, ListPlus, LoaderCircle } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
+export const KOKONUT_EASE = [0.23, 1, 0.32, 1] as const;
+
 /**
- * Magic UI-style 1px animated conic light beam along a container border.
- * Pure CSS GPU-composited mask, zero layout shift, respects prefers-reduced-motion.
+ * Magic UI-style 1px animated conic light beam (reserved strictly for dark hero showcase panels).
  */
 export function BorderBeam({
   active = true,
@@ -96,7 +98,7 @@ export function SpotlightCard({
 }
 
 /**
- * Aceternity / Magic UI ambient dot-grid + softly drifting OKLCH aurora glow.
+ * Subtle dot-grid backdrop (restrained monochrome editorial texture).
  */
 export function AuroraGridBackdrop({
   className,
@@ -133,7 +135,6 @@ export function SplitTextReveal({
   className?: string;
   delayStepMs?: number;
 }) {
-  // Split by whitespace for Latin text, or short chunks for CJK so rhythm stays fluid.
   const segments = /\s/.test(text) ? text.split(/(\s+)/) : [...text];
   let visibleIndex = 0;
   return (
@@ -143,11 +144,7 @@ export function SplitTextReveal({
         const delay = `${Math.min(visibleIndex * delayStepMs, 420)}ms`;
         visibleIndex += 1;
         return (
-          <span
-            key={index}
-            className="omni-split-char"
-            style={{ animationDelay: delay }}
-          >
+          <span key={index} className="omni-split-char" style={{ animationDelay: delay }}>
             {segment}
           </span>
         );
@@ -157,8 +154,7 @@ export function SplitTextReveal({
 }
 
 /**
- * React Bits / Aceternity-inspired magnetic pull wrapper for flagship buttons.
- * Uses direct DOM transform writes (zero React re-renders) and disables itself on touch.
+ * React Bits-inspired magnetic pull wrapper for desktop flagship actions.
  */
 export function MagneticPull({
   children,
@@ -205,8 +201,7 @@ export function MagneticPull({
 }
 
 /**
- * Animate UI / Watermelon UI-inspired springy sliding segmented control.
- * Measures active button geometry to glide a single physical indicator pill smoothly.
+ * Animate UI / Kokonut UI 2.0 spring-physics Sliding Segmented Control using motion/react layoutId.
  */
 export function SlidingSegmentedControl<T extends string>({
   value,
@@ -230,56 +225,19 @@ export function SlidingSegmentedControl<T extends string>({
   className?: string;
   size?: "sm" | "md";
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
-  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
-
-  const syncIndicator = useCallback(() => {
-    const track = trackRef.current;
-    const active = itemRefs.current.get(value);
-    if (!track || !active) {
-      setIndicator(null);
-      return;
-    }
-    const left = active.offsetLeft;
-    const width = active.offsetWidth;
-    if (width > 0) setIndicator({ left, width });
-  }, [value]);
-
-  useLayoutEffect(() => {
-    syncIndicator();
-    if (typeof ResizeObserver === "undefined" || !trackRef.current) return;
-    const observer = new ResizeObserver(syncIndicator);
-    observer.observe(trackRef.current);
-    return () => observer.disconnect();
-  }, [syncIndicator, options.length]);
+  const layoutGroupId = useId();
 
   return (
     <div
-      ref={trackRef}
       role="group"
       aria-label={ariaLabel}
       className={cn("omni-segmented", size === "sm" ? "is-sm" : "is-md", className)}
     >
-      {indicator ? (
-        <span
-          aria-hidden="true"
-          className="omni-segmented-indicator"
-          style={{
-            width: `${indicator.width}px`,
-            transform: `translate3d(${indicator.left}px, 0, 0)`
-          }}
-        />
-      ) : null}
       {options.map((option) => {
         const active = option.value === value;
         return (
           <button
             key={option.value}
-            ref={(node) => {
-              if (node) itemRefs.current.set(option.value, node);
-              else itemRefs.current.delete(option.value);
-            }}
             type="button"
             aria-pressed={active}
             aria-label={option.title ?? option.label}
@@ -287,15 +245,146 @@ export function SlidingSegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn("omni-segmented-btn", active && "is-active")}
           >
-            {option.icon}
-            <span className={option.shortLabel ? "hidden sm:inline" : undefined}>
-              {option.label}
+            {active ? (
+              <motion.span
+                layoutId={`omni-seg-${layoutGroupId}`}
+                aria-hidden="true"
+                className="omni-segmented-pill"
+                transition={{ type: "spring", stiffness: 460, damping: 36, mass: 0.75 }}
+              />
+            ) : null}
+            <span className="relative z-[1] inline-flex items-center gap-1.5">
+              {option.icon}
+              <span className={option.shortLabel ? "hidden sm:inline" : undefined}>
+                {option.label}
+              </span>
+              {option.shortLabel ? <span className="sm:hidden">{option.shortLabel}</span> : null}
+              {option.badge ? <span className="omni-segmented-badge">{option.badge}</span> : null}
             </span>
-            {option.shortLabel ? <span className="sm:hidden">{option.shortLabel}</span> : null}
-            {option.badge ? <span className="omni-segmented-badge">{option.badge}</span> : null}
           </button>
         );
       })}
     </div>
+  );
+}
+
+/**
+ * Kokonut UI 2.0 `ai-text-loading` inspired crisp letter-by-letter opacity wave.
+ */
+export function KokonutWaveText({
+  text,
+  className,
+  paused = false
+}: {
+  text: string;
+  className?: string;
+  paused?: boolean;
+}) {
+  if (paused) return <span className={className}>{text}</span>;
+  return (
+    <span className={cn("inline-flex flex-wrap items-baseline", className)} aria-label={text}>
+      {[...text].map((char, index) => (
+        <span
+          key={`${index}-${char}`}
+          aria-hidden="true"
+          className="kokonut-ai-wave"
+          style={{ animationDelay: `${Math.min(index * 45, 900)}ms` }}
+        >
+          {char === " " ? "\u00A0" : char}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Animate UI-inspired spring-height collapsible container powered by motion/react.
+ */
+export function SmoothCollapse({
+  open,
+  children,
+  className
+}: {
+  open: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {open ? (
+        <motion.div
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.2, ease: KOKONUT_EASE }}
+          className={cn("overflow-hidden", className)}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * Kokonut UI 2.0 `ai-prompt` monochrome circular Send / Stop button with blur crossfade.
+ */
+export function KokonutSendButton({
+  responding,
+  canSend,
+  preparing = false,
+  queueOnly = false,
+  label,
+  onSend,
+  onStop,
+  className
+}: {
+  responding: boolean;
+  canSend: boolean;
+  preparing?: boolean;
+  queueOnly?: boolean;
+  label: string;
+  onSend: () => void;
+  onStop?: (() => void) | undefined;
+  className?: string;
+}) {
+  const showStop = responding && !canSend && Boolean(onStop);
+  const active = showStop || canSend;
+  const face =
+    "absolute inset-0 flex items-center justify-center transition-[opacity,filter,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]";
+
+  return (
+    <button
+      type="button"
+      aria-label={showStop ? "停止当前任务" : label}
+      disabled={!active}
+      onClick={showStop ? onStop : onSend}
+      className={cn(
+        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95 disabled:pointer-events-none",
+        active
+          ? "bg-foreground text-background hover:opacity-85"
+          : "bg-foreground/[0.07] text-foreground/30",
+        className
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(face, showStop ? "scale-75 opacity-0 blur-[2px]" : "scale-100 opacity-100 blur-0")}
+      >
+        {preparing ? (
+          <LoaderCircle className="size-4 animate-spin" />
+        ) : queueOnly ? (
+          <ListPlus className="size-4" />
+        ) : (
+          <ArrowUp className="size-4" strokeWidth={2.25} />
+        )}
+      </span>
+      <span
+        aria-hidden="true"
+        className={cn(face, showStop ? "scale-100 opacity-100 blur-0" : "scale-75 opacity-0 blur-[2px]")}
+      >
+        <span className="size-2.5 rounded-[2px] bg-current" />
+      </span>
+    </button>
   );
 }

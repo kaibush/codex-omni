@@ -1,48 +1,35 @@
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  Brain,
-  Check,
-  FolderOpen,
-  KeyRound,
-  Loader2,
-  Sparkles,
-  TerminalSquare
-} from "lucide-react";
+import { ArrowRight, Check, FolderOpen, KeyRound, Loader2, TerminalSquare } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { api, setCsrf } from "@/lib/api";
 import { syncVisoraUser } from "@/lib/visora";
 import { DEFAULT_DOCUMENT_TITLE, useDocumentTitle } from "@/lib/document-title";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeSwitch } from "@/components/theme-switch";
-import {
-  AuroraGridBackdrop,
-  BorderBeam,
-  SplitTextReveal,
-  SpotlightCard
-} from "@/components/ui/motion-primitives";
+import { KokonutWaveText, SplitTextReveal } from "@/components/ui/motion-primitives";
 
 const highlights = [
   {
-    icon: Sparkles,
-    title: "实时流式思考与输出",
-    text: "Codex 与 Claude Code 双引擎流式呈现思考链、代码与工具执行"
+    index: "01",
+    icon: TerminalSquare,
+    title: "实时流式思考与执行轨",
+    text: "Codex 与 Claude Code 双引擎逐帧呈现推理链、命令输出与文件 Diff"
   },
   {
+    index: "02",
     icon: FolderOpen,
     title: "远程工程一体化",
-    text: "对话、文件编辑、全项目检索与 Git Diff 在同一工作台完成"
+    text: "代码阅读、全项目检索、Git 变更与交互式终端在统一画布完成"
   },
   {
+    index: "03",
     icon: KeyRound,
-    title: "会话级配置隔离",
-    text: "供应商、模型、思考等级与运行权限按会话持久保存"
+    title: "会话级隔离配置",
+    text: "供应商、模型目录、思考强度与执行权限按会话持久管理"
   }
 ];
-
-const HERO_WAVE_DELAYS = [0, 80, 160, 80, 160, 240, 160, 240, 320];
 
 export function Login({ onLogin }: { onLogin: () => void }) {
   useDocumentTitle(DEFAULT_DOCUMENT_TITLE);
@@ -87,167 +74,163 @@ export function Login({ onLogin }: { onLogin: () => void }) {
 
   if (mode === "loading") {
     return (
-      <main className="grid min-h-svh place-items-center bg-muted/30 text-sm text-muted-foreground">
-        <Loader2 className="size-6 animate-spin" />
+      <main className="grid min-h-svh place-items-center bg-background text-sm text-muted-foreground">
+        <Loader2 className="size-5 animate-spin" />
       </main>
     );
   }
 
   const isSetup = mode === "setup";
   return (
-    <main className="grid min-h-svh bg-background lg:grid-cols-[minmax(25rem,.95fr)_minmax(30rem,1.05fr)]">
-      <section className="relative hidden overflow-hidden border-r border-white/10 bg-[oklch(0.145_0.014_260)] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
-        <AuroraGridBackdrop tone="hero" />
-        <div className="relative z-[1] flex items-center justify-between gap-3">
+    <main className="grid min-h-svh bg-background lg:grid-cols-[1.08fr_0.92fr]">
+      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-white/10 bg-[#0a0a0c] p-12 text-zinc-100 lg:flex xl:p-16">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-30"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.22) 1px, transparent 0)",
+            backgroundSize: "28px 28px"
+          }}
+        />
+        <div className="relative z-[1] flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <BrandMark className="size-10 rounded-xl shadow-lg shadow-primary/25" iconClassName="size-5" />
+            <BrandMark className="size-9 rounded-lg" iconClassName="size-4" />
             <div>
-              <div className="font-semibold tracking-tight">Codex Omni</div>
-              <div className="text-xs text-zinc-400">远程工程工作台</div>
+              <div className="studio-display text-sm font-semibold tracking-tight text-white">
+                Codex Omni
+              </div>
+              <div className="font-mono text-[11px] text-zinc-500">REMOTE ENGINEERING STUDIO</div>
             </div>
           </div>
-          <span className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-300 backdrop-blur-sm">
-            <TerminalSquare className="size-3.5 text-primary" />
-            Codex · Claude Code
+          <span className="font-mono text-[11px] tracking-[0.14em] text-zinc-500 uppercase">
+            CODEX · CLAUDE CODE
           </span>
         </div>
 
-        <div className="relative z-[1] my-auto max-w-xl py-8">
-          <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">
-            Remote coding workspace
+        <div className="relative z-[1] my-auto max-w-xl py-10">
+          <p className="font-mono text-[11px] tracking-[0.2em] text-zinc-500 uppercase">
+            WORKSPACE / V0.1
           </p>
-          <h1 className="mt-4 text-3xl leading-[1.2] font-semibold tracking-tight text-white xl:text-[2.5rem]">
-            <SplitTextReveal
-              text="把项目、会话和实时思考过程放在一个清晰的工作台。"
-              delayStepMs={16}
-            />
+          <h1 className="studio-display mt-4 text-4xl leading-[1.14] font-semibold tracking-tight text-white xl:text-[2.95rem]">
+            <SplitTextReveal text="把代码、终端与实时思考放进同一张干净画布。" delayStepMs={15} />
           </h1>
 
-          <div className="mt-7 grid gap-2.5">
-            {highlights.map(({ icon: Icon, title, text }) => (
-              <SpotlightCard
-                key={title}
-                spotlightColor="oklch(0.68 0.16 248 / 0.2)"
-                className="rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 backdrop-blur-sm hover:border-white/20 hover:bg-white/[0.06]"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/15 text-primary">
-                    <Icon className="size-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-zinc-100">{title}</div>
-                    <div className="mt-0.5 text-xs leading-relaxed text-zinc-400">{text}</div>
-                  </div>
+          <div className="mt-10 divide-y divide-white/10 border-y border-white/10">
+            {highlights.map(({ index, icon: Icon, title, text }) => (
+              <div key={title} className="flex items-start gap-4 py-4">
+                <span className="mt-0.5 font-mono text-[11px] text-zinc-500">{index}</span>
+                <Icon className="mt-0.5 size-4 shrink-0 text-zinc-300" />
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-white">{title}</div>
+                  <div className="mt-0.5 text-xs leading-relaxed text-zinc-400">{text}</div>
                 </div>
-              </SpotlightCard>
+              </div>
             ))}
           </div>
 
-          <div className="relative mt-6 overflow-hidden rounded-xl border border-white/10 bg-black/35 p-4 backdrop-blur-md">
-            <BorderBeam duration={6.5} colorFrom="oklch(0.68 0.18 248)" colorTo="oklch(0.74 0.15 190)" />
-            <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
-              <span className="flex items-center gap-2 font-medium text-zinc-200">
-                <span className="omni-dots" aria-hidden="true">
-                  {HERO_WAVE_DELAYS.map((delay, idx) => (
-                    <span
-                      key={idx}
-                      className="omni-dot"
-                      style={{ animationDelay: `${delay}ms` }}
-                    />
-                  ))}
-                </span>
-                <Brain className="size-3.5 text-primary" />
-                <span>正在实时思考 · effort: high</span>
-              </span>
-              <span className="font-mono text-[10px] text-zinc-500">app-server · stream</span>
+          <div className="mt-8 border-l border-zinc-700 pl-4 font-mono text-xs text-zinc-400">
+            <div className="flex items-center gap-2 text-zinc-200">
+              <span className="size-1.5 rounded-full bg-emerald-400" />
+              <KokonutWaveText text="正在流式输出推理与增量补丁…" />
             </div>
-            <div className="mt-2.5 border-l-2 border-primary/50 pl-3 font-mono text-[11px] leading-relaxed text-zinc-400">
-              <div>定位构建管线 → 流式输出推理摘要与增量代码补丁…</div>
-              <div className="mt-1 text-emerald-400/90">+ stream_reasoning_deltas() · zero blocking</div>
+            <div className="mt-1.5 text-zinc-500">
+              ✓ app-server stdio · 60fps rAF stream · zero blocking
             </div>
           </div>
         </div>
 
-        <div className="relative z-[1] flex items-center gap-2 text-xs text-zinc-400">
-          <Check className="size-3.5 text-emerald-400" />
+        <div className="relative z-[1] flex items-center gap-2 font-mono text-[11px] text-zinc-500">
+          <Check className="size-3.5 text-zinc-300" />
           支持本机、局域网与公网 HTTPS 访问
         </div>
       </section>
 
-      <section className="relative flex items-center justify-center overflow-hidden px-4 py-8 sm:px-8">
-        <AuroraGridBackdrop tone="subtle" />
-        <div className="absolute right-4 top-4 z-10">
+      <section className="relative flex items-center justify-center bg-background px-6 py-10 sm:px-10">
+        <div className="absolute right-5 top-5">
           <ThemeSwitch />
         </div>
-        <Card className="relative z-[1] w-full max-w-[27rem] gap-5 overflow-hidden border-border/80 bg-card/95 shadow-xl shadow-black/5 backdrop-blur-md dark:shadow-black/30">
-          <BorderBeam duration={7} />
-          <CardHeader className="gap-2.5">
-            <div className="mb-1 flex items-center gap-3 lg:hidden">
-              <BrandMark className="size-10 rounded-xl" iconClassName="size-5" />
-              <div>
-                <div className="font-semibold">Codex Omni</div>
-                <div className="text-xs text-muted-foreground">远程工程工作台</div>
-              </div>
+        <div className="w-full max-w-[23rem]">
+          <div className="mb-8 flex items-center gap-3 lg:hidden">
+            <BrandMark className="size-9 rounded-lg" iconClassName="size-4" />
+            <div>
+              <div className="studio-display text-sm font-semibold">Codex Omni</div>
+              <div className="font-mono text-[11px] text-muted-foreground">REMOTE STUDIO</div>
             </div>
-            <p className="text-xs font-medium tracking-[0.14em] text-primary uppercase">
-              {isSetup ? "First-time setup" : "Sign in"}
-            </p>
-            <CardTitle className="text-2xl tracking-tight">
-              {isSetup ? "设置管理员账户" : "登录工作台"}
-            </CardTitle>
-            <CardDescription>
-              {isSetup
-                ? "当前还没有账户。设置完成后即可通过本机或公网 IP 访问。"
-                : "使用已创建的账户登录远程工程工作台。"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="grid gap-4" method="post" onSubmit={submit}>
-              <div className="grid gap-2">
-                <Label htmlFor="username">账户</Label>
+          </div>
+          <p className="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">
+            {isSetup ? "FIRST-TIME SETUP" : "SIGN IN"}
+          </p>
+          <h2 className="studio-display mt-2 text-3xl font-semibold tracking-tight text-foreground">
+            {isSetup ? "创建管理员" : "进入工作台"}
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {isSetup
+              ? "设置初始管理员账户后，即可通过本机或公网地址访问。"
+              : "使用已创建的账户登录远程工程工作台。"}
+          </p>
+
+          <form className="mt-8 flex flex-col gap-4" method="post" onSubmit={submit}>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="username" className="text-xs font-medium text-muted-foreground">
+                账户
+              </Label>
+              <Input
+                id="username"
+                name="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                autoFocus
+                autoComplete="username"
+                placeholder={isSetup ? "admin" : ""}
+                className="h-10 rounded-xl bg-muted/40 px-3.5 text-sm"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="password" className="text-xs font-medium text-muted-foreground">
+                密码
+              </Label>
+              <Input
+                id="password"
+                type="password"
+                name="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete={isSetup ? "new-password" : "current-password"}
+                placeholder={isSetup ? "至少 8 位" : ""}
+                className="h-10 rounded-xl bg-muted/40 px-3.5 text-sm"
+              />
+            </div>
+            {isSetup && (
+              <div className="flex flex-col gap-1.5">
+                <Label
+                  htmlFor="confirmPassword"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  确认密码
+                </Label>
                 <Input
-                  id="username"
-                  name="username"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  autoFocus
-                  autoComplete="username"
-                  placeholder={isSetup ? "admin" : ""}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password">密码</Label>
-                <Input
-                  id="password"
+                  id="confirmPassword"
                   type="password"
-                  name="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete={isSetup ? "new-password" : "current-password"}
-                  placeholder={isSetup ? "至少 8 位" : ""}
+                  name="confirmPassword"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                  className="h-10 rounded-xl bg-muted/40 px-3.5 text-sm"
                 />
               </div>
-              {isSetup && (
-                <div className="grid gap-2">
-                  <Label htmlFor="confirmPassword">确认密码</Label>
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    name="confirmPassword"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    autoComplete="new-password"
-                  />
-                </div>
-              )}
-              {error ? <p className="text-sm text-destructive">{error}</p> : null}
-              <Button className="omni-shimmer-btn mt-1 w-full rounded-lg" disabled={busy}>
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                {isSetup ? "创建并登录" : "登录"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+            )}
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <Button
+              className="mt-2 h-10 w-full rounded-xl bg-foreground text-background hover:bg-foreground/90"
+              disabled={busy}
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+              <span>{isSetup ? "创建并登录" : "登录"}</span>
+              {!busy ? <ArrowRight className="size-4" /> : null}
+            </Button>
+          </form>
+        </div>
       </section>
     </main>
   );

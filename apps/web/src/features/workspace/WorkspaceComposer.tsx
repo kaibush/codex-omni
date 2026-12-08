@@ -26,7 +26,6 @@ import {
   ListPlus,
   LoaderCircle,
   Paperclip,
-  Send,
   SlidersHorizontal,
   Sparkles,
   ShieldQuestion,
@@ -35,7 +34,7 @@ import {
   X
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BorderBeam, MagneticPull } from "@/components/ui/motion-primitives";
+import { KokonutSendButton, MagneticPull } from "@/components/ui/motion-primitives";
 import { api } from "@/lib/api";
 import {
   Select,
@@ -301,7 +300,6 @@ export function WorkspaceComposer({
               void addAttachments(filesFromDataTransfer(event.dataTransfer));
             }}
           >
-            <BorderBeam active={runState?.status === "running"} duration={4.5} />
             {queuedTurns.length > 0 && (
               <QueuedTurnsPanel
                 items={queuedTurns}
@@ -521,38 +519,42 @@ export function WorkspaceComposer({
                   ) : null}
                 </div>
               )}
-              <div className="flex items-center gap-1.5">
-                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+              <div className="flex items-center gap-1">
+                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                   <button
                     type="button"
                     aria-label="选择模型与供应商"
                     onClick={() => setMobileSheet("model")}
-                    className="omni-mobile-chip min-w-0 max-w-[60%] shrink"
+                    className="omni-mobile-chip min-w-0 max-w-[68%] shrink"
                   >
                     <ClientIcon client={clientType} className="size-3.5 shrink-0" />
                     <span className="min-w-0 truncate font-mono text-[12px]">
-                      {model || selectedProvider?.model || selectedProvider?.name || "选择模型"}
+                      {model || selectedProvider?.model || selectedProvider?.name || "模型"}
                     </span>
-                    <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                    <ChevronDown className="size-3 shrink-0 opacity-50" />
                   </button>
                   <button
                     type="button"
                     aria-label="选择思考等级"
                     onClick={() => setMobileSheet("effort")}
-                    className="omni-mobile-chip shrink-0"
+                    className="omni-mobile-chip shrink-0 px-2"
                   >
-                    <Brain className="size-3.5 shrink-0 text-primary" />
+                    <Brain className="size-3.5 shrink-0 opacity-75" />
                     <span className="text-[12px]">
                       {mobileEffortChipLabel(clientType, workspaceSettings)}
                     </span>
                   </button>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <PromptTemplatePicker
+                    disabled={!activeSession}
+                    onInsert={(text) => setInput((current) => joinInsertedTemplate(current, text))}
+                  />
                   <Button
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="size-9 rounded-xl"
+                    className="size-8 rounded-full"
                     aria-label="添加附件"
                     disabled={preparingAttachments}
                     onClick={() => attachInputRef.current?.click()}
@@ -563,7 +565,7 @@ export function WorkspaceComposer({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="relative size-9 rounded-xl"
+                    className="relative size-8 rounded-full"
                     aria-label="运行权限与更多工具"
                     onClick={() => setMobileSheet("tools")}
                   >
@@ -571,36 +573,31 @@ export function WorkspaceComposer({
                     {workspaceSettings.executionMode === "plan" ? (
                       <span
                         aria-hidden="true"
-                        className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary"
+                        className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-foreground"
                       />
                     ) : null}
                   </Button>
-                  {runState?.status === "running" ? (
+                  {runState?.status === "running" && !blockReason ? (
                     <Button
                       size="icon"
-                      variant="destructive"
-                      className="size-9 rounded-xl"
+                      variant="ghost"
+                      className="size-8 rounded-full text-destructive hover:bg-destructive/10"
                       aria-label="停止当前任务"
                       onClick={cancelTurn}
                     >
-                      <Square className="size-4" />
+                      <Square className="size-3.5 fill-current" />
                     </Button>
                   ) : null}
-                  <Button
-                    size="icon"
-                    className="omni-shimmer-btn size-9 rounded-xl"
-                    onClick={send}
-                    disabled={Boolean(blockReason)}
-                    aria-label={blockReason ?? sendLabel}
-                  >
-                    {preparingAttachments ? (
-                      <LoaderCircle className="size-4 animate-spin" />
-                    ) : queueOnly ? (
-                      <ListPlus className="size-4" />
-                    ) : (
-                      <Send className="size-4" />
-                    )}
-                  </Button>
+                  <KokonutSendButton
+                    responding={runState?.status === "running"}
+                    canSend={!blockReason}
+                    preparing={preparingAttachments}
+                    queueOnly={queueOnly}
+                    label={blockReason ?? sendLabel}
+                    onSend={send}
+                    onStop={cancelTurn}
+                    className="ml-0.5"
+                  />
                 </div>
               </div>
             </div>
@@ -873,15 +870,15 @@ export function WorkspaceComposer({
                     />
                   )}
                 </div>
-                {runState?.status === "running" && (
+                {runState?.status === "running" && !blockReason && (
                   <Button
                     size="icon"
-                    variant="destructive"
-                    className="size-8 rounded-lg"
+                    variant="ghost"
+                    className="size-8 rounded-full text-destructive hover:bg-destructive/10"
                     aria-label="停止当前任务"
                     onClick={cancelTurn}
                   >
-                    <Square className="size-4" />
+                    <Square className="size-3.5 fill-current" />
                   </Button>
                 )}
                 <Tooltip>
@@ -891,22 +888,16 @@ export function WorkspaceComposer({
                       className="inline-flex"
                       aria-label={blockReason ?? sendLabel}
                     >
-                      <MagneticPull disabled={Boolean(blockReason)}>
-                        <Button
-                          size="icon"
-                          className="omni-shimmer-btn size-8 rounded-lg"
-                          onClick={send}
-                          disabled={Boolean(blockReason)}
-                          aria-label={blockReason ?? sendLabel}
-                        >
-                          {preparingAttachments ? (
-                            <LoaderCircle className="size-4 animate-spin" />
-                          ) : queueOnly ? (
-                            <ListPlus className="size-4" />
-                          ) : (
-                            <Send className="size-4" />
-                          )}
-                        </Button>
+                      <MagneticPull disabled={Boolean(blockReason) && runState?.status !== "running"}>
+                        <KokonutSendButton
+                          responding={runState?.status === "running"}
+                          canSend={!blockReason}
+                          preparing={preparingAttachments}
+                          queueOnly={queueOnly}
+                          label={blockReason ?? sendLabel}
+                          onSend={send}
+                          onStop={cancelTurn}
+                        />
                       </MagneticPull>
                     </span>
                   </TooltipTrigger>

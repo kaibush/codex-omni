@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   Ban,
   BotMessageSquare,
+  ChevronDown,
   Copy,
   Download,
   Eraser,
@@ -131,15 +132,39 @@ export function WorkspaceHeader({
   onToggleRecent: () => void;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
+  const currentViewLabel =
+    workspaceView === "terminal-chat"
+      ? "终端"
+      : workspaceView === "files"
+        ? dirtyCount
+          ? `文件 ${dirtyCount}`
+          : "文件"
+        : workspaceView === "git"
+          ? gitCount
+            ? `Git ${gitCount}`
+            : "Git"
+          : workspaceView === "terminal"
+            ? "终端"
+            : "对话";
+  const CurrentViewIcon =
+    workspaceView === "terminal-chat"
+      ? BotMessageSquare
+      : workspaceView === "files"
+        ? Files
+        : workspaceView === "git"
+          ? GitCompare
+          : workspaceView === "terminal"
+            ? TerminalSquare
+            : MessageSquareText;
 
   return (
-    <header className="workspace-header flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-1.5 sm:gap-3 sm:px-5 xl:flex-nowrap xl:py-0">
+    <header className="workspace-header flex shrink-0 items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-5 sm:py-0">
       <div className="order-1 flex min-w-0 flex-1 items-center gap-2">
         {(!sidebar || isMobile) && (
           <Button
             size="icon"
             variant="ghost"
-            className="size-8 shrink-0"
+            className="size-8 shrink-0 rounded-full"
             aria-label="打开项目侧栏"
             onClick={() => setSidebar(true)}
           >
@@ -147,7 +172,7 @@ export function WorkspaceHeader({
           </Button>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="studio-display flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <h1 className="studio-display flex min-w-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight">
             {activeSession ? (
               <>
                 <SessionIcon session={activeSession} labelled />
@@ -171,85 +196,98 @@ export function WorkspaceHeader({
                 ) : (
                   <button
                     type="button"
-                    className="min-w-0 truncate text-left hover:text-primary"
+                    className="min-w-0 truncate text-left hover:opacity-75"
                     onDoubleClick={() => beginRenameSession(activeSession)}
-                    title="双击重命名"
+                    title={[
+                      sessionDisplayTitle ?? activeSession.title,
+                      activeProject.displayPath,
+                      activeSession.createdAt ? `会话 ${formatDateTime(activeSession.createdAt)}` : "",
+                      selectedProvider?.runtimeHome
+                        ? `客户端目录 ${selectedProvider.runtimeHome}`
+                        : runtimeClientHome
+                          ? `客户端目录 ${runtimeClientHome}`
+                          : ""
+                    ]
+                      .filter(Boolean)
+                      .join("\n")}
                   >
                     {sessionDisplayTitle ?? activeSession.title}
                   </button>
                 )}
-                {runState && (
+                {runState?.status === "running" ? (
                   <span
-                    className={`hidden shrink-0 items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[10px] font-medium sm:inline-flex ${
-                      runState.reconnecting
-                        ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                        : runState.status === "running"
-                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                          : runState.status === "completed"
-                            ? "border-border/70 bg-muted/80 text-muted-foreground"
-                            : runState.status === "cancelled"
-                              ? "border-border/70 bg-muted/80 text-muted-foreground"
-                              : runState.status === "interrupted"
-                                ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                                : "border-destructive/25 bg-destructive/10 text-destructive"
-                    }`}
+                    aria-label={runState.reconnecting ? "重连中" : "运行中"}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-600 dark:text-emerald-400"
                   >
-                    {runState.status === "running" && (
-                      <span
-                        aria-hidden="true"
-                        className="omni-pulse-dot size-1.5 rounded-full bg-current"
-                      />
-                    )}
-                    {runState.reconnecting
-                      ? `重连中 ${runState.reconnecting.attempt}/${runState.reconnecting.maxAttempts}`
-                      : taskStatusLabel(runState.status)}
+                    <span
+                      aria-hidden="true"
+                      className="omni-pulse-dot size-1.5 rounded-full bg-current"
+                    />
+                    <span className="hidden sm:inline">
+                      {runState.reconnecting
+                        ? `重连 ${runState.reconnecting.attempt}/${runState.reconnecting.maxAttempts}`
+                        : taskStatusLabel(runState.status)}
+                    </span>
                   </span>
-                )}
+                ) : null}
               </>
             ) : (
               <span className="min-w-0 truncate">{activeProject.name}</span>
             )}
           </h1>
-          <p
-            className="mt-0.5 hidden truncate text-[11px] leading-4 text-muted-foreground sm:block"
-            title={[
-              activeProject.displayPath,
-              activeSession?.createdAt ? `会话 ${formatDateTime(activeSession.createdAt)}` : "",
-              selectedProvider?.runtimeHome
-                ? `客户端目录 ${selectedProvider.runtimeHome}`
-                : runtimeClientHome
-                  ? `客户端目录 ${runtimeClientHome}`
-                  : ""
-            ]
-              .filter(Boolean)
-              .join("\n")}
-          >
+          <p className="mt-0.5 hidden truncate font-mono text-[11px] leading-3.5 text-muted-foreground/80 lg:block">
             {[
-              activeProject.displayPath,
-              activeSession?.createdAt
-                ? `会话 ${formatCompactDateTime(activeSession.createdAt)}`
-                : "",
-              runState && runState.status !== "running" && runElapsed ? `耗时 ${runElapsed}` : "",
+              activeProject.name,
+              activeSession?.createdAt ? formatCompactDateTime(activeSession.createdAt) : "",
+              runState && runState.status !== "running" && runElapsed ? runElapsed : "",
               runFirstResponse ? `首响 ${runFirstResponse}` : "",
-              runTokenLabel ? `tokens ${runTokenLabel}` : "",
-              selectedProvider?.runtimeHome ?? runtimeClientHome
+              runTokenLabel ? `${runTokenLabel} tok` : ""
             ]
               .filter(Boolean)
               .join(" · ")}
             {runState?.status === "running" ? (
               <>
-                {" · 耗时 "}
+                {" · "}
                 <LiveDuration startedAt={runState.startedAt} />
               </>
             ) : null}
           </p>
         </div>
       </div>
-      <div className="workspace-header-actions order-2 flex shrink-0 items-center gap-1 sm:order-3">
-        <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
-        <ThemeSwitch />
+
+      {/* Single-row Mobile View Switcher Dropdown (< 640px — eliminates the old 2nd header row!) */}
+      <div className="order-2 flex shrink-0 items-center sm:hidden">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="切换工作区视图"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2.5 text-xs font-medium text-foreground"
+            >
+              <CurrentViewIcon className="size-3.5" />
+              <span>{currentViewLabel}</span>
+              <ChevronDown className="size-3 opacity-55" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuItem onSelect={() => changeWorkspaceView("chat")}>
+              <MessageSquareText /> 对话
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal-chat")}>
+              <BotMessageSquare /> 终端对话
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => changeWorkspaceView("files")}>
+              <Files /> {dirtyCount ? `文件 (${dirtyCount})` : "文件"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
+              <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
-      <div className="workspace-header-views order-3 flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:order-2 sm:w-auto">
+
+      {/* Desktop Center Floating Sliding Views (>= 640px) */}
+      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex">
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"
@@ -291,13 +329,19 @@ export function WorkspaceHeader({
         />
         {workspaceView === "terminal" ? (
           <span
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-muted px-2.5 text-xs font-medium text-foreground"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium text-foreground"
             aria-current="page"
           >
             <TerminalSquare className="size-3.5" />
             终端
           </span>
         ) : null}
+      </div>
+
+      <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
+        <HostResourceStatus host={host} className="hidden lg:inline-flex" />
+        <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
+        <ThemeSwitch />
         {activeSession ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -305,7 +349,7 @@ export function WorkspaceHeader({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-7 shrink-0 sm:size-8"
+                className="size-8 shrink-0 rounded-full"
                 aria-label="Session 更多操作"
               >
                 <MoreHorizontal className="size-4" />
@@ -421,7 +465,6 @@ export function WorkspaceHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
-        <HostResourceStatus host={host} className="ml-auto sm:pl-2" />
       </div>
     </header>
   );

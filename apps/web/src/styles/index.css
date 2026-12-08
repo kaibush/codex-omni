@@ -14,6 +14,7 @@
   html {
     --app-viewport-height: 100svh;
     --app-viewport-offset-top: 0px;
+    background: var(--background);
   }
   html,
   body,
@@ -210,55 +211,32 @@ input[type="checkbox"] {
 }
 @media (min-width: 768px) {
   .workspace-shell {
-    gap: 0.55rem;
-    background: var(--studio-canvas, var(--sidebar));
-    padding: 0.55rem;
+    gap: 0;
+    background: var(--background);
+    padding: 0;
   }
   .workspace-sidebar {
     overflow: hidden;
-    border: 1px solid var(--sidebar-border);
-    border-radius: 1.25rem;
-    background: var(--studio-surface, var(--background));
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.05),
-      0 12px 32px -24px oklch(0 0 0 / 0.4);
+    border: 0;
+    border-right: 1px solid var(--sidebar-border);
+    border-radius: 0;
+    background: var(--sidebar);
+    box-shadow: none;
   }
   .workspace-main {
     overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: 1.25rem;
-    background: var(--studio-surface, var(--background));
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.06),
-      0 18px 44px -26px oklch(0 0 0 / 0.45);
+    border: 0;
+    border-radius: 0;
+    background: var(--background);
+    box-shadow: none;
   }
   .sidebar-resize-handle {
-    right: 0;
+    right: -3px;
   }
 }
 .studio-display {
   font-family: var(--font-display), "Space Grotesk", Inter, system-ui, sans-serif;
   letter-spacing: -0.025em;
-}
-.chat-pane::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 11rem;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(
-    65% 100% at 50% 0%,
-    color-mix(in oklch, var(--primary) 7%, transparent),
-    transparent 75%
-  );
-}
-.dark .chat-pane::before {
-  background: radial-gradient(
-    65% 100% at 50% 0%,
-    color-mix(in oklch, var(--primary) 11%, transparent),
-    transparent 75%
-  );
 }
 .workspace-header {
   min-height: var(--app-header-height, 3.5rem);
@@ -339,26 +317,24 @@ input[type="checkbox"] {
 }
 .composer-shell {
   position: relative;
-  border: 1px solid color-mix(in oklab, var(--border) 92%, var(--foreground));
+  border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
+  border-radius: 1.35rem;
   background: var(--card);
   box-shadow:
-    0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent),
-    0 8px 24px -12px color-mix(in oklab, var(--foreground) 12%, transparent);
+    0 2px 8px -4px oklch(0 0 0 / 0.07),
+    0 12px 28px -16px oklch(0 0 0 / 0.14);
   transition:
-    border-color 180ms ease,
-    box-shadow 200ms ease;
+    border-color 160ms ease,
+    box-shadow 180ms ease;
 }
 .composer-shell.is-running {
-  border-color: color-mix(in oklab, var(--primary) 34%, var(--border));
-  box-shadow:
-    0 1px 2px color-mix(in oklab, var(--primary) 8%, transparent),
-    0 10px 28px -14px color-mix(in oklab, var(--primary) 24%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
 .composer-shell:focus-within {
-  border-color: color-mix(in oklab, var(--ring) 55%, var(--border));
+  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
   box-shadow:
-    0 0 0 3px color-mix(in oklab, var(--ring) 14%, transparent),
-    0 10px 28px -12px color-mix(in oklab, var(--primary) 20%, transparent);
+    0 2px 10px -4px oklch(0 0 0 / 0.08),
+    0 14px 32px -16px oklch(0 0 0 / 0.16);
 }
 
 /* Keep the compact button surface and give fingers a separate 44px target. */
@@ -1493,24 +1469,30 @@ button.user-attachment-path {
   border-radius: 0 0.5rem 0.5rem 0;
   padding: 0.35rem 0.85rem;
 }
-/* Sculpted Editorial User Prompt Block */
+/* Full-width Architectural Editorial Chapter Prompt (replaces right-aligned chat bubble) */
 .event-card-user {
-  width: fit-content;
-  max-width: min(84%, 36rem);
-  margin-left: auto;
+  width: 100%;
+  max-width: 100%;
+  margin-left: 0;
+  margin-top: 0.5rem;
   border: 1px solid var(--studio-user-border, var(--border));
-  border-radius: 1.15rem;
-  border-bottom-right-radius: 0.35rem;
+  border-radius: 1rem;
   background: var(--studio-user-bg, var(--muted));
   color: var(--foreground);
-  padding: 0.7rem 1rem 0.78rem;
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.14),
-    0 10px 26px -16px color-mix(in oklab, var(--foreground) 18%, transparent);
+  padding: 0.78rem 1rem 0.85rem;
+  box-shadow: none;
 }
-.event-card-user .event-title,
+.event-card-user .event-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+}
 .event-card-user .markdown {
   color: var(--foreground);
+  font-size: 0.94rem;
+  font-weight: 450;
+  line-height: 1.65;
 }
 .event-card-user .provider-pill {
   border-color: color-mix(in oklab, var(--primary) 26%, var(--border));
@@ -1918,11 +1900,12 @@ button.user-attachment-path {
     overflow-x: hidden;
   }
   .chat-pane:has(.timeline-chrome) .chat-scroll {
-    top: 3rem;
+    top: 0;
+    padding-top: 2.35rem;
   }
   .chat-pane:has(.timeline-chrome) .thread-goal-banner,
   .chat-pane:has(.timeline-chrome) .message-hit-bar {
-    top: 3.4rem;
+    top: 2.75rem;
   }
   .event-title {
     flex-wrap: nowrap;
@@ -1969,15 +1952,22 @@ button.user-attachment-path {
   .event-card.compact {
     padding: 0.42rem 0.65rem;
   }
+  .event-card.timeline-stream-row {
+    border: 0;
+    border-radius: 0.6rem;
+    background: transparent;
+    padding: 0.12rem 0.05rem;
+    box-shadow: none;
+  }
   .markdown {
     font-size: 0.92rem;
     line-height: 1.68;
   }
   .workspace-header {
-    min-height: calc(var(--app-header-height, 3.1rem) + env(safe-area-inset-top));
-    padding-top: max(0.35rem, env(safe-area-inset-top));
-    padding-left: max(0.65rem, env(safe-area-inset-left));
-    padding-right: max(0.65rem, env(safe-area-inset-right));
+    min-height: calc(2.85rem + env(safe-area-inset-top));
+    padding-top: max(0.25rem, env(safe-area-inset-top));
+    padding-left: max(0.55rem, env(safe-area-inset-left));
+    padding-right: max(0.55rem, env(safe-area-inset-right));
   }
   .workspace-header-views {
     overflow-x: auto;
@@ -2566,15 +2556,15 @@ button.user-attachment-path {
 }
 @media (max-width: 767px) {
   .timeline-chrome {
-    top: 0;
-    right: 0;
-    left: 0;
-    min-height: 3rem;
-    padding: 0.4rem 0.5rem;
-    border-bottom: 1px solid var(--border);
-    background: color-mix(in oklab, var(--background) 92%, transparent);
-    backdrop-filter: blur(16px);
-    pointer-events: auto;
+    top: 0.45rem;
+    right: 0.65rem;
+    left: auto;
+    min-height: auto;
+    padding: 0;
+    border-bottom: 0;
+    background: transparent;
+    backdrop-filter: none;
+    pointer-events: none;
   }
   .workspace-shell.is-sidebar-open .timeline-chrome,
   .workspace-shell.is-sidebar-open .timeline-outline,
@@ -2586,17 +2576,24 @@ button.user-attachment-path {
   .timeline-view-float:focus-within {
     opacity: 1;
     transform: none;
-    flex: 1;
+    flex: none;
     min-width: 0;
   }
   .timeline-view-float .timeline-view-toggle {
     pointer-events: auto;
   }
   .timeline-view-toggle {
+    height: 1.85rem;
+    border-radius: 999px;
+    padding: 0.12rem;
     max-width: 100%;
+    box-shadow: 0 4px 16px -6px oklch(0 0 0 / 0.18);
   }
   .timeline-view-toggle button {
-    padding: 0 0.5rem;
+    height: 1.55rem;
+    border-radius: 999px;
+    padding: 0 0.52rem;
+    font-size: 0.7rem;
   }
   .timeline-outline-scrim {
     display: block;
@@ -2852,29 +2849,51 @@ button.user-attachment-path {
   font-size: var(--ui-font-size, 14px);
 }
 
-/* --- Streaming Reasoning Card & Live Thinking Indicator --- */
+/* --- Frameless Editorial Execution Trace (Reasoning, Tools, Activity, Live Status) --- */
+.timeline-stream-row,
+.exec-rail-card,
 .reasoning-card {
   position: relative;
-  overflow: hidden;
-  gap: 0.35rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.75rem;
-  border-color: color-mix(in oklab, var(--border) 80%, transparent);
-  background: color-mix(in oklab, var(--muted) 48%, var(--card));
+  overflow: visible;
+  gap: 0.25rem;
+  border: 0;
+  border-radius: 0.65rem;
+  background: transparent;
+  padding: 0.2rem 0.2rem;
   box-shadow: none;
 }
-.reasoning-card.is-streaming {
-  border-color: color-mix(in oklab, var(--primary) 34%, var(--border));
-  background: color-mix(in oklab, var(--primary) 4%, var(--card));
-  box-shadow: 0 6px 20px -14px color-mix(in oklab, var(--primary) 32%, transparent);
+.timeline-stream-row:hover,
+.exec-rail-card:hover,
+.reasoning-card:hover {
+  border-color: transparent;
 }
-.reasoning-head {
-  font-size: 0.76rem;
+.timeline-stream-row > .event-title,
+.exec-rail-card > .event-title,
+.reasoning-card > .event-title {
+  min-height: 1.9rem;
+  border-radius: 0.55rem;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 500;
   color: var(--muted-foreground);
-  text-align: left;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
-.reasoning-card.is-streaming .reasoning-head {
+.timeline-stream-row > .event-title:hover,
+.exec-rail-card > .event-title:hover,
+.reasoning-card > .event-title:hover {
+  background: color-mix(in oklab, var(--muted) 75%, transparent);
   color: var(--foreground);
+}
+.timeline-stream-row.is-streaming > .event-title,
+.exec-rail-card.is-streaming > .event-title,
+.reasoning-card.is-streaming > .event-title {
+  color: var(--foreground);
+}
+.timeline-stream-row.is-error-row > .event-title,
+.exec-rail-card.is-failed > .event-title {
+  color: var(--destructive);
 }
 .reasoning-brain {
   display: inline-flex;
@@ -2883,33 +2902,40 @@ button.user-attachment-path {
   color: var(--muted-foreground);
 }
 .reasoning-brain.is-streaming {
-  color: var(--primary);
+  color: var(--foreground);
   animation: omni-breathe 1.6s ease-in-out infinite;
 }
 .reasoning-body {
-  max-height: 18rem;
+  max-height: 16rem;
   overflow-y: auto;
   margin-top: 0.15rem;
-  margin-left: 0.55rem;
-  padding: 0.2rem 0.25rem 0.25rem 0.75rem;
-  border-left: 2px solid color-mix(in oklab, var(--border) 90%, var(--foreground));
+  margin-left: 0.9rem;
+  padding: 0.2rem 0.25rem 0.25rem 0.85rem;
+  border-left: 1.5px solid var(--border);
   scrollbar-width: thin;
 }
 .reasoning-card.is-streaming .reasoning-body {
-  border-left-color: color-mix(in oklab, var(--primary) 48%, var(--border));
+  border-left-color: color-mix(in oklab, var(--foreground) 38%, var(--border));
 }
 .reasoning-content {
   margin: 0;
   color: var(--muted-foreground);
   font-size: 0.81rem;
-  line-height: 1.65;
+  line-height: 1.68;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
 }
 .reasoning-card.is-streaming .reasoning-content {
-  color: color-mix(in oklab, var(--foreground) 80%, var(--muted-foreground));
+  color: color-mix(in oklab, var(--foreground) 82%, var(--muted-foreground));
+}
+.timeline-stream-row > .tool-panel,
+.timeline-stream-row > .plan-card,
+.timeline-stream-row > .space-y-3 {
+  margin-left: 0.9rem;
+  padding-left: 0.85rem;
+  border-left: 1.5px solid var(--border);
 }
 
 .markdown-streaming {
@@ -2923,11 +2949,11 @@ button.user-attachment-path {
   overflow: auto;
   margin: 0.65rem 0;
   border: 1px solid color-mix(in oklab, var(--background) 14%, transparent);
-  border-radius: 0.65rem;
+  border-radius: 0.75rem;
   background: var(--foreground);
   padding: 0.75rem 0.9rem;
   color: var(--background);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   font-size: 0.78rem;
   line-height: 1.55;
   white-space: pre;
@@ -2939,65 +2965,38 @@ button.user-attachment-path {
 }
 .stream-cursor {
   display: inline-block;
-  width: 0.42rem;
-  height: 0.95em;
+  width: 0.4rem;
+  height: 0.92em;
   margin-left: 0.15rem;
-  vertical-align: -0.14em;
-  border-radius: 0.12rem;
-  background: var(--primary);
+  vertical-align: -0.12em;
+  border-radius: 0.1rem;
+  background: var(--foreground);
   animation: omni-cursor-blink 1s steps(2, start) infinite;
 }
 
+/* Frameless Kokonut AI Wave Status Line */
 .run-status-strip {
   display: flex;
   flex-direction: column;
   min-width: 0;
   width: 100%;
-  border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
-  border-radius: 0.75rem;
-  background: color-mix(in oklab, var(--muted) 42%, var(--card));
-  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.35rem 0.45rem;
 }
 .run-status-strip.is-reconnecting {
-  border-color: color-mix(in oklab, var(--warning) 45%, var(--border));
-  background: color-mix(in oklab, var(--warning) 8%, var(--card));
+  border-radius: 0.65rem;
+  background: color-mix(in oklab, var(--warning) 10%, transparent);
 }
 
-/* 3x3 GPU-composited wave indicator inspired by desktop ccgui AgentThinking */
-.omni-dots {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(3, 4px);
-  gap: 2px;
-  color: var(--primary);
-}
-.omni-dot {
-  width: 4px;
-  height: 4px;
-  border-radius: 1px;
-  background: currentColor;
-  animation: omni-dot-wave 0.64s ease-in-out infinite;
-}
-.omni-dots.is-paused {
-  color: var(--warning);
-}
-.omni-dots.is-paused .omni-dot {
-  animation: none;
-  opacity: 0.55;
+.kokonut-ai-wave {
+  display: inline-block;
+  animation: kokonut-ai-wave 1.55s ease-in-out infinite both;
 }
 
 .omni-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--muted-foreground) 0%,
-    var(--foreground) 45%,
-    var(--muted-foreground) 90%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: omni-shimmer-sweep 1.8s linear infinite;
+  color: var(--foreground);
 }
 
 .composer-effort-select {
@@ -3005,39 +3004,32 @@ button.user-attachment-path {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .event-card-bot .message-actions {
-    opacity: 0.55;
-    transition: opacity 140ms ease;
+  .event-card-bot .message-actions,
+  .event-card-user .message-actions {
+    opacity: 0;
+    transition: opacity 150ms ease;
   }
   .event-card-bot:hover .message-actions,
-  .event-card-bot:focus-within .message-actions {
+  .event-card-bot:focus-within .message-actions,
+  .event-card-user:hover .message-actions,
+  .event-card-user:focus-within .message-actions {
     opacity: 1;
   }
 }
 
-@keyframes omni-dot-wave {
+@keyframes kokonut-ai-wave {
   0%,
   100% {
-    opacity: 0.2;
-    transform: scale(0.85);
+    opacity: 1;
   }
   50% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-}
-@keyframes omni-shimmer-sweep {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: -120% 0;
+    opacity: 0.32;
   }
 }
 @keyframes omni-breathe {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.45;
   }
   50% {
     opacity: 1;
@@ -3046,34 +3038,33 @@ button.user-attachment-path {
 @keyframes omni-cursor-blink {
   0%,
   49% {
-    opacity: 0.9;
+    opacity: 0.85;
   }
   50%,
   100% {
-    opacity: 0.15;
+    opacity: 0.12;
   }
 }
 
-/* --- Awwwards / Design Engineer Motion Primitives (Magic UI / Aceternity / React Bits / Uiverse) --- */
+/* --- Restrained Kinetic Motion Primitives --- */
 @property --omni-beam-angle {
   syntax: "<angle>";
   initial-value: 0deg;
   inherits: false;
 }
-
 .omni-border-beam {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
   border-radius: inherit;
-  padding: 1.25px;
+  padding: 1px;
   background: conic-gradient(
     from var(--omni-beam-angle, 0deg),
     transparent 0deg,
-    transparent 265deg,
-    var(--beam-from, var(--primary)) 315deg,
-    var(--beam-to, var(--chart-2)) 348deg,
+    transparent 275deg,
+    var(--beam-from, oklch(0.85 0 0 / 0.5)) 325deg,
+    var(--beam-to, oklch(1 0 0 / 0.8)) 350deg,
     transparent 360deg
   );
   -webkit-mask:
@@ -3091,13 +3082,13 @@ button.user-attachment-path {
   position: relative;
   overflow: hidden;
   transition:
-    border-color 180ms ease,
-    background-color 180ms ease,
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .omni-spotlight-card:hover {
-  border-color: color-mix(in oklab, var(--primary) 34%, var(--border));
+  border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
 }
 .omni-spotlight-glow {
   position: absolute;
@@ -3105,17 +3096,17 @@ button.user-attachment-path {
   z-index: 0;
   pointer-events: none;
   opacity: var(--spot-opacity, 0);
-  transition: opacity 220ms ease;
+  transition: opacity 200ms ease;
   background: radial-gradient(
-    240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    var(--spot-color, color-mix(in oklch, var(--primary) 13%, transparent)),
+    220px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    var(--spot-color, color-mix(in oklab, var(--foreground) 5%, transparent)),
     transparent 72%
   );
 }
 .dark .omni-spotlight-glow {
   background: radial-gradient(
-    240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    var(--spot-color, color-mix(in oklch, var(--primary) 20%, transparent)),
+    220px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    var(--spot-color, color-mix(in oklab, var(--foreground) 8%, transparent)),
     transparent 72%
   );
 }
@@ -3128,61 +3119,16 @@ button.user-attachment-path {
   inset: 0;
   background-image: radial-gradient(
     circle at 1px 1px,
-    color-mix(in oklab, var(--foreground) 12%, transparent) 1px,
+    color-mix(in oklab, var(--foreground) 10%, transparent) 1px,
     transparent 0
   );
-  background-size: 24px 24px;
-  -webkit-mask-image: radial-gradient(ellipse 78% 68% at 50% 42%, #000 10%, transparent 100%);
-  mask-image: radial-gradient(ellipse 78% 68% at 50% 42%, #000 10%, transparent 100%);
-  opacity: 0.45;
-}
-.omni-aurora-backdrop.is-hero .omni-aurora-grid {
-  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.18) 1px, transparent 0);
-  opacity: 0.55;
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 10%, transparent 100%);
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 10%, transparent 100%);
+  opacity: 0.4;
 }
 .omni-aurora-orb {
-  position: absolute;
-  border-radius: 999px;
-  filter: blur(68px);
-  will-change: transform;
-}
-.omni-aurora-backdrop.is-subtle .omni-aurora-orb-a {
-  top: -18%;
-  left: 8%;
-  width: 22rem;
-  height: 16rem;
-  background: color-mix(in oklch, var(--primary) 14%, transparent);
-  animation: omni-aurora-drift-a 16s ease-in-out infinite alternate;
-}
-.omni-aurora-backdrop.is-subtle .omni-aurora-orb-b {
-  right: 6%;
-  bottom: -16%;
-  width: 20rem;
-  height: 15rem;
-  background: color-mix(in oklch, var(--chart-2) 12%, transparent);
-  animation: omni-aurora-drift-b 20s ease-in-out infinite alternate;
-}
-.dark .omni-aurora-backdrop.is-subtle .omni-aurora-orb-a {
-  background: color-mix(in oklch, var(--primary) 18%, transparent);
-}
-.dark .omni-aurora-backdrop.is-subtle .omni-aurora-orb-b {
-  background: color-mix(in oklch, var(--chart-2) 15%, transparent);
-}
-.omni-aurora-backdrop.is-hero .omni-aurora-orb-a {
-  top: -12%;
-  left: -8%;
-  width: 28rem;
-  height: 24rem;
-  background: color-mix(in oklch, var(--primary) 34%, transparent);
-  animation: omni-aurora-drift-a 14s ease-in-out infinite alternate;
-}
-.omni-aurora-backdrop.is-hero .omni-aurora-orb-b {
-  right: -10%;
-  bottom: -8%;
-  width: 26rem;
-  height: 22rem;
-  background: oklch(0.68 0.15 186 / 0.24);
-  animation: omni-aurora-drift-b 18s ease-in-out infinite alternate;
+  display: none;
 }
 
 .omni-split-text {
@@ -3190,53 +3136,24 @@ button.user-attachment-path {
 }
 .omni-split-char {
   display: inline-block;
-  animation: omni-split-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: omni-split-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .omni-shimmer-btn {
-  position: relative;
-  overflow: hidden;
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.22),
-    0 6px 18px -8px color-mix(in oklch, var(--primary) 55%, transparent);
   transition:
-    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms ease,
-    background-color 160ms ease;
-}
-.omni-shimmer-btn::after {
-  content: "";
-  position: absolute;
-  inset: -40% auto -40% -75%;
-  width: 55%;
-  pointer-events: none;
-  background: linear-gradient(
-    110deg,
-    transparent 0%,
-    oklch(1 0 0 / 0.26) 50%,
-    transparent 100%
-  );
-  transform: skewX(-18deg) translateX(0);
-  opacity: 0;
-  transition:
-    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 200ms ease;
-}
-.omni-shimmer-btn:hover:not(:disabled)::after {
-  opacity: 1;
-  transform: skewX(-18deg) translateX(420%);
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 150ms ease,
+    background-color 150ms ease;
 }
 .omni-shimmer-btn:active:not(:disabled) {
   transform: scale(0.975);
 }
 
 .omni-glass-surface {
-  border-color: color-mix(in oklab, var(--border) 82%, transparent);
-  background: color-mix(in oklab, var(--card) 86%, transparent);
-  box-shadow:
-    0 10px 28px -12px color-mix(in oklab, var(--foreground) 18%, transparent),
-    inset 0 1px 0 oklch(1 0 0 / 0.14);
-  backdrop-filter: blur(14px) saturate(140%);
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--card) 92%, transparent);
+  box-shadow: 0 8px 24px -10px oklch(0 0 0 / 0.16);
+  backdrop-filter: blur(14px);
 }
 
 .omni-pulse-dot {
@@ -3257,27 +3174,11 @@ button.user-attachment-path {
     --omni-beam-angle: 360deg;
   }
 }
-@keyframes omni-aurora-drift-a {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(28px, 18px, 0) scale(1.08);
-  }
-}
-@keyframes omni-aurora-drift-b {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(-24px, -16px, 0) scale(1.06);
-  }
-}
 @keyframes omni-split-in {
   0% {
     opacity: 0;
-    transform: translateY(6px);
-    filter: blur(4px);
+    transform: translateY(5px);
+    filter: blur(3px);
   }
   100% {
     opacity: 1;
@@ -3288,32 +3189,15 @@ button.user-attachment-path {
 @keyframes omni-ping-soft {
   0% {
     transform: scale(0.85);
-    opacity: 0.75;
+    opacity: 0.65;
   }
   100% {
-    transform: scale(2.1);
+    transform: scale(2);
     opacity: 0;
   }
 }
 
-/* --- Vertical Execution Rail, Sliding Segmented Control, Magnetic Pull & iOS Bottom Sheet --- */
-.exec-rail-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: 0.9rem;
-  border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
-  background: color-mix(in oklab, var(--muted) 36%, var(--card));
-  box-shadow: none;
-  padding: 0.48rem 0.78rem;
-}
-.exec-rail-card.is-streaming {
-  border-color: color-mix(in oklch, var(--primary) 38%, var(--border));
-  background: color-mix(in oklch, var(--primary) 5%, var(--card));
-  box-shadow: 0 10px 28px -18px color-mix(in oklch, var(--primary) 45%, transparent);
-}
-.exec-rail-card.is-failed {
-  border-color: color-mix(in oklab, var(--destructive) 36%, var(--border));
-}
+/* --- Vertical Execution Rail, Motion Segmented Control, Magnetic Pull & Vaul Sheet --- */
 .exec-rail-icon {
   display: inline-flex;
   align-items: center;
@@ -3324,29 +3208,26 @@ button.user-attachment-path {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.45rem;
-  padding-left: 0.2rem;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+  margin-left: 0.65rem;
+  padding-left: 0.25rem;
 }
 .exec-rail-list::before {
   content: "";
   position: absolute;
   top: 0.65rem;
   bottom: 0.65rem;
-  left: 0.58rem;
+  left: 0.68rem;
   width: 1.5px;
   border-radius: 999px;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in oklch, var(--primary) 42%, var(--border)),
-    color-mix(in oklab, var(--border) 90%, transparent)
-  );
+  background: var(--border);
 }
 .exec-rail-step {
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: 0.45rem;
   min-width: 0;
 }
 .exec-rail-node {
@@ -3354,20 +3235,19 @@ button.user-attachment-path {
   z-index: 1;
   margin-top: 0.42rem;
   display: grid;
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 0.9rem;
+  height: 0.9rem;
   flex: none;
   place-items: center;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: var(--card);
+  background: var(--background);
 }
 .exec-rail-step.is-live .exec-rail-node {
-  border-color: color-mix(in oklch, var(--primary) 55%, var(--border));
-  box-shadow: 0 0 12px color-mix(in oklch, var(--primary) 35%, transparent);
+  border-color: var(--foreground);
 }
 .exec-rail-step.is-done .exec-rail-node {
-  border-color: color-mix(in oklch, var(--success) 45%, var(--border));
+  border-color: color-mix(in oklab, var(--success) 45%, var(--border));
 }
 .exec-rail-step.is-failed .exec-rail-node {
   border-color: color-mix(in oklab, var(--destructive) 50%, var(--border));
@@ -3376,11 +3256,11 @@ button.user-attachment-path {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 1.75rem;
+  min-height: 1.7rem;
   align-items: center;
   gap: 0.38rem;
   border-radius: 0.5rem;
-  padding: 0.2rem 0.45rem;
+  padding: 0.15rem 0.4rem;
   text-align: left;
   font-size: 0.74rem;
   color: var(--muted-foreground);
@@ -3399,7 +3279,7 @@ button.user-attachment-path {
 }
 .exec-rail-step-detail {
   margin-top: 0.3rem;
-  padding-left: 0.2rem;
+  padding-left: 0.15rem;
 }
 .tool-shell-live {
   max-height: 11.5rem;
@@ -3408,7 +3288,7 @@ button.user-attachment-path {
 }
 
 .omni-magnetic {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
   will-change: transform;
 }
 
@@ -3418,47 +3298,29 @@ button.user-attachment-path {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: 0.72rem;
+  border-radius: 999px;
   border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  background: color-mix(in oklab, var(--muted) 72%, transparent);
+  background: color-mix(in oklab, var(--muted) 75%, transparent);
 }
 .omni-segmented.is-sm {
-  height: 2.05rem;
+  height: 2rem;
 }
 .omni-segmented.is-md {
-  height: 2.35rem;
-}
-.omni-segmented-indicator {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  z-index: 0;
-  border-radius: 0.54rem;
-  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-  background: var(--card);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.14),
-    0 3px 10px -4px oklch(0 0 0 / 0.22);
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  height: 2.3rem;
 }
 .omni-segmented-btn {
   position: relative;
-  z-index: 1;
   display: inline-flex;
   height: 100%;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  border-radius: 0.54rem;
-  padding: 0 0.68rem;
-  font-size: 0.75rem;
+  border-radius: 999px;
+  padding: 0 0.72rem;
+  font-size: 0.74rem;
   font-weight: 500;
   color: var(--muted-foreground);
   white-space: nowrap;
-  transition: color 160ms ease;
+  transition: color 150ms ease;
 }
 .omni-segmented-btn:hover:not(.is-active) {
   color: var(--foreground);
@@ -3467,55 +3329,31 @@ button.user-attachment-path {
   color: var(--foreground);
   font-weight: 600;
 }
+.omni-segmented-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow:
+    0 1px 2px oklch(0 0 0 / 0.08),
+    0 0 0 1px color-mix(in oklab, var(--border) 70%, transparent);
+}
 .omni-segmented-badge {
   display: inline-flex;
-  min-width: 1.05rem;
-  height: 1.05rem;
+  min-width: 1rem;
+  height: 1rem;
   align-items: center;
   justify-content: center;
-  border-radius: 0.35rem;
-  background: color-mix(in oklch, var(--primary) 16%, transparent);
-  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  padding: 0 0.28rem;
   font-family: var(--font-mono), monospace;
   font-size: 0.62rem;
   font-weight: 600;
-  color: var(--primary);
+  color: var(--foreground);
 }
 
-/* iOS Native-Feel Bottom Sheet & Mobile Composer Bar */
-.omni-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  background: oklch(0 0 0 / 0.52);
-  backdrop-filter: blur(6px);
-  animation: omni-fade-in 180ms ease both;
-}
-.omni-sheet-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-height: min(82dvh, 40rem);
-  overflow: hidden;
-  border-top: 1px solid color-mix(in oklab, var(--border) 90%, oklch(1 0 0 / 0.14));
-  border-radius: 1.35rem 1.35rem 0 0;
-  background: color-mix(in oklab, var(--card) 96%, var(--background));
-  padding-bottom: max(0.9rem, env(safe-area-inset-bottom));
-  box-shadow: 0 -20px 56px -12px oklch(0 0 0 / 0.45);
-  animation: omni-sheet-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.omni-sheet-handle {
-  margin: 0.55rem auto 0.25rem;
-  width: 2.4rem;
-  height: 0.28rem;
-  flex: none;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
-}
 .omni-sheet-scroll {
   min-height: 0;
   flex: 1;
@@ -3526,35 +3364,36 @@ button.user-attachment-path {
 .omni-sheet-option {
   display: flex;
   width: 100%;
-  min-height: 2.85rem;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.7rem;
-  border-radius: 0.78rem;
+  border-radius: 0.85rem;
   border: 1px solid transparent;
-  padding: 0.55rem 0.75rem;
+  padding: 0.55rem 0.8rem;
   text-align: left;
   transition:
     background-color 140ms ease,
-    border-color 140ms ease;
+    border-color 140ms ease,
+    transform 120ms ease;
 }
 .omni-sheet-option:active {
   transform: scale(0.99);
 }
 .omni-sheet-option.is-active {
-  border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
-  background: color-mix(in oklch, var(--primary) 12%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 .omni-mobile-chip {
   display: inline-flex;
-  min-height: 2.25rem;
+  min-height: 2rem;
   align-items: center;
-  gap: 0.38rem;
-  border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
-  border-radius: 0.65rem;
-  background: color-mix(in oklab, var(--muted) 58%, var(--background));
+  gap: 0.32rem;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
   padding: 0 0.6rem;
   color: var(--foreground);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -3563,50 +3402,19 @@ button.user-attachment-path {
 }
 .omni-mobile-chip:active {
   transform: scale(0.97);
-  background: var(--muted);
-}
-
-@keyframes omni-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes omni-sheet-up {
-  from {
-    opacity: 0.5;
-    transform: translate3d(0, 28px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .omni-dot,
-  .omni-shimmer,
+  .kokonut-ai-wave,
   .reasoning-brain.is-streaming,
   .stream-cursor,
   .omni-border-beam,
-  .omni-aurora-orb,
   .omni-split-char,
-  .omni-pulse-dot::after,
-  .omni-sheet-backdrop,
-  .omni-sheet-panel {
+  .omni-pulse-dot::after {
     animation: none;
   }
-  .omni-segmented-indicator,
   .omni-magnetic {
     transition: none;
-  }
-  .omni-shimmer-btn::after {
-    display: none;
-  }
-  .omni-shimmer {
-    background: none;
-    color: var(--foreground);
   }
 }

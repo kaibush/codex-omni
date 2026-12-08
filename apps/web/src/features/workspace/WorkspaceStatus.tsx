@@ -19,6 +19,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { KokonutWaveText } from "@/components/ui/motion-primitives";
 import { parseContextUsage } from "@/lib/context-usage";
 import { formatDateTime, formatMessageTime } from "@/lib/utils";
 import { taskStatusLabel, type TaskStatus } from "@/lib/task-state";
@@ -72,18 +73,6 @@ export function LiveDuration({
   return <>{formatDuration((endedAt ?? now) - startedAt)}</>;
 }
 
-const THINKING_DOTS_DELAYS = [
-  "-0.640s",
-  "-0.507s",
-  "-0.373s",
-  "-0.507s",
-  "-0.373s",
-  "-0.240s",
-  "-0.373s",
-  "-0.240s",
-  "-0.107s"
-];
-
 export function RunStatusBubble({
   clientType = "codex",
   state,
@@ -121,26 +110,24 @@ export function RunStatusBubble({
       role="status"
       aria-live="polite"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2">
         <span
-          className={`omni-dots${reconnecting ? " is-paused" : ""}`}
           aria-hidden="true"
-        >
-          {THINKING_DOTS_DELAYS.map((delay, index) => (
-            <span
-              key={index}
-              className="omni-dot"
-              style={reconnecting ? undefined : { animationDelay: delay }}
-            />
-          ))}
-        </span>
-        <ClientIcon client={clientType} className="size-3.5 shrink-0 opacity-80" />
-        <span className={`min-w-0 truncate text-xs font-medium${reconnecting ? " text-amber-600 dark:text-amber-400" : " omni-shimmer"}`}>
-          {label}
-        </span>
-        <span className="ml-auto flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
-          <span>耗时 {elapsed}</span>
-          {firstResponse ? <span>· 首响 {firstResponse}</span> : null}
+          className={`size-1.5 shrink-0 rounded-full ${
+            reconnecting ? "bg-amber-500" : "omni-pulse-dot bg-foreground text-foreground"
+          }`}
+        />
+        <ClientIcon client={clientType} className="size-3.5 shrink-0 opacity-70" />
+        <KokonutWaveText
+          text={label}
+          paused={reconnecting}
+          className={`min-w-0 truncate text-xs font-medium ${
+            reconnecting ? "text-amber-600 dark:text-amber-400" : "text-foreground/85"
+          }`}
+        />
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground tabular-nums">
+          <span>{elapsed}</span>
+          {firstResponse ? <span className="hidden sm:inline">· 首响 {firstResponse}</span> : null}
           {state.startedAt ? (
             <time
               className="hidden sm:inline"
@@ -153,7 +140,7 @@ export function RunStatusBubble({
         </span>
       </div>
       {state.reconnecting?.reason ? (
-        <p className="mt-1 break-words pl-7 text-[11px] text-muted-foreground">
+        <p className="mt-1 break-words pl-5 text-[11px] text-muted-foreground">
           {state.reconnecting.reason}
         </p>
       ) : null}

@@ -60,18 +60,18 @@ describe("MobileComposerSheet", () => {
 
   it("formats mobile reasoning effort chip labels for Codex and Claude Code", () => {
     const base = defaultWorkspaceSettings;
-    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "" })).toBe("思考·默认");
-    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "none" })).toBe("关闭思考");
-    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "high" })).toBe("思考·高");
+    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "" })).toBe("默认");
+    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "none" })).toBe("关");
+    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "high" })).toBe("高");
     expect(
       mobileEffortChipLabel("claude-code", { ...base, claude: { thinking: "disabled" } })
-    ).toBe("关闭思考");
+    ).toBe("关");
     expect(
       mobileEffortChipLabel("claude-code", {
         ...base,
         claude: { thinking: "adaptive", effort: "max" }
       })
-    ).toBe("思考·最高");
+    ).toBe("最高");
   });
 
   it("filters models with the search input and selects a model inside MobileModelProviderSheet", () => {
