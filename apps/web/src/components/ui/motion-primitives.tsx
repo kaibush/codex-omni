@@ -1,6 +1,8 @@
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type HTMLAttributes,
   type PointerEvent,
@@ -151,5 +153,149 @@ export function SplitTextReveal({
         );
       })}
     </span>
+  );
+}
+
+/**
+ * React Bits / Aceternity-inspired magnetic pull wrapper for flagship buttons.
+ * Uses direct DOM transform writes (zero React re-renders) and disables itself on touch.
+ */
+export function MagneticPull({
+  children,
+  className,
+  strength = 4,
+  disabled = false
+}: {
+  children: ReactNode;
+  className?: string;
+  strength?: number;
+  disabled?: boolean;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  const onPointerMove = useCallback(
+    (event: PointerEvent<HTMLSpanElement>) => {
+      if (disabled || event.pointerType === "touch") return;
+      const node = ref.current;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = (event.clientX - rect.left) / rect.width - 0.5;
+      const ny = (event.clientY - rect.top) / rect.height - 0.5;
+      node.style.transform = `translate3d(${(nx * strength * 2).toFixed(2)}px, ${(ny * strength * 2).toFixed(2)}px, 0)`;
+    },
+    [disabled, strength]
+  );
+
+  const onPointerLeave = useCallback(() => {
+    const node = ref.current;
+    if (node) node.style.transform = "translate3d(0, 0, 0)";
+  }, []);
+
+  return (
+    <span
+      ref={ref}
+      onPointerMove={onPointerMove}
+      onPointerLeave={onPointerLeave}
+      className={cn("omni-magnetic inline-flex", className)}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Animate UI / Watermelon UI-inspired springy sliding segmented control.
+ * Measures active button geometry to glide a single physical indicator pill smoothly.
+ */
+export function SlidingSegmentedControl<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  className,
+  size = "md"
+}: {
+  value: T;
+  options: Array<{
+    value: T;
+    label: string;
+    shortLabel?: string;
+    icon?: ReactNode;
+    title?: string;
+    badge?: string | number | null;
+  }>;
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  className?: string;
+  size?: "sm" | "md";
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef(new Map<string, HTMLButtonElement>());
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+
+  const syncIndicator = useCallback(() => {
+    const track = trackRef.current;
+    const active = itemRefs.current.get(value);
+    if (!track || !active) {
+      setIndicator(null);
+      return;
+    }
+    const left = active.offsetLeft;
+    const width = active.offsetWidth;
+    if (width > 0) setIndicator({ left, width });
+  }, [value]);
+
+  useLayoutEffect(() => {
+    syncIndicator();
+    if (typeof ResizeObserver === "undefined" || !trackRef.current) return;
+    const observer = new ResizeObserver(syncIndicator);
+    observer.observe(trackRef.current);
+    return () => observer.disconnect();
+  }, [syncIndicator, options.length]);
+
+  return (
+    <div
+      ref={trackRef}
+      role="group"
+      aria-label={ariaLabel}
+      className={cn("omni-segmented", size === "sm" ? "is-sm" : "is-md", className)}
+    >
+      {indicator ? (
+        <span
+          aria-hidden="true"
+          className="omni-segmented-indicator"
+          style={{
+            width: `${indicator.width}px`,
+            transform: `translate3d(${indicator.left}px, 0, 0)`
+          }}
+        />
+      ) : null}
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <button
+            key={option.value}
+            ref={(node) => {
+              if (node) itemRefs.current.set(option.value, node);
+              else itemRefs.current.delete(option.value);
+            }}
+            type="button"
+            aria-pressed={active}
+            aria-label={option.title ?? option.label}
+            title={option.title ?? option.label}
+            onClick={() => onChange(option.value)}
+            className={cn("omni-segmented-btn", active && "is-active")}
+          >
+            {option.icon}
+            <span className={option.shortLabel ? "hidden sm:inline" : undefined}>
+              {option.label}
+            </span>
+            {option.shortLabel ? <span className="sm:hidden">{option.shortLabel}</span> : null}
+            {option.badge ? <span className="omni-segmented-badge">{option.badge}</span> : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }

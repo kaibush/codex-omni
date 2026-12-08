@@ -1,0 +1,164 @@
+/** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultWorkspaceSettings } from "./SettingsDialog";
+import {
+  MobileEffortSheet,
+  MobileModelProviderSheet,
+  mobileEffortChipLabel
+} from "./MobileComposerSheet";
+import type { Provider } from "@/types";
+
+const sampleProviders: Provider[] = [
+  {
+    id: "p1",
+    name: "OpenAI Relay",
+    kind: "codex",
+    model: "gpt-5.4",
+    models: ["gpt-5.4", "gpt-5.3-codex", "o3-mini", "gpt-5-mini", "gpt-4.1", "o4-mini"],
+    baseUrl: "https://example.com/v1",
+    apiKey: "sk-test",
+    configToml: null,
+    authJson: null,
+    messageEnvVars: {},
+    isDefault: true,
+    homeMode: "api-key"
+  },
+  {
+    id: "p2",
+    name: "Backup Codex",
+    kind: "codex",
+    model: "gpt-5.4",
+    models: ["gpt-5.4"],
+    baseUrl: "https://backup.example.com/v1",
+    apiKey: "sk-backup",
+    configToml: null,
+    authJson: null,
+    messageEnvVars: {},
+    isDefault: false,
+    homeMode: "api-key"
+  }
+];
+
+describe("MobileComposerSheet", () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+  let qc: QueryClient | null = null;
+
+  afterEach(() => {
+    if (root) {
+      act(() => root?.unmount());
+      root = null;
+    }
+    qc?.clear();
+    qc = null;
+    container?.remove();
+    container = null;
+  });
+
+  it("formats mobile reasoning effort chip labels for Codex and Claude Code", () => {
+    const base = defaultWorkspaceSettings;
+    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "" })).toBe("思考·默认");
+    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "none" })).toBe("关闭思考");
+    expect(mobileEffortChipLabel("codex", { ...base, reasoningEffort: "high" })).toBe("思考·高");
+    expect(
+      mobileEffortChipLabel("claude-code", { ...base, claude: { thinking: "disabled" } })
+    ).toBe("关闭思考");
+    expect(
+      mobileEffortChipLabel("claude-code", {
+        ...base,
+        claude: { thinking: "adaptive", effort: "max" }
+      })
+    ).toBe("思考·最高");
+  });
+
+  it("filters models with the search input and selects a model inside MobileModelProviderSheet", () => {
+    qc = new QueryClient();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    const setModel = vi.fn();
+    const setProviderId = vi.fn();
+    const onClose = vi.fn();
+
+    act(() => {
+      root?.render(
+        <QueryClientProvider client={qc!}>
+          <MobileModelProviderSheet
+            open
+            onClose={onClose}
+            clientType="codex"
+            clientLocked={false}
+            running={false}
+            providerId="p1"
+            setProviderId={setProviderId}
+            providers={sampleProviders}
+            selectedProvider={sampleProviders[0]}
+            model="gpt-5.4"
+            setModel={setModel}
+            availableModels={sampleProviders[0]!.models!}
+          />
+        </QueryClientProvider>
+      );
+    });
+
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("OpenAI Relay");
+    expect(dialog?.textContent).toContain("Backup Codex");
+
+    const searchInput = document.body.querySelector(
+      'input[aria-label="搜索模型"]'
+    ) as HTMLInputElement;
+    expect(searchInput).toBeTruthy();
+
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(searchInput, "o4-mini");
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const modelButtons = [...document.body.querySelectorAll("button")].filter((btn) =>
+      btn.textContent?.includes("o4-mini")
+    );
+    expect(modelButtons).toHaveLength(1);
+    act(() => {
+      modelButtons[0]?.click();
+    });
+    expect(setModel).toHaveBeenCalledWith("o4-mini");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("updates reasoning effort from MobileEffortSheet", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    const onChange = vi.fn(async () => undefined);
+    const onClose = vi.fn();
+
+    act(() => {
+      root?.render(
+        <MobileEffortSheet
+          open
+          onClose={onClose}
+          clientType="codex"
+          settings={defaultWorkspaceSettings}
+          onChange={onChange}
+        />
+      );
+    });
+
+    const highButton = [...document.body.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("思考 · 高")
+    );
+    expect(highButton).toBeTruthy();
+    act(() => {
+      highButton?.click();
+    });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ reasoningEffort: "high" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});

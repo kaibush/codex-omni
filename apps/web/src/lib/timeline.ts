@@ -15,8 +15,12 @@ export const TIMELINE_VIEWS = ["folded", "flat", "expanded"] as const;
 export type TimelineView = (typeof TIMELINE_VIEWS)[number];
 
 export const TIMELINE_VIEW_OPTIONS: Array<{ value: TimelineView; label: string; hint: string }> = [
-  { value: "folded", label: "折叠", hint: "合并思考和连续执行，适合日常查看" },
-  { value: "flat", label: "平铺", hint: "按原始顺序列出全部 Think 和工具，卡片保持收起" },
+  {
+    value: "folded",
+    label: "智能",
+    hint: "运行中实时展示思考与工具输出，完成后自动收拢成单行摘要，点击可逐项展开"
+  },
+  { value: "flat", label: "平铺", hint: "按原始顺序列出全部思考与工具，卡片保持收起" },
   { value: "expanded", label: "展开", hint: "列出全部原始事件，并默认打开卡片详情" }
 ];
 
@@ -270,7 +274,7 @@ export function compactTimelineEvents(items: TimelineItem[]): TimelineItem[] {
 
 export const LIVE_TIMELINE_TAIL_ITEMS = 80;
 export const LIVE_TIMELINE_MAX_CHARS = 480_000;
-export const LIVE_TIMELINE_FLUSH_MS = 48;
+export const LIVE_TIMELINE_FLUSH_MS = 16;
 export const LIVE_TIMELINE_FLUSH_MAX_BATCH = 40;
 export const HISTORY_TIMELINE_MAX_ITEMS = 180;
 export const HISTORY_TIMELINE_MAX_CHARS = 1_200_000;

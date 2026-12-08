@@ -319,42 +319,6 @@ function stabilizeStreamingMarkdown(text: string) {
 
 const STREAM_MARKDOWN_MAX_CHARS = 24_000;
 
-function useThrottledStreamText(text: string, streaming: boolean, intervalMs = 80) {
-  const [rendered, setRendered] = useState(text);
-  const lastCommittedAt = useRef(0);
-  const timerRef = useRef<number | null>(null);
-  useEffect(() => {
-    if (!streaming) {
-      if (timerRef.current != null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      setRendered(text);
-      return;
-    }
-    const now = Date.now();
-    const elapsed = now - lastCommittedAt.current;
-    if (elapsed >= intervalMs) {
-      lastCommittedAt.current = now;
-      setRendered(text);
-      return;
-    }
-    if (timerRef.current != null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      lastCommittedAt.current = Date.now();
-      setRendered(text);
-    }, intervalMs - elapsed);
-  }, [text, streaming, intervalMs]);
-  useEffect(
-    () => () => {
-      if (timerRef.current != null) window.clearTimeout(timerRef.current);
-    },
-    []
-  );
-  return streaming ? rendered : text;
-}
-
 const STREAM_MARKDOWN_COMPONENTS: Components = {
   pre: ({ children }) => <pre className="markdown-stream-code">{children}</pre>,
   img: ChatPreviewImage,
@@ -378,10 +342,9 @@ const MarkdownContent = memo(function MarkdownContent({
     }),
     [onCreateFile]
   );
-  const throttled = useThrottledStreamText(text, streaming);
   if (streaming) {
-    if (throttled.length > STREAM_MARKDOWN_MAX_CHARS) {
-      const source = throttled.slice(throttled.length - 16_000);
+    if (text.length > STREAM_MARKDOWN_MAX_CHARS) {
+      const source = text.slice(text.length - 16_000);
       return (
         <div className="markdown-streaming">
           <pre className="markdown-stream-pre">{source}</pre>
@@ -396,7 +359,7 @@ const MarkdownContent = memo(function MarkdownContent({
           urlTransform={(url) => url}
           components={STREAM_MARKDOWN_COMPONENTS}
         >
-          {stabilizeStreamingMarkdown(throttled)}
+          {stabilizeStreamingMarkdown(text)}
         </ReactMarkdown>
         <span className="stream-cursor" aria-hidden="true" />
       </div>
@@ -419,23 +382,39 @@ function ToolSection({
   icon: Icon,
   label,
   text,
-  variant
+  variant,
+  live = false
 }: {
   icon: LucideIcon;
   label: string;
   text: string;
   variant: "request" | "output";
+  live?: boolean;
 }) {
+  const liveRef = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    if (!live) return;
+    const node = liveRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [live, text]);
   return (
-    <section className={`tool-shell${variant === "output" ? " tool-shell-output" : ""}`}>
+    <section
+      className={`tool-shell${variant === "output" ? " tool-shell-output" : ""}${live ? " is-live" : ""}`}
+    >
       <header className="tool-shell-head">
         <span className="tool-label">
           <Icon className="size-4" />
           {label}
+          {live ? <span className="omni-pulse-dot ml-1 size-1.5 rounded-full bg-primary" /> : null}
         </span>
         <CopyButton text={text} />
       </header>
-      {variant === "output" || text.length > 4000 || text.split("\n").length >= 80 ? (
+      {live ? (
+        <pre ref={liveRef} className="tool-shell-body tool-shell-live">
+          {text}
+        </pre>
+      ) : variant === "output" || text.length > 4000 || text.split("\n").length >= 80 ? (
         <VirtualLog text={text} label={label} />
       ) : (
         <pre className="tool-shell-body">{text}</pre>
@@ -882,7 +861,7 @@ function ReasoningCard({
     <article
       data-message-id={item.id}
       data-streaming={isStreaming ? "1" : "0"}
-      className={`event-card event-card-bot reasoning-card${isStreaming ? " is-streaming" : ""}${highlightClass}`}
+      className={`event-card event-card-bot exec-rail-card reasoning-card${isStreaming ? " is-streaming" : ""}${highlightClass}`}
     >
       <BorderBeam active={isStreaming} duration={4} />
       <button type="button" className="event-title reasoning-head w-full min-w-0" onClick={toggle}>
@@ -894,7 +873,7 @@ function ReasoningCard({
           <span className={isStreaming ? "omni-shimmer font-medium" : "font-medium"}>
             {isStreaming ? "正在思考…" : "Thinking"}
           </span>
-          <span className="text-[11px] font-normal text-muted-foreground tabular-nums">
+          <span className="font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
             {groupedCount > 1 ? `${groupedCount} 段 · ` : ""}
             {charCount.toLocaleString()} 字
           </span>
@@ -918,6 +897,255 @@ function ReasoningCard({
         </div>
       ) : null}
       <TruncatedNotice item={item} onLoadFull={onLoadFull} />
+    </article>
+  );
+}
+
+function activityStepSummary(entry: TimelineItem) {
+  if (entry.kind === "file") {
+    const files = fileChangeEntries(entry.data, entry.text);
+    return files.map((file) => file.path).join("、") || "文件变更";
+  }
+  return toolCallTitle(entry.data) || "工具调用";
+}
+
+function ActivityRailStep({
+  entry,
+  defaultStepOpen
+}: {
+  entry: TimelineItem;
+  defaultStepOpen: boolean;
+}) {
+  const preview = useChatPreview();
+  const status = typeof entry.data?.status === "string" ? entry.data.status : "";
+  const isStepLive = entry.streaming === true || status === "in_progress";
+  const isStepFailed = status === "failed";
+  const userToggledRef = useRef(false);
+  const wasLiveRef = useRef(isStepLive);
+  const [stepOpen, setStepOpen] = useState(() => (isStepLive ? true : defaultStepOpen));
+
+  useEffect(() => {
+    if (isStepLive) {
+      wasLiveRef.current = true;
+      if (!userToggledRef.current) setStepOpen(true);
+      return;
+    }
+    if (wasLiveRef.current && !defaultStepOpen && !userToggledRef.current) {
+      setStepOpen(false);
+    }
+    wasLiveRef.current = false;
+  }, [defaultStepOpen, isStepLive]);
+
+  const isTool = entry.kind === "tool";
+  const commandTool = isTool && isCommandTool(entry.data);
+  const request = isTool ? toolCallRequest(entry.data) : "";
+  const output = isTool ? toolCallOutput(entry.data, entry.text) : "";
+  const fileEntries = entry.kind === "file" ? fileChangeEntries(entry.data, entry.text) : [];
+  const label = activityStepSummary(entry);
+  const verb = entry.kind === "file" ? "文件" : commandTool ? "命令" : "工具";
+  const StepIcon = entry.kind === "file" ? FileCode2 : commandTool ? SquareTerminal : Wrench;
+
+  return (
+    <div
+      className={`exec-rail-step${isStepLive ? " is-live" : isStepFailed ? " is-failed" : " is-done"}`}
+    >
+      <span className="exec-rail-node" aria-hidden="true">
+        {isStepLive ? (
+          <span className="omni-pulse-dot size-2 rounded-full bg-primary text-primary" />
+        ) : isStepFailed ? (
+          <CircleAlert className="size-3 text-destructive" />
+        ) : (
+          <Check className="size-2.5 text-emerald-500" />
+        )}
+      </span>
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          className="exec-rail-step-head"
+          aria-expanded={stepOpen}
+          onClick={() => {
+            userToggledRef.current = true;
+            setStepOpen((current) => !current);
+          }}
+        >
+          <CollapseIcon open={stepOpen} />
+          <StepIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="exec-rail-step-verb">{verb}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground/90" title={request || label}>
+            {label}
+          </span>
+          {isStepLive ? (
+            <LoaderCircle className="size-3 shrink-0 animate-spin text-primary" />
+          ) : null}
+        </button>
+        {stepOpen ? (
+          <div className="exec-rail-step-detail">
+            {isTool ? (
+              <div className="tool-panel">
+                {request ? (
+                  <ToolSection
+                    icon={commandTool ? SquareTerminal : Wrench}
+                    label={commandTool ? "执行命令" : "调用"}
+                    text={request}
+                    variant="request"
+                  />
+                ) : null}
+                {output ? (
+                  <ToolSection
+                    icon={ScrollText}
+                    label={commandTool ? "输出" : "结果"}
+                    text={output}
+                    variant="output"
+                    live={isStepLive}
+                  />
+                ) : isStepLive ? (
+                  <p className="px-1 py-0.5 font-mono text-[11px] text-muted-foreground">
+                    正在执行…
+                  </p>
+                ) : null}
+                {!request && !output && !isStepLive ? (
+                  <pre className="tool-pre">{JSON.stringify(entry.data, null, 2)}</pre>
+                ) : null}
+              </div>
+            ) : entry.kind === "file" ? (
+              <div className="space-y-2.5">
+                {fileEntries.length ? (
+                  fileEntries.map((file) =>
+                    file.diff ? (
+                      <GitDiffView
+                        key={file.path}
+                        diff={file.diff}
+                        path={file.path}
+                        onOpenFile={(path, line) =>
+                          preview.open(chatFileResource(path, line, preview.project))
+                        }
+                      />
+                    ) : (
+                      <p key={file.path} className="font-mono text-xs text-muted-foreground">
+                        {file.kind}{" "}
+                        <button
+                          type="button"
+                          className="file-ref-link"
+                          onClick={() =>
+                            preview.open(chatFileResource(file.path, null, preview.project))
+                          }
+                        >
+                          {file.path}
+                        </button>
+                      </p>
+                    )
+                  )
+                ) : (
+                  <pre className="tool-pre">{entry.text ?? JSON.stringify(entry.data, null, 2)}</pre>
+                )}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ActivityRailCard({
+  item,
+  defaultOpen,
+  autoCollapse,
+  highlightClass
+}: {
+  item: TimelineItem;
+  defaultOpen: boolean;
+  autoCollapse: boolean;
+  highlightClass: string;
+}) {
+  const groupedItems = Array.isArray(item.data?.items) ? (item.data.items as TimelineItem[]) : [];
+  const isStreaming =
+    item.streaming === true ||
+    groupedItems.some(
+      (entry) => entry.streaming === true || entry.data?.status === "in_progress"
+    );
+  const hasFailed = groupedItems.some((entry) => entry.data?.status === "failed");
+  const userToggledRef = useRef(false);
+  const wasStreamingRef = useRef(isStreaming);
+  const [open, setOpen] = useState(() => (isStreaming ? true : defaultOpen));
+
+  useEffect(() => {
+    if (isStreaming) {
+      wasStreamingRef.current = true;
+      if (!userToggledRef.current) setOpen(true);
+      return;
+    }
+    if (wasStreamingRef.current && autoCollapse && !userToggledRef.current) {
+      setOpen(false);
+    }
+    wasStreamingRef.current = false;
+  }, [autoCollapse, isStreaming]);
+
+  const toolCount = groupedItems.filter((entry) => entry.kind === "tool").length;
+  const fileCount = groupedItems.filter((entry) => entry.kind === "file").length;
+  const activeStep = [...groupedItems]
+    .reverse()
+    .find((entry) => entry.streaming === true || entry.data?.status === "in_progress");
+  const previews = groupedItems
+    .map(activityStepSummary)
+    .filter(Boolean)
+    .slice(0, 2);
+
+  return (
+    <article
+      data-message-id={item.id}
+      data-streaming={isStreaming ? "1" : "0"}
+      className={`event-card event-card-bot exec-rail-card activity-rail-card compact${isStreaming ? " is-streaming" : ""}${hasFailed ? " is-failed" : ""}${highlightClass}`}
+    >
+      <BorderBeam active={isStreaming} duration={4.5} />
+      <button
+        type="button"
+        className="event-title exec-rail-head w-full min-w-0"
+        aria-expanded={open}
+        onClick={() => {
+          userToggledRef.current = true;
+          setOpen((value) => !value);
+        }}
+      >
+        <CollapseIcon open={open} />
+        <span className={`exec-rail-icon${isStreaming ? " is-streaming" : ""}`}>
+          {isStreaming ? (
+            <LoaderCircle className="size-3.5 animate-spin text-primary" />
+          ) : hasFailed ? (
+            <CircleAlert className="size-3.5 text-destructive" />
+          ) : (
+            <Wrench className="size-3.5" />
+          )}
+        </span>
+        <span className={isStreaming ? "omni-shimmer shrink-0 font-medium" : "shrink-0 font-medium"}>
+          执行过程
+        </span>
+        <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground tabular-nums">
+          {toolCount ? `${toolCount} 个工具` : ""}
+          {toolCount && fileCount ? " · " : ""}
+          {fileCount ? `${fileCount} 个文件变更` : ""}
+        </span>
+        {!open && (activeStep || previews.length > 0) ? (
+          <span className="hidden min-w-0 truncate font-mono text-[11px] font-normal text-muted-foreground/80 sm:inline">
+            · {activeStep ? activityStepSummary(activeStep) : previews.join(" · ")}
+          </span>
+        ) : null}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+          {isStreaming ? <span className="stream-dot" /> : null}
+        </span>
+      </button>
+      {open ? (
+        <div className="exec-rail-list">
+          {groupedItems.map((entry, index) => (
+            <ActivityRailStep
+              key={`${entry.id}-${index}`}
+              entry={entry}
+              defaultStepOpen={defaultOpen}
+            />
+          ))}
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -953,7 +1181,13 @@ function EventCardComponent({
   const client = item.data?.clientType ?? clientType;
   const notice = classifyRuntimeNotice(item.data, item.text, item.kind);
   const preview = useChatPreview();
+  const isLiveTool =
+    (item.kind === "tool" || item.kind === "file") &&
+    (item.streaming === true || item.data?.status === "in_progress");
+  const userToggledRef = useRef(false);
+  const wasLiveToolRef = useRef(isLiveTool);
   const [open, setOpen] = useState(() => {
+    if (isLiveTool) return true;
     if (!defaultOpen) return false;
     if (item.kind === "reasoning") return defaultOpen;
     if (isRuntimePlaceholder(item.data, item.text)) return false;
@@ -970,6 +1204,21 @@ function EventCardComponent({
       return true;
     return defaultOpen;
   });
+  useEffect(() => {
+    if (isLiveTool) {
+      wasLiveToolRef.current = true;
+      if (!userToggledRef.current) setOpen(true);
+      return;
+    }
+    if (wasLiveToolRef.current && !defaultOpen && !userToggledRef.current) {
+      setOpen(false);
+    }
+    wasLiveToolRef.current = false;
+  }, [defaultOpen, isLiveTool]);
+  const toggleOpen = () => {
+    userToggledRef.current = true;
+    setOpen((value) => !value);
+  };
   if (hidden) return null;
   if (lite) return <EventCardLite item={item} height={liteHeight} client={client} />;
   if (isRuntimePlaceholder(item.data, item.text)) return null;
@@ -1095,10 +1344,16 @@ function EventCardComponent({
     );
   if (item.kind === "assistant")
     return (
-      <article data-message-id={item.id} className={`event-card event-card-bot${highlightClass}`}>
+      <article
+        data-message-id={item.id}
+        data-streaming={item.streaming ? "1" : "0"}
+        className={`event-card event-card-bot event-card-assistant${item.streaming ? " is-streaming" : ""}${highlightClass}`}
+      >
         <header className="event-title message-event-title min-w-0">
-          <ClientIcon client={client} />
-          <span>{clientName(client)}</span>
+          <span className="assistant-avatar">
+            <ClientIcon client={client} />
+          </span>
+          <span className="assistant-name">{clientName(client)}</span>
           {showProviderLabel && providerName && (
             <span className="provider-pill max-w-40 truncate">{providerName}</span>
           )}
@@ -1176,50 +1431,13 @@ function EventCardComponent({
   if (item.kind === "approval")
     return <ApprovalPrompt item={item} onApproval={onApproval} className={highlightClass} />;
   if (item.kind === "activity") {
-    const groupedItems = Array.isArray(item.data?.items) ? (item.data.items as TimelineItem[]) : [];
-    const toolCount = groupedItems.filter((entry) => entry.kind === "tool").length;
-    const fileCount = groupedItems.filter((entry) => entry.kind === "file").length;
-    const labels = groupedItems
-      .map((entry) =>
-        entry.kind === "file"
-          ? fileChangeEntries(entry.data, entry.text)
-              .map((entry) => entry.path)
-              .join(", ")
-          : toolCallTitle(entry.data)
-      )
-      .filter(Boolean)
-      .slice(0, 3);
     return (
-      <article
-        data-message-id={item.id}
-        className={`event-card event-card-bot compact${highlightClass}`}
-      >
-        <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
-          <CollapseIcon open={open} />
-          <span className="icon-muted">
-            <Wrench />
-          </span>
-          <span className="min-w-0 truncate">执行过程</span>
-          <span className="text-xs text-muted-foreground">
-            {toolCount ? `${toolCount} 个工具` : ""}
-            {toolCount && fileCount ? " · " : ""}
-            {fileCount ? `${fileCount} 个文件变更` : ""}
-          </span>
-          {item.streaming ? <span className="stream-dot" /> : null}
-        </button>
-        {open ? (
-          <div className="space-y-1.5 border-t border-border pt-2 text-xs text-muted-foreground">
-            {labels.map((label, index) => (
-              <p key={`${label}-${index}`} className="truncate">
-                {label}
-              </p>
-            ))}
-            {groupedItems.length > labels.length ? (
-              <p>还有 {groupedItems.length - labels.length} 项</p>
-            ) : null}
-          </div>
-        ) : null}
-      </article>
+      <ActivityRailCard
+        item={item}
+        defaultOpen={defaultOpen}
+        autoCollapse={autoCollapseReasoning}
+        highlightClass={highlightClass}
+      />
     );
   }
   const isTool = item.kind === "tool";
@@ -1475,15 +1693,17 @@ function EventCardComponent({
   return (
     <article
       data-message-id={item.id}
-      className={`event-card event-card-bot compact ${item.kind === "error" ? "border-red-200 bg-red-50/60" : ""}${highlightClass}`}
+      data-streaming={isLiveTool ? "1" : "0"}
+      className={`event-card event-card-bot exec-rail-card compact${isLiveTool ? " is-streaming" : ""} ${item.kind === "error" ? "border-red-200 bg-red-50/60" : ""}${highlightClass}`}
     >
-      <button className="event-title w-full min-w-0" onClick={() => setOpen((v) => !v)}>
+      <BorderBeam active={isLiveTool} duration={4.5} />
+      <button type="button" className="event-title w-full min-w-0" onClick={toggleOpen}>
         <CollapseIcon open={open} />
         <span className="icon-muted">{icon}</span>
         <span className="min-w-0 truncate" title={isTool ? request || summary : title}>
-          {title}
+          <span className={isLiveTool ? "omni-shimmer" : undefined}>{title}</span>
           {summary && summary !== title ? (
-            <span className="ml-2 font-mono text-[13px] font-normal text-muted-foreground">
+            <span className="ml-2 font-mono text-[12px] font-normal text-muted-foreground">
               {summary}
             </span>
           ) : null}
@@ -1493,8 +1713,8 @@ function EventCardComponent({
         )}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {item.createdAt ? <EventTime value={item.createdAt} /> : null}
-          {status === "in_progress" ? (
-            <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
+          {isLiveTool ? (
+            <LoaderCircle className="size-3.5 animate-spin text-primary" />
           ) : status === "failed" ? (
             <CircleAlert className="size-3.5 text-red-500" />
           ) : null}
@@ -1517,11 +1737,12 @@ function EventCardComponent({
                 label={commandTool ? "输出" : "结果"}
                 text={output}
                 variant="output"
+                live={isLiveTool}
               />
-            ) : status === "in_progress" ? (
-              <p className="text-xs text-muted-foreground">正在执行…</p>
+            ) : isLiveTool ? (
+              <p className="font-mono text-xs text-muted-foreground">正在执行…</p>
             ) : null}
-            {!request && !output && status !== "in_progress" ? (
+            {!request && !output && !isLiveTool ? (
               <pre className="tool-pre">{JSON.stringify(item.data, null, 2)}</pre>
             ) : null}
           </div>

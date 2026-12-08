@@ -839,11 +839,21 @@ export function Workspace() {
     let disposed = false;
     let reconnectTimer: number | undefined;
     let timelineFlushTimer: number | undefined;
+    let timelineFlushRaf: number | undefined;
     let settledTurn = false;
     let timelineUpdates: Array<(current: TimelineItem[]) => TimelineItem[]> = [];
+    const clearTimelineFlush = () => {
+      if (timelineFlushTimer !== undefined) {
+        window.clearTimeout(timelineFlushTimer);
+        timelineFlushTimer = undefined;
+      }
+      if (timelineFlushRaf !== undefined) {
+        window.cancelAnimationFrame(timelineFlushRaf);
+        timelineFlushRaf = undefined;
+      }
+    };
     const flushTimelineUpdates = () => {
-      if (timelineFlushTimer) window.clearTimeout(timelineFlushTimer);
-      timelineFlushTimer = undefined;
+      clearTimelineFlush();
       if (!timelineUpdates.length || disposed) {
         timelineUpdates = [];
         return;
@@ -866,8 +876,12 @@ export function Workspace() {
         flushTimelineUpdates();
         return;
       }
-      if (!timelineFlushTimer) {
-        timelineFlushTimer = window.setTimeout(flushTimelineUpdates, LIVE_TIMELINE_FLUSH_MS);
+      if (timelineFlushRaf === undefined && timelineFlushTimer === undefined) {
+        if (typeof window.requestAnimationFrame === "function" && !document.hidden) {
+          timelineFlushRaf = window.requestAnimationFrame(flushTimelineUpdates);
+        } else {
+          timelineFlushTimer = window.setTimeout(flushTimelineUpdates, LIVE_TIMELINE_FLUSH_MS);
+        }
       }
     };
     setConnection(reconnectAttempts.current ? "reconnecting" : "connecting");
@@ -993,8 +1007,7 @@ export function Workspace() {
 
       if (event.type === "session.rewound" && payload.session) {
         timelineUpdates = [];
-        if (timelineFlushTimer) window.clearTimeout(timelineFlushTimer);
-        timelineFlushTimer = undefined;
+        clearTimelineFlush();
         settledTurn = false;
         void resetRewoundSession(payload.session);
         return;
@@ -1008,8 +1021,7 @@ export function Workspace() {
         const replaceHistory = (snapshot.session?.historyRevision ?? 0) > historyRevision.current;
         if (replaceHistory && snapshot.session) {
           timelineUpdates = [];
-          if (timelineFlushTimer) window.clearTimeout(timelineFlushTimer);
-          timelineFlushTimer = undefined;
+          clearTimelineFlush();
           void resetRewoundSession(snapshot.session);
         }
         settledTurn = Boolean(
@@ -1410,7 +1422,7 @@ export function Workspace() {
     return () => {
       disposed = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      if (timelineFlushTimer) window.clearTimeout(timelineFlushTimer);
+      clearTimelineFlush();
       timelineUpdates = [];
       socket.current = null;
       if (ws.readyState === WebSocket.CONNECTING) {

@@ -735,4 +735,100 @@ describe("EventCard copy controls", () => {
     expect(html).toContain("notice-card");
     expect(html).not.toContain("运行失败");
   });
+
+  it("auto-expands live activity rails with bounded streaming output and collapses settled ones with step previews", () => {
+    const liveHtml = renderToStaticMarkup(
+      <EventCard
+        defaultOpen={false}
+        item={{
+          id: "activity-live",
+          kind: "activity",
+          streaming: true,
+          data: {
+            grouped: true,
+            items: [
+              {
+                id: "tool-done",
+                kind: "tool",
+                data: { command: "git status", output: "clean", status: "completed" }
+              },
+              {
+                id: "tool-live",
+                kind: "tool",
+                streaming: true,
+                data: {
+                  command: "pnpm test",
+                  output: "Running live test output...",
+                  status: "in_progress"
+                }
+              }
+            ]
+          }
+        }}
+      />
+    );
+    expect(liveHtml).toContain("activity-rail-card");
+    expect(liveHtml).toContain("exec-rail-list");
+    expect(liveHtml).toContain("git status");
+    expect(liveHtml).toContain("Running live test output...");
+    expect(liveHtml).toContain("tool-shell-live");
+
+    const settledHtml = renderToStaticMarkup(
+      <EventCard
+        defaultOpen={false}
+        item={{
+          id: "activity-done",
+          kind: "activity",
+          streaming: false,
+          data: {
+            grouped: true,
+            items: [
+              {
+                id: "tool-1",
+                kind: "tool",
+                data: { command: "pnpm typecheck", output: "ok", status: "completed" }
+              },
+              {
+                id: "file-1",
+                kind: "file",
+                data: { changes: [{ path: "src/index.ts", kind: "modify" }] }
+              }
+            ]
+          }
+        }}
+      />
+    );
+    expect(settledHtml).toContain("执行过程");
+    expect(settledHtml).toContain("pnpm typecheck");
+    expect(settledHtml).not.toContain("exec-rail-list");
+  });
+
+  it("auto-expands standalone live streaming tools even when defaultOpen is false", () => {
+    const html = renderToStaticMarkup(
+      <EventCard
+        defaultOpen={false}
+        item={{
+          id: "tool-streaming",
+          kind: "tool",
+          streaming: true,
+          data: {
+            command: "pnpm build",
+            output: "building chunk 1...",
+            status: "in_progress"
+          }
+        }}
+      />
+    );
+    expect(html).toContain("building chunk 1...");
+    expect(html).toContain("tool-shell-live");
+  });
+
+  it("marks assistant messages for borderless editorial rendering", () => {
+    const html = renderToStaticMarkup(
+      <EventCard item={{ id: "a-editorial", kind: "assistant", text: "Hello Studio" }} />
+    );
+    expect(html).toContain("event-card-assistant");
+    expect(html).toContain("assistant-avatar");
+    expect(html).toContain("Hello Studio");
+  });
 });

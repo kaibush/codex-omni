@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { HostResourceStatus } from "./HostResourceStatus";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
@@ -147,7 +147,7 @@ export function WorkspaceHeader({
           </Button>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight">
+          <h1 className="studio-display flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
             {activeSession ? (
               <>
                 <SessionIcon session={activeSession} labelled />
@@ -249,51 +249,46 @@ export function WorkspaceHeader({
         <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
         <ThemeSwitch />
       </div>
-      <div className="workspace-header-views order-3 flex w-full min-w-0 flex-nowrap items-center gap-1 overflow-x-auto sm:order-2 sm:w-auto">
-        <Tabs
+      <div className="workspace-header-views order-3 flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:order-2 sm:w-auto">
+        <SlidingSegmentedControl
+          ariaLabel="工作区视图"
+          size="sm"
           className="shrink-0"
-          value={workspaceView}
-          onValueChange={(value) => changeWorkspaceView(value as WorkspaceView)}
-        >
-          <TabsList className="shrink-0">
-            <TabsTrigger
-              title="对话"
-              aria-label="对话"
-              value="chat"
-              className="px-1.5 text-xs sm:px-3"
-            >
-              <MessageSquareText />
-              <span className="hidden sm:inline">对话</span>
-            </TabsTrigger>
-            <TabsTrigger
-              title="终端对话"
-              aria-label="终端对话"
-              value="terminal-chat"
-              className="px-1.5 text-xs sm:px-3"
-            >
-              <BotMessageSquare />
-              <span className="hidden sm:inline">终端对话</span>
-            </TabsTrigger>
-            <TabsTrigger
-              title="文件"
-              aria-label="文件"
-              value="files"
-              className="px-1.5 text-xs sm:px-3"
-            >
-              <Files />
-              <span className="hidden sm:inline">{dirtyCount ? `文件 ${dirtyCount}` : "文件"}</span>
-            </TabsTrigger>
-            <TabsTrigger
-              title="Git"
-              aria-label="Git"
-              value="git"
-              className="px-1.5 text-xs sm:px-3"
-            >
-              <GitCompare />
-              <span className="hidden sm:inline">{gitCount ? `Git ${gitCount}` : "Git"}</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+          value={workspaceView === "terminal" ? ("" as WorkspaceView) : workspaceView}
+          onChange={(value) => changeWorkspaceView(value)}
+          options={[
+            {
+              value: "chat",
+              label: "对话",
+              shortLabel: "对话",
+              icon: <MessageSquareText className="size-3.5" />,
+              title: "对话"
+            },
+            {
+              value: "terminal-chat",
+              label: "终端对话",
+              shortLabel: "终端",
+              icon: <BotMessageSquare className="size-3.5" />,
+              title: "终端对话"
+            },
+            {
+              value: "files",
+              label: "文件",
+              shortLabel: "文件",
+              icon: <Files className="size-3.5" />,
+              title: "文件",
+              badge: dirtyCount || null
+            },
+            {
+              value: "git",
+              label: "Git",
+              shortLabel: "Git",
+              icon: <GitCompare className="size-3.5" />,
+              title: "Git",
+              badge: gitCount || null
+            }
+          ]}
+        />
         {workspaceView === "terminal" ? (
           <span
             className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-muted px-2.5 text-xs font-medium text-foreground"

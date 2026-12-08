@@ -19,6 +19,7 @@ import {
 } from "react";
 import {
   Brain,
+  ChevronDown,
   Cpu,
   FileText,
   Image,
@@ -26,6 +27,7 @@ import {
   LoaderCircle,
   Paperclip,
   Send,
+  SlidersHorizontal,
   Sparkles,
   ShieldQuestion,
   Square,
@@ -33,7 +35,7 @@ import {
   X
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BorderBeam } from "@/components/ui/motion-primitives";
+import { BorderBeam, MagneticPull } from "@/components/ui/motion-primitives";
 import { api } from "@/lib/api";
 import {
   Select,
@@ -70,6 +72,12 @@ import type { WorkspaceSettings } from "./SettingsDialog";
 import { PromptEnhanceDialog } from "./PromptEnhanceDialog";
 import { PromptTemplatePicker } from "./PromptTemplatePicker";
 import { RefreshModelsButton } from "./RefreshModelsButton";
+import {
+  MobileEffortSheet,
+  MobileModelProviderSheet,
+  MobileToolsSheet,
+  mobileEffortChipLabel
+} from "./MobileComposerSheet";
 import { joinInsertedTemplate } from "./prompt-templates";
 import {
   COMPOSER_DOCK_CLASS,
@@ -210,6 +218,7 @@ export function WorkspaceComposer({
   const [enhanceText, setEnhanceText] = useState("");
   const [enhanceError, setEnhanceError] = useState("");
   const [enhanceModel, setEnhanceModel] = useState("");
+  const [mobileSheet, setMobileSheet] = useState<"none" | "model" | "effort" | "tools">("none");
   const queueOnly = workspaceSettings.sendMode === "queue";
   const sendLabel = queueOnly
     ? "加入消息队列"
@@ -463,7 +472,141 @@ export function WorkspaceComposer({
               }
               placeholder={`在 ${activeProject?.name ?? "当前工程"} 中询问 ${clientName(clientType)}...`}
             />
-            <div className="composer-toolbar">
+            {/* Mobile / iOS Native-Feel Control Bar (< 640px) */}
+            <div className="composer-mobile-bar mt-2 flex-col gap-1.5">
+              {(connection !== "connected" ||
+                approvalNotice ||
+                queuedTurns.length > 0 ||
+                (sendNotice && !runState)) && (
+                <div className="flex flex-wrap items-center gap-1.5 px-0.5">
+                  {connection !== "connected" ? (
+                    <StatusChip
+                      icon={
+                        connection === "connecting" || connection === "reconnecting"
+                          ? LoaderCircle
+                          : WifiOff
+                      }
+                      iconClassName={
+                        connection === "connecting" || connection === "reconnecting"
+                          ? "animate-spin text-amber-500"
+                          : "text-red-500"
+                      }
+                      title={
+                        connection === "connecting"
+                          ? "WebSocket 连接中"
+                          : connection === "reconnecting"
+                            ? `正在恢复连接（第 ${Math.max(1, reconnectAttempt)} 次）`
+                            : "连接多次未恢复，仍会继续重试"
+                      }
+                      label={connection === "reconnecting" ? "重连中" : "未连接"}
+                    />
+                  ) : null}
+                  {approvalNotice ? (
+                    <StatusChip
+                      icon={ShieldQuestion}
+                      iconClassName="text-amber-600"
+                      title={approvalNotice}
+                      label={`待审批 ${pendingApprovals.length}`}
+                    />
+                  ) : null}
+                  {queuedTurns.length > 0 ? (
+                    <StatusChip
+                      icon={ListPlus}
+                      title={`待发送队列 ${queuedTurns.length} 条`}
+                      label={`队列 ${queuedTurns.length}`}
+                    />
+                  ) : null}
+                  {sendNotice && !runState ? (
+                    <span className="min-w-0 truncate text-xs text-primary">{sendNotice}</span>
+                  ) : null}
+                </div>
+              )}
+              <div className="flex items-center gap-1.5">
+                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                  <button
+                    type="button"
+                    aria-label="选择模型与供应商"
+                    onClick={() => setMobileSheet("model")}
+                    className="omni-mobile-chip min-w-0 max-w-[60%] shrink"
+                  >
+                    <ClientIcon client={clientType} className="size-3.5 shrink-0" />
+                    <span className="min-w-0 truncate font-mono text-[12px]">
+                      {model || selectedProvider?.model || selectedProvider?.name || "选择模型"}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="选择思考等级"
+                    onClick={() => setMobileSheet("effort")}
+                    className="omni-mobile-chip shrink-0"
+                  >
+                    <Brain className="size-3.5 shrink-0 text-primary" />
+                    <span className="text-[12px]">
+                      {mobileEffortChipLabel(clientType, workspaceSettings)}
+                    </span>
+                  </button>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-9 rounded-xl"
+                    aria-label="添加附件"
+                    disabled={preparingAttachments}
+                    onClick={() => attachInputRef.current?.click()}
+                  >
+                    <Paperclip className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="relative size-9 rounded-xl"
+                    aria-label="运行权限与更多工具"
+                    onClick={() => setMobileSheet("tools")}
+                  >
+                    <SlidersHorizontal className="size-4" />
+                    {workspaceSettings.executionMode === "plan" ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary"
+                      />
+                    ) : null}
+                  </Button>
+                  {runState?.status === "running" ? (
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      className="size-9 rounded-xl"
+                      aria-label="停止当前任务"
+                      onClick={cancelTurn}
+                    >
+                      <Square className="size-4" />
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="icon"
+                    className="omni-shimmer-btn size-9 rounded-xl"
+                    onClick={send}
+                    disabled={Boolean(blockReason)}
+                    aria-label={blockReason ?? sendLabel}
+                  >
+                    {preparingAttachments ? (
+                      <LoaderCircle className="size-4 animate-spin" />
+                    ) : queueOnly ? (
+                      <ListPlus className="size-4" />
+                    ) : (
+                      <Send className="size-4" />
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Desktop Kinetic Command Deck Toolbar (>= 640px) */}
+            <div className="composer-toolbar composer-toolbar-desktop">
               <div className="composer-context">
                 <Select
                   value={clientType}
@@ -748,21 +891,23 @@ export function WorkspaceComposer({
                       className="inline-flex"
                       aria-label={blockReason ?? sendLabel}
                     >
-                      <Button
-                        size="icon"
-                        className="omni-shimmer-btn size-8 rounded-lg"
-                        onClick={send}
-                        disabled={Boolean(blockReason)}
-                        aria-label={blockReason ?? sendLabel}
-                      >
-                        {preparingAttachments ? (
-                          <LoaderCircle className="size-4 animate-spin" />
-                        ) : queueOnly ? (
-                          <ListPlus className="size-4" />
-                        ) : (
-                          <Send className="size-4" />
-                        )}
-                      </Button>
+                      <MagneticPull disabled={Boolean(blockReason)}>
+                        <Button
+                          size="icon"
+                          className="omni-shimmer-btn size-8 rounded-lg"
+                          onClick={send}
+                          disabled={Boolean(blockReason)}
+                          aria-label={blockReason ?? sendLabel}
+                        >
+                          {preparingAttachments ? (
+                            <LoaderCircle className="size-4 animate-spin" />
+                          ) : queueOnly ? (
+                            <ListPlus className="size-4" />
+                          ) : (
+                            <Send className="size-4" />
+                          )}
+                        </Button>
+                      </MagneticPull>
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>
@@ -775,6 +920,38 @@ export function WorkspaceComposer({
           </div>
         </div>
       </footer>
+      <MobileModelProviderSheet
+        open={mobileSheet === "model"}
+        onClose={() => setMobileSheet("none")}
+        clientType={clientType}
+        onClientChange={onClientChange}
+        clientLocked={Boolean(activeSession)}
+        running={runState?.status === "running"}
+        providerId={providerId}
+        setProviderId={setProviderId}
+        providers={providers}
+        selectedProvider={selectedProvider}
+        model={model}
+        setModel={setModel}
+        availableModels={availableModels}
+      />
+      <MobileEffortSheet
+        open={mobileSheet === "effort"}
+        onClose={() => setMobileSheet("none")}
+        clientType={clientType}
+        settings={workspaceSettings}
+        onChange={saveWorkspaceSettings}
+      />
+      <MobileToolsSheet
+        open={mobileSheet === "tools"}
+        onClose={() => setMobileSheet("none")}
+        clientType={clientType}
+        settings={workspaceSettings}
+        onChange={saveWorkspaceSettings}
+        canEnhance={Boolean(input.trim()) && !enhanceBusy}
+        onEnhance={() => openEnhance()}
+        onAttach={() => attachInputRef.current?.click()}
+      />
       <PromptEnhanceDialog
         open={enhanceOpen}
         original={enhanceOriginal}
