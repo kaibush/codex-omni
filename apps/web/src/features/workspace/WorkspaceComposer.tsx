@@ -2,10 +2,13 @@ import {
   CLIENTS,
   clientName,
   clientType as normalizeClientType,
-  type ClientType
+  type ClaudeOptions,
+  type ClientType,
+  type CodexReasoningEffort
 } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
 import { claudePermissionLabels } from "./ClaudeRuntimeFields";
+import { CODEX_EFFORT_OPTIONS } from "./RuntimeSettingsTabs";
 import {
   useEffect,
   useRef,
@@ -15,6 +18,7 @@ import {
   type SetStateAction
 } from "react";
 import {
+  Brain,
   Cpu,
   FileText,
   Image,
@@ -527,6 +531,76 @@ export function WorkspaceComposer({
                   providerId={selectedProvider?.id}
                   providerName={selectedProvider?.name}
                 />
+                {clientType === "claude-code" ? (
+                  <Select
+                    value={
+                      workspaceSettings.claude?.thinking === "disabled"
+                        ? "disabled"
+                        : (workspaceSettings.claude?.effort ?? "high")
+                    }
+                    onValueChange={(value) => {
+                      const currentClaude = workspaceSettings.claude ?? {};
+                      const nextClaude: ClaudeOptions =
+                        value === "disabled"
+                          ? { ...currentClaude, thinking: "disabled" }
+                          : {
+                              ...currentClaude,
+                              thinking: "adaptive",
+                              effort: value as NonNullable<ClaudeOptions["effort"]>
+                            };
+                      void saveWorkspaceSettings({
+                        ...workspaceSettings,
+                        claude: nextClaude
+                      });
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="思考等级"
+                      className="composer-select composer-effort-select h-8 w-auto min-w-0 rounded-lg"
+                      title="思考等级（Claude Code）"
+                    >
+                      <Brain className="size-3.5 shrink-0 text-muted-foreground" />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="disabled">关闭思考</SelectItem>
+                      <SelectItem value="low">思考 · 低</SelectItem>
+                      <SelectItem value="medium">思考 · 中</SelectItem>
+                      <SelectItem value="high">思考 · 高</SelectItem>
+                      <SelectItem value="xhigh">思考 · 更高</SelectItem>
+                      <SelectItem value="max">思考 · 最高</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Select
+                    value={workspaceSettings.reasoningEffort || "default"}
+                    onValueChange={(value) => {
+                      void saveWorkspaceSettings({
+                        ...workspaceSettings,
+                        reasoningEffort:
+                          value === "default" ? "" : (value as CodexReasoningEffort)
+                      });
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="思考等级"
+                      className="composer-select composer-effort-select h-8 w-auto min-w-0 rounded-lg"
+                      title="思考等级（Codex；选择默认时跟随配置或模型默认）"
+                    >
+                      <Brain className="size-3.5 shrink-0 text-muted-foreground" />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CODEX_EFFORT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.value === "default" || option.value === "none"
+                            ? option.label
+                            : `思考 · ${option.shortLabel}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 {connection !== "connected" ? (
                   <StatusChip
                     icon={

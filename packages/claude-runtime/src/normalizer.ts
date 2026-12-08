@@ -121,7 +121,9 @@ export function createClaudeNormalizer(request: BridgeRequest) {
     ];
   };
   const completeText = (block: TextBlock) =>
-    textEvents(block.messageId, block.index, block.value, block.thinking, block.parent, true);
+    block.thinking && !block.value.trim()
+      ? []
+      : textEvents(block.messageId, block.index, block.value, block.thinking, block.parent, true);
   const snapshotIndex = (
     messageId: string,
     index: number,
@@ -208,16 +210,24 @@ export function createClaudeNormalizer(request: BridgeRequest) {
           streamTools.set(id, String(block.id));
           events.push(emit("tool.started", { ...payload, status: "in_progress" }));
         } else if (block.type === "text" || block.type === "thinking") {
-          events.push(
-            ...textEvents(
-              streamId,
+          const initial = String(block.text ?? block.thinking ?? "");
+          if (block.type === "thinking" && !initial) {
+            // Track the thinking block without emitting an empty reasoning card;
+            // models with redacted/silent thinking should not render blank cards.
+            text.set(id, {
+              messageId: streamId,
               index,
-              String(block.text ?? block.thinking ?? ""),
-              block.type === "thinking",
+              value: "",
+              thinking: true,
               parent,
-              false
-            )
-          );
+              completed: false,
+              snapshotSeen: false
+            });
+          } else {
+            events.push(
+              ...textEvents(streamId, index, initial, block.type === "thinking", parent, false)
+            );
+          }
         }
       } else if (event.type === "content_block_delta") {
         const delta = record(event.delta);

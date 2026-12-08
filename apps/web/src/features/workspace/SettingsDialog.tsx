@@ -1,6 +1,7 @@
 import {
   defaultFailureRetrySettings,
   type ClaudeOptions,
+  type CodexReasoningEffort,
   type FailureRetrySettings
 } from "@codex-omni/protocol";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ import { defaultProviderTemplates } from "./provider-templates";
 
 export type WorkspaceSettings = FailureRetrySettings & {
   claude?: ClaudeOptions;
+  reasoningEffort?: "" | CodexReasoningEffort;
   sandbox: "read-only" | "workspace-write" | "danger-full-access";
   approvalPolicy: "untrusted" | "on-request" | "never";
   networkAccessEnabled: boolean;
@@ -24,6 +26,7 @@ export type WorkspaceSettings = FailureRetrySettings & {
   continuationTriggers: string[];
   continuationDirective: string;
   showReasoning: boolean;
+  autoCollapseReasoning?: boolean;
   expandToolCalls: boolean;
   timelineView: TimelineView;
   sendWithEnter: boolean;
@@ -37,6 +40,7 @@ export type WorkspaceSettings = FailureRetrySettings & {
 
 export const defaultWorkspaceSettings: WorkspaceSettings = {
   claude: { permissionMode: "default", effort: "high", thinking: "adaptive" },
+  reasoningEffort: "",
   sandbox: "workspace-write",
   approvalPolicy: "on-request",
   networkAccessEnabled: true,
@@ -45,7 +49,8 @@ export const defaultWorkspaceSettings: WorkspaceSettings = {
   continuationDirective:
     "这是一个继续执行请求。不要只回复计划、进度说明或“我先检查”。请立即调用必要的工具读取当前文件/截图并实际完成未完成的工作；只有完成修改和验证后才结束本轮。",
   ...defaultFailureRetrySettings,
-  showReasoning: false,
+  showReasoning: true,
+  autoCollapseReasoning: true,
   expandToolCalls: true,
   timelineView: "folded",
   sendWithEnter: true,
@@ -137,11 +142,6 @@ export function SettingsDialog({
     if (!selectedProvider) return;
     await onSaveProvider({ ...selectedProvider, models, model });
   };
-  const toggle = (
-    key: {
-      [K in keyof WorkspaceSettings]-?: WorkspaceSettings[K] extends boolean ? K : never;
-    }[keyof WorkspaceSettings]
-  ) => setDraft((current) => ({ ...current, [key]: !current[key] }));
   const save = async () => {
     setBusy(true);
     try {
@@ -397,7 +397,12 @@ export function SettingsDialog({
             <div className="mt-2 divide-y rounded-xl border bg-card">
               {(
                 [
-                  ["showReasoning", "显示 reasoning 事件", "在时间线中保留模型思考事件"],
+                  ["showReasoning", "显示模型思考过程", "流式显示模型思考（无思考内容时不显示）"],
+                  [
+                    "autoCollapseReasoning",
+                    "思考完成后自动折叠",
+                    "思考中自动展开流式查看，回复或结束后自动收起"
+                  ],
                   [
                     "networkAccessEnabled",
                     "允许命令访问网络",
@@ -411,8 +416,10 @@ export function SettingsDialog({
                 <label key={key} className="flex cursor-pointer items-center gap-3 p-3">
                   <input
                     type="checkbox"
-                    checked={draft[key]}
-                    onChange={() => toggle(key)}
+                    checked={Boolean(draft[key])}
+                    onChange={() =>
+                      setDraft((current) => ({ ...current, [key]: !current[key] }))
+                    }
                     className="size-4 accent-primary"
                   />
                   <span className="min-w-0">

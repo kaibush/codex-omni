@@ -370,7 +370,11 @@ describe("Claude worker with the real Agent SDK and local Messages API", () => {
         return;
       }
       const body = JSON.parse(bodyText);
-      if (!body.tools?.some((tool: { name: string }) => tool.name === "ExitPlanMode")) {
+      if (
+        !body.tools?.some((tool: { name: string }) =>
+          ["ExitPlanMode", "Read"].includes(tool.name)
+        )
+      ) {
         respondStream(response, body.model, [{ type: "text", text: "auxiliary" }]);
         return;
       }

@@ -23,12 +23,14 @@ import { Store, setProviderStreamIdleTimeout, type ProviderRow } from "@codex-om
 import {
   defaultFailureRetrySettings,
   failureRetrySettingsSchema,
+  codexReasoningEffortSchema,
   DEFAULT_PROVIDER_AUTH_TEMPLATE,
   DEFAULT_PROVIDER_CONFIG_TEMPLATE,
   nextNumberedTitle,
   normalizeProviderHomeMode,
   providerInputSchema,
-  runCommandSchema
+  runCommandSchema,
+  sanitizeCodexConfigToml
 } from "@codex-omni/protocol";
 import { parseCodexProviderConfig } from "@codex-omni/codex-runtime";
 import {
@@ -358,21 +360,22 @@ const providerFilesFromInput = async (
       throw httpError(400, "auth.json 必须是有效的 JSON");
     }
   }
+  const sanitizedConfigToml = sanitizeCodexConfigToml(configToml).content;
   try {
-    parseCodexProviderConfig(configToml, authJson);
+    parseCodexProviderConfig(sanitizedConfigToml, authJson);
   } catch (error) {
     throw httpError(400, error instanceof Error ? error.message : "供应商配置无效");
   }
   return {
     homeMode,
     ...runtimeSettings,
-    configToml: setProviderStreamIdleTimeout(configToml),
+    configToml: setProviderStreamIdleTimeout(sanitizedConfigToml),
     authJson,
-    model: /^\s*model\s*=/.test(configToml)
-      ? parseTomlStringValue(configToml, ["model"]) || null
+    model: /^\s*model\s*=/.test(sanitizedConfigToml)
+      ? parseTomlStringValue(sanitizedConfigToml, ["model"]) || null
       : (input.model ?? current?.model ?? null),
-    baseUrl: /^\s*base_url\s*=/.test(configToml)
-      ? parseTomlStringValue(configToml, ["base_url"]) || null
+    baseUrl: /^\s*base_url\s*=/.test(sanitizedConfigToml)
+      ? parseTomlStringValue(sanitizedConfigToml, ["base_url"]) || null
       : (input.baseUrl ?? current?.baseUrl ?? null),
     // Managed auth.json is the source of truth. Passing a separately stored
     // API key to the SDK would override a key edited in auth.json.
@@ -385,6 +388,7 @@ const defaultSettings = {
     effort: "high" as const,
     thinking: "adaptive" as const
   },
+  reasoningEffort: "" as const,
   sandbox: "workspace-write" as const,
   approvalPolicy: "on-request" as const,
   networkAccessEnabled: true,
@@ -393,7 +397,8 @@ const defaultSettings = {
   continuationDirective:
     "这是一个继续执行请求。不要只回复计划、进度说明或“我先检查”。请立即调用必要的工具读取当前文件/截图并实际完成未完成的工作；只有完成修改和验证后才结束本轮。",
   ...defaultFailureRetrySettings,
-  showReasoning: false,
+  showReasoning: true,
+  autoCollapseReasoning: true,
   expandToolCalls: true,
   timelineView: "folded" as const,
   sendWithEnter: true,
@@ -718,6 +723,7 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
   const parsed = z
     .object({
       claude: claudeOptionsSchema.optional(),
+      reasoningEffort: z.union([z.literal(""), codexReasoningEffortSchema]).optional(),
       sandbox: z.enum(["read-only", "workspace-write", "danger-full-access"]),
       approvalPolicy: z.enum(["untrusted", "on-request", "never"]),
       networkAccessEnabled: z.boolean(),
@@ -730,6 +736,7 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
       continuationDirective: z.string().trim().max(4000).optional(),
       ...failureRetrySettingsSchema.partial().shape,
       showReasoning: z.boolean(),
+      autoCollapseReasoning: z.boolean().optional(),
       expandToolCalls: z.boolean(),
       timelineView: z.enum(["folded", "flat", "expanded"]).optional(),
       sendWithEnter: z.boolean(),

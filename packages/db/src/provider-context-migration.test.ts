@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Store } from "./index.js";
 import {
   removeLegacyGeneratedContextDefaults,
+  sanitizeUnsupportedCodexConfig,
   setClaudeStreamIdleTimeout,
   setProviderStreamIdleTimeout
 } from "./provider-context-migration.js";
@@ -95,9 +96,48 @@ describe("provider stream idle timeout", () => {
       '[model_providers."second.provider"]\nstream_idle_timeout_ms = 600000\nname = "Second"'
     );
     expect(setProviderStreamIdleTimeout(updated)).toBe(updated);
+    const customLong =
+      'model_provider = "first"\n[model_providers.first]\nstream_idle_timeout_ms = 900000\n';
+    expect(setProviderStreamIdleTimeout(customLong)).toBe(customLong);
     expect(setProviderStreamIdleTimeout('model_provider = "openai"\n')).toBe(
       'model_provider = "openai"\n'
     );
+  });
+
+  it("strips unsupported Codex config keys on startup migration for non-native homes", () => {
+    const dirty = [
+      'model = "grok-4.6"',
+      'model_provider = "custom"',
+      "stream = true",
+      'include = ["reasoning.encrypted_content"]',
+      'api_protocol = "responses"',
+      "store = false",
+      "disable_response_storage = true",
+      "model_supports_reasoning_summaries = true",
+      "[features]",
+      "multi_agent = true",
+      "[model_providers.custom]",
+      'base_url = "https://example.test/v1"',
+      ""
+    ].join("\n");
+    const cleaned = sanitizeUnsupportedCodexConfig(dirty);
+    expect(cleaned).not.toContain("disable_response_storage");
+    expect(cleaned).not.toContain("model_supports_reasoning_summaries");
+    expect(cleaned).not.toContain("api_protocol");
+    expect(cleaned).not.toContain("multi_agent");
+    expect(cleaned).not.toContain("[features]");
+    expect(cleaned).toContain('model = "grok-4.6"');
+
+    dir = mkdtempSync(path.join(os.tmpdir(), "omni-provider-sanitize-"));
+    const file = path.join(dir, "store.db");
+    store = new Store(file);
+    const managed = store.upsertProvider({ name: "Managed", homeMode: "managed", configToml: dirty });
+    const native = store.upsertProvider({ name: "Native", homeMode: "native", configToml: dirty });
+    store.db.close();
+    store = new Store(file);
+    expect(store.getProvider(managed.id)?.configToml).not.toContain("disable_response_storage");
+    expect(store.getProvider(managed.id)?.configToml).not.toContain("model_supports_reasoning_summaries");
+    expect(store.getProvider(native.id)?.configToml).toBe(dirty);
   });
 
   it("migrates managed and API-key homes but preserves native homes", () => {

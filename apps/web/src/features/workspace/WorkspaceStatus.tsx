@@ -72,67 +72,91 @@ export function LiveDuration({
   return <>{formatDuration((endedAt ?? now) - startedAt)}</>;
 }
 
+const THINKING_DOTS_DELAYS = [
+  "-0.640s",
+  "-0.507s",
+  "-0.373s",
+  "-0.507s",
+  "-0.373s",
+  "-0.240s",
+  "-0.373s",
+  "-0.240s",
+  "-0.107s"
+];
+
 export function RunStatusBubble({
   clientType = "codex",
   state,
   connection,
-  notice
+  notice,
+  activity = "waiting"
 }: {
   clientType?: ClientType | undefined;
   state: RunState;
   connection: ConnectionState;
   notice: string;
+  activity?: "thinking" | "responding" | "working" | "waiting" | undefined;
 }) {
   const elapsed = <LiveDuration startedAt={state.startedAt} endedAt={state.endedAt} />;
   const firstResponse = state.firstResponseAt
     ? formatDuration(state.firstResponseAt - state.startedAt)
     : null;
-  const appearance = state.reconnecting
-    ? {
-        icon: LoaderCircle,
-        iconClassName: "text-amber-500",
-        label: "重连中",
-        spin: true
-      }
-    : runStatusAppearance(state.status);
-  const Icon = appearance.icon;
+  const reconnecting = Boolean(state.reconnecting);
+  const label = reconnecting
+    ? `${clientName(clientType)} 流连接中断，正在自动重连（${state.reconnecting!.attempt}/${state.reconnecting!.maxAttempts}）`
+    : state.status === "running"
+      ? connection !== "connected"
+        ? notice || "任务进行中，正在恢复连接…"
+        : activity === "thinking"
+          ? `${clientName(clientType)} 正在思考…`
+          : activity === "responding"
+            ? `${clientName(clientType)} 正在输出回复…`
+            : activity === "working" || state.firstResponseAt
+              ? `${clientName(clientType)} 正在执行…`
+              : `等待 ${clientName(clientType)} 响应…`
+      : taskStatusLabel(state.status);
   return (
-    <article className="event-card event-card-bot compact">
-      <header className="event-title min-w-0">
-        <ClientIcon client={clientType} />
-        <span>{clientName(clientType)}</span>
-        <Icon
-          className={`size-4 ${appearance.iconClassName}${appearance.spin ? " animate-spin" : ""}`}
-        />
-        <span className="text-xs font-medium text-muted-foreground">{appearance.label}</span>
-        {state.startedAt ? (
-          <time
-            className="event-time ml-auto"
-            dateTime={new Date(state.startedAt).toISOString()}
-            title={formatDateTime(state.startedAt)}
-          >
-            {formatMessageTime(state.startedAt)}
-          </time>
-        ) : null}
-      </header>
-      <p className="text-sm leading-6 text-foreground">
-        {state.reconnecting
-          ? `${clientName(clientType)} 流连接暂时中断，正在自动重连（${state.reconnecting.attempt}/${state.reconnecting.maxAttempts}）`
-          : state.status === "running"
-            ? connection !== "connected"
-              ? notice || "任务进行中，正在恢复连接"
-              : state.firstResponseAt
-                ? `任务进行中，${clientName(clientType)} 正在响应`
-                : `任务进行中，等待 ${clientName(clientType)} 响应`
-            : taskStatusLabel(state.status)}
-      </p>
+    <article
+      className={`run-status-strip${reconnecting ? " is-reconnecting" : ""}`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span
+          className={`omni-dots${reconnecting ? " is-paused" : ""}`}
+          aria-hidden="true"
+        >
+          {THINKING_DOTS_DELAYS.map((delay, index) => (
+            <span
+              key={index}
+              className="omni-dot"
+              style={reconnecting ? undefined : { animationDelay: delay }}
+            />
+          ))}
+        </span>
+        <ClientIcon client={clientType} className="size-3.5 shrink-0 opacity-80" />
+        <span className={`min-w-0 truncate text-xs font-medium${reconnecting ? " text-amber-600 dark:text-amber-400" : " omni-shimmer"}`}>
+          {label}
+        </span>
+        <span className="ml-auto flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+          <span>耗时 {elapsed}</span>
+          {firstResponse ? <span>· 首响 {firstResponse}</span> : null}
+          {state.startedAt ? (
+            <time
+              className="hidden sm:inline"
+              dateTime={new Date(state.startedAt).toISOString()}
+              title={formatDateTime(state.startedAt)}
+            >
+              · {formatMessageTime(state.startedAt)}
+            </time>
+          ) : null}
+        </span>
+      </div>
       {state.reconnecting?.reason ? (
-        <p className="break-words text-xs text-muted-foreground">{state.reconnecting.reason}</p>
+        <p className="mt-1 break-words pl-7 text-[11px] text-muted-foreground">
+          {state.reconnecting.reason}
+        </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        耗时 {elapsed}
-        {firstResponse ? ` · 首响 ${firstResponse}` : ""}
-      </p>
     </article>
   );
 }

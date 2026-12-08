@@ -307,6 +307,59 @@ function hasMarkdownMath(text: string) {
   return /\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\[|\\\(/.test(text);
 }
 
+/** Close an unclosed fenced code block temporarily so streaming Markdown stays readable. */
+function stabilizeStreamingMarkdown(text: string) {
+  const fences = text.match(/^[ \t]{0,3}```/gm);
+  if (fences && fences.length % 2 === 1) {
+    return `${text}\n\`\`\``;
+  }
+  return text;
+}
+
+const STREAM_MARKDOWN_MAX_CHARS = 24_000;
+
+function useThrottledStreamText(text: string, streaming: boolean, intervalMs = 80) {
+  const [rendered, setRendered] = useState(text);
+  const lastCommittedAt = useRef(0);
+  const timerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!streaming) {
+      if (timerRef.current != null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      setRendered(text);
+      return;
+    }
+    const now = Date.now();
+    const elapsed = now - lastCommittedAt.current;
+    if (elapsed >= intervalMs) {
+      lastCommittedAt.current = now;
+      setRendered(text);
+      return;
+    }
+    if (timerRef.current != null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      lastCommittedAt.current = Date.now();
+      setRendered(text);
+    }, intervalMs - elapsed);
+  }, [text, streaming, intervalMs]);
+  useEffect(
+    () => () => {
+      if (timerRef.current != null) window.clearTimeout(timerRef.current);
+    },
+    []
+  );
+  return streaming ? rendered : text;
+}
+
+const STREAM_MARKDOWN_COMPONENTS: Components = {
+  pre: ({ children }) => <pre className="markdown-stream-code">{children}</pre>,
+  img: ChatPreviewImage,
+  a: ChatPreviewLink
+};
+
 const MarkdownContent = memo(function MarkdownContent({
   text,
   streaming = false,
@@ -324,9 +377,29 @@ const MarkdownContent = memo(function MarkdownContent({
     }),
     [onCreateFile]
   );
+  const throttled = useThrottledStreamText(text, streaming);
   if (streaming) {
-    const source = text.length > 16_000 ? text.slice(text.length - 16_000) : text;
-    return <pre className="markdown-stream-pre">{source}</pre>;
+    if (throttled.length > STREAM_MARKDOWN_MAX_CHARS) {
+      const source = throttled.slice(throttled.length - 16_000);
+      return (
+        <div className="markdown-streaming">
+          <pre className="markdown-stream-pre">{source}</pre>
+          <span className="stream-cursor" aria-hidden="true" />
+        </div>
+      );
+    }
+    return (
+      <div className="markdown-streaming">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          urlTransform={(url) => url}
+          components={STREAM_MARKDOWN_COMPONENTS}
+        >
+          {stabilizeStreamingMarkdown(throttled)}
+        </ReactMarkdown>
+        <span className="stream-cursor" aria-hidden="true" />
+      </div>
+    );
   }
   const enableMath = hasMarkdownMath(text);
   return (
@@ -686,6 +759,7 @@ type EventCardProps = {
   clientType?: ClientType | undefined;
   providerName?: string | undefined;
   defaultOpen?: boolean;
+  autoCollapseReasoning?: boolean;
   hidden?: boolean;
   showProviderLabel?: boolean;
   highlighted?: boolean | undefined;
@@ -726,6 +800,7 @@ function areEventCardPropsEqual(prev: EventCardProps, next: EventCardProps) {
     prev.clientType === next.clientType &&
     prev.highlighted === next.highlighted &&
     prev.defaultOpen === next.defaultOpen &&
+    prev.autoCollapseReasoning === next.autoCollapseReasoning &&
     prev.hidden === next.hidden &&
     prev.showProviderLabel === next.showProviderLabel &&
     prev.providerName === next.providerName &&
@@ -750,11 +825,107 @@ function areEventCardPropsEqual(prev: EventCardProps, next: EventCardProps) {
   );
 }
 
+function ReasoningCard({
+  item,
+  defaultOpen,
+  autoCollapse,
+  showProviderLabel,
+  providerName,
+  highlightClass,
+  onLoadFull
+}: {
+  item: TimelineItem;
+  defaultOpen: boolean;
+  autoCollapse: boolean;
+  showProviderLabel: boolean;
+  providerName?: string | undefined;
+  highlightClass: string;
+  onLoadFull?: (() => void) | undefined;
+}) {
+  const text = item.text ?? "";
+  const isStreaming = item.streaming === true;
+  const userToggledRef = useRef(false);
+  const wasStreamingRef = useRef(isStreaming);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(() => (isStreaming ? true : defaultOpen));
+
+  useEffect(() => {
+    if (isStreaming) {
+      wasStreamingRef.current = true;
+      if (!userToggledRef.current) setOpen(true);
+      return;
+    }
+    if (wasStreamingRef.current && autoCollapse && !userToggledRef.current) {
+      setOpen(false);
+    }
+    wasStreamingRef.current = false;
+  }, [autoCollapse, isStreaming]);
+
+  useEffect(() => {
+    if (!isStreaming || !open) return;
+    const node = bodyRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [isStreaming, open, text]);
+
+  if (!text.trim()) return null;
+  const charCount = text.trim().length;
+  const groupedCount =
+    item.data?.grouped && Array.isArray(item.data.items) ? item.data.items.length : 0;
+  const toggle = () => {
+    userToggledRef.current = true;
+    setOpen((current) => !current);
+  };
+
+  return (
+    <article
+      data-message-id={item.id}
+      data-streaming={isStreaming ? "1" : "0"}
+      className={`event-card event-card-bot reasoning-card${isStreaming ? " is-streaming" : ""}${highlightClass}`}
+    >
+      <button type="button" className="event-title reasoning-head w-full min-w-0" onClick={toggle}>
+        <CollapseIcon open={open} />
+        <span className={`reasoning-brain${isStreaming ? " is-streaming" : ""}`}>
+          <Brain className="size-3.5" />
+        </span>
+        <span className="flex min-w-0 items-center gap-2 truncate">
+          <span className={isStreaming ? "omni-shimmer font-medium" : "font-medium"}>
+            {isStreaming ? "正在思考…" : "Thinking"}
+          </span>
+          <span className="text-[11px] font-normal text-muted-foreground tabular-nums">
+            {groupedCount > 1 ? `${groupedCount} 段 · ` : ""}
+            {charCount.toLocaleString()} 字
+          </span>
+        </span>
+        {showProviderLabel && providerName ? (
+          <span className="provider-pill max-w-28 truncate">{providerName}</span>
+        ) : null}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+          {isStreaming ? (
+            <LoaderCircle className="size-3.5 animate-spin text-primary" />
+          ) : null}
+        </span>
+      </button>
+      {open ? (
+        <div ref={bodyRef} className="reasoning-body">
+          <div className="reasoning-content">
+            {text}
+            {isStreaming ? <span className="stream-cursor" aria-hidden="true" /> : null}
+          </div>
+        </div>
+      ) : null}
+      <TruncatedNotice item={item} onLoadFull={onLoadFull} />
+    </article>
+  );
+}
+
 function EventCardComponent({
   item,
   clientType,
   providerName,
   defaultOpen = true,
+  autoCollapseReasoning = true,
   hidden = false,
   showProviderLabel = true,
   highlighted = false,
@@ -987,6 +1158,19 @@ function EventCardComponent({
         <TruncatedNotice item={item} onLoadFull={onLoadFull} />
       </article>
     );
+  if (item.kind === "reasoning") {
+    return (
+      <ReasoningCard
+        item={item}
+        defaultOpen={defaultOpen}
+        autoCollapse={autoCollapseReasoning}
+        showProviderLabel={showProviderLabel}
+        providerName={providerName}
+        highlightClass={highlightClass}
+        onLoadFull={onLoadFull}
+      />
+    );
+  }
   if (item.kind === "approval")
     return <ApprovalPrompt item={item} onApproval={onApproval} className={highlightClass} />;
   if (item.kind === "activity") {
@@ -1258,9 +1442,7 @@ function EventCardComponent({
   const output = isTool ? toolCallOutput(item.data, item.text) : "";
   const fileEntries = item.kind === "file" ? fileChangeEntries(item.data, item.text) : [];
   const icon =
-    item.kind === "reasoning" ? (
-      <Brain />
-    ) : item.kind === "file" ? (
+    item.kind === "file" ? (
       <FileCode2 />
     ) : item.kind === "error" ? (
       <CircleAlert />
@@ -1272,17 +1454,15 @@ function EventCardComponent({
       <Wrench />
     );
   const title =
-    item.kind === "reasoning"
-      ? "Thinking"
-      : item.kind === "file"
-        ? "File changes"
-        : item.kind === "error"
-          ? "运行失败"
-          : item.kind === "system"
-            ? "Provider continuation"
-            : commandTool
-              ? "执行命令"
-              : "调用";
+    item.kind === "file"
+      ? "File changes"
+      : item.kind === "error"
+        ? "运行失败"
+        : item.kind === "system"
+          ? "Provider continuation"
+          : commandTool
+            ? "执行命令"
+            : "调用";
   const summary = isTool
     ? toolCallTitle(item.data)
     : item.kind === "file"

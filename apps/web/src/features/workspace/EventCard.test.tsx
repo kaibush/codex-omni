@@ -65,7 +65,7 @@ describe("EventCard copy controls", () => {
     expect(html).toContain("2 行");
   });
 
-  it("skips fenced-code highlighting while assistant text is still streaming", () => {
+  it("streams formatted markdown without running heavy syntax highlighting while assistant text is still streaming", () => {
     const html = renderToStaticMarkup(
       <EventCard
         item={{
@@ -77,10 +77,11 @@ describe("EventCard copy controls", () => {
       />
     );
     expect(html).toContain("answer");
-    expect(html).toContain("markdown-stream-pre");
+    expect(html).toContain("markdown-streaming");
+    expect(html).toContain("markdown-stream-code");
+    expect(html).toContain("stream-cursor");
     expect(html).not.toContain("markdown-code-block");
     expect(html).not.toContain("markdown-code-language");
-    expect(html).not.toContain("<p>");
   });
 
   it("renders short single-line commands as compact copyable blocks", () => {
@@ -561,7 +562,7 @@ describe("EventCard copy controls", () => {
     expect(opened).toContain("rotate-90");
   });
 
-  it("keeps thinking collapsed unless defaultOpen", () => {
+  it("keeps settled thinking collapsed unless defaultOpen, auto-expands streaming thinking, and hides blank thinking", () => {
     const closed = renderToStaticMarkup(
       <EventCard
         item={{ id: "r1", kind: "reasoning", text: "secret-thought" }}
@@ -575,6 +576,21 @@ describe("EventCard copy controls", () => {
       <EventCard item={{ id: "r1", kind: "reasoning", text: "secret-thought" }} defaultOpen />
     );
     expect(opened).toContain("secret-thought");
+
+    const live = renderToStaticMarkup(
+      <EventCard
+        item={{ id: "r2", kind: "reasoning", text: "live-thought", streaming: true }}
+        defaultOpen={false}
+      />
+    );
+    expect(live).toContain("正在思考");
+    expect(live).toContain("live-thought");
+    expect(live).toContain("stream-cursor");
+
+    const blank = renderToStaticMarkup(
+      <EventCard item={{ id: "r3", kind: "reasoning", text: "   ", streaming: true }} defaultOpen />
+    );
+    expect(blank).toBe("");
   });
 
   it("renders view_image open-in-files and project-relative preview urls", () => {

@@ -1,6 +1,12 @@
 import { z } from "zod/v3";
-import { approvalResponseFields, claudeOptionsSchema, clientTypeSchema } from "./clients.js";
+import {
+  approvalResponseFields,
+  claudeOptionsSchema,
+  clientTypeSchema,
+  codexReasoningEffortSchema
+} from "./clients.js";
 export * from "./clients.js";
+export * from "./codex-config.js";
 export * from "./failure-retry.js";
 
 export const sandboxSchema = z.enum(["read-only", "workspace-write", "danger-full-access"]);
@@ -262,6 +268,7 @@ export type TurnAttachment = z.infer<typeof turnAttachmentSchema>;
 
 export const turnOptionsSchema = z.object({
   model: z.string().optional(),
+  reasoningEffort: codexReasoningEffortSchema.optional(),
   sandbox: sandboxSchema.optional(),
   approvalPolicy: approvalPolicySchema.optional(),
   networkAccessEnabled: z.boolean().optional(),
@@ -421,6 +428,7 @@ export const bridgeRequestSchema = z
     message: z.string(),
     conversationContext: z.string().max(200_000).optional(),
     model: z.string().optional(),
+    reasoningEffort: codexReasoningEffortSchema.optional(),
     ...modelRuntimeSettingsFields,
     baseUrl: z.string().optional(),
     apiKey: z.string().optional(),

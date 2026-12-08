@@ -220,9 +220,23 @@ export function WorkspaceTimeline({
   const showReasoning = timelineView !== "folded" || workspaceSettings.showReasoning;
   const timelineItems = useMemo(
     () =>
-      showReasoning ? displayEvents : displayEvents.filter((item) => item.kind !== "reasoning"),
+      displayEvents.filter((item) => {
+        if (item.kind !== "reasoning") return true;
+        return showReasoning && Boolean(item.text?.trim());
+      }),
     [displayEvents, showReasoning]
   );
+  const liveActivity = useMemo<"thinking" | "responding" | "working" | "waiting">(() => {
+    if (runState?.status !== "running") return "waiting";
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const entry = events[index]!;
+      if (entry.kind === "user") break;
+      if (entry.streaming && entry.kind === "reasoning") return "thinking";
+      if (entry.streaming && entry.kind === "assistant") return "responding";
+      if (entry.streaming && entry.kind === "tool") return "working";
+    }
+    return runState.firstResponseAt ? "working" : "waiting";
+  }, [events, runState?.firstResponseAt, runState?.status]);
   const latestSession = recentSessions[0];
   const viewToggle = useAutoHide();
   const outline = useTimelineOutline(outlineItems);
@@ -620,6 +634,7 @@ export function WorkspaceTimeline({
                           workspaceSettings.expandToolCalls &&
                           item.streaming !== false)
                       }
+                      autoCollapseReasoning={workspaceSettings.autoCollapseReasoning !== false}
                       hidden={item.kind === "reasoning" && !showReasoning}
                       showProviderLabel={workspaceSettings.showProviderLabels}
                       providerName={
@@ -788,6 +803,7 @@ export function WorkspaceTimeline({
                 state={runState}
                 connection={connection}
                 notice={sendNotice}
+                activity={liveActivity}
               />
             )}
           </div>

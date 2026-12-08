@@ -1284,30 +1284,69 @@ export function Workspace() {
         if (event.type === "assistant.delta" || event.type === "assistant.completed") {
           const id = `assistant-${event.requestId}-${payload.itemId}`;
           const previous = current.find((item) => item.id === id);
-          return put(id, {
-            kind: "assistant",
-            text: applyTextPatch(previous?.text ?? "", payload),
-            data: {
-              ...previous?.data,
-              ...(payload.clientType ? { clientType: payload.clientType } : {})
-            },
-            providerId: providerIdRef.current,
-            streaming: event.type !== "assistant.completed",
-            createdAt: payload.createdAt ?? previous?.createdAt ?? Date.now()
-          });
+          const settledReasoning = current.map((item) =>
+            item.kind === "reasoning" &&
+            item.streaming &&
+            item.id.startsWith(`reasoning-${event.requestId}-`)
+              ? { ...item, streaming: false }
+              : item
+          );
+          const base = settledReasoning.some((item, index) => item !== current[index])
+            ? settledReasoning
+            : current;
+          const next = upsert(
+            base,
+            id,
+            compactTimelineItem({
+              kind: "assistant",
+              text: applyTextPatch(previous?.text ?? "", payload),
+              data: {
+                ...previous?.data,
+                ...(payload.clientType ? { clientType: payload.clientType } : {})
+              },
+              providerId: providerIdRef.current,
+              streaming: event.type !== "assistant.completed",
+              createdAt: payload.createdAt ?? previous?.createdAt ?? Date.now(),
+              ...metadata
+            })
+          );
+          if (
+            skipNewCards &&
+            !metadata.messageId &&
+            !current.some((item) => item.id === id)
+          ) {
+            return current;
+          }
+          return next;
         }
         if (event.type === "reasoning.delta") {
           const id = `reasoning-${event.requestId}-${payload.itemId}`;
           const previous = current.find((item) => item.id === id);
+          const nextText = applyTextPatch(previous?.text ?? "", payload);
+          if (!previous && !nextText.trim()) return current;
           return put(id, {
             kind: "reasoning",
-            text: applyTextPatch(previous?.text ?? "", payload),
+            text: nextText,
             providerId: providerIdRef.current,
             streaming: payload.phase !== "completed"
           });
         }
-        if (event.type === "turn.completed") {
-          return current.filter((item) => item.id !== `error-${event.requestId}-run.failed`);
+        if (
+          event.type === "turn.completed" ||
+          event.type === "run.cancelled" ||
+          event.type === "run.interrupted"
+        ) {
+          const cleaned =
+            event.type === "turn.completed"
+              ? current.filter((item) => item.id !== `error-${event.requestId}-run.failed`)
+              : current;
+          return cleaned.map((item) =>
+            item.streaming &&
+            (item.kind === "reasoning" || item.kind === "assistant") &&
+            (!event.requestId || item.id.includes(`-${event.requestId}-`))
+              ? { ...item, streaming: false }
+              : item
+          );
         }
         if (event.type === "tool.started" || event.type === "tool.output") {
           const itemId = String(payload.itemId ?? "").trim();
@@ -2269,6 +2308,13 @@ export function Workspace() {
         runState?.status === "running" &&
         !queueOnly &&
         socket.current?.readyState === WebSocket.OPEN;
+      const targetClient = clientType(
+        providers.data?.find((entry) => entry.id === chosenProviderId)?.kind
+      );
+      const codexReasoningEffort =
+        targetClient === "codex" && workspaceSettings.reasoningEffort
+          ? workspaceSettings.reasoningEffort
+          : undefined;
       const command = JSON.stringify({
         type: steering ? "turn.steer" : "turn.enqueue",
         ...(!steering ? { autoStart: true } : {}),
@@ -2280,14 +2326,12 @@ export function Workspace() {
         ...(composed.attachments.length ? { attachments: composed.attachments } : {}),
         providerId: chosenProviderId,
         ...(chosenModel ? { model: chosenModel } : {}),
+        ...(codexReasoningEffort ? { reasoningEffort: codexReasoningEffort } : {}),
         sandbox: workspaceSettings.sandbox,
         approvalPolicy: workspaceSettings.approvalPolicy,
         networkAccessEnabled: workspaceSettings.networkAccessEnabled,
         mode: workspaceSettings.executionMode,
-        ...(clientType(providers.data?.find((entry) => entry.id === chosenProviderId)?.kind) ===
-        "claude-code"
-          ? { claude: workspaceSettings.claude ?? {} }
-          : {})
+        ...(targetClient === "claude-code" ? { claude: workspaceSettings.claude ?? {} } : {})
       });
       if (!steering) {
         queuedCommands.current = boundOutboundCommands([
@@ -2306,13 +2350,12 @@ export function Workspace() {
             options: {
               autoStart: true,
               ...(chosenModel ? { model: chosenModel } : {}),
+              ...(codexReasoningEffort ? { reasoningEffort: codexReasoningEffort } : {}),
               sandbox: workspaceSettings.sandbox,
               approvalPolicy: workspaceSettings.approvalPolicy,
               networkAccessEnabled: workspaceSettings.networkAccessEnabled,
               mode: workspaceSettings.executionMode,
-              ...(clientType(
-                providers.data?.find((entry) => entry.id === chosenProviderId)?.kind
-              ) === "claude-code"
+              ...(targetClient === "claude-code"
                 ? { claude: workspaceSettings.claude ?? {} }
                 : {}),
               displayMessage: composed.displayMessage,

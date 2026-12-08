@@ -1,27 +1,14 @@
 import readline from "node:readline";
-import { randomUUID } from "node:crypto";
-import { Codex } from "@openai/codex-sdk";
-import { bridgeRequestSchema } from "@codex-omni/protocol";
-import { createCollabRolloutTailer } from "./collab-rollout.js";
-import { buildCodexRunInput } from "./codex-input.js";
-import { gitMetadataWritableRoots } from "./git-metadata.js";
-import { resolveCodexModelRuntimeConfig } from "./model-runtime-config.js";
-import { createNormalizer } from "./normalizer.js";
-import { codexLaunchOptions } from "./configuration.js";
 import {
-  consumeCodexEventStream,
-  createMappedStreamState,
-  incompleteStreamError
-} from "./worker-stream.js";
-
-function numericUsage(value: unknown): Record<string, number> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const result: Record<string, number> = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof entry === "number" && Number.isFinite(entry)) result[key] = entry;
-  }
-  return result;
-}
+  approvalResponseSchema,
+  bridgeRequestSchema,
+  type ApprovalResponse,
+  type TurnAttachment
+} from "@codex-omni/protocol";
+import {
+  runCodexAppServerSession,
+  type ApprovalPromptRequest
+} from "./app-server-session.js";
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 const line = await new Promise<string>((resolve, reject) => {
@@ -29,16 +16,21 @@ const line = await new Promise<string>((resolve, reject) => {
   rl.once("close", () => reject(new Error("Bridge request missing")));
 });
 const request = bridgeRequestSchema.parse(JSON.parse(line));
-const normalizer = createNormalizer(request);
 const send = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\n`);
-const approvalResponses = new Map<string, (decision: string) => void>();
-const steerInputs: Array<{ message: string; attachments?: typeof request.attachments }> = [];
+
+const approvalResponses = new Map<string, (response: ApprovalResponse) => void>();
+const steerInputs: Array<{ message: string; attachments?: TurnAttachment[] }> = [];
 const approveForSession = new Set<string>();
+
 rl.on("line", (input) => {
   try {
     const response = JSON.parse(input);
     if (response.type === "approval.respond") {
-      approvalResponses.get(response.requestId)?.(response.decision);
+      const parsed = approvalResponseSchema.safeParse(response);
+      const decision: ApprovalResponse = parsed.success
+        ? parsed.data
+        : { decision: response.decision === "accept" ? "accept" : "decline" };
+      approvalResponses.get(response.requestId)?.(decision);
       return;
     }
     if (
@@ -57,158 +49,40 @@ rl.on("line", (input) => {
     // Ignore malformed response lines; the active approval remains pending.
   }
 });
-const requestApproval = (item: { id: string; command: string }) => {
-  if (approveForSession.has("command")) return Promise.resolve(true);
-  const approvalId = randomUUID();
-  send(
-    normalizer.approvalRequested({
-      approvalId,
-      itemId: item.id,
-      tool: "command",
-      command: item.command
-    })
-  );
-  return new Promise<boolean>((resolve) => {
+
+const requestApproval = (prompt: ApprovalPromptRequest): Promise<ApprovalResponse> => {
+  if (prompt.kind !== "question" && approveForSession.has(prompt.tool)) {
+    return Promise.resolve({ decision: "acceptForSession" });
+  }
+  return new Promise<ApprovalResponse>((resolve) => {
     const timeout = setTimeout(
       () => {
-        approvalResponses.delete(approvalId);
-        resolve(false);
+        approvalResponses.delete(prompt.approvalId);
+        resolve({ decision: "decline" });
       },
       5 * 60 * 1000
     );
     timeout.unref();
-    approvalResponses.set(approvalId, (decision) => {
+    approvalResponses.set(prompt.approvalId, (response) => {
       clearTimeout(timeout);
-      approvalResponses.delete(approvalId);
-      if (decision === "acceptForSession") approveForSession.add("command");
-      resolve(decision === "accept" || decision === "acceptForSession");
-    });
-  });
-};
-send(normalizer.initial());
-const collabTailer = createCollabRolloutTailer(request.runtimeHome);
-if (request.threadId) collabTailer.setThreadId(request.threadId, { fromEnd: true });
-const flushCollab = () => {
-  for (const event of collabTailer.flush()) send(normalizer.toolEvent(event));
-};
-const collabTimer = setInterval(flushCollab, 250);
-collabTimer.unref();
-const streamState = createMappedStreamState();
-try {
-  const modelRuntime = resolveCodexModelRuntimeConfig(request);
-  const launch = codexLaunchOptions(request);
-  const codex = new Codex({
-    ...launch,
-    config: {
-      features: { multi_agent: true }
-    },
-    configOverrides: [
-      ...(launch.configOverrides ?? []),
-      "features.multi_agent=true",
-      ...(modelRuntime.contextWindow ? [`model_context_window=${modelRuntime.contextWindow}`] : []),
-      ...(modelRuntime.autoCompactTokenLimit
-        ? [`model_auto_compact_token_limit=${modelRuntime.autoCompactTokenLimit}`]
-        : [])
-    ]
-  });
-  const options = {
-    workingDirectory: request.cwd,
-    skipGitRepoCheck: true,
-    sandboxMode: request.sandbox,
-    approvalPolicy: request.approvalPolicy,
-    networkAccessEnabled: request.networkAccessEnabled,
-    ...(request.sandbox === "workspace-write"
-      ? { additionalDirectories: gitMetadataWritableRoots(request.cwd) }
-      : {}),
-    ...(request.model ? { model: request.model } : {})
-  };
-  const thread = request.threadId
-    ? codex.resumeThread(request.threadId, options)
-    : codex.startThread(options);
-  let nextInput = buildCodexRunInput(request.message, request.attachments, request.cwd);
-  while (true) {
-    collabTailer.beginSegment();
-    const segmentState = createMappedStreamState();
-    let interruptedForSteer = false;
-    const { events } = await thread.runStreamed(nextInput);
-    const state = await consumeCodexEventStream({
-      events,
-      state: segmentState,
-      map: (event) => normalizer.map(event),
-      onSdkEvent: async (event) => {
-        if (
-          request.approvalPolicy !== "never" &&
-          event.type === "item.started" &&
-          event.item.type === "command_execution"
-        ) {
-          const allowed = await requestApproval(event.item);
-          if (!allowed) throw new Error("Command denied by user");
-        }
-        if (event.type === "thread.started")
-          collabTailer.setThreadId(event.thread_id, { fromEnd: Boolean(request.threadId) });
-        if (event.type === "turn.completed") flushCollab();
-      },
-      shouldStop: (mapped) => {
-        if (!steerInputs.length) return false;
-        if (mapped.type === "turn.completed") {
-          interruptedForSteer = true;
-          return true;
-        }
-        if (mapped.type === "file.change") {
-          interruptedForSteer = (mapped.payload as Record<string, unknown>)?.phase === "completed";
-          return interruptedForSteer;
-        }
-        if (mapped.type !== "tool.output") return false;
-        const payload = mapped.payload as Record<string, unknown>;
-        // Startup/compaction notices are not completed tool calls. Interrupting
-        // here can discard the original input before the CLI has sent it.
-        if (payload?.tool === "runtime_error" || payload?.tool === "context_compacted")
-          return false;
-        interruptedForSteer = payload?.phase === "completed";
-        return interruptedForSteer;
-      },
-      onMappedEvent: (mapped) => {
-        if (mapped.type === "turn.completed") {
-          if (steerInputs.length) return;
-          const latest = collabTailer.latestTokenUsage();
-          const payload = { ...((mapped.payload ?? {}) as Record<string, unknown>) };
-          // Prefer the native task_complete record: tool backfill may arrive
-          // after the final SDK message, and is not a new execution step.
-          payload.hasFinalResponse =
-            collabTailer.hasFinalResponse() ?? segmentState.hasFinalResponse;
-          if (latest) {
-            payload.usage = { ...numericUsage(payload.usage), ...numericUsage(latest) };
-          }
-          send({ ...mapped, payload });
-        } else {
-          send(mapped);
-        }
-        flushCollab();
+      approvalResponses.delete(prompt.approvalId);
+      if (prompt.kind !== "question" && response.decision === "acceptForSession") {
+        approveForSession.add(prompt.tool);
       }
+      resolve(response);
     });
-    flushCollab();
-    // A steer message can arrive just after the SDK emitted turn.completed but
-    // before the worker process exits. Keep the same worker/thread alive and
-    // resume with that input instead of dropping it.
-    if (steerInputs.length && (interruptedForSteer || state.completed)) {
-      const input = steerInputs.shift()!;
-      nextInput = buildCodexRunInput(input.message, input.attachments, request.cwd);
-      normalizer.beginSegment();
-      continue;
-    }
-    const incomplete = incompleteStreamError(state);
-    if (incomplete) {
-      send(normalizer.failure(incomplete, state.lastFailureMessage));
-      process.exitCode = 1;
-    } else if (state.failed) process.exitCode = 1;
-    break;
-  }
-} catch (error) {
-  if (!streamState.failed) send(normalizer.failure(error, streamState.lastFailureMessage));
-  process.exitCode = 1;
+  });
+};
+
+try {
+  const result = await runCodexAppServerSession(request, {
+    send,
+    requestApproval,
+    hasSteerInput: () => steerInputs.length > 0,
+    pullSteerInput: () => steerInputs.shift()
+  });
+  if (result.exitCode !== 0) process.exitCode = result.exitCode;
 } finally {
-  clearInterval(collabTimer);
-  flushCollab();
   rl.close();
   process.stdin.destroy();
 }

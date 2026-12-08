@@ -1,4 +1,4 @@
-import type { ClientType } from "@codex-omni/protocol";
+import type { ClientType, CodexReasoningEffort } from "@codex-omni/protocol";
 import { ClaudeRuntimeFields } from "./ClaudeRuntimeFields";
 import {
   Select,
@@ -18,6 +18,20 @@ import {
 } from "./settings/settings-ui";
 import type { WorkspaceSettings } from "./SettingsDialog";
 import { FailureRetrySettingsFields } from "./FailureRetrySettingsFields";
+
+export const CODEX_EFFORT_OPTIONS: Array<{
+  value: "default" | CodexReasoningEffort;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: "default", label: "默认（跟随配置）", shortLabel: "默认" },
+  { value: "none", label: "关闭思考", shortLabel: "关闭" },
+  { value: "minimal", label: "极低", shortLabel: "极低" },
+  { value: "low", label: "低", shortLabel: "低" },
+  { value: "medium", label: "中", shortLabel: "中" },
+  { value: "high", label: "高", shortLabel: "高" },
+  { value: "xhigh", label: "极高", shortLabel: "极高" }
+];
 
 export function RuntimeSettingsTabs({
   settings,
@@ -84,7 +98,29 @@ export function RuntimeSettingsTabs({
           </SelectContent>
         </Select>
       </label>
-      <label className="mt-0 flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm">
+      <label className="field-label">
+        思考等级
+        <Select
+          value={settings.reasoningEffort || "default"}
+          onValueChange={(value) =>
+            patch({
+              reasoningEffort: value === "default" ? "" : (value as CodexReasoningEffort)
+            })
+          }
+        >
+          <SelectTrigger className="mt-1.5 w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CODEX_EFFORT_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      <label className="mt-0 flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm sm:col-span-2">
         允许命令访问网络
         <Switch
           checked={settings.networkAccessEnabled}
@@ -94,6 +130,20 @@ export function RuntimeSettingsTabs({
     </div>
   ) : (
     <SettingsFormGrid>
+      <SettingsSelect
+        label="思考等级"
+        hint="控制 Codex 推理深度；选择“默认”时遵循供应商 config.toml 或模型自身默认值，避免干扰不支持推理参数的自定义模型。"
+        value={settings.reasoningEffort || "default"}
+        onValueChange={(value) =>
+          patch({
+            reasoningEffort: value === "default" ? "" : (value as CodexReasoningEffort)
+          })
+        }
+        options={CODEX_EFFORT_OPTIONS.map((option) => ({
+          value: option.value,
+          label: option.label
+        }))}
+      />
       <SettingsSelect
         label="文件权限"
         hint="限制 Codex 可读写的文件范围。"

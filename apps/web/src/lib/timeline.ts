@@ -270,7 +270,7 @@ export function compactTimelineEvents(items: TimelineItem[]): TimelineItem[] {
 
 export const LIVE_TIMELINE_TAIL_ITEMS = 80;
 export const LIVE_TIMELINE_MAX_CHARS = 480_000;
-export const LIVE_TIMELINE_FLUSH_MS = 180;
+export const LIVE_TIMELINE_FLUSH_MS = 48;
 export const LIVE_TIMELINE_FLUSH_MAX_BATCH = 40;
 export const HISTORY_TIMELINE_MAX_ITEMS = 180;
 export const HISTORY_TIMELINE_MAX_CHARS = 1_200_000;

@@ -1,7 +1,11 @@
 import { parse } from "smol-toml";
 import { createHash } from "node:crypto";
 import type { CodexOptions } from "@openai/codex-sdk";
-import type { BridgeRequest } from "@codex-omni/protocol";
+import {
+  REMOVED_CODEX_FEATURES,
+  sanitizeCodexConfigToml,
+  type BridgeRequest
+} from "@codex-omni/protocol";
 import { workerEnvironment } from "./environment.js";
 import {
   migrateThreadModelProvider,
@@ -17,16 +21,20 @@ const string = (value: unknown) => (typeof value === "string" ? value.trim() : "
 
 // Providers own routing and per-run options. Native storage, trust and global
 // configuration keep their client-wide scope, just as in desktop ccgui.
+// Keep this aligned with Codex 0.174+ supported keys (omit removed keys like
+// `disable_response_storage` and `model_supports_reasoning_summaries`).
 const CHANNEL_KEYS = [
   "model",
   "model_provider",
   "model_reasoning_effort",
   "model_reasoning_summary",
+  "plan_mode_reasoning_effort",
+  "show_raw_agent_reasoning",
+  "hide_agent_reasoning",
   "model_verbosity",
   "model_context_window",
   "model_auto_compact_token_limit",
-  "model_supports_reasoning_summaries",
-  "disable_response_storage",
+  "personality",
   "model_providers",
   "mcp_servers",
   "features",
@@ -39,7 +47,8 @@ export function parseCodexProviderConfig(configToml?: string, authJson?: string)
   let config: Record<string, unknown>;
   let auth: Record<string, unknown>;
   try {
-    config = configToml?.trim() ? parse(configToml) : {};
+    const cleaned = configToml?.trim() ? sanitizeCodexConfigToml(configToml).content : "";
+    config = cleaned.trim() ? parse(cleaned) : {};
   } catch {
     // TOML diagnostics can include a line containing credentials.
     throw new Error("供应商 config.toml 格式无效");
@@ -84,19 +93,35 @@ export function codexLaunchOptions(request: BridgeRequest): CodexOptions {
         previousProvider,
         selected
       );
-    return { env };
+    const nativeOverrides = request.reasoningEffort
+      ? [`model_reasoning_effort=${tomlValue(request.reasoningEffort)}`]
+      : undefined;
+    return { env, ...(nativeOverrides ? { configOverrides: nativeOverrides } : {}) };
   }
   const parsed = parseCodexProviderConfig(request.configToml, request.authJson);
   const config: Record<string, unknown> = Object.fromEntries(
     CHANNEL_KEYS.filter((key) => key in parsed.config).map((key) => [key, parsed.config[key]])
   );
+  if (config.features && typeof config.features === "object" && !Array.isArray(config.features)) {
+    const filteredFeatures = Object.fromEntries(
+      Object.entries(config.features as Record<string, unknown>).filter(
+        ([key]) => !REMOVED_CODEX_FEATURES.has(key)
+      )
+    );
+    if (Object.keys(filteredFeatures).length) config.features = filteredFeatures;
+    else delete config.features;
+  }
+  if (request.reasoningEffort) {
+    config.model_reasoning_effort = request.reasoningEffort;
+  }
   const providers = object(config.model_providers);
   const selected = string(config.model_provider) || "openai";
   const route = { ...object(providers[selected]) };
   if (request.baseUrl) route.base_url = request.baseUrl;
   route.name = string(route.name) || selected;
   route.base_url = string(route.base_url) || "https://api.openai.com/v1";
-  route.wire_api = string(route.wire_api) || "responses";
+  const wireApi = string(route.wire_api);
+  route.wire_api = !wireApi || wireApi === "chat" ? "responses" : wireApi;
   const apiKey =
     request.apiKey ||
     parsed.apiKey ||

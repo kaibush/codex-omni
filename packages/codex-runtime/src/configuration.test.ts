@@ -75,6 +75,10 @@ describe("Codex process-scoped provider configuration", () => {
 
   it("uses native login only when the client-native provider was selected", () => {
     expect(codexLaunchOptions({ ...request, homeMode: "native" }).configOverrides).toBeUndefined();
+    expect(
+      codexLaunchOptions({ ...request, homeMode: "native", reasoningEffort: "high" })
+        .configOverrides
+    ).toEqual(['model_reasoning_effort="high"']);
     expect(() =>
       codexLaunchOptions({
         ...request,
@@ -82,5 +86,42 @@ describe("Codex process-scoped provider configuration", () => {
           'model_provider = "custom"\n[model_providers.custom]\nrequires_openai_auth = true'
       })
     ).toThrow("缺少 API Key");
+  });
+
+  it("drops unsupported/removed Codex config keys and applies explicit reasoningEffort override", () => {
+    const launched = codexLaunchOptions({
+      ...request,
+      apiKey: "key-clean",
+      reasoningEffort: "xhigh",
+      configToml: [
+        'model = "grok-4.6"',
+        'model_provider = "custom"',
+        "stream = true",
+        'include = ["reasoning.encrypted_content"]',
+        'api_protocol = "responses"',
+        "store = false",
+        "disable_response_storage = true",
+        "model_supports_reasoning_summaries = true",
+        'model_reasoning_effort = "low"',
+        'model_reasoning_summary = "auto"',
+        "[features]",
+        "multi_agent = true",
+        "concurrent_reasoning_summaries = true",
+        "[model_providers.custom]",
+        'base_url = "https://clean.invalid/v1"',
+        'wire_api = "chat"'
+      ].join("\n")
+    });
+    const parsed = parse(launched.configOverrides!.join("\n")) as any;
+    expect(parsed.model_reasoning_effort).toBe("xhigh");
+    expect(parsed.model_reasoning_summary).toBe("auto");
+    expect(parsed.disable_response_storage).toBeUndefined();
+    expect(parsed.model_supports_reasoning_summaries).toBeUndefined();
+    expect(parsed.stream).toBeUndefined();
+    expect(parsed.include).toBeUndefined();
+    expect(parsed.api_protocol).toBeUndefined();
+    expect(parsed.store).toBeUndefined();
+    expect(parsed.features).toEqual({ concurrent_reasoning_summaries: true });
+    expect(parsed.model_providers[parsed.model_provider].wire_api).toBe("responses");
   });
 });

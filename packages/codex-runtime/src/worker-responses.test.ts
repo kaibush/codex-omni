@@ -34,7 +34,8 @@ describe.skipIf(process.platform === "win32")(
     async function fixture(
       truncated = false,
       emptyFirstReply = false,
-      toolBeforeEmptyReply = false
+      toolBeforeEmptyReply = false,
+      streamedReasoning = false
     ) {
       const requests: Array<{
         url: string;
@@ -102,19 +103,81 @@ describe.skipIf(process.platform === "win32")(
           return;
         }
         if (!emptyReply) {
+          let nextOutputIndex = 0;
+          const outputItems: unknown[] = [];
+          if (streamedReasoning) {
+            const reasoningItem = {
+              id: "rs-fixture",
+              type: "reasoning",
+              summary: [{ type: "summary_text", text: "先检查配置再回复。" }]
+            };
+            emit({
+              type: "response.output_item.added",
+              output_index: nextOutputIndex,
+              item: { id: reasoningItem.id, type: "reasoning", summary: [] }
+            });
+            emit({
+              type: "response.reasoning_summary_part.added",
+              item_id: reasoningItem.id,
+              output_index: nextOutputIndex,
+              summary_index: 0,
+              part: { type: "summary_text", text: "" }
+            });
+            emit({
+              type: "response.reasoning_summary_text.delta",
+              item_id: reasoningItem.id,
+              output_index: nextOutputIndex,
+              summary_index: 0,
+              delta: "先检查配置"
+            });
+            emit({
+              type: "response.reasoning_summary_text.delta",
+              item_id: reasoningItem.id,
+              output_index: nextOutputIndex,
+              summary_index: 0,
+              delta: "再回复。"
+            });
+            emit({
+              type: "response.output_item.done",
+              output_index: nextOutputIndex,
+              item: reasoningItem
+            });
+            outputItems.push(reasoningItem);
+            nextOutputIndex += 1;
+          }
           emit({
             type: "response.output_item.added",
-            output_index: 0,
+            output_index: nextOutputIndex,
             item: { ...item, status: "in_progress", content: [] }
           });
           emit({
             type: "response.output_text.delta",
             item_id: item.id,
-            output_index: 0,
+            output_index: nextOutputIndex,
             content_index: 0,
-            delta: "fixture completed"
+            delta: "fixture "
           });
-          emit({ type: "response.output_item.done", output_index: 0, item });
+          emit({
+            type: "response.output_text.delta",
+            item_id: item.id,
+            output_index: nextOutputIndex,
+            content_index: 0,
+            delta: "completed"
+          });
+          emit({ type: "response.output_item.done", output_index: nextOutputIndex, item });
+          outputItems.push(item);
+          if (!truncated)
+            emit({
+              type: "response.completed",
+              response: {
+                id: "resp-fixture",
+                status: "completed",
+                output: outputItems,
+                usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 }
+              }
+            });
+          res.end();
+          return;
         }
         if (!truncated)
           emit({
@@ -122,7 +185,7 @@ describe.skipIf(process.platform === "win32")(
             response: {
               id: "resp-fixture",
               status: "completed",
-              output: emptyReply ? [] : [item],
+              output: [],
               usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 }
             }
           });
@@ -337,6 +400,42 @@ describe.skipIf(process.platform === "win32")(
         events.every((event, index) => index === 0 || event.seq > events[index - 1]!.seq)
       ).toBe(true);
       expect(JSON.stringify(requests[1]?.body)).toContain("Also inspect the second city.");
+    }, 15_000);
+
+    it("streams reasoning and assistant deltas incrementally and forwards explicit reasoningEffort", async () => {
+      const { request, requests } = await fixture(false, false, false, true);
+      const events: BridgeEvent[] = [];
+      await worker!.run({ ...request, reasoningEffort: "high" }, (event) => events.push(event));
+
+      const reasoningDeltas = events
+        .filter((event) => event.type === "reasoning.delta")
+        .map((event) => event.payload as Record<string, unknown>);
+      const assistantDeltas = events
+        .filter((event) => event.type === "assistant.delta")
+        .map((event) => event.payload as Record<string, unknown>);
+
+      expect(reasoningDeltas.some((p) => p.delta === "先检查配置")).toBe(true);
+      expect(reasoningDeltas.some((p) => p.delta === "再回复。")).toBe(true);
+      expect(reasoningDeltas.at(-1)).toMatchObject({
+        phase: "completed",
+        text: "先检查配置再回复。"
+      });
+
+      expect(assistantDeltas.map((p) => p.delta)).toEqual(["fixture ", "completed"]);
+      expect(events.find((event) => event.type === "assistant.completed")?.payload).toMatchObject({
+        text: "fixture completed"
+      });
+      expect((requests[0]?.body.reasoning as Record<string, unknown> | undefined)?.effort).toBe(
+        "high"
+      );
+    }, 15_000);
+
+    it("emits zero reasoning events when the model produces no reasoning", async () => {
+      const { request } = await fixture(false, false, false, false);
+      const events: BridgeEvent[] = [];
+      await worker!.run(request, (event) => events.push(event));
+      expect(events.some((event) => event.type === "reasoning.delta")).toBe(false);
+      expect(events.filter((event) => event.type === "assistant.delta").length).toBeGreaterThan(0);
     }, 15_000);
   }
 );

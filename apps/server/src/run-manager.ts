@@ -21,6 +21,7 @@ import {
   applyTextPatch,
   clientName,
   clientType,
+  codexReasoningEffortSchema,
   compactStreamEvent,
   defaultFailureRetrySettings,
   firstUsefulFailureMessage,
@@ -30,6 +31,7 @@ import {
   truncateToolText,
   type BridgeEvent,
   type BridgeRequest,
+  type CodexReasoningEffort,
   type RunCommand,
   type TurnAttachment
 } from "@codex-omni/protocol";
@@ -74,12 +76,19 @@ type WebSocket = {
 // can be skipped when the socket is already backed up.
 const MAX_SOCKET_BUFFERED_BYTES = 2 * 1024 * 1024;
 const MAX_STREAM_EVENT_BYTES = 256 * 1024;
+const DELTA_PERSIST_INTERVAL_MS = 300;
 
 const isDroppableStreamEvent = (type: string) =>
   type === "assistant.delta" || type === "reasoning.delta" || type === "tool.output";
 
+function normalizeReasoningEffort(value: unknown): CodexReasoningEffort | undefined {
+  const parsed = codexReasoningEffortSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
 const runtimeDefaults = {
   claude: {} as NonNullable<BridgeRequest["claude"]>,
+  reasoningEffort: "" as "" | CodexReasoningEffort,
   sandbox: "workspace-write" as const,
   approvalPolicy: "on-request" as const,
   networkAccessEnabled: true,
@@ -145,6 +154,22 @@ type ActiveRun = {
   sessionId: string;
   startedAt: number;
   timeout: NodeJS.Timeout;
+};
+type PendingDeltaMessage = {
+  key: string;
+  sessionId: string;
+  providerId: string;
+  role: "assistant" | "reasoning";
+  eventType: "assistant.delta" | "reasoning.delta";
+  itemId: string;
+  content: string;
+  payload: Record<string, any>;
+  messageId: string;
+  createdAt: number;
+  updatedAt: number;
+  dirty: boolean;
+  lastFlushedAt: number;
+  timer: NodeJS.Timeout | null;
 };
 
 const runLabels: Record<RunStatus, string> = {
@@ -214,6 +239,7 @@ export class RunManager {
   private cancelling = new Set<string>();
   private reconnecting = new Set<string>();
   private activeRuns = new Map<string, ActiveRun>();
+  private pendingDeltas = new Map<string, PendingDeltaMessage>();
   private steeringQueuedTurns = new Map<string, { queueId: string; pending: Promise<void> }>();
   private failureRetryAborters = new Map<string, () => void>();
   private rewindingSessions = new Set<string>();
@@ -248,6 +274,7 @@ export class RunManager {
 
   shutdown() {
     clearInterval(this.runtimeMonitor);
+    this.flushAllPendingDeltas();
     for (const abort of this.failureRetryAborters.values()) abort();
     this.failureRetryAborters.clear();
     for (const active of this.activeRuns.values()) {
@@ -255,6 +282,48 @@ export class RunManager {
       this.finishRun(active.sessionId, "interrupted", { reason: "server-shutdown" });
     }
     this.worker.shutdown();
+  }
+
+  private flushDeltaEntry(key: string, drop = false) {
+    const entry = this.pendingDeltas.get(key);
+    if (!entry) return;
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+    if (entry.dirty) {
+      try {
+        const persisted = this.store.upsertEventMessage({
+          sessionId: entry.sessionId,
+          role: entry.role,
+          content: entry.content,
+          providerId: entry.providerId,
+          eventType: entry.eventType,
+          itemId: entry.itemId,
+          dataJson: JSON.stringify(entry.payload)
+        });
+        entry.messageId = persisted.id;
+        entry.createdAt = persisted.createdAt;
+        entry.updatedAt = persisted.updatedAt;
+      } catch {
+        // Ignore persistence errors if the session was deleted mid-turn.
+      }
+      entry.dirty = false;
+      entry.lastFlushedAt = Date.now();
+    }
+    if (drop) this.pendingDeltas.delete(key);
+  }
+
+  private flushPendingDeltas(sessionId: string, drop = true) {
+    for (const [key, entry] of [...this.pendingDeltas.entries()]) {
+      if (entry.sessionId === sessionId) this.flushDeltaEntry(key, drop);
+    }
+  }
+
+  private flushAllPendingDeltas() {
+    for (const key of [...this.pendingDeltas.keys()]) {
+      this.flushDeltaEntry(key, true);
+    }
   }
 
   cancel(sessionId: string) {
@@ -487,6 +556,7 @@ export class RunManager {
     socket: WebSocket,
     cursor?: { lastRequestId?: string; lastSeq?: number }
   ) {
+    this.flushPendingDeltas(sessionId, false);
     const session = this.store.getSession(sessionId);
     if (!session) throw new Error("Session not found");
     const latestRun = this.store.getLatestRun(sessionId);
@@ -629,6 +699,7 @@ export class RunManager {
     extra: Record<string, unknown> = {},
     broadcast = true
   ) {
+    this.flushPendingDeltas(sessionId, true);
     if (status === "cancelled") this.cancelling.add(sessionId);
     const active = this.activeRuns.get(sessionId);
     if (active) clearTimeout(active.timeout);
@@ -713,6 +784,7 @@ export class RunManager {
       message: command.message,
       ...(command.providerId ? { providerId: command.providerId } : {}),
       ...(command.model ? { model: command.model } : {}),
+      ...(command.reasoningEffort ? { reasoningEffort: command.reasoningEffort } : {}),
       ...(command.sandbox ? { sandbox: command.sandbox } : {}),
       ...(command.approvalPolicy ? { approvalPolicy: command.approvalPolicy } : {}),
       ...(command.claude ? { claude: command.claude } : {}),
@@ -849,6 +921,72 @@ export class RunManager {
     };
     const itemId = payload.itemId as string | undefined;
     const persistentItemId = itemId ? `${compact.requestId}:${itemId}` : undefined;
+    const isThrottledDelta =
+      Boolean(persistentItemId) &&
+      (compact.type === "assistant.delta" ||
+        (compact.type === "reasoning.delta" && payload.phase !== "completed"));
+    if (isThrottledDelta && persistentItemId) {
+      const role = compact.type === "reasoning.delta" ? "reasoning" : "assistant";
+      const cached = this.pendingDeltas.get(persistentItemId);
+      if (cached) {
+        cached.content = applyTextPatch(cached.content, payload);
+        cached.payload = { ...cached.payload, ...payload };
+        cached.updatedAt = Date.now();
+        cached.dirty = true;
+        if (Date.now() - cached.lastFlushedAt >= DELTA_PERSIST_INTERVAL_MS) {
+          this.flushDeltaEntry(persistentItemId, false);
+        } else if (!cached.timer) {
+          cached.timer = setTimeout(() => {
+            this.flushDeltaEntry(persistentItemId, false);
+          }, DELTA_PERSIST_INTERVAL_MS);
+          cached.timer.unref();
+        }
+        return {
+          id: cached.messageId,
+          createdAt: cached.createdAt,
+          updatedAt: cached.updatedAt
+        };
+      }
+      const existing = this.store.getMessageByItemId(sessionId, persistentItemId);
+      const content = applyTextPatch(existing?.content ?? "", payload);
+      const persisted = this.store.upsertEventMessage({
+        sessionId,
+        role,
+        content,
+        providerId,
+        eventType: compact.type,
+        itemId: persistentItemId,
+        dataJson: JSON.stringify(payload)
+      });
+      this.pendingDeltas.set(persistentItemId, {
+        key: persistentItemId,
+        sessionId,
+        providerId,
+        role,
+        eventType: compact.type as "assistant.delta" | "reasoning.delta",
+        itemId: persistentItemId,
+        content,
+        payload,
+        messageId: persisted.id,
+        createdAt: persisted.createdAt,
+        updatedAt: persisted.updatedAt,
+        dirty: false,
+        lastFlushedAt: Date.now(),
+        timer: null
+      });
+      return persisted;
+    }
+    if (persistentItemId && this.pendingDeltas.has(persistentItemId)) {
+      this.flushDeltaEntry(persistentItemId, true);
+    } else if (
+      compact.type === "turn.completed" ||
+      compact.type === "run.failed" ||
+      compact.type === "run.interrupted" ||
+      compact.type === "tool.started" ||
+      compact.type === "approval.requested"
+    ) {
+      this.flushPendingDeltas(sessionId, false);
+    }
     const existing = persistentItemId
       ? this.store.getMessageByItemId(sessionId, persistentItemId)
       : undefined;
@@ -1097,6 +1235,7 @@ export class RunManager {
       optionsJson: JSON.stringify({
         autoStart: command.autoStart === true,
         ...(command.model ? { model: command.model } : {}),
+        ...(command.reasoningEffort ? { reasoningEffort: command.reasoningEffort } : {}),
         ...(command.sandbox ? { sandbox: command.sandbox } : {}),
         ...(command.approvalPolicy ? { approvalPolicy: command.approvalPolicy } : {}),
         ...(command.claude ? { claude: command.claude } : {}),
@@ -1126,6 +1265,9 @@ export class RunManager {
       message: item.message,
       ...(item.providerId ? { providerId: item.providerId } : {}),
       ...(options.model ? { model: String(options.model) } : {}),
+      ...(normalizeReasoningEffort(options.reasoningEffort)
+        ? { reasoningEffort: normalizeReasoningEffort(options.reasoningEffort) }
+        : {}),
       ...(options.sandbox ? { sandbox: options.sandbox } : {}),
       ...(options.approvalPolicy ? { approvalPolicy: options.approvalPolicy } : {}),
       ...(options.claude ? { claude: options.claude } : {}),
@@ -1334,8 +1476,13 @@ export class RunManager {
       timeout
     });
     const selectedModel = command.model ?? session.model ?? provider.model;
+    const selectedReasoningEffort =
+      session.clientType === "codex"
+        ? normalizeReasoningEffort(command.reasoningEffort ?? settings.reasoningEffort)
+        : undefined;
     const turnOptions = {
       ...(selectedModel ? { model: selectedModel } : {}),
+      ...(selectedReasoningEffort ? { reasoningEffort: selectedReasoningEffort } : {}),
       sandbox: planMode ? ("read-only" as const) : (command.sandbox ?? settings.sandbox),
       approvalPolicy: command.approvalPolicy ?? settings.approvalPolicy,
       networkAccessEnabled: command.networkAccessEnabled ?? settings.networkAccessEnabled,
@@ -1597,6 +1744,7 @@ export class RunManager {
             mode: turnOptions.mode,
             message: runtimeMessage,
             ...(selectedModel ? { model: selectedModel } : {}),
+            ...(selectedReasoningEffort ? { reasoningEffort: selectedReasoningEffort } : {}),
             ...(provider.contextWindow != null ? { contextWindow: provider.contextWindow } : {}),
             ...(provider.autoCompactTokenLimit != null
               ? { autoCompactTokenLimit: provider.autoCompactTokenLimit }

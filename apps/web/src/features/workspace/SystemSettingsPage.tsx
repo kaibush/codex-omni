@@ -607,10 +607,18 @@ export function SystemSettingsPage() {
                       ]}
                     />
                     <SettingsSwitchField
-                      label="显示 reasoning 事件"
-                      description="折叠模式下是否展示思考卡片。平铺和展开会始终显示。"
+                      label="显示模型思考过程"
+                      description="流式实时显示模型思考（若模型未输出思考则自动隐藏）。"
                       checked={draft.showReasoning}
                       onCheckedChange={(checked) => setDraft({ ...draft, showReasoning: checked })}
+                    />
+                    <SettingsSwitchField
+                      label="思考完成后自动折叠"
+                      description="正在思考时自动展开查看，开始回复或回合结束后自动收起为一行。"
+                      checked={draft.autoCollapseReasoning !== false}
+                      onCheckedChange={(checked) =>
+                        setDraft({ ...draft, autoCollapseReasoning: checked })
+                      }
                     />
                     <SettingsSwitchField
                       label="默认展开工具调用"

@@ -7,6 +7,7 @@ import {
   clientName,
   clientType,
   modelRuntimeSettingsSchema,
+  sanitizeCodexConfigToml,
   type ClientType
 } from "@codex-omni/protocol";
 import {
@@ -944,6 +945,33 @@ export function ProviderDialog({
                     onChange={(e) => setEditing({ ...editing, configToml: e.target.value })}
                     placeholder="模板加载中，或填写 Codex 配置内容"
                   />
+                  {(() => {
+                    const check = sanitizeCodexConfigToml(editing.configToml ?? "");
+                    if (!check.removedKeys.length) return null;
+                    return (
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-300">
+                        <span className="min-w-0 flex-1 leading-5">
+                          检测到 Codex 新版不支持或已移除的配置项：
+                          <code className="mx-1 font-mono">{check.removedKeys.join(", ")}</code>
+                          （保存时也会自动清理）
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 rounded-lg border-amber-500/40 bg-background/80 px-2.5 text-xs"
+                          onClick={() =>
+                            setEditing((current) => ({
+                              ...current,
+                              configToml: sanitizeCodexConfigToml(current.configToml ?? "").content
+                            }))
+                          }
+                        >
+                          一键清理
+                        </Button>
+                      </div>
+                    );
+                  })()}
                 </label>
                 <label className="field-label sm:col-span-2">
                   auth.json <span className="text-red-500">*</span>

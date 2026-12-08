@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { DEFAULT_SESSION_TITLE, resolveSessionTitle } from "./session-title.js";
 import {
   migrateLegacyGeneratedProviderConfig,
+  sanitizeUnsupportedCodexConfig,
   setClaudeStreamIdleTimeout,
   setProviderStreamIdleTimeout
 } from "./provider-context-migration.js";
@@ -516,7 +517,9 @@ export class Store {
         .all() as Array<{ id: string; configToml: string }>;
       const update = this.db.prepare("UPDATE providers SET config_toml=? WHERE id=?");
       for (const provider of providers) {
-        const next = setProviderStreamIdleTimeout(provider.configToml);
+        const next = setProviderStreamIdleTimeout(
+          sanitizeUnsupportedCodexConfig(provider.configToml)
+        );
         if (next !== provider.configToml) update.run(next, provider.id);
       }
     })();

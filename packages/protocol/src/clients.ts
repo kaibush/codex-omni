@@ -42,6 +42,17 @@ export function clientName(value: unknown) {
   return CLIENTS.find((client) => client.id === clientType(value))!.name;
 }
 
+export const CODEX_REASONING_EFFORTS = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh"
+] as const;
+export const codexReasoningEffortSchema = z.enum(CODEX_REASONING_EFFORTS);
+export type CodexReasoningEffort = z.infer<typeof codexReasoningEffortSchema>;
+
 export const claudePermissionModeSchema = z.enum([
   "default",
   "acceptEdits",
