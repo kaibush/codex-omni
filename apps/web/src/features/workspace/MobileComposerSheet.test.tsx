@@ -7,6 +7,7 @@ import { defaultWorkspaceSettings } from "./SettingsDialog";
 import {
   MobileEffortSheet,
   MobileModelProviderSheet,
+  MobileToolsSheet,
   mobileEffortChipLabel
 } from "./MobileComposerSheet";
 import type { Provider } from "@/types";
@@ -236,5 +237,63 @@ describe("MobileComposerSheet", () => {
     });
     expect(onClose).not.toHaveBeenCalled();
     expect(setProviderId).toHaveBeenCalledWith("p2");
+  });
+
+  it("exposes full permissions, send mode, and failure retry settings inside MobileToolsSheet", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    const onChange = vi.fn(async () => undefined);
+    const onClose = vi.fn();
+
+    act(() => {
+      root?.render(
+        <MobileToolsSheet
+          open
+          onClose={onClose}
+          clientType="codex"
+          settings={defaultWorkspaceSettings}
+          onChange={onChange}
+          canEnhance
+          onEnhance={() => undefined}
+          onAttach={() => undefined}
+          homePath="/home/dev/.codex"
+        />
+      );
+    });
+
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("审批策略");
+    expect(dialog?.textContent).toContain("允许命令访问网络");
+    expect(dialog?.textContent).toContain("CODEX_HOME");
+
+    const fullAutoBtn = [...document.body.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("全自动")
+    );
+    expect(fullAutoBtn).toBeTruthy();
+    act(() => {
+      fullAutoBtn?.click();
+    });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ approvalPolicy: "never" }));
+
+    const sendTab = [...document.body.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("发送")
+    );
+    expect(sendTab).toBeTruthy();
+    act(() => {
+      sendTab?.click();
+    });
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("消息发送方式");
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("启用继续执行提示词");
+
+    const retryTab = [...document.body.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("重试")
+    );
+    expect(retryTab).toBeTruthy();
+    act(() => {
+      retryTab?.click();
+    });
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("失败后自动重试");
   });
 });

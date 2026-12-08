@@ -180,9 +180,10 @@ export function WorkspaceHeader({
     : activeProject.displayPath;
 
   return (
-    <header className="workspace-header relative flex shrink-0 items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:gap-3 sm:px-5 sm:py-0">
-      {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
-      <div className="order-1 flex min-w-0 flex-1 items-center gap-2 lg:max-w-[38%]">
+    <header className="workspace-header relative flex shrink-0 flex-col">
+      <div className="relative flex items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:gap-3 sm:px-5 sm:py-0">
+        {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
+        <div className="order-1 flex min-w-0 flex-1 items-center gap-2 lg:max-w-[36%]">
         {(!sidebar || isMobile) && (
           <Button
             size="icon"
@@ -336,7 +337,7 @@ export function WorkspaceHeader({
       </div>
 
       {/* Desktop Centered Floating Glass Capsule View Switcher (>= 640px) */}
-      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex lg:absolute lg:left-1/2 lg:-translate-x-1/2">
+      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex xl:absolute xl:left-1/2 xl:-translate-x-1/2">
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"
@@ -391,7 +392,7 @@ export function WorkspaceHeader({
       <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
         <HostResourceStatus
           host={host}
-          className="hidden h-7 rounded-full border border-border/65 bg-muted/40 px-2.5 xl:inline-flex"
+          className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
         />
         <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
         <span className="hidden sm:inline-flex">
@@ -533,6 +534,27 @@ export function WorkspaceHeader({
           </span>
         )}
       </div>
+      </div>
+
+      {/* Live Host Telemetry Micro-Strip (< 768px — always-visible real-time CPU / MEM / DISK) */}
+      {host ? (
+        <div className="flex h-6 items-center justify-between gap-2 border-t border-border/45 bg-muted/25 px-3 font-mono text-[10px] text-muted-foreground tabular-nums md:hidden">
+          <HostResourceStatus
+            host={host}
+            showLabels
+            className="h-auto gap-3 text-[10px]"
+          />
+          <span className="truncate opacity-80">
+            {runState?.status === "running" ? (
+              <LiveDuration startedAt={runState.startedAt} />
+            ) : runTokenLabel ? (
+              `${runTokenLabel} tok`
+            ) : runElapsed ? (
+              runElapsed
+            ) : null}
+          </span>
+        </div>
+      ) : null}
     </header>
   );
 }

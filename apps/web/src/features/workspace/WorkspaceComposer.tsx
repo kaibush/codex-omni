@@ -950,6 +950,7 @@ export function WorkspaceComposer({
         canEnhance={Boolean(input.trim()) && !enhanceBusy}
         onEnhance={() => openEnhance()}
         onAttach={() => attachInputRef.current?.click()}
+        homePath={selectedProvider?.runtimeHome || runtimeClientHome}
       />
       <PromptEnhanceDialog
         open={enhanceOpen}

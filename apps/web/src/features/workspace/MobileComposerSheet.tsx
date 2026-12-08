@@ -11,10 +11,12 @@ import {
   Brain,
   Check,
   Cpu,
+  Globe,
   Lock,
   Paperclip,
   Pencil,
   Search,
+  Send,
   Shield,
   Sparkles,
   Unlock,
@@ -22,9 +24,11 @@ import {
 } from "lucide-react";
 import { Drawer } from "vaul";
 import { ClientIcon } from "@/components/ClientIcon";
+import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
 import { Switch } from "@/components/ui/switch";
 import type { Provider } from "@/types";
-import { claudePermissionLabels } from "./ClaudeRuntimeFields";
+import { ClaudeRuntimeFields } from "./ClaudeRuntimeFields";
+import { FailureRetrySettingsFields } from "./FailureRetrySettingsFields";
 import { RefreshModelsButton } from "./RefreshModelsButton";
 import { CODEX_EFFORT_OPTIONS } from "./RuntimeSettingsTabs";
 import type { WorkspaceSettings } from "./SettingsDialog";
@@ -423,6 +427,8 @@ export function MobileEffortSheet({
   );
 }
 
+type MobileToolsTab = "permissions" | "send" | "retry";
+
 export function MobileToolsSheet({
   open,
   onClose,
@@ -431,7 +437,8 @@ export function MobileToolsSheet({
   onChange,
   canEnhance,
   onEnhance,
-  onAttach
+  onAttach,
+  homePath
 }: {
   open: boolean;
   onClose: () => void;
@@ -441,8 +448,12 @@ export function MobileToolsSheet({
   canEnhance: boolean;
   onEnhance: () => void;
   onAttach: () => void;
+  homePath?: string | undefined;
 }) {
+  const [tab, setTab] = useState<MobileToolsTab>("permissions");
   const isClaude = clientType === "claude-code";
+  const patch = (next: Partial<WorkspaceSettings>) => void onChange({ ...settings, ...next });
+
   const codexSandboxes: Array<{
     value: WorkspaceSettings["sandbox"];
     label: string;
@@ -453,111 +464,27 @@ export function MobileToolsSheet({
     { value: "workspace-write", label: "工作区可写", hint: "可修改当前项目文件", icon: Pencil },
     { value: "danger-full-access", label: "完全访问", hint: "完整命令与系统访问权限", icon: Unlock }
   ];
-  const claudePermissions = Object.entries(claudePermissionLabels) as Array<
-    [NonNullable<ClaudeOptions["permissionMode"]>, string]
-  >;
+
+  const codexApprovals: Array<{
+    value: WorkspaceSettings["approvalPolicy"];
+    label: string;
+    hint: string;
+  }> = [
+    { value: "untrusted", label: "建议模式", hint: "非可信操作请求人工确认" },
+    { value: "on-request", label: "平衡模式（推荐）", hint: "工作区内正常编辑，提权时确认" },
+    { value: "never", label: "全自动", hint: "不弹窗拦截，自动执行操作" }
+  ];
 
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="运行权限与工具">
-      <div className="flex flex-col gap-5">
-        <section className="flex flex-col gap-2">
-          <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-            执行模式
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ["execute", "Execute · 执行"],
-                ["plan", "Plan · 只读规划"]
-              ] as const
-            ).map(([mode, label]) => {
-              const active = settings.executionMode === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => void onChange({ ...settings, executionMode: mode })}
-                  className={`omni-sheet-option justify-center ${active ? "is-active" : "bg-muted/45"}`}
-                >
-                  <span className="text-sm font-medium">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-            {isClaude ? "Claude 权限策略" : "Codex 沙箱权限"}
-          </p>
-          <div className="flex flex-col gap-1.5">
-            {isClaude
-              ? claudePermissions.map(([mode, label]) => {
-                  const active = (settings.claude?.permissionMode ?? "default") === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() =>
-                        void onChange({
-                          ...settings,
-                          claude: { ...settings.claude, permissionMode: mode }
-                        })
-                      }
-                      className={`omni-sheet-option ${active ? "is-active" : "bg-muted/40"}`}
-                    >
-                      <Shield className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 text-sm font-medium">{label}</span>
-                      {active ? <Check className="size-4 shrink-0 text-foreground" /> : null}
-                    </button>
-                  );
-                })
-              : codexSandboxes.map(({ value, label, hint, icon: Icon }) => {
-                  const active = settings.sandbox === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => void onChange({ ...settings, sandbox: value })}
-                      className={`omni-sheet-option ${active ? "is-active" : "bg-muted/40"}`}
-                    >
-                      <Icon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium">{label}</span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
-                      </span>
-                      {active ? <Check className="size-4 shrink-0 text-foreground" /> : null}
-                    </button>
-                  );
-                })}
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-            流式展示偏好
-          </p>
-          <div className="flex flex-col gap-1.5">
-            <label className="omni-sheet-option justify-between bg-muted/40">
-              <span className="text-sm font-medium">显示实时思考过程</span>
-              <Switch
-                checked={settings.showReasoning}
-                onCheckedChange={(checked) => void onChange({ ...settings, showReasoning: checked })}
-              />
-            </label>
-            <label className="omni-sheet-option justify-between bg-muted/40">
-              <span className="text-sm font-medium">完成后自动收起思考与过程</span>
-              <Switch
-                checked={settings.autoCollapseReasoning !== false}
-                onCheckedChange={(checked) =>
-                  void onChange({ ...settings, autoCollapseReasoning: checked })
-                }
-              />
-            </label>
-          </div>
-        </section>
-
-        <section className="grid grid-cols-2 gap-2 pt-1">
+    <MobileBottomSheet
+      open={open}
+      onClose={onClose}
+      title="运行权限与工具"
+      subtitle={`${clientName(clientType)} · 修改后立即保存`}
+    >
+      <div className="flex flex-col gap-4">
+        {/* Quick composer tools */}
+        <section className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
@@ -582,6 +509,221 @@ export function MobileToolsSheet({
             <span className="text-sm font-medium">强化提示词</span>
           </button>
         </section>
+
+        {/* Full 3-tab runtime controls matching desktop RuntimeSettingsTabs */}
+        <SlidingSegmentedControl
+          ariaLabel="运行设置分组"
+          size="md"
+          className="w-full"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "permissions", label: "权限", shortLabel: "权限" },
+            { value: "send", label: "发送与显示", shortLabel: "发送" },
+            { value: "retry", label: "失败重试", shortLabel: "重试" }
+          ]}
+        />
+
+        {tab === "permissions" ? (
+          isClaude ? (
+            <ClaudeRuntimeFields
+              settings={settings}
+              onChange={(next) => void onChange(next)}
+            />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <section className="flex flex-col gap-2">
+                <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                  执行模式
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["execute", "Execute · 执行"],
+                      ["plan", "Plan · 只读规划"]
+                    ] as const
+                  ).map(([mode, label]) => {
+                    const active = settings.executionMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => patch({ executionMode: mode })}
+                        className={`omni-sheet-option justify-center ${active ? "is-active" : "bg-muted/45"}`}
+                      >
+                        <span className="text-sm font-medium">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="flex flex-col gap-2">
+                <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                  文件权限
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {codexSandboxes.map(({ value, label, hint, icon: Icon }) => {
+                    const active = settings.sandbox === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => patch({ sandbox: value })}
+                        className={`omni-sheet-option ${active ? "is-active" : "bg-muted/40"}`}
+                      >
+                        <Icon className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium">{label}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+                        </span>
+                        {active ? <Check className="size-4 shrink-0 text-foreground" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="flex flex-col gap-2">
+                <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                  审批策略
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  {codexApprovals.map(({ value, label, hint }) => {
+                    const active = settings.approvalPolicy === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => patch({ approvalPolicy: value })}
+                        className={`omni-sheet-option ${active ? "is-active" : "bg-muted/40"}`}
+                      >
+                        <Shield className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium">{label}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+                        </span>
+                        {active ? <Check className="size-4 shrink-0 text-foreground" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="flex flex-col gap-2">
+                <label className="omni-sheet-option justify-between bg-muted/40">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Globe className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">允许命令访问网络</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        关闭后命令和工具默认无法访问外网
+                      </span>
+                    </span>
+                  </span>
+                  <Switch
+                    checked={settings.networkAccessEnabled}
+                    onCheckedChange={(checked) => patch({ networkAccessEnabled: checked })}
+                  />
+                </label>
+              </section>
+            </div>
+          )
+        ) : null}
+
+        {tab === "send" ? (
+          <div className="flex flex-col gap-4">
+            <section className="flex flex-col gap-2">
+              <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                消息发送方式
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["queue", "排队等待", "任务结束后自动发送"],
+                    ["steer", "直接插入", "运行中立即插入下一轮"]
+                  ] as const
+                ).map(([mode, label, hint]) => {
+                  const active = settings.sendMode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => patch({ sendMode: mode })}
+                      className={`omni-sheet-option flex-col items-start gap-0.5 py-2.5 ${active ? "is-active" : "bg-muted/45"}`}
+                    >
+                      <span className="flex items-center gap-1.5 text-sm font-medium">
+                        <Send className="size-3.5 shrink-0" />
+                        {label}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">{hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-2">
+              <p className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                对话与流式展示
+              </p>
+              <div className="flex flex-col gap-1.5">
+                <label className="omni-sheet-option justify-between bg-muted/40">
+                  <span className="min-w-0 pr-2">
+                    <span className="block text-sm font-medium">启用继续执行提示词</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      输入「继续」等触发词时自动追加执行指令
+                    </span>
+                  </span>
+                  <Switch
+                    checked={settings.continuationEnabled}
+                    onCheckedChange={(checked) => patch({ continuationEnabled: checked })}
+                  />
+                </label>
+                <label className="omni-sheet-option justify-between bg-muted/40">
+                  <span className="text-sm font-medium">显示实时思考过程</span>
+                  <Switch
+                    checked={settings.showReasoning}
+                    onCheckedChange={(checked) => patch({ showReasoning: checked })}
+                  />
+                </label>
+                <label className="omni-sheet-option justify-between bg-muted/40">
+                  <span className="text-sm font-medium">完成后自动收起思考与过程</span>
+                  <Switch
+                    checked={settings.autoCollapseReasoning !== false}
+                    onCheckedChange={(checked) => patch({ autoCollapseReasoning: checked })}
+                  />
+                </label>
+                <label className="omni-sheet-option justify-between bg-muted/40">
+                  <span className="text-sm font-medium">在消息头展示供应商标签</span>
+                  <Switch
+                    checked={settings.showProviderLabels}
+                    onCheckedChange={(checked) => patch({ showProviderLabels: checked })}
+                  />
+                </label>
+              </div>
+            </section>
+          </div>
+        ) : null}
+
+        {tab === "retry" ? (
+          <div className="pt-0.5">
+            <FailureRetrySettingsFields
+              compact
+              settings={settings}
+              onChange={(nextPatch) => patch(nextPatch)}
+            />
+          </div>
+        ) : null}
+
+        {homePath ? (
+          <p
+            className="truncate rounded-xl border border-border/65 bg-muted/30 px-3 py-2 font-mono text-[11px] text-muted-foreground"
+            title={homePath}
+          >
+            {isClaude ? "Claude 配置" : "CODEX_HOME"} · {homePath}
+          </p>
+        ) : null}
       </div>
     </MobileBottomSheet>
   );

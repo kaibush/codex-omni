@@ -1952,9 +1952,7 @@ button.user-attachment-path {
   }
   .workspace-header {
     min-height: calc(2.85rem + env(safe-area-inset-top));
-    padding-top: max(0.25rem, env(safe-area-inset-top));
-    padding-left: max(0.55rem, env(safe-area-inset-left));
-    padding-right: max(0.55rem, env(safe-area-inset-right));
+    padding-top: env(safe-area-inset-top);
   }
   .workspace-header-views {
     overflow-x: auto;

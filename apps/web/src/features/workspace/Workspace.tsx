@@ -3259,7 +3259,7 @@ export function Workspace() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <HostResourceStatus
                   host={runtime.data?.host}
-                  className="hidden h-7 rounded-full border border-border/70 bg-muted/40 px-2.5 sm:inline-flex"
+                  className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
                 />
                 <ThemeSwitch />
               </div>
