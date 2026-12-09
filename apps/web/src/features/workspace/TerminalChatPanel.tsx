@@ -1958,6 +1958,7 @@ export function TerminalChatPanel({
         ]
       }));
       void queryClient.invalidateQueries({ queryKey: ["sessions", project.id] });
+      void queryClient.invalidateQueries({ queryKey: ["terminal-processes"] });
       setSelectedId(result.terminal.id);
       onOpenSession?.(result.session.id);
     },
@@ -1970,6 +1971,7 @@ export function TerminalChatPanel({
       }),
     onSuccess: (result) => {
       update(result.terminal.id, result.terminal);
+      void queryClient.invalidateQueries({ queryKey: ["terminal-processes"] });
       toast.success("终端已重启");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "重启终端失败")
@@ -1981,6 +1983,7 @@ export function TerminalChatPanel({
       }),
     onSuccess: (result) => {
       update(result.terminal.id, result.terminal);
+      void queryClient.invalidateQueries({ queryKey: ["terminal-processes"] });
       toast.success("终端已停止");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "停止终端失败")

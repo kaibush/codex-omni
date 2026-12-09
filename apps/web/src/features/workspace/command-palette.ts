@@ -10,6 +10,7 @@ export type PaletteAction =
   | { type: "open-settings" }
   | { type: "open-providers" }
   | { type: "open-running-center" }
+  | { type: "open-terminal-processes" }
   | { type: "open-tasks" }
   | { type: "open-knowledge" }
   | { type: "open-skills" }
@@ -136,6 +137,14 @@ export const PALETTE_COMMANDS: PaletteItem[] = [
     subtitle: "查看 Worker、PID 和当前 Run",
     keywords: ["run", "worker", "运行中心", "yxzx"],
     action: { type: "open-running-center" }
+  },
+  {
+    id: "cmd:terminal-processes",
+    group: "command",
+    title: "打开终端进程管理",
+    subtitle: "统一查看并关闭所有终端与终端对话以释放资源",
+    keywords: ["terminal", "pty", "process", "memory", "终端进程", "终端管理", "释放资源", "zdjc"],
+    action: { type: "open-terminal-processes" }
   },
   {
     id: "cmd:open-tasks",

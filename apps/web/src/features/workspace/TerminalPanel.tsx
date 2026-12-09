@@ -834,9 +834,15 @@ function TerminalViewport({
   );
 }
 
-export function TerminalPanel({ project }: { project: Project }) {
+export function TerminalPanel({
+  project,
+  requestedTerminalId
+}: {
+  project: Project;
+  requestedTerminalId?: string;
+}) {
   const queryClient = useQueryClient();
-  const [selectedId, setSelectedId] = useState("");
+  const [selectedId, setSelectedId] = useState(requestedTerminalId ?? "");
   const terminals = useQuery({
     queryKey: ["terminals", project.id],
     queryFn: () => api<TerminalList>(`/api/projects/${project.id}/terminals`),
@@ -853,6 +859,7 @@ export function TerminalPanel({ project }: { project: Project }) {
         host: current?.host ?? location.hostname,
         items: [...(current?.items ?? []), created]
       }));
+      void queryClient.invalidateQueries({ queryKey: ["terminal-processes"] });
       setSelectedId(created.id);
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "创建终端失败")
@@ -865,11 +872,16 @@ export function TerminalPanel({ project }: { project: Project }) {
         host: current?.host ?? location.hostname,
         items: remaining
       }));
+      void queryClient.invalidateQueries({ queryKey: ["terminal-processes"] });
       if (selectedId === id) setSelectedId(remaining[0]?.id ?? "");
     }
   });
   const items = terminals.data?.items ?? [];
   const selected = items.find((terminal) => terminal.id === selectedId) ?? items[0] ?? null;
+
+  useEffect(() => {
+    if (requestedTerminalId) setSelectedId(requestedTerminalId);
+  }, [requestedTerminalId]);
 
   useEffect(() => {
     if (!selectedId && items[0]) setSelectedId(items[0].id);

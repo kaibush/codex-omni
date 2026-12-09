@@ -150,6 +150,11 @@ import {
 } from "@/features/workspace/file-workspace";
 import { RecentSessionsOverlay } from "@/features/workspace/RecentSessionsSwitcher";
 import { RunningCenterDialog, useActiveRuns } from "@/features/workspace/RunningCenterDialog";
+import {
+  TerminalProcessesButton,
+  TerminalProcessesDialog,
+  useTerminalProcesses
+} from "@/features/workspace/TerminalProcessesDialog";
 import { ProjectKnowledgeDialog } from "@/features/workspace/ProjectKnowledgeDialog";
 import { ScheduleDialog } from "@/features/workspace/ScheduleDialog";
 import { SkillsMcpDialog } from "@/features/workspace/SkillsMcpDialog";
@@ -247,6 +252,8 @@ export function Workspace() {
   } | null>(null);
   const [providerManager, setProviderManager] = useState(false);
   const [runningCenterOpen, setRunningCenterOpen] = useState(false);
+  const [terminalProcessesOpen, setTerminalProcessesOpen] = useState(false);
+  const [requestedTerminalId, setRequestedTerminalId] = useState("");
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
   const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
@@ -465,6 +472,7 @@ export function Workspace() {
     refetchInterval: 30_000
   });
   const activeRuns = useActiveRuns(true);
+  const terminalProcesses = useTerminalProcesses(true, terminalProcessesOpen ? 3000 : 15_000);
   const pendingApprovalQuery = useQuery({
     queryKey: ["approvals", "pending"],
     queryFn: () => api<Array<{ id: string }>>("/api/approvals?status=pending&limit=50"),
@@ -1892,6 +1900,10 @@ export function Workspace() {
       setRunningCenterOpen(true);
       return;
     }
+    if (action.type === "open-terminal-processes") {
+      setTerminalProcessesOpen(true);
+      return;
+    }
     if (action.type === "open-recent-sessions") {
       setRecentOpen(true);
       if (isMobile) setSidebar(false);
@@ -3002,6 +3014,8 @@ export function Workspace() {
                   return next;
                 });
               }}
+              terminalProcessesSummary={terminalProcesses.data?.summary}
+              onOpenTerminalProcesses={() => setTerminalProcessesOpen(true)}
             />
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
               {workspaceView !== "terminal-chat" && (
@@ -3192,6 +3206,7 @@ export function Workspace() {
                     <TerminalPanel
                       key={`${activeProject.id}:${activeProject.realPath}`}
                       project={activeProject}
+                      requestedTerminalId={requestedTerminalId}
                     />
                   </Suspense>
                 </div>
@@ -3268,6 +3283,10 @@ export function Workspace() {
                 <HostResourceStatus
                   host={runtime.data?.host}
                   className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
+                />
+                <TerminalProcessesButton
+                  summary={terminalProcesses.data?.summary}
+                  onClick={() => setTerminalProcessesOpen(true)}
                 />
                 <ThemeSwitch />
               </div>
@@ -3389,6 +3408,19 @@ export function Workspace() {
         onOpenChange={setRunningCenterOpen}
         onOpenSession={(nextProjectId, nextSessionId) => {
           openWorkspace(nextProjectId, nextSessionId, false, "chat");
+          if (isMobile) setSidebar(false);
+        }}
+      />
+      <TerminalProcessesDialog
+        open={terminalProcessesOpen}
+        onOpenChange={setTerminalProcessesOpen}
+        onOpenTerminal={(item) => {
+          if (item.kind === "terminal-chat" && item.sessionId) {
+            openWorkspace(item.projectId, item.sessionId, false, "terminal-chat");
+          } else {
+            setRequestedTerminalId(item.id);
+            openWorkspace(item.projectId, "", false, "terminal");
+          }
           if (isMobile) setSidebar(false);
         }}
       />

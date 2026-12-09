@@ -42,6 +42,7 @@ import {
   LOGIN_SESSION_MAX_AGE
 } from "./auth.js";
 import { LoginThrottle, loginRetryMessage, loginThrottleKeys } from "./login-throttle.js";
+import { collectProcessTreeMetrics } from "./process-metrics.js";
 import {
   MAX_BRAND_ICON_BYTES,
   brandingForRequest,
@@ -2219,6 +2220,134 @@ app.delete("/api/terminals/:id", { preHandler: auth }, async (req, reply) => {
   if (!deleted) return reply.code(404).send({ error: "Terminal not found" });
   return { ok: true };
 });
+app.get("/api/terminal-processes", { preHandler: auth }, async () => {
+  const ordinaryList = terminals.list();
+  const chatList = terminalChats.list();
+  const projectMap = new Map(store.listProjects().map((project) => [project.id, project.name]));
+  const profileMap = new Map(
+    store.listTerminalProfiles().map((profile) => [profile.id, profile.name])
+  );
+  const activePids: number[] = [];
+  for (const item of ordinaryList) {
+    if (item.status === "running" && item.pid) activePids.push(item.pid);
+  }
+  for (const item of chatList) {
+    if ((item.state === "running" || item.state === "provisioning") && item.pid) {
+      activePids.push(item.pid);
+    }
+  }
+  const metrics = await collectProcessTreeMetrics(activePids);
+
+  const items = [
+    ...ordinaryList.map((item) => {
+      const running = item.status === "running";
+      const metric = running && item.pid ? metrics.get(item.pid) : undefined;
+      return {
+        id: item.id,
+        kind: "terminal" as const,
+        projectId: item.projectId,
+        projectName: projectMap.get(item.projectId) ?? item.projectName,
+        sessionId: null as string | null,
+        title: item.name,
+        command: item.shell,
+        cwd: item.cwd,
+        status: item.status,
+        running,
+        pid: running ? item.pid : null,
+        subscriberCount: item.subscriberCount,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        rssBytes: metric?.rssBytes ?? 0,
+        cpuPercent: metric?.cpuPercent ?? 0,
+        processCount: metric?.processCount ?? (running && item.pid ? 1 : 0),
+        restartPolicy: null as "manual" | "on-unexpected-exit" | null
+      };
+    }),
+    ...chatList.map((item) => {
+      const running = item.state === "running" || item.state === "provisioning";
+      const metric = running && item.pid ? metrics.get(item.pid) : undefined;
+      const commandLabel = item.command.trim() || profileMap.get(item.profileId) || "Shell";
+      return {
+        id: item.id,
+        kind: "terminal-chat" as const,
+        projectId: item.projectId,
+        projectName: projectMap.get(item.projectId) ?? "未知工程",
+        sessionId: item.sessionId,
+        title: item.title,
+        command: commandLabel,
+        cwd: item.cwd,
+        status: item.state,
+        running,
+        pid: running ? item.pid : null,
+        subscriberCount: item.subscriberCount,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        rssBytes: metric?.rssBytes ?? 0,
+        cpuPercent: metric?.cpuPercent ?? 0,
+        processCount: metric?.processCount ?? (running && item.pid ? 1 : 0),
+        restartPolicy: item.restartPolicy
+      };
+    })
+  ].sort((left, right) => {
+    if (left.running !== right.running) return left.running ? -1 : 1;
+    if (right.rssBytes !== left.rssBytes) return right.rssBytes - left.rssBytes;
+    return right.updatedAt - left.updatedAt;
+  });
+
+  const runningItems = items.filter((item) => item.running);
+  return {
+    collectedAt: Date.now(),
+    summary: {
+      total: items.length,
+      running: runningItems.length,
+      idleRunning: runningItems.filter((item) => item.subscriberCount === 0).length,
+      inactive: items.length - runningItems.length,
+      totalRssBytes: runningItems.reduce((sum, item) => sum + item.rssBytes, 0),
+      totalCpuPercent:
+        Math.round(runningItems.reduce((sum, item) => sum + item.cpuPercent, 0) * 10) / 10
+    },
+    items
+  };
+});
+app.post("/api/terminal-processes/cleanup", { preHandler: auth }, async (req) => {
+  const { scope } = z
+    .object({ scope: z.enum(["idle", "running", "inactive"]) })
+    .parse(req.body ?? {});
+  let closedTerminals = 0;
+  let stoppedTerminalChats = 0;
+  let removedTerminalChats = 0;
+
+  for (const item of terminals.list()) {
+    const running = item.status === "running";
+    if (
+      (scope === "idle" && running && item.subscriberCount === 0) ||
+      (scope === "running" && running) ||
+      (scope === "inactive" && !running)
+    ) {
+      if (terminals.close(item.id)) closedTerminals += 1;
+    }
+  }
+
+  for (const item of terminalChats.list()) {
+    const running = item.state === "running" || item.state === "provisioning";
+    if ((scope === "idle" && running && item.subscriberCount === 0) || (scope === "running" && running)) {
+      if (terminalChats.stop(item.id)) stoppedTerminalChats += 1;
+    } else if (scope === "inactive" && !running) {
+      terminalChats.remove(item.id);
+      if (store.getSession(item.sessionId)) store.deleteSession(item.sessionId);
+      removedTerminalChats += 1;
+    }
+  }
+
+  return {
+    ok: true,
+    scope,
+    closedTerminals,
+    stoppedTerminalChats,
+    removedTerminalChats,
+    affected: closedTerminals + stoppedTerminalChats + removedTerminalChats
+  };
+});
 app.get("/api/terminal-profiles", { preHandler: auth }, async () => ({
   profiles: store.listTerminalProfiles()
 }));
@@ -2324,6 +2453,14 @@ app.post("/api/terminal-sessions/:id/stop", { preHandler: auth }, async (req, re
   const id = routeId(req);
   if (!terminalChats.stop(id)) return reply.code(404).send({ error: "Terminal session not found" });
   return { ok: true, terminal: terminalChats.get(id) };
+});
+app.delete("/api/terminal-sessions/:id", { preHandler: auth }, async (req, reply) => {
+  const id = routeId(req);
+  const existing = terminalChats.get(id);
+  if (!existing) return reply.code(404).send({ error: "Terminal session not found" });
+  terminalChats.remove(id);
+  if (store.getSession(existing.sessionId)) store.deleteSession(existing.sessionId);
+  return { ok: true };
 });
 app.get("/api/terminal-sessions/:id/history", { preHandler: auth }, async (req, reply) => {
   const id = routeId(req);

@@ -261,15 +261,21 @@ export class TerminalChatManager {
     item.timer = null;
     this.clearSubmitTimer(item);
     item.generation += 1;
-    if (!this.persist(item, { desiredState: "stopped", state: "stopped", nextRestartAt: null, stoppedAt: Date.now() })) return true;
+    if (!this.persist(item, { desiredState: "stopped", state: "stopped", pid: null, nextRestartAt: null, stoppedAt: Date.now() })) return true;
     this.updateSessionStatus(item, "idle");
-    if (item.process) { try { item.process.kill("SIGINT"); } catch { /* exited */ } }
+    if (item.process) {
+      try {
+        item.process.kill("SIGHUP");
+      } catch {
+        try { item.process.kill("SIGTERM"); } catch { /* exited */ }
+      }
+    }
     item.process = null;
     this.broadcast(item, { type: "terminal.state", terminalId: id, payload: { state: "stopped" } });
     return true;
   }
   remove(id: string) {
-    return this.dispose(id, "SIGINT");
+    return this.dispose(id, "SIGHUP");
   }
   subscribe(id: string, socket: WebSocket, lastSeq = 0) {
     const item = this.items.get(id);

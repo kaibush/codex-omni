@@ -278,6 +278,47 @@ export type RecentRun = Pick<Session, "kind" | "clientType"> & {
   sessionCreatedAt: number;
 };
 
+export type TerminalProcessItem = {
+  id: string;
+  kind: "terminal" | "terminal-chat";
+  projectId: string;
+  projectName: string;
+  sessionId: string | null;
+  title: string;
+  command: string;
+  cwd: string;
+  status:
+    | "running"
+    | "provisioning"
+    | "detached"
+    | "exited"
+    | "failed"
+    | "stopped"
+    | "needs_attention";
+  running: boolean;
+  pid: number | null;
+  subscriberCount: number;
+  createdAt: number;
+  updatedAt: number;
+  rssBytes: number;
+  cpuPercent: number;
+  processCount: number;
+  restartPolicy: "manual" | "on-unexpected-exit" | null;
+};
+
+export type TerminalProcessOverview = {
+  collectedAt: number;
+  summary: {
+    total: number;
+    running: number;
+    idleRunning: number;
+    inactive: number;
+    totalRssBytes: number;
+    totalCpuPercent: number;
+  };
+  items: TerminalProcessItem[];
+};
+
 export type PendingApproval = {
   id: string;
   runId: string;

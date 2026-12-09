@@ -39,11 +39,19 @@ import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
 import { HostResourceStatus } from "./HostResourceStatus";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
+import { TerminalProcessesButton } from "./TerminalProcessesDialog";
 import { api } from "@/lib/api";
 import { copyMenuItemProps } from "@/lib/clipboard";
 import { formatCompactDateTime, formatDateTime } from "@/lib/utils";
 import { taskStatusLabel } from "@/lib/task-state";
-import type { HostInfo, Project, Provider, Session, SessionCheckpoint } from "@/types";
+import type {
+  HostInfo,
+  Project,
+  Provider,
+  Session,
+  SessionCheckpoint,
+  TerminalProcessOverview
+} from "@/types";
 import { LiveDuration } from "./WorkspaceStatus";
 import type { RunState, WorkspaceView } from "./workspace-model";
 
@@ -83,7 +91,9 @@ export function WorkspaceHeader({
   onDeleteSession,
   deletingSessions,
   recentOpen,
-  onToggleRecent
+  onToggleRecent,
+  terminalProcessesSummary,
+  onOpenTerminalProcesses
 }: {
   host?: HostInfo | undefined;
   sidebar: boolean;
@@ -133,6 +143,8 @@ export function WorkspaceHeader({
   deletingSessions: boolean;
   recentOpen: boolean;
   onToggleRecent: () => void;
+  terminalProcessesSummary?: TerminalProcessOverview["summary"] | undefined;
+  onOpenTerminalProcesses?: (() => void) | undefined;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
   const { resolvedTheme, setTheme } = useTheme();
@@ -394,6 +406,12 @@ export function WorkspaceHeader({
           host={host}
           className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
         />
+        {onOpenTerminalProcesses ? (
+          <TerminalProcessesButton
+            summary={terminalProcessesSummary}
+            onClick={onOpenTerminalProcesses}
+          />
+        ) : null}
         <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
         <span className="hidden sm:inline-flex">
           <ThemeSwitch />
