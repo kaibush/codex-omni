@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import Database from "better-sqlite3";
+import { SqliteDatabase as Database } from "@codex-omni/db";
 import os from "node:os";
 import path from "node:path";
 import { Store } from "@codex-omni/db";

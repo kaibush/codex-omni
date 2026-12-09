@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Store } from "@codex-omni/db";
 import { findRolloutFile } from "@codex-omni/codex-runtime";
-import Database from "better-sqlite3";
+import { SqliteDatabase as Database } from "@codex-omni/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunManager } from "./run-manager.js";
 

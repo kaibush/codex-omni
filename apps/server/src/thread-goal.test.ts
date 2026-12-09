@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { SqliteDatabase as Database } from "@codex-omni/db";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";

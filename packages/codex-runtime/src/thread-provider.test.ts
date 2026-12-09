@@ -1,7 +1,7 @@
-import Database from "better-sqlite3";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync as Database } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   migrateThreadModelProvider,

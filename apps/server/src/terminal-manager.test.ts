@@ -11,7 +11,7 @@ const ptyMocks = vi.hoisted(() => ({
   }>
 }));
 
-vi.mock("node-pty", () => ({
+vi.mock("@lydell/node-pty", () => ({
   spawn: vi.fn((file: string, args: string[] = [], options: Record<string, any> = {}) => {
     ptyMocks.spawnCalls.push({ file, args, options });
     const dataHandlers: Array<(data: string) => void> = [];

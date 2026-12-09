@@ -111,7 +111,7 @@ const packed = {
   },
   files: ["dist", "public", "README.md"],
   bundleDependencies: workspacePackages.map(({ manifest }) => manifest.name),
-  engines: { node: ">=20" },
+  engines: { node: ">=22.13.0" },
   publishConfig: {
     access: "public"
   },

@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import Database from "better-sqlite3";
+import { DatabaseSync as Database } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
 import type { BridgeEvent, BridgeRequest } from "@codex-omni/protocol";

@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import Database from "better-sqlite3";
+import { SqliteDatabase as Database } from "@codex-omni/db";
 import { isCodexThreadId, purgeProviderThread } from "./provider-thread-cleanup.js";
 
 const threadId = "01a01cc4-aed9-7b30-9079-7e3db56ee881";

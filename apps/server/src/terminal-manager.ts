@@ -1,6 +1,6 @@
 import os from "node:os";
-import type { IPty } from "node-pty";
-import * as pty from "node-pty";
+import type { IPty } from "@lydell/node-pty";
+import * as pty from "@lydell/node-pty";
 import { nanoid } from "nanoid";
 import { writeTerminalInput } from "./terminal-input.js";
 import { buildTerminalEnv, resolveTerminalRuntime } from "./terminal-shell.js";

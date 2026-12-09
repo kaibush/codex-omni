@@ -20,8 +20,6 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
-      - name: Install native module build tools
-        run: sudo apt-get update && sudo apt-get install -y python3 make g++
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Typecheck
@@ -47,8 +45,6 @@ jobs:
           node-version: "22"
           cache: pnpm
           registry-url: https://registry.npmjs.org
-      - name: Install native module build tools
-        run: sudo apt-get update && sudo apt-get install -y python3 make g++
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Pack release tarball

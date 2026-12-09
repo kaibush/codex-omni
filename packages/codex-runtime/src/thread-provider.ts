@@ -1,8 +1,19 @@
-import Database from "better-sqlite3";
-import { closeSync, openSync, readFileSync, readdirSync, readSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readdirSync, readSync } from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { parse } from "smol-toml";
 import { findRolloutFile } from "./collab-rollout.js";
+
+function openStateDb(file: string, readOnly: boolean) {
+  if (!existsSync(file)) {
+    throw Object.assign(new Error(`unable to open database file: ${file}`), {
+      code: "SQLITE_CANTOPEN"
+    });
+  }
+  const db = new DatabaseSync(file, { readOnly, timeout: 1000 });
+  db.exec("PRAGMA busy_timeout = 1000");
+  return db;
+}
 
 export function nativeCodexConfig(home: string): Record<string, unknown> {
   try {
@@ -40,7 +51,7 @@ export function migrateThreadModelProvider(
   // persisted provider identity to match before it will resume that thread.
   // Change only this metadata; transcripts and native config/auth stay intact.
   for (const file of stateFiles(home, config)) {
-    const db = new Database(file, { fileMustExist: true, timeout: 1000 });
+    const db = openStateDb(file, false);
     try {
       const row = db.prepare("SELECT model_provider FROM threads WHERE id = ?").get(threadId) as
         { model_provider: string } | undefined;
@@ -50,7 +61,7 @@ export function migrateThreadModelProvider(
       const changed = db
         .prepare("UPDATE threads SET model_provider = ? WHERE id = ? AND model_provider = ?")
         .run(next, threadId, previous);
-      if (changed.changes === 1) return;
+      if (Number(changed.changes) === 1) return;
       break;
     } finally {
       db.close();
@@ -66,11 +77,7 @@ export function threadModelProvider(
 ): string | undefined {
   if (!threadId) return undefined;
   for (const file of stateFiles(home, config)) {
-    const db = new Database(file, {
-      readonly: true,
-      fileMustExist: true,
-      timeout: 1000
-    });
+    const db = openStateDb(file, true);
     try {
       // This is the latest provider, which can differ from the rollout's
       // original session_meta after a pre-0.166 provider switch.

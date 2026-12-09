@@ -10,7 +10,7 @@ const ptyMocks = vi.hoisted(() => ({
   }>
 }));
 
-vi.mock("node-pty", () => ({
+vi.mock("@lydell/node-pty", () => ({
   spawn: vi.fn(() => {
     const dataHandlers: Array<(data: string) => void> = [];
     const exitHandlers: Array<(event: { exitCode: number; signal?: number }) => void> = [];
@@ -31,7 +31,7 @@ vi.mock("node-pty", () => ({
   })
 }));
 
-import * as pty from "node-pty";
+import * as pty from "@lydell/node-pty";
 import { Store, type TerminalSessionRow } from "@codex-omni/db";
 import { TERMINAL_SUBMIT_DELAY_MS } from "./terminal-input.js";
 import { TerminalChatManager, terminalSnapshotFromEvents } from "./terminal-chat-manager.js";

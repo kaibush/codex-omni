@@ -2,7 +2,7 @@
 
 > 面向远程服务器的 Codex / Claude Code 工作台：同一工程可创建两种客户端的对话，同一客户端的对话可切换供应商。
 
-![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-22.13%2B-339933?logo=nodedotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827)
 ![Fastify](https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)
@@ -30,7 +30,7 @@ Codex Omni 把 Codex 和 Claude Code 跑在远程服务器上，用浏览器完�
 
 ### 别人安装
 
-机器需要 Node.js 20+。安装包包含两种客户端的 SDK；可在网页中配置供应商 API Key，也可复用服务器上已有的客户端登录。Linux 上 `node-pty` / `better-sqlite3` 如需编译，请准备 Python 3、`make` 和 C/C++ 编译器。
+机器需要 Node.js 22.13+（推荐 22 LTS / 24 LTS）。SQLite 使用 Node 内置 `node:sqlite`，终端使用预编译 `@lydell/node-pty`，Linux / macOS / Windows 安装无需 `python3`、`make`、`g++` 现场编译。安装包包含两种客户端的 SDK；可在网页中配置供应商 API Key，也可复用服务器上已有的客户端登录。
 
 ```bash
 npm i -g @kaibush/codex-omni

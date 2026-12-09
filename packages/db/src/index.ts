@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { SqliteDatabase } from "./sqlite.js";
 import { nanoid } from "nanoid";
 import { DEFAULT_SESSION_TITLE, resolveSessionTitle } from "./session-title.js";
 import {
@@ -7,6 +7,13 @@ import {
   setClaudeStreamIdleTimeout,
   setProviderStreamIdleTimeout
 } from "./provider-context-migration.js";
+export {
+  SqliteDatabase,
+  SqliteStatement,
+  type SqliteDatabaseOptions,
+  type SqliteRunResult,
+  type SqliteTransaction
+} from "./sqlite.js";
 export {
   PROVIDER_STREAM_IDLE_TIMEOUT_MS,
   setClaudeStreamIdleTimeout,
@@ -328,9 +335,9 @@ export type ScheduledJobRow = {
 };
 
 export class Store {
-  readonly db: Database.Database;
+  readonly db: SqliteDatabase;
   constructor(filename: string) {
-    this.db = new Database(filename);
+    this.db = new SqliteDatabase(filename);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("busy_timeout = 5000");
     this.db.pragma("foreign_keys = ON");

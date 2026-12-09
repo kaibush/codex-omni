@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { SqliteDatabase as Database } from "@codex-omni/db";
 import { readdir, realpath, rm, stat } from "node:fs/promises";
 import path from "node:path";
 

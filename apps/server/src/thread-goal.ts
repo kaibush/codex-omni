@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { SqliteDatabase } from "@codex-omni/db";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -67,7 +67,7 @@ export function findGoalsDatabase(codexHome: string) {
 }
 
 function openGoalsDatabase(file: string, readonly: boolean) {
-  return new Database(file, {
+  return new SqliteDatabase(file, {
     readonly,
     fileMustExist: true,
     timeout: 2000
@@ -94,7 +94,7 @@ export function readThreadGoal(codexHome: string, threadId: string | null | unde
   if (!id) return null;
   const file = findGoalsDatabase(codexHome);
   if (!file) return null;
-  let db: Database.Database | undefined;
+  let db: SqliteDatabase | undefined;
   try {
     db = openGoalsDatabase(file, true);
     const row = db
@@ -115,15 +115,18 @@ export function clearThreadGoal(codexHome: string, threadId: string) {
   const id = threadId.trim();
   const file = findGoalsDatabase(codexHome);
   if (!id || !file) return false;
-  let db: Database.Database | undefined;
+  let db: SqliteDatabase | undefined;
   try {
     db = openGoalsDatabase(file, false);
     db.pragma("foreign_keys = ON");
     const result = db.prepare("DELETE FROM thread_goals WHERE thread_id = ?").run(id);
     return result.changes > 0;
   } catch (error) {
-    const code = (error as { code?: string }).code;
-    if (code === "SQLITE_BUSY") {
+    const err = error as { code?: string; errcode?: number };
+    const isBusy =
+      err.code === "SQLITE_BUSY" ||
+      (typeof err.errcode === "number" && (err.errcode & 0xff) === 5);
+    if (isBusy) {
       throw Object.assign(new Error("目标数据库正被 Codex 占用，请先停止当前任务再试"), {
         statusCode: 409
       });

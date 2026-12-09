@@ -1,5 +1,5 @@
-import type { IPty } from "node-pty";
-import * as pty from "node-pty";
+import type { IPty } from "@lydell/node-pty";
+import * as pty from "@lydell/node-pty";
 import type { Store, TerminalSessionRow } from "@codex-omni/db";
 import { writeTerminalInput } from "./terminal-input.js";
 import { remapContainedPath } from "./project-path.js";
