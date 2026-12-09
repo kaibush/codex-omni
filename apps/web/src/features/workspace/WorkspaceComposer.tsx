@@ -1,14 +1,6 @@
-import {
-  CLIENTS,
-  clientName,
-  clientType as normalizeClientType,
-  type ClaudeOptions,
-  type ClientType,
-  type CodexReasoningEffort
-} from "@codex-omni/protocol";
+import { clientName, type ClientType } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
 import { claudePermissionLabels } from "./ClaudeRuntimeFields";
-import { CODEX_EFFORT_OPTIONS } from "./RuntimeSettingsTabs";
 import {
   useEffect,
   useRef,
@@ -20,7 +12,6 @@ import {
 import {
   Brain,
   ChevronDown,
-  Cpu,
   FileText,
   Image,
   ListPlus,
@@ -36,13 +27,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { KokonutSendButton, MagneticPull } from "@/components/ui/motion-primitives";
 import { api } from "@/lib/api";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -65,12 +49,11 @@ import type { Project, Provider, QueuedTurn } from "@/types";
 import { QueuedTurnsPanel } from "./QueuedTurnsPanel";
 import { useChatPreview } from "./ChatPreview";
 import { draftResource } from "./chat-preview";
-import { RunSummary, RuntimeOptionsPanel, sandboxMeta, StatusChip } from "./WorkspaceStatus";
+import { RunSummary, sandboxMeta, StatusChip } from "./WorkspaceStatus";
 import type { ConnectionState, RunState } from "./workspace-model";
 import type { WorkspaceSettings } from "./SettingsDialog";
 import { PromptEnhanceDialog } from "./PromptEnhanceDialog";
 import { PromptTemplatePicker } from "./PromptTemplatePicker";
-import { RefreshModelsButton } from "./RefreshModelsButton";
 import {
   MobileEffortSheet,
   MobileModelProviderSheet,
@@ -221,13 +204,33 @@ export function WorkspaceComposer({
   const [enhanceText, setEnhanceText] = useState("");
   const [enhanceError, setEnhanceError] = useState("");
   const [enhanceModel, setEnhanceModel] = useState("");
-  const [mobileSheet, setMobileSheet] = useState<"none" | "model" | "effort" | "tools">("none");
+  const [activeSheet, setActiveSheet] = useState<"none" | "model" | "effort" | "tools">("none");
+
+  const modelBtnRef = useRef<HTMLButtonElement>(null);
+  const effortBtnRef = useRef<HTMLButtonElement>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
+
+  const openPanel = (next: "none" | "model" | "effort" | "tools") => {
+    setActiveSheet(next);
+    setRuntimeOptionsOpen(next === "tools");
+  };
+
+  useEffect(() => {
+    if (runtimeOptionsOpen) setActiveSheet("tools");
+    else setActiveSheet((current) => (current === "tools" ? "none" : current));
+  }, [runtimeOptionsOpen]);
+
+  useEffect(() => {
+    if (continuationOpen) openPanel("none");
+  }, [continuationOpen]);
+
   const queueOnly = workspaceSettings.sendMode === "queue";
   const sendLabel = queueOnly
     ? "加入消息队列"
     : runState?.status === "running"
       ? "直接插入消息"
       : "发送消息";
+
   const openEnhance = (source = input) => {
     const text = source.trim();
     if (!text) {
@@ -246,6 +249,7 @@ export function WorkspaceComposer({
     setEnhanceError("");
     setEnhanceModel(model || selectedProvider.model || "");
   };
+
   const runEnhance = async () => {
     const text = enhanceOriginal.trim();
     if (!text || !selectedProvider?.id) return;
@@ -267,16 +271,25 @@ export function WorkspaceComposer({
       setEnhanceBusy(false);
     }
   };
+
   useEffect(() => {
     if (!enhanceNonce) return;
     openEnhance();
   }, [enhanceNonce]);
-  useEffect(() => {
-    if (continuationOpen) setMobileSheet("none");
-  }, [continuationOpen]);
+
   const sandbox = sandboxMeta(workspaceSettings.sandbox);
   const SandboxIcon = sandbox.icon;
-  const runtimeButtonRef = useRef<HTMLButtonElement>(null);
+  const permissionSummary =
+    clientType === "claude-code"
+      ? claudePermissionLabels[workspaceSettings.claude?.permissionMode ?? "default"]
+      : sandbox.label;
+  const effortShort = mobileEffortChipLabel(clientType, workspaceSettings);
+  const hasStatusStrip =
+    connection !== "connected" ||
+    Boolean(approvalNotice) ||
+    queuedTurns.length > 0 ||
+    Boolean(sendNotice && !runState);
+
   return (
     <>
       <footer
@@ -331,7 +344,7 @@ export function WorkspaceComposer({
             )}
             {runState && runState.status !== "running" && <RunSummary state={runState} />}
             {(mentionRange || slashOpen) && (
-              <div className="mb-2 max-h-40 overflow-y-auto rounded-lg border border-border bg-background p-1 text-xs shadow-sm">
+              <div className="mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm">
                 {slashOpen &&
                   sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands])
                     .filter((item) =>
@@ -343,7 +356,7 @@ export function WorkspaceComposer({
                       <button
                         key={item.name}
                         type="button"
-                        className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-muted"
+                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left hover:bg-muted"
                         onClick={() => {
                           setInput(`${item.name} `);
                           setSlashOpen(false);
@@ -359,7 +372,7 @@ export function WorkspaceComposer({
                     <button
                       key={`${item.kind}:${item.path}:${item.line ?? 0}`}
                       type="button"
-                      className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-muted"
+                      className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left hover:bg-muted"
                       onClick={() => {
                         const caret = inputRef.current?.selectionStart ?? input.length;
                         setInput(insertAt(input, mentionRange.start, caret, `@${item.path} `));
@@ -477,12 +490,10 @@ export function WorkspaceComposer({
               }
               placeholder={`在 ${activeProject?.name ?? "当前工程"} 中询问 ${clientName(clientType)}...`}
             />
-            {/* Mobile / iOS Native-Feel Control Bar (< 640px) */}
-            <div className="composer-mobile-bar mt-2 flex-col gap-1.5">
-              {(connection !== "connected" ||
-                approvalNotice ||
-                queuedTurns.length > 0 ||
-                (sendNotice && !runState)) && (
+
+            {/* Unified Responsive Command Bar (100% feature & visual parity across Desktop and Mobile) */}
+            <div className="mt-2 flex flex-col gap-1.5">
+              {hasStatusStrip ? (
                 <div className="flex flex-wrap items-center gap-1.5 px-0.5">
                   {connection !== "connected" ? (
                     <StatusChip
@@ -522,37 +533,80 @@ export function WorkspaceComposer({
                     />
                   ) : null}
                   {sendNotice && !runState ? (
-                    <span className="min-w-0 truncate text-xs text-primary">{sendNotice}</span>
+                    <span className="min-w-0 truncate text-xs text-foreground/80">
+                      {sendNotice}
+                    </span>
                   ) : null}
                 </div>
-              )}
-              <div className="flex items-center gap-1">
-                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              ) : null}
+
+              <div className="flex items-center gap-1.5">
+                {/* Left Unified Tactile Pills */}
+                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
                   <button
+                    ref={modelBtnRef}
                     type="button"
                     aria-label="选择模型与供应商"
-                    onClick={() => setMobileSheet("model")}
-                    className="omni-mobile-chip min-w-0 max-w-[68%] shrink"
+                    aria-haspopup="dialog"
+                    aria-expanded={activeSheet === "model"}
+                    title={
+                      selectedProvider?.name
+                        ? `${clientName(clientType)} · ${selectedProvider.name}${model ? ` · ${model}` : ""}`
+                        : "选择模型与供应商"
+                    }
+                    onClick={() => openPanel(activeSheet === "model" ? "none" : "model")}
+                    className={`omni-mobile-chip min-w-0 max-w-[66%] shrink sm:max-w-[22rem]${activeSheet === "model" ? " is-open" : ""}`}
                   >
                     <ClientIcon client={clientType} className="size-3.5 shrink-0" />
-                    <span className="min-w-0 truncate font-mono text-[12px]">
+                    <span className="min-w-0 truncate font-mono text-[12px] font-medium">
                       {model || selectedProvider?.model || selectedProvider?.name || "模型"}
                     </span>
+                    {selectedProvider?.name && (model || selectedProvider.model) ? (
+                      <span className="hidden max-w-[8.5rem] truncate text-[11px] font-normal text-muted-foreground sm:inline">
+                        · {selectedProvider.name}
+                      </span>
+                    ) : null}
                     <ChevronDown className="size-3 shrink-0 opacity-50" />
                   </button>
+
                   <button
+                    ref={effortBtnRef}
                     type="button"
                     aria-label="选择思考等级"
-                    onClick={() => setMobileSheet("effort")}
-                    className="omni-mobile-chip shrink-0 px-2"
+                    aria-haspopup="dialog"
+                    aria-expanded={activeSheet === "effort"}
+                    title={`思考等级：${effortShort}`}
+                    onClick={() => openPanel(activeSheet === "effort" ? "none" : "effort")}
+                    className={`omni-mobile-chip shrink-0 px-2.5${activeSheet === "effort" ? " is-open" : ""}`}
                   >
                     <Brain className="size-3.5 shrink-0 opacity-75" />
-                    <span className="text-[12px]">
-                      {mobileEffortChipLabel(clientType, workspaceSettings)}
-                    </span>
+                    <span className="hidden text-[12px] text-muted-foreground sm:inline">思考</span>
+                    <span className="text-[12px]">{effortShort}</span>
+                    <ChevronDown className="hidden size-3 shrink-0 opacity-50 sm:inline" />
                   </button>
                 </div>
-                <div className="flex shrink-0 items-center gap-0.5">
+
+                {/* Right Unified Action Cluster */}
+                <div className="flex shrink-0 items-center gap-1">
+                  <input
+                    ref={attachInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(event) => {
+                      const files = event.target.files ? [...event.target.files] : [];
+                      event.target.value = "";
+                      void addAttachments(files);
+                    }}
+                  />
+                  {(input.trim() || attachments.length > 0) && (
+                    <span
+                      className="composer-meta hidden font-mono text-[11px] md:inline"
+                      title={contextEstimate}
+                    >
+                      {contextEstimate}
+                    </span>
+                  )}
                   <PromptTemplatePicker
                     disabled={!activeSession}
                     onInsert={(text) => setInput((current) => joinInsertedTemplate(current, text))}
@@ -563,6 +617,7 @@ export function WorkspaceComposer({
                     variant="ghost"
                     className="size-8 rounded-full"
                     aria-label="添加附件"
+                    title="添加附件，也可拖入或粘贴图片"
                     disabled={preparingAttachments}
                     onClick={() => attachInputRef.current?.click()}
                   >
@@ -572,18 +627,49 @@ export function WorkspaceComposer({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="relative size-8 rounded-full"
-                    aria-label="运行权限与更多工具"
-                    onClick={() => setMobileSheet("tools")}
+                    className="hidden size-8 rounded-full sm:inline-flex"
+                    aria-label="强化提示词"
+                    title="强化提示词，让请求更具体"
+                    disabled={!input.trim() || enhanceBusy}
+                    onClick={() => openEnhance()}
                   >
-                    <SlidersHorizontal className="size-4" />
+                    {enhanceBusy ? (
+                      <LoaderCircle className="size-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="size-4" />
+                    )}
+                  </Button>
+                  <button
+                    ref={toolsBtnRef}
+                    type="button"
+                    aria-label="运行权限与更多工具"
+                    aria-haspopup="dialog"
+                    aria-expanded={activeSheet === "tools"}
+                    title={`${workspaceSettings.executionMode === "plan" ? "Plan：只读规划" : "Execute：按当前权限执行"} · ${permissionSummary}`}
+                    onClick={() => openPanel(activeSheet === "tools" ? "none" : "tools")}
+                    className={`relative inline-flex h-8 shrink-0 items-center justify-center rounded-full text-foreground transition-all sm:gap-1.5 sm:px-2.5 ${
+                      activeSheet === "tools"
+                        ? "omni-mobile-chip is-open w-8 sm:w-auto"
+                        : "w-8 hover:bg-muted sm:w-auto sm:bg-foreground/[0.05] sm:hover:bg-foreground/[0.085]"
+                    }`}
+                  >
+                    <SlidersHorizontal className="size-4 sm:hidden" />
+                    <SandboxIcon className="hidden size-3.5 shrink-0 opacity-75 sm:inline" />
+                    <span className="hidden max-w-[10.5rem] truncate text-[12px] font-medium sm:inline">
+                      {workspaceSettings.executionMode === "plan" ? "Plan" : "Execute"}
+                      <span className="hidden font-normal text-muted-foreground lg:inline">
+                        {" "}
+                        · {permissionSummary}
+                      </span>
+                    </span>
+                    <ChevronDown className="hidden size-3 shrink-0 opacity-50 sm:inline" />
                     {workspaceSettings.executionMode === "plan" ? (
                       <span
                         aria-hidden="true"
-                        className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-foreground"
+                        className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-foreground sm:hidden"
                       />
                     ) : null}
-                  </Button>
+                  </button>
                   {runState?.status === "running" && !blockReason ? (
                     <Button
                       size="icon"
@@ -595,332 +681,45 @@ export function WorkspaceComposer({
                       <Square className="size-3.5 fill-current" />
                     </Button>
                   ) : null}
-                  <KokonutSendButton
-                    responding={runState?.status === "running"}
-                    canSend={!blockReason}
-                    preparing={preparingAttachments}
-                    queueOnly={queueOnly}
-                    label={blockReason ?? sendLabel}
-                    onSend={send}
-                    onStop={cancelTurn}
-                    className="ml-0.5"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Desktop Kinetic Command Deck Toolbar (>= 640px) */}
-            <div className="composer-toolbar composer-toolbar-desktop">
-              <div className="composer-context">
-                <Select
-                  value={clientType}
-                  onValueChange={(value) => onClientChange?.(value as ClientType)}
-                  disabled={Boolean(activeSession) || runState?.status === "running"}
-                >
-                  <SelectTrigger
-                    className="composer-select h-8 w-auto min-w-0 rounded-lg"
-                    aria-label="客户端"
-                    title={activeSession ? "对话客户端已固定；切换客户端请新建对话" : "选择客户端"}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CLIENTS.map((client) => (
-                      <SelectItem key={client.id} value={client.id}>
-                        <ClientIcon client={client.id} className="size-3.5" />
-                        <span className="truncate">{client.name}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={providerId}
-                  onValueChange={setProviderId}
-                  disabled={runState?.status === "running"}
-                >
-                  <SelectTrigger
-                    aria-label="供应商"
-                    className="composer-select w-auto min-w-0 max-w-[7.5rem] overflow-hidden sm:max-w-[11rem]"
-                    title={
-                      selectedProvider?.name ? `供应商：${selectedProvider.name}` : "选择供应商"
-                    }
-                  >
-                    <SelectValue placeholder="供应商" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {providers?.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        <ClientIcon client={normalizeClientType(p.kind)} className="size-3.5" />
-                        <span className="truncate">{p.name}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={model} onValueChange={setModel} disabled={!availableModels.length}>
-                  <SelectTrigger
-                    aria-label="模型"
-                    className="composer-select w-auto min-w-0 max-w-[8.5rem] overflow-hidden sm:max-w-[13rem]"
-                    title={model ? `模型：${model}` : "选择模型"}
-                  >
-                    <Cpu className="size-3.5 shrink-0 text-muted-foreground" />
-                    <SelectValue placeholder={selectedProvider?.model || "模型"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(model && !availableModels.includes(model)
-                      ? [model, ...availableModels]
-                      : availableModels
-                    ).map((item) => (
-                      <SelectItem key={item} value={item}>
-                        <span className="truncate">{item}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <RefreshModelsButton
-                  providerId={selectedProvider?.id}
-                  providerName={selectedProvider?.name}
-                />
-                {clientType === "claude-code" ? (
-                  <Select
-                    value={
-                      workspaceSettings.claude?.thinking === "disabled"
-                        ? "disabled"
-                        : (workspaceSettings.claude?.effort ?? "high")
-                    }
-                    onValueChange={(value) => {
-                      const currentClaude = workspaceSettings.claude ?? {};
-                      const nextClaude: ClaudeOptions =
-                        value === "disabled"
-                          ? { ...currentClaude, thinking: "disabled" }
-                          : {
-                              ...currentClaude,
-                              thinking: "adaptive",
-                              effort: value as NonNullable<ClaudeOptions["effort"]>
-                            };
-                      void saveWorkspaceSettings({
-                        ...workspaceSettings,
-                        claude: nextClaude
-                      });
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label="思考等级"
-                      className="composer-select composer-effort-select h-8 w-auto min-w-0 rounded-lg"
-                      title="思考等级（Claude Code）"
-                    >
-                      <Brain className="size-3.5 shrink-0 text-muted-foreground" />
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="disabled">关闭思考</SelectItem>
-                      <SelectItem value="low">思考 · 低</SelectItem>
-                      <SelectItem value="medium">思考 · 中</SelectItem>
-                      <SelectItem value="high">思考 · 高</SelectItem>
-                      <SelectItem value="xhigh">思考 · 更高</SelectItem>
-                      <SelectItem value="max">思考 · 最高</SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Select
-                    value={workspaceSettings.reasoningEffort || "default"}
-                    onValueChange={(value) => {
-                      void saveWorkspaceSettings({
-                        ...workspaceSettings,
-                        reasoningEffort:
-                          value === "default" ? "" : (value as CodexReasoningEffort)
-                      });
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label="思考等级"
-                      className="composer-select composer-effort-select h-8 w-auto min-w-0 rounded-lg"
-                      title="思考等级（Codex；选择默认时跟随配置或模型默认）"
-                    >
-                      <Brain className="size-3.5 shrink-0 text-muted-foreground" />
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CODEX_EFFORT_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.value === "default" || option.value === "none"
-                            ? option.label
-                            : `思考 · ${option.shortLabel}`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {connection !== "connected" ? (
-                  <StatusChip
-                    icon={
-                      connection === "connecting" || connection === "reconnecting"
-                        ? LoaderCircle
-                        : WifiOff
-                    }
-                    iconClassName={
-                      connection === "connecting" || connection === "reconnecting"
-                        ? "animate-spin text-amber-500"
-                        : "text-red-500"
-                    }
-                    title={
-                      connection === "connecting"
-                        ? "WebSocket 连接中"
-                        : connection === "reconnecting"
-                          ? `正在恢复连接（第 ${Math.max(1, reconnectAttempt)} 次）`
-                          : "连接多次未恢复，仍会继续重试"
-                    }
-                    label={connection === "reconnecting" ? "重连中" : "未连接"}
-                  />
-                ) : null}
-                {approvalNotice ? (
-                  <StatusChip
-                    icon={ShieldQuestion}
-                    iconClassName="text-amber-600"
-                    title={approvalNotice}
-                    label={`待审批 ${pendingApprovals.length}`}
-                  />
-                ) : null}
-                {queuedTurns.length > 0 ? (
-                  <StatusChip
-                    icon={ListPlus}
-                    title={`待发送队列 ${queuedTurns.length} 条`}
-                    label={`队列 ${queuedTurns.length}`}
-                  />
-                ) : null}
-                {sendNotice && !runState ? (
-                  <span className="min-w-0 truncate text-xs text-primary">{sendNotice}</span>
-                ) : null}
-              </div>
-              <div className="composer-actions">
-                <input
-                  ref={attachInputRef}
-                  type="file"
-                  multiple
-                  className="hidden"
-                  onChange={(event) => {
-                    const files = event.target.files ? [...event.target.files] : [];
-                    event.target.value = "";
-                    void addAttachments(files);
-                  }}
-                />
-                {(input.trim() || attachments.length > 0) && (
-                  <span className="composer-meta" title={contextEstimate}>
-                    {contextEstimate}
-                  </span>
-                )}
-                <PromptTemplatePicker
-                  disabled={!activeSession}
-                  onInsert={(text) => setInput((current) => joinInsertedTemplate(current, text))}
-                />
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 rounded-lg"
-                  aria-label="添加附件"
-                  title="添加附件，也可拖入或粘贴图片"
-                  disabled={preparingAttachments}
-                  onClick={() => attachInputRef.current?.click()}
-                >
-                  <Paperclip className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 rounded-lg"
-                  aria-label="强化提示词"
-                  title="强化提示词，让请求更具体"
-                  disabled={!input.trim() || enhanceBusy}
-                  onClick={() => openEnhance()}
-                >
-                  {enhanceBusy ? (
-                    <LoaderCircle className="size-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="size-4" />
-                  )}
-                </Button>
-                <div className="relative z-10 shrink-0">
-                  <Button
-                    ref={runtimeButtonRef}
-                    aria-label="运行设置"
-                    type="button"
-                    variant="outline"
-                    className="composer-runtime-btn h-8 rounded-lg px-2.5"
-                    title={`${workspaceSettings.executionMode === "plan" ? "Plan：只读规划" : "Execute：按当前权限执行"} · ${clientType === "claude-code" ? claudePermissionLabels[workspaceSettings.claude?.permissionMode ?? "default"] : sandbox.label}`}
-                    aria-haspopup="dialog"
-                    aria-expanded={runtimeOptionsOpen}
-                    onClick={() => setRuntimeOptionsOpen((value) => !value)}
-                  >
-                    <SandboxIcon className="size-3.5" />
-                    <span className="composer-runtime-label">
-                      {workspaceSettings.executionMode === "plan" ? "Plan" : "Execute"}
-                      <span className="text-muted-foreground">
-                        {" "}
-                        ·{" "}
-                        {clientType === "claude-code"
-                          ? claudePermissionLabels[
-                              workspaceSettings.claude?.permissionMode ?? "default"
-                            ]
-                          : sandbox.label}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        tabIndex={0}
+                        className="inline-flex"
+                        aria-label={blockReason ?? sendLabel}
+                      >
+                        <MagneticPull
+                          disabled={Boolean(blockReason) && runState?.status !== "running"}
+                        >
+                          <KokonutSendButton
+                            responding={runState?.status === "running"}
+                            canSend={!blockReason}
+                            preparing={preparingAttachments}
+                            queueOnly={queueOnly}
+                            label={blockReason ?? sendLabel}
+                            onSend={send}
+                            onStop={cancelTurn}
+                            className="ml-0.5"
+                          />
+                        </MagneticPull>
                       </span>
-                    </span>
-                  </Button>
-                  {runtimeOptionsOpen && (
-                    <RuntimeOptionsPanel
-                      clientType={clientType}
-                      settings={workspaceSettings}
-                      onChange={saveWorkspaceSettings}
-                      onClose={() => setRuntimeOptionsOpen(false)}
-                      homePath={selectedProvider?.runtimeHome || runtimeClientHome}
-                      anchorRef={runtimeButtonRef}
-                    />
-                  )}
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {blockReason ??
+                        (queueOnly ? "加入队列，当前任务结束后自动发送；空闲时立即发送" : sendLabel)}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
-                {runState?.status === "running" && !blockReason && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 rounded-full text-destructive hover:bg-destructive/10"
-                    aria-label="停止当前任务"
-                    onClick={cancelTurn}
-                  >
-                    <Square className="size-3.5 fill-current" />
-                  </Button>
-                )}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      tabIndex={0}
-                      className="inline-flex"
-                      aria-label={blockReason ?? sendLabel}
-                    >
-                      <MagneticPull disabled={Boolean(blockReason) && runState?.status !== "running"}>
-                        <KokonutSendButton
-                          responding={runState?.status === "running"}
-                          canSend={!blockReason}
-                          preparing={preparingAttachments}
-                          queueOnly={queueOnly}
-                          label={blockReason ?? sendLabel}
-                          onSend={send}
-                          onStop={cancelTurn}
-                        />
-                      </MagneticPull>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {blockReason ??
-                      (queueOnly ? "加入队列，当前任务结束后自动发送；空闲时立即发送" : sendLabel)}
-                  </TooltipContent>
-                </Tooltip>
               </div>
             </div>
           </div>
         </div>
       </footer>
+
       <MobileModelProviderSheet
-        open={mobileSheet === "model"}
-        onClose={() => setMobileSheet("none")}
+        open={activeSheet === "model"}
+        onClose={() => openPanel("none")}
+        anchorRef={modelBtnRef}
         clientType={clientType}
         onClientChange={onClientChange}
         clientLocked={Boolean(activeSession)}
@@ -935,15 +734,17 @@ export function WorkspaceComposer({
         availableModels={availableModels}
       />
       <MobileEffortSheet
-        open={mobileSheet === "effort"}
-        onClose={() => setMobileSheet("none")}
+        open={activeSheet === "effort"}
+        onClose={() => openPanel("none")}
+        anchorRef={effortBtnRef}
         clientType={clientType}
         settings={workspaceSettings}
         onChange={saveWorkspaceSettings}
       />
       <MobileToolsSheet
-        open={mobileSheet === "tools"}
-        onClose={() => setMobileSheet("none")}
+        open={activeSheet === "tools"}
+        onClose={() => openPanel("none")}
+        anchorRef={toolsBtnRef}
         clientType={clientType}
         settings={workspaceSettings}
         onChange={saveWorkspaceSettings}

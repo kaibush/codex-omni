@@ -296,4 +296,65 @@ describe("MobileComposerSheet", () => {
     });
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("失败后自动重试");
   });
+
+  it("renders a floating anchored popover on desktop viewports with the same model search and Escape close", () => {
+    qc = new QueryClient();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    const anchor = document.createElement("button");
+    document.body.append(anchor);
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => ({
+        matches: true,
+        media: "(min-width: 640px)",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined
+      })
+    });
+
+    const onClose = vi.fn();
+    try {
+      act(() => {
+        root?.render(
+          <QueryClientProvider client={qc!}>
+            <MobileModelProviderSheet
+              open
+              onClose={onClose}
+              anchorRef={{ current: anchor }}
+              clientType="codex"
+              clientLocked={false}
+              running={false}
+              providerId="p1"
+              setProviderId={() => undefined}
+              providers={sampleProviders}
+              selectedProvider={sampleProviders[0]}
+              model="gpt-5.4"
+              setModel={() => undefined}
+              availableModels={sampleProviders[0]!.models!}
+            />
+          </QueryClientProvider>
+        );
+      });
+
+      const dialog = document.body.querySelector('[role="dialog"]');
+      expect(dialog).toBeTruthy();
+      expect(dialog?.textContent).toContain("OpenAI Relay");
+      expect(document.body.querySelector('input[aria-label="搜索模型"]')).toBeTruthy();
+
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia
+      });
+      anchor.remove();
+    }
+  });
 });

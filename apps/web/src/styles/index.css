@@ -3376,33 +3376,44 @@ button.user-attachment-path {
     border-color 140ms ease,
     transform 120ms ease;
 }
+.omni-sheet-option:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
 .omni-sheet-option:active {
   transform: scale(0.99);
 }
 .omni-sheet-option.is-active {
-  border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
-  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+  background: color-mix(in oklab, var(--foreground) 6.5%, transparent);
 }
 .omni-mobile-chip {
   display: inline-flex;
   min-height: 2rem;
   align-items: center;
-  gap: 0.32rem;
-  border: 0;
+  gap: 0.35rem;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: color-mix(in oklab, var(--foreground) 5%, transparent);
-  padding: 0 0.6rem;
+  padding: 0 0.65rem;
   color: var(--foreground);
   font-size: 0.76rem;
   font-weight: 500;
   white-space: nowrap;
   transition:
     background-color 140ms ease,
+    border-color 140ms ease,
     transform 120ms ease;
+}
+.omni-mobile-chip:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--foreground) 8.5%, transparent);
+}
+.omni-mobile-chip.is-open {
+  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 .omni-mobile-chip:active {
   transform: scale(0.97);
-  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  background: color-mix(in oklab, var(--foreground) 11%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

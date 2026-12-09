@@ -6,7 +6,17 @@ import {
   type ClientType,
   type CodexReasoningEffort
 } from "@codex-omni/protocol";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from "react";
+import { createPortal } from "react-dom";
+import { motion } from "motion/react";
 import {
   Brain,
   Check,
@@ -74,8 +84,27 @@ export function mobileEffortChipLabel(
   return found.shortLabel;
 }
 
+function useIsDesktopPopover(enabled: boolean): boolean {
+  const [desktop, setDesktop] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 640px)").matches
+      : false
+  );
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(min-width: 640px)");
+    const update = () => setDesktop(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [enabled]);
+  return desktop;
+}
+
 /**
- * Kokonut UI `smooth-drawer` / Vaul swipe-to-dismiss iOS native bottom drawer.
+ * Adaptive Composer Surface:
+ * - Mobile (< 640px): Vaul swipe-to-dismiss iOS bottom drawer
+ * - Desktop (>= 640px with anchorRef): Floating popover anchored cleanly above the composer chip
  */
 export function MobileBottomSheet({
   open,
@@ -83,6 +112,9 @@ export function MobileBottomSheet({
   subtitle,
   headerExtra,
   onClose,
+  anchorRef,
+  align = "start",
+  panelWidth = 380,
   children
 }: {
   open: boolean;
@@ -90,8 +122,136 @@ export function MobileBottomSheet({
   subtitle?: string | undefined;
   headerExtra?: ReactNode;
   onClose: () => void;
+  anchorRef?: RefObject<HTMLElement | null> | undefined;
+  align?: "start" | "end";
+  panelWidth?: number;
   children: ReactNode;
 }) {
+  const isDesktop = useIsDesktopPopover(Boolean(anchorRef));
+  const usePopover = Boolean(isDesktop && anchorRef);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !usePopover) {
+      setBox(null);
+      return;
+    }
+    const sync = () => {
+      const anchor = anchorRef?.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+      const gap = 8;
+      const width = Math.min(panelWidth, vw - margin * 2);
+      const rawLeft = align === "end" ? rect.right - width : rect.left;
+      const left = Math.max(margin, Math.min(rawLeft, vw - width - margin));
+      const roomAbove = rect.top - margin - gap;
+      const roomBelow = vh - rect.bottom - margin - gap;
+      const preferredMax = Math.min(540, Math.round(vh * 0.72));
+      const measured = panelRef.current?.offsetHeight ?? Math.min(420, preferredMax);
+      const placeAbove = roomAbove >= Math.min(measured, 260) || roomAbove >= roomBelow;
+      const maxHeight = Math.max(200, Math.min(preferredMax, placeAbove ? roomAbove : roomBelow));
+      const clampedHeight = Math.min(measured, maxHeight);
+      const top = placeAbove
+        ? Math.max(margin, rect.top - gap - clampedHeight)
+        : Math.min(vh - margin - clampedHeight, rect.bottom + gap);
+      setBox({ top, left, width, maxHeight });
+    };
+    sync();
+    const frame = window.requestAnimationFrame(sync);
+    window.addEventListener("resize", sync);
+    const panel = panelRef.current;
+    const observer =
+      typeof ResizeObserver !== "undefined" && panel ? new ResizeObserver(sync) : null;
+    if (panel) observer?.observe(panel);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
+    };
+  }, [align, anchorRef, open, panelWidth, usePopover]);
+
+  useEffect(() => {
+    if (!open || !usePopover) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (anchorRef?.current?.contains(target) || panelRef.current?.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest(
+          "[data-slot='select-content'], [data-radix-popper-content-wrapper], [role='listbox']"
+        )
+      ) {
+        return;
+      }
+      onClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [anchorRef, onClose, open, usePopover]);
+
+  if (usePopover) {
+    if (!open || typeof document === "undefined") return null;
+    return createPortal(
+      <motion.div
+        ref={panelRef}
+        role="dialog"
+        aria-label={title}
+        initial={{ opacity: 0, y: 6, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+        className="fixed z-[46] flex flex-col overflow-hidden rounded-2xl border border-border/85 bg-popover text-popover-foreground shadow-[0_20px_50px_-14px_rgba(0,0,0,0.24)] backdrop-blur-xl outline-none"
+        style={{
+          top: box?.top ?? 0,
+          left: box?.left ?? 12,
+          width: box?.width ?? panelWidth,
+          maxHeight: box?.maxHeight ?? 520,
+          visibility: box ? "visible" : "hidden"
+        }}
+      >
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="studio-display truncate text-[14px] font-semibold text-foreground">
+              {title}
+            </h2>
+            {subtitle ? (
+              <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{subtitle}</p>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {headerExtra}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭抽屉"
+              className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </header>
+        <div className="omni-sheet-scroll px-3.5 py-3">{children}</div>
+      </motion.div>,
+      document.body
+    );
+  }
+
   return (
     <Drawer.Root
       open={open}
@@ -143,6 +303,7 @@ export function MobileBottomSheet({
 export function MobileModelProviderSheet({
   open,
   onClose,
+  anchorRef,
   clientType,
   onClientChange,
   clientLocked,
@@ -158,6 +319,7 @@ export function MobileModelProviderSheet({
 }: {
   open: boolean;
   onClose: () => void;
+  anchorRef?: RefObject<HTMLElement | null> | undefined;
   clientType: ClientType;
   onClientChange?: ((client: ClientType) => void) | undefined;
   clientLocked: boolean;
@@ -188,6 +350,9 @@ export function MobileModelProviderSheet({
     <MobileBottomSheet
       open={open}
       onClose={onClose}
+      anchorRef={anchorRef}
+      align="start"
+      panelWidth={390}
       title="模型与供应商"
       subtitle={
         selectedProvider?.name
@@ -327,12 +492,14 @@ export function MobileModelProviderSheet({
 export function MobileEffortSheet({
   open,
   onClose,
+  anchorRef,
   clientType,
   settings,
   onChange
 }: {
   open: boolean;
   onClose: () => void;
+  anchorRef?: RefObject<HTMLElement | null> | undefined;
   clientType: ClientType;
   settings: WorkspaceSettings;
   onChange: (settings: WorkspaceSettings) => Promise<void>;
@@ -348,6 +515,9 @@ export function MobileEffortSheet({
     <MobileBottomSheet
       open={open}
       onClose={onClose}
+      anchorRef={anchorRef}
+      align="start"
+      panelWidth={330}
       title="思考等级"
       subtitle={isClaude ? "Claude Code 推理深度" : "Codex 推理强度"}
     >
@@ -432,6 +602,7 @@ type MobileToolsTab = "permissions" | "send" | "retry";
 export function MobileToolsSheet({
   open,
   onClose,
+  anchorRef,
   clientType,
   settings,
   onChange,
@@ -442,6 +613,7 @@ export function MobileToolsSheet({
 }: {
   open: boolean;
   onClose: () => void;
+  anchorRef?: RefObject<HTMLElement | null> | undefined;
   clientType: ClientType;
   settings: WorkspaceSettings;
   onChange: (settings: WorkspaceSettings) => Promise<void>;
@@ -479,6 +651,9 @@ export function MobileToolsSheet({
     <MobileBottomSheet
       open={open}
       onClose={onClose}
+      anchorRef={anchorRef}
+      align="end"
+      panelWidth={410}
       title="运行权限与工具"
       subtitle={`${clientName(clientType)} · 修改后立即保存`}
     >

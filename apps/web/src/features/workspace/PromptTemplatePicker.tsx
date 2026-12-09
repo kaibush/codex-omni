@@ -96,7 +96,7 @@ export function PromptTemplatePicker({
             type="button"
             size="icon"
             variant="ghost"
-            className="size-8 rounded-lg"
+            className="size-8 rounded-full"
             aria-label="插入提示词或命令"
             title="插入提示词或命令"
             disabled={disabled}
@@ -161,7 +161,7 @@ export function PromptTemplatePicker({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="size-8 rounded-lg"
+                    className="size-8 rounded-full"
                     aria-label={`编辑 ${item.name}`}
                     onClick={() => beginEdit(item)}
                   >
@@ -171,7 +171,7 @@ export function PromptTemplatePicker({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="size-8 rounded-lg"
+                    className="size-8 rounded-full"
                     aria-label={`删除 ${item.name}`}
                     onClick={() => deleteTemplate.mutate(item.id)}
                   >
