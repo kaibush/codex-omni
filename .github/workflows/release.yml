@@ -49,6 +49,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Pack release tarball
         run: pnpm pack:release
+      - name: Verify isolated global npm install
+        run: node scripts/verify-release-pack.mjs
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

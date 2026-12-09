@@ -50,18 +50,23 @@ function currentBuildArtifacts(projectRoot) {
 }
 
 function bundledManifest(pkg) {
+  // Keep only internal @codex-omni/* links inside bundled subpackages.
+  // Declaring third-party deps inside bundleDependencies causes npm 11 global
+  // installs (`npm i -g`) to mark hoisted sibling deps as inBundle and skip
+  // fetching them; all third-party deps are declared at the top-level package.
+  const internalDeps = Object.fromEntries(
+    Object.entries(pkg.dependencies ?? {})
+      .map(([name]) => workspacePackages.find((item) => item.manifest.name === name))
+      .filter(Boolean)
+      .map((internal) => [internal.manifest.name, internal.manifest.version])
+  );
   return {
     name: pkg.name,
     version: pkg.version,
     type: "module",
     main: pkg.main,
     types: pkg.types,
-    dependencies: Object.fromEntries(
-      Object.entries(pkg.dependencies ?? {}).map(([name, version]) => {
-        const internal = workspacePackages.find((item) => item.manifest.name === name);
-        return [name, internal ? internal.manifest.version : version];
-      })
-    )
+    ...(Object.keys(internalDeps).length ? { dependencies: internalDeps } : {})
   };
 }
 
