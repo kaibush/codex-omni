@@ -328,6 +328,7 @@ export async function runCodexAppServerSession(
   let rpcId = 0;
   let closed = false;
   let lastFailureMessage = "";
+  let uncountedReconnects = 0;
   let fatalFailed = false;
   let latestUsage: Record<string, number> | null = null;
 
@@ -810,6 +811,7 @@ export async function runCodexAppServerSession(
     }
 
     if (method === "item/started" || method === "item/completed") {
+      uncountedReconnects = 0;
       const item = asRecord(params.item);
       if (item) handleItemLifecycle(item, method === "item/completed");
       flushCollab();
@@ -838,12 +840,13 @@ export async function runCodexAppServerSession(
             })
           );
         } else {
+          uncountedReconnects += 1;
           controls.send(
             envelope("run.reconnecting", {
               message: combined,
               reason: details || combined,
-              attempt: 1,
-              maxAttempts: 5,
+              attempt: uncountedReconnects,
+              maxAttempts: Math.max(5, uncountedReconnects),
               status: "running",
               startedAt,
               firstResponseAt
@@ -976,6 +979,7 @@ export async function runCodexAppServerSession(
     while (true) {
       collabTailer.beginSegment();
       segmentHasFinalResponse = false;
+      uncountedReconnects = 0;
       streamedMessageText.clear();
       streamedReasoningText.clear();
       streamedReasoningSource.clear();

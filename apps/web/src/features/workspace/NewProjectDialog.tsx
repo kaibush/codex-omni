@@ -80,7 +80,7 @@ export function NewProjectDialog({
             value={providerId}
             onChange={(e) => setProviderId(e.target.value)}
           >
-            <option value="">稍后选择</option>
+            <option value="">跟随全局默认供应商</option>
             {providers.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}

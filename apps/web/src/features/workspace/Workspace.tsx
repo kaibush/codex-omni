@@ -1785,10 +1785,20 @@ export function Workspace() {
     }
   };
   const startSession = useMutation({
-    mutationFn: async ({ sourceId, client }: { sourceId: string | null; client: ClientType }) => {
+    mutationFn: async ({
+      sourceId,
+      client,
+      providerId: requestedProviderId
+    }: {
+      sourceId: string | null;
+      client: ClientType;
+      providerId?: string | undefined;
+    }) => {
       const compatible = providers.data?.filter((entry) => clientType(entry.kind) === client) ?? [];
       const targetProvider =
-        compatible.find((entry) => entry.id === providerId) ??
+        (requestedProviderId
+          ? compatible.find((entry) => entry.id === requestedProviderId)
+          : undefined) ??
         compatible.find((entry) => entry.isDefault) ??
         compatible[0];
       if (sourceId) {
@@ -1810,14 +1820,12 @@ export function Workspace() {
           clientType: client,
           providerId: targetProvider?.id ?? null,
           model:
-            targetProvider?.id === providerId
-              ? model || null
-              : resolveComposerModel({
-                  current: "",
-                  available: targetProvider?.models ?? [],
-                  preferred: targetProvider ? loadComposerModels()[targetProvider.id] : null,
-                  fallback: targetProvider?.model
-                }) || null
+            resolveComposerModel({
+              current: "",
+              available: targetProvider?.models ?? [],
+              preferred: targetProvider ? loadComposerModels()[targetProvider.id] : null,
+              fallback: targetProvider?.model
+            }) || null
         })
       });
     },
@@ -3341,9 +3349,12 @@ export function Workspace() {
         open={newSessionOpen}
         onOpenChange={setNewSessionOpen}
         sessions={projectSessions}
+        providers={providers.data ?? []}
         providerNames={providerNames}
         busy={startSession.isPending}
-        onConfirm={(sourceId, client) => startSession.mutate({ sourceId, client })}
+        onConfirm={(sourceId, client, nextProviderId) =>
+          startSession.mutate({ sourceId, client, providerId: nextProviderId })
+        }
       />
       <CommandPalette
         open={paletteOpen}
@@ -3432,6 +3443,7 @@ export function Workspace() {
               body: JSON.stringify(body)
             }
           );
+          if (result.isDefault) persistComposerProviderId(result.id);
           await qc.invalidateQueries({ queryKey: ["providers"] });
           return result;
         }}

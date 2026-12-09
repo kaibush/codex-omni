@@ -4,8 +4,15 @@ import { MessageSquarePlus, Search } from "lucide-react";
 import { ClientIcon } from "@/components/ClientIcon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
 import { listHistoricalSessions, sortSessionsByLatest } from "@/lib/session-title";
-import type { Session } from "@/types";
+import type { Provider, Session } from "@/types";
 
 const formatSessionTime = (timestamp: number) => {
   const diff = Date.now() - timestamp;
@@ -15,11 +22,17 @@ const formatSessionTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleDateString();
 };
 
+export function defaultProviderIdForClient(providers: Provider[], client: ClientType): string {
+  const compatible = providers.filter((entry) => clientType(entry.kind) === client);
+  return compatible.find((entry) => entry.isDefault)?.id ?? compatible[0]?.id ?? "";
+}
+
 export function NewSessionDialog({
   open,
   initialClient = "codex",
   onOpenChange,
   sessions,
+  providers = [],
   providerNames,
   busy,
   onConfirm
@@ -28,13 +41,21 @@ export function NewSessionDialog({
   initialClient?: ClientType;
   onOpenChange: (open: boolean) => void;
   sessions: Session[];
+  providers?: Provider[];
   providerNames: Map<string, string>;
   busy: boolean;
-  onConfirm: (sourceId: string | null, client: ClientType) => void;
+  onConfirm: (sourceId: string | null, client: ClientType, providerId?: string) => void;
 }) {
   const [client, setClient] = useState<ClientType>(initialClient);
+  const [selectedProviderId, setSelectedProviderId] = useState<string>(() =>
+    defaultProviderIdForClient(providers, initialClient)
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const compatibleProviders = useMemo(
+    () => providers.filter((entry) => clientType(entry.kind) === client),
+    [providers, client]
+  );
   const history = useMemo(
     () =>
       sortSessionsByLatest(listHistoricalSessions(sessions)).filter(
@@ -54,29 +75,39 @@ export function NewSessionDialog({
   useEffect(() => {
     if (!open) return;
     setClient(initialClient);
+    setSelectedProviderId(defaultProviderIdForClient(providers, initialClient));
     setSelectedId(null);
     setQuery("");
-  }, [open, initialClient]);
+  }, [open, initialClient, providers]);
+
+  const effectiveProviderId = compatibleProviders.some((entry) => entry.id === selectedProviderId)
+    ? selectedProviderId
+    : defaultProviderIdForClient(providers, client);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle className="flex items-center gap-2">
-          <MessageSquarePlus className="size-5" />
+      <DialogContent className="rounded-2xl border-border/80">
+        <DialogTitle className="studio-display flex items-center gap-2 text-base font-semibold">
+          <MessageSquarePlus className="size-4" />
           新建对话
         </DialogTitle>
-        <DialogDescription>
-          选择客户端；可从空白开始，或续接该客户端在本项目的历史对话。
+        <DialogDescription className="text-xs">
+          默认使用当前客户端的默认供应商；可从空白开始，或续接同客户端的历史对话。
         </DialogDescription>
-        <div className="mt-3 grid grid-cols-2 gap-2" aria-label="对话客户端">
+        <div className="mt-2 grid grid-cols-2 gap-2" aria-label="对话客户端">
           {CLIENTS.map((entry) => (
             <button
               type="button"
               key={entry.id}
               aria-pressed={client === entry.id}
-              className={`rounded-lg border p-3 text-left ${client === entry.id ? "border-primary bg-accent" : "hover:bg-muted"}`}
+              className={`rounded-xl border p-3 text-left transition-colors ${
+                client === entry.id
+                  ? "border-foreground bg-foreground/[0.04]"
+                  : "border-border/80 hover:bg-muted/60"
+              }`}
               onClick={() => {
                 setClient(entry.id);
+                setSelectedProviderId(defaultProviderIdForClient(providers, entry.id));
                 setSelectedId(null);
               }}
             >
@@ -90,27 +121,47 @@ export function NewSessionDialog({
             </button>
           ))}
         </div>
-        <div className="relative mt-4">
+        {compatibleProviders.length > 0 ? (
+          <div className="mt-3">
+            <label className="field-label mb-1.5 block">供应商</label>
+            <Select value={effectiveProviderId} onValueChange={setSelectedProviderId}>
+              <SelectTrigger aria-label="新建对话供应商" className="h-9 w-full rounded-xl">
+                <SelectValue placeholder="选择供应商" />
+              </SelectTrigger>
+              <SelectContent>
+                {compatibleProviders.map((provider) => (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    <span className="truncate">
+                      {provider.name}
+                      {provider.isDefault ? "（默认）" : ""}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+        <div className="relative mt-3">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
-            className="h-8 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm outline-none transition focus:border-blue-200 focus:ring-4 focus:ring-blue-100/60"
+            className="h-9 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none transition focus:border-foreground/35"
             placeholder="搜索历史对话"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div className="mt-3 max-h-[min(50dvh,22rem)] space-y-2 overflow-y-auto pr-1">
+        <div className="mt-2.5 max-h-[min(44dvh,19rem)] space-y-2 overflow-y-auto pr-1">
           <button
             type="button"
             aria-pressed={selectedId === null}
             onClick={() => setSelectedId(null)}
-            className={`flex w-full items-start gap-3 rounded-lg border px-3 py-3 text-left transition ${
+            className={`flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition ${
               selectedId === null
-                ? "border-blue-200 bg-accent"
-                : "border-border bg-card hover:bg-muted"
+                ? "border-foreground bg-foreground/[0.04]"
+                : "border-border/80 bg-card hover:bg-muted/60"
             }`}
           >
-            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-muted-foreground shadow-sm">
+            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border border-border/70 bg-background text-foreground">
               <ClientIcon client={client} />
             </span>
             <span className="min-w-0">
@@ -126,13 +177,13 @@ export function NewSessionDialog({
               type="button"
               aria-pressed={selectedId === session.id}
               onClick={() => setSelectedId(session.id)}
-              className={`flex w-full items-start gap-3 rounded-lg border px-3 py-3 text-left transition ${
+              className={`flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition ${
                 selectedId === session.id
-                  ? "border-blue-200 bg-accent"
-                  : "border-border bg-card hover:bg-muted"
+                  ? "border-foreground bg-foreground/[0.04]"
+                  : "border-border/80 bg-card hover:bg-muted/60"
               }`}
             >
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-card text-primary shadow-sm">
+              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border border-border/70 bg-background text-foreground">
                 <ClientIcon client={session.clientType} />
               </span>
               <span className="min-w-0 flex-1">
@@ -150,16 +201,25 @@ export function NewSessionDialog({
             </button>
           ))}
           {!filtered.length && (
-            <div className="rounded-lg border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
               没有匹配的历史对话
             </div>
           )}
         </div>
-        <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+          <Button
+            variant="outline"
+            className="h-9 rounded-full"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             取消
           </Button>
-          <Button disabled={busy} onClick={() => onConfirm(selectedId, client)}>
+          <Button
+            className="h-9 rounded-full"
+            disabled={busy}
+            onClick={() => onConfirm(selectedId, client, effectiveProviderId || undefined)}
+          >
             {selectedId ? "带入上下文并开始" : "开始全新对话"}
           </Button>
         </div>
