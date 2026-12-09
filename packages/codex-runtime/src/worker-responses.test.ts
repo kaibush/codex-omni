@@ -465,7 +465,9 @@ describe.skipIf(process.platform === "win32")(
       const { request, requests } = await fixture(false, false, false, false, true);
       const events: BridgeEvent[] = [];
       let steered = false;
-      await worker!.run(request, (event) => {
+      // Ubuntu 24.04 runners restrict bubblewrap user namespaces for read-only/workspace-write;
+      // use danger-full-access here just like run-manager-responses.test.ts so exec_command runs.
+      await worker!.run({ ...request, sandbox: "danger-full-access" }, (event) => {
         events.push(event);
         if (!steered && event.type === "tool.started") {
           steered = true;

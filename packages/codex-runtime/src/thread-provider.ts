@@ -10,7 +10,7 @@ function openStateDb(file: string, readOnly: boolean) {
       code: "SQLITE_CANTOPEN"
     });
   }
-  const db = new DatabaseSync(file, { readOnly, timeout: 1000 });
+  const db = new DatabaseSync(file, readOnly ? { readOnly: true } : {});
   db.exec("PRAGMA busy_timeout = 1000");
   return db;
 }

@@ -33,7 +33,15 @@ function normalizeBindValue(value: unknown): SQLInputValue {
   return value as SQLInputValue;
 }
 
-function normalizeBindArgs(args: unknown[]): unknown[] {
+function extractNamedParams(sql: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of sql.matchAll(/[@:$]([A-Za-z_][A-Za-z0-9_]*)/g)) {
+    if (match[1]) names.add(match[1]);
+  }
+  return names;
+}
+
+function normalizeBindArgs(args: unknown[], referencedNames: Set<string>): unknown[] {
   if (args.length === 0) return [];
   if (args.length === 1 && Array.isArray(args[0])) {
     return args[0].map(normalizeBindValue);
@@ -41,7 +49,10 @@ function normalizeBindArgs(args: unknown[]): unknown[] {
   if (args.length === 1 && isNamedParamObject(args[0])) {
     const bound: Record<string, SQLInputValue> = {};
     for (const [key, value] of Object.entries(args[0])) {
-      bound[key] = normalizeBindValue(value);
+      const bare = key.replace(/^[@:$]/, "");
+      if (referencedNames.size === 0 || referencedNames.has(bare)) {
+        bound[key] = normalizeBindValue(value);
+      }
     }
     return [bound];
   }
@@ -71,11 +82,15 @@ function normalizeSqliteError(error: unknown): never {
 }
 
 export class SqliteStatement {
-  constructor(private readonly stmt: StatementSync) {}
+  private readonly referencedNames: Set<string>;
+
+  constructor(private readonly stmt: StatementSync, sql: string) {
+    this.referencedNames = extractNamedParams(sql);
+  }
 
   get(...params: unknown[]): unknown {
     try {
-      const args = normalizeBindArgs(params);
+      const args = normalizeBindArgs(params, this.referencedNames);
       const row = (this.stmt.get as (...values: unknown[]) => unknown)(...args);
       return toPlainRow(row);
     } catch (error) {
@@ -85,7 +100,7 @@ export class SqliteStatement {
 
   all(...params: unknown[]): unknown[] {
     try {
-      const args = normalizeBindArgs(params);
+      const args = normalizeBindArgs(params, this.referencedNames);
       const rows = (this.stmt.all as (...values: unknown[]) => unknown[])(...args);
       return rows.map((row) => toPlainRow(row));
     } catch (error) {
@@ -95,7 +110,7 @@ export class SqliteStatement {
 
   run(...params: unknown[]): SqliteRunResult {
     try {
-      const args = normalizeBindArgs(params);
+      const args = normalizeBindArgs(params, this.referencedNames);
       const result = (
         this.stmt.run as (...values: unknown[]) => {
           changes: number | bigint;
@@ -123,16 +138,10 @@ export class SqliteDatabase {
         code: "SQLITE_CANTOPEN"
       });
     }
-    const dbOptions: Record<string, unknown> = {
-      allowBareNamedParameters: true,
-      allowUnknownNamedParameters: true
-    };
-    if (options.readonly) dbOptions.readOnly = true;
-    if (typeof options.timeout === "number") dbOptions.timeout = options.timeout;
     try {
       this.raw = new DatabaseSync(
         filename,
-        dbOptions as ConstructorParameters<typeof DatabaseSync>[1]
+        options.readonly ? { readOnly: true } : {}
       );
       if (typeof options.timeout === "number" && options.timeout > 0) {
         this.raw.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(options.timeout))}`);
@@ -148,7 +157,11 @@ export class SqliteDatabase {
 
   prepare(sql: string) {
     try {
-      return new SqliteStatement(this.raw.prepare(sql));
+      const stmt = this.raw.prepare(sql);
+      stmt.setAllowBareNamedParameters(true);
+      (stmt as StatementSync & { setAllowUnknownNamedParameters?: (v: boolean) => void })
+        .setAllowUnknownNamedParameters?.(true);
+      return new SqliteStatement(stmt, sql);
     } catch (error) {
       normalizeSqliteError(error);
     }
