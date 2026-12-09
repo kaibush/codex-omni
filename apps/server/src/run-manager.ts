@@ -732,7 +732,7 @@ export class RunManager {
     message: string,
     kind: "retrying" | "warning"
   ) {
-    this.store.upsertEventMessage({
+    const persisted = this.store.upsertEventMessage({
       sessionId,
       role: "error",
       content: message,
@@ -745,7 +745,13 @@ export class RunManager {
       type: "server.error",
       sessionId,
       requestId,
-      payload: { message, continuation: true, kind }
+      payload: {
+        message,
+        continuation: true,
+        kind,
+        messageId: persisted.id,
+        createdAt: persisted.createdAt
+      }
     });
   }
 
@@ -1675,7 +1681,26 @@ export class RunManager {
           settings.failureRetryBackoff
         );
         if (delayMs > 0) {
+          const maxAttempts = failureRetryLimit(settings.failureRetryMaxAttempts);
+          const delaySec = Math.max(1, Math.round(delayMs / 1000));
+          const retryPayload = {
+            message: `将在 ${delaySec} 秒后自动继续执行（第 ${failureRetryAttempt}/${maxAttempts} 次）`,
+            ...(command.failureRetryReason ? { reason: command.failureRetryReason } : {}),
+            attempt: failureRetryAttempt,
+            maxAttempts,
+            status: "running" as const,
+            startedAt
+          };
+          this.reconnecting.add(session.id);
+          this.persistRun(session.id, "running", { startedAt, reconnecting: retryPayload });
+          this.broadcast(session.id, {
+            type: "run.reconnecting",
+            sessionId: session.id,
+            requestId,
+            payload: retryPayload
+          });
           const proceeded = await this.waitForFailureRetry(session.id, delayMs);
+          this.reconnecting.delete(session.id);
           if (
             !proceeded ||
             this.cancelling.has(session.id) ||
@@ -1686,6 +1711,7 @@ export class RunManager {
             }
             return;
           }
+          this.persistRun(session.id, "running", { startedAt });
         }
         const latestRetrySettings = this.store.getSettings(runtimeDefaults);
         if (latestRetrySettings.failureRetryEnabled !== true) {

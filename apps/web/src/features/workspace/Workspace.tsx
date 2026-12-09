@@ -981,12 +981,23 @@ export function Workspace() {
         }
         if (!event.sessionId || event.sessionId === sessionId) {
           setSendNotice(text);
+          const errorKey =
+            typeof event.requestId === "string" &&
+            event.requestId &&
+            event.payload?.continuation === true &&
+            typeof event.payload?.kind === "string"
+              ? `error-${event.requestId}-continuation.${event.payload.kind}`
+              : `server-error-${Date.now()}`;
           enqueueTimelineUpdate((current) =>
-            upsert(current, `server-error-${Date.now()}`, {
+            upsert(current, errorKey, {
               kind: "error",
               text,
+              ...(typeof event.payload?.messageId === "string"
+                ? { messageId: event.payload.messageId }
+                : {}),
               providerId: providerIdRef.current,
-              createdAt: Date.now()
+              createdAt:
+                typeof event.payload?.createdAt === "number" ? event.payload.createdAt : Date.now()
             })
           );
         }
@@ -1201,12 +1212,15 @@ export function Workspace() {
       }
       if (event.type === "run.started" || event.type === "turn.started") {
         settledTurn = false;
-        setRunState((current) =>
-          beginRunningTaskState(current, {
+        setRunState((current) => {
+          const next = beginRunningTaskState(current, {
             ...(typeof payload.startedAt === "number" ? { startedAt: payload.startedAt } : {}),
             ...(typeof event.requestId === "string" ? { runId: event.requestId } : {})
-          })
-        );
+          });
+          return event.type === "run.started"
+            ? patchTaskState(next, { status: "running", reconnecting: null })
+            : next;
+        });
         void qc.invalidateQueries({ queryKey: ["active-runs"] });
       } else if (event.type === "turn.completed") {
         settledTurn = true;

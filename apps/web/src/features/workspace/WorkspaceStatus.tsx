@@ -92,7 +92,9 @@ export function RunStatusBubble({
     : null;
   const reconnecting = Boolean(state.reconnecting);
   const label = reconnecting
-    ? `${clientName(clientType)} 流连接中断，正在自动重连（${state.reconnecting!.attempt}/${state.reconnecting!.maxAttempts}）`
+    ? state.reconnecting!.message?.startsWith("将在 ")
+      ? state.reconnecting!.message
+      : `${clientName(clientType)} 正在自动重试（${state.reconnecting!.attempt}/${state.reconnecting!.maxAttempts}）`
     : state.status === "running"
       ? connection !== "connected"
         ? notice || "任务进行中，正在恢复连接…"

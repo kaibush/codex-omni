@@ -16,12 +16,6 @@ import { codexLaunchOptions } from "./configuration.js";
 import { gitMetadataWritableRoots } from "./git-metadata.js";
 import { resolveCodexModelRuntimeConfig } from "./model-runtime-config.js";
 
-const providerFailurePattern =
-  /\bHTTP\s*[45]\d{2}\b|\b(?:status|status[_ ]?code|code|response|error)\s*[:=]?\s*[45]\d{2}\b|\b[45]\d{2}\s+(?:unauthori[sz]ed|forbidden|bad request|not found|too many requests|internal server error|service unavailable)\b|api\s*key|unauthori[sz]ed|forbidden|invalid\s+(?:api\s*key|model|request|parameter)|model\s+(?:not\s+found|does\s+not\s+exist)|rate\s*limit|quota|insufficient\s+(?:quota|credits)|billing|payment required|authentication failed/i;
-
-const isProviderFailure = (message: string, reason?: string) =>
-  providerFailurePattern.test(message) || (reason ? providerFailurePattern.test(reason) : false);
-
 const HANDSHAKE_TIMEOUT_MS = 30_000;
 const STDERR_BUFFER_LIMIT = 32_768;
 
@@ -910,11 +904,8 @@ export async function runCodexAppServerSession(
       const combined = details ? `${baseMessage} (${details})` : baseMessage;
       const reconnecting = parseReconnectNotice(combined);
       const willRetry = params.willRetry === true;
-      const providerFailure = reconnecting
-        ? isProviderFailure(reconnecting.message, reconnecting.reason)
-        : isProviderFailure(combined);
 
-      if (willRetry && !providerFailure) {
+      if (willRetry) {
         if (reconnecting) {
           controls.send(
             envelope("run.reconnecting", {
