@@ -35,10 +35,13 @@ describe.skipIf(process.platform === "win32")(
       truncated = false,
       emptyFirstReply = false,
       toolBeforeEmptyReply = false,
-      streamedReasoning = false
+      streamedReasoning = false,
+      commandToolBeforeReply = false,
+      slowFirstReplyMs = 0
     ) {
       const requests: Array<{
         url: string;
+        at: number;
         body: Record<string, unknown>;
         authorization: string;
         nativeHeader: string;
@@ -48,6 +51,7 @@ describe.skipIf(process.platform === "win32")(
         for await (const chunk of req) body += String(chunk);
         requests.push({
           url: req.url ?? "",
+          at: Date.now(),
           body: body ? JSON.parse(body) : {},
           authorization: String(req.headers.authorization ?? ""),
           nativeHeader: String(req.headers["x-native-secret"] ?? "")
@@ -68,10 +72,34 @@ describe.skipIf(process.platform === "win32")(
         const emit = (event: unknown) => res.write(`data: ${JSON.stringify(event)}\n\n`);
         const emptyReply = emptyFirstReply && requests.length === (toolBeforeEmptyReply ? 2 : 1);
         const toolReply = toolBeforeEmptyReply && requests.length === 1;
+        const commandToolReply = commandToolBeforeReply && requests.length === 1;
         emit({
           type: "response.created",
           response: { id: "resp-fixture", status: "in_progress", output: [] }
         });
+        if (commandToolReply) {
+          const tool = {
+            id: "fc-cmd-fixture",
+            type: "function_call",
+            call_id: "call-cmd-fixture",
+            name: "exec_command",
+            arguments: JSON.stringify({ cmd: "sleep 0.5 && echo step1_done" }),
+            status: "completed"
+          };
+          emit({ type: "response.output_item.added", output_index: 0, item: tool });
+          emit({ type: "response.output_item.done", output_index: 0, item: tool });
+          emit({
+            type: "response.completed",
+            response: {
+              id: "resp-fixture",
+              status: "completed",
+              output: [tool],
+              usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 }
+            }
+          });
+          res.end();
+          return;
+        }
         if (toolReply) {
           const progress = {
             ...item,
@@ -157,6 +185,10 @@ describe.skipIf(process.platform === "win32")(
             content_index: 0,
             delta: "fixture "
           });
+          if (slowFirstReplyMs > 0 && requests.length === 1) {
+            await new Promise((resolve) => setTimeout(resolve, slowFirstReplyMs));
+            if (res.writableEnded || res.destroyed) return;
+          }
           emit({
             type: "response.output_text.delta",
             item_id: item.id,
@@ -380,9 +412,11 @@ describe.skipIf(process.platform === "win32")(
     it("isolates reused CLI item ids while steering within one run", async () => {
       const { request, requests } = await fixture();
       const events: BridgeEvent[] = [];
+      let steered = false;
       await worker!.run(request, (event) => {
         events.push(event);
-        if (event.type === "run.started") {
+        if (!steered && event.type === "assistant.completed") {
+          steered = true;
           expect(worker!.steer(request.sessionId, "Also inspect the second city.")).toBe(true);
         }
       });
@@ -400,6 +434,55 @@ describe.skipIf(process.platform === "win32")(
         events.every((event, index) => index === 0 || event.seq > events[index - 1]!.seq)
       ).toBe(true);
       expect(JSON.stringify(requests[1]?.body)).toContain("Also inspect the second city.");
+    }, 15_000);
+
+    it("interrupts an in-flight streaming response via turn/steer and isolates item ids", async () => {
+      const { request, requests } = await fixture(false, false, false, false, false, 1_500);
+      const events: BridgeEvent[] = [];
+      let steered = false;
+      await worker!.run(request, (event) => {
+        events.push(event);
+        if (!steered && event.type === "assistant.delta") {
+          steered = true;
+          expect(worker!.steer(request.sessionId, "Stop current draft and switch now")).toBe(true);
+        }
+      });
+
+      expect(steered).toBe(true);
+      expect(requests, JSON.stringify(events)).toHaveLength(2);
+      expect(requests[1]!.at - requests[0]!.at).toBeLessThan(1_000);
+      expect(JSON.stringify(requests[1]?.body)).toContain("Stop current draft and switch now");
+      expect(events.filter((event) => event.type === "turn.started")).toHaveLength(1);
+      expect(events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+      const deltas = events
+        .filter((event) => event.type === "assistant.delta")
+        .map((event) => String((event.payload as { itemId?: string })?.itemId ?? ""));
+      expect(deltas[0]).toBeTruthy();
+      expect(deltas.some((id) => id === `s1:${deltas[0]}`)).toBe(true);
+    }, 15_000);
+
+    it("injects live mid-turn steer via turn/steer during active tool execution", async () => {
+      const { request, requests } = await fixture(false, false, false, false, true);
+      const events: BridgeEvent[] = [];
+      let steered = false;
+      await worker!.run(request, (event) => {
+        events.push(event);
+        if (!steered && event.type === "tool.started") {
+          steered = true;
+          expect(worker!.steer(request.sessionId, "PIVOT_NOW: stop old plan")).toBe(true);
+        }
+      });
+
+      expect(steered).toBe(true);
+      expect(requests, JSON.stringify(events)).toHaveLength(2);
+      const secondBody = JSON.stringify(requests[1]?.body);
+      expect(secondBody).toContain("step1_done");
+      expect(secondBody).toContain("PIVOT_NOW: stop old plan");
+      expect(events.filter((event) => event.type === "turn.started")).toHaveLength(1);
+      expect(events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+      const replies = events.filter((event) => event.type === "assistant.completed");
+      expect(replies).toHaveLength(1);
+      expect(String((replies[0]?.payload as { itemId?: string })?.itemId ?? "")).toMatch(/^s1:/);
     }, 15_000);
 
     it("streams reasoning and assistant deltas incrementally and forwards explicit reasoningEffort", async () => {

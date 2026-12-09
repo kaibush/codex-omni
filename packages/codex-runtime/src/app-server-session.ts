@@ -179,6 +179,7 @@ export type AppServerTurnControls = {
   requestApproval: (prompt: ApprovalPromptRequest) => Promise<ApprovalResponse>;
   pullSteerInput: () => { message: string; attachments?: TurnAttachment[] } | undefined;
   hasSteerInput: () => boolean;
+  onSteerInput?: (listener: () => void) => () => void;
   codexPathOverride?: string;
 };
 
@@ -343,6 +344,14 @@ export async function runCodexAppServerSession(
   };
   let currentTurnSettler: TurnSettler | null = null;
   let segmentHasFinalResponse = false;
+  let turnUserMessageCount = 0;
+  let liveSteerBlockedForTurn = false;
+  let liveSteerPromise: Promise<void> | null = null;
+  type SteerInput = { message: string; attachments?: TurnAttachment[] };
+  const deferredSteers: SteerInput[] = [];
+  const hasPendingSteer = () => deferredSteers.length > 0 || controls.hasSteerInput();
+  const pullNextSteer = (): SteerInput | undefined =>
+    deferredSteers.shift() ?? controls.pullSteerInput();
   const streamedMessageText = new Map<string, string>();
   const streamedReasoningText = new Map<string, string>();
   const streamedReasoningSource = new Map<string, "summary" | "raw">();
@@ -385,6 +394,65 @@ export async function runCodexAppServerSession(
       settler.reject(reason);
     }
   };
+
+  const flushLiveSteers = () => {
+    if (liveSteerPromise) return liveSteerPromise;
+    const run = async () => {
+      while (
+        !closed &&
+        !liveSteerBlockedForTurn &&
+        currentTurnSettler &&
+        activeThreadId &&
+        activeTurnId &&
+        hasPendingSteer()
+      ) {
+        const steered = pullNextSteer();
+        if (!steered) break;
+        const expectedTurnId = activeTurnId;
+        let input: AppServerUserInput[];
+        try {
+          input = buildAppServerInput(steered.message, steered.attachments, request.cwd);
+        } catch {
+          continue;
+        }
+        try {
+          await callRpc(
+            "turn/steer",
+            {
+              threadId: activeThreadId,
+              expectedTurnId,
+              input
+            },
+            HANDSHAKE_TIMEOUT_MS
+          );
+        } catch {
+          // If the active turn finished concurrently or cannot be steered (e.g. /compact),
+          // keep the message at the front so the post-turn loop runs it immediately next.
+          deferredSteers.unshift(steered);
+          liveSteerBlockedForTurn = true;
+          break;
+        }
+      }
+    };
+    liveSteerPromise = run().finally(() => {
+      liveSteerPromise = null;
+      if (
+        !closed &&
+        !liveSteerBlockedForTurn &&
+        currentTurnSettler &&
+        activeThreadId &&
+        activeTurnId &&
+        hasPendingSteer()
+      ) {
+        void flushLiveSteers();
+      }
+    });
+    return liveSteerPromise;
+  };
+
+  const unsubscribeSteer = controls.onSteerInput?.(() => {
+    void flushLiveSteers();
+  });
 
   const promptApproval = async (prompt: ApprovalPromptRequest): Promise<ApprovalResponse> => {
     controls.send(envelope("approval.requested", withTiming(prompt)));
@@ -465,6 +533,22 @@ export async function runCodexAppServerSession(
     const rawId = asString(item.id) || `item-${seq + 1}`;
     const itemId = scopedItemId(rawId);
     const phase = completed ? "completed" : "started";
+
+    if (type === "userMessage") {
+      if (!completed) return;
+      turnUserMessageCount += 1;
+      if (turnUserMessageCount > 1) {
+        // Live `turn/steer` injected a follow-up user message inside the active turn.
+        // Advance the segment prefix so any reused item ids remain isolated.
+        segment += 1;
+        collabTailer.beginSegment();
+        segmentHasFinalResponse = false;
+        streamedMessageText.clear();
+        streamedReasoningText.clear();
+        streamedReasoningSource.clear();
+      }
+      return;
+    }
 
     if (type === "agentMessage") {
       if (!completed) return;
@@ -694,6 +778,7 @@ export async function runCodexAppServerSession(
       const id = asString(turn?.id);
       if (id) activeTurnId = id;
       controls.send(envelope("turn.started", {}, activeTurnId ? { turnId: activeTurnId } : {}));
+      if (activeTurnId) void flushLiveSteers();
       return;
     }
 
@@ -979,6 +1064,8 @@ export async function runCodexAppServerSession(
     while (true) {
       collabTailer.beginSegment();
       segmentHasFinalResponse = false;
+      turnUserMessageCount = 0;
+      liveSteerBlockedForTurn = false;
       uncountedReconnects = 0;
       streamedMessageText.clear();
       streamedReasoningText.clear();
@@ -1004,8 +1091,13 @@ export async function runCodexAppServerSession(
       const startResult = await callRpc<RecordValue>("turn/start", turnParams);
       const startedTurnId = asString(asRecord(startResult?.turn)?.id);
       if (startedTurnId) activeTurnId = startedTurnId;
+      if (activeTurnId) void flushLiveSteers();
 
       const outcome = await turnSettled;
+      if (liveSteerPromise) {
+        await liveSteerPromise;
+      }
+      activeTurnId = "";
       flushCollab();
 
       if (outcome.status === "failed") {
@@ -1015,8 +1107,8 @@ export async function runCodexAppServerSession(
       }
 
       if (outcome.status === "interrupted") {
-        if (controls.hasSteerInput()) {
-          const steered = controls.pullSteerInput()!;
+        if (hasPendingSteer()) {
+          const steered = pullNextSteer()!;
           nextInput = buildAppServerInput(steered.message, steered.attachments, request.cwd);
           segment += 1;
           continue;
@@ -1026,10 +1118,10 @@ export async function runCodexAppServerSession(
         return { failed: true, exitCode: 1 };
       }
 
-      // If a steer arrived during this turn, continue on the same resident app-server thread
-      // under a fresh segment prefix so item ids remain isolated.
-      if (controls.hasSteerInput()) {
-        const steered = controls.pullSteerInput()!;
+      // If a steer arrived right as the turn was finishing (or mid-turn steer was rejected),
+      // continue on the same resident app-server thread under a fresh segment prefix.
+      if (hasPendingSteer()) {
+        const steered = pullNextSteer()!;
         nextInput = buildAppServerInput(steered.message, steered.attachments, request.cwd);
         segment += 1;
         continue;
@@ -1059,6 +1151,7 @@ export async function runCodexAppServerSession(
     }
     return { failed: true, exitCode: 1 };
   } finally {
+    unsubscribeSteer?.();
     clearInterval(collabTimer);
     flushCollab();
     stdoutLines.close();

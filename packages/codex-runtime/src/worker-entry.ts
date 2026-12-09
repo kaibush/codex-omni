@@ -20,6 +20,7 @@ const send = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\
 
 const approvalResponses = new Map<string, (response: ApprovalResponse) => void>();
 const steerInputs: Array<{ message: string; attachments?: TurnAttachment[] }> = [];
+const steerListeners = new Set<() => void>();
 const approveForSession = new Set<string>();
 
 rl.on("line", (input) => {
@@ -44,6 +45,9 @@ rl.on("line", (input) => {
           ? { attachments: response.attachments }
           : {})
       });
+      for (const listener of steerListeners) {
+        listener();
+      }
     }
   } catch {
     // Ignore malformed response lines; the active approval remains pending.
@@ -79,7 +83,13 @@ try {
     send,
     requestApproval,
     hasSteerInput: () => steerInputs.length > 0,
-    pullSteerInput: () => steerInputs.shift()
+    pullSteerInput: () => steerInputs.shift(),
+    onSteerInput: (listener) => {
+      steerListeners.add(listener);
+      return () => {
+        steerListeners.delete(listener);
+      };
+    }
   });
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
 } finally {
