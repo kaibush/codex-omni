@@ -21,7 +21,13 @@ const DEFAULT_THRESHOLD = 8;
 const DEFAULT_OVERSCAN = 2;
 const DEFAULT_OVERSCAN_PX = 480;
 const ITEM_GAP = 12;
+const PROCESS_ITEM_GAP = 2;
 const STICKY_MAX = 12;
+const PROCESS_KINDS = new Set(["reasoning", "activity", "tool", "file"]);
+
+function isProcessKind(kind: string | undefined): boolean {
+  return Boolean(kind && PROCESS_KINDS.has(kind));
+}
 
 export function VirtualTimeline<
   T extends { id: string; kind: string; text?: string | undefined; data?: unknown }
@@ -102,7 +108,10 @@ export function VirtualTimeline<
     const item = itemsRef.current[index];
     if (!item) return 72 + ITEM_GAP;
     const base = sizeMap.current.get(item.id) ?? estimateTimelineItemSize(item);
-    return base + (index === itemsRef.current.length - 1 ? 0 : ITEM_GAP);
+    if (index === itemsRef.current.length - 1) return base;
+    const nextItem = itemsRef.current[index + 1];
+    const gap = isProcessKind(item.kind) && isProcessKind(nextItem?.kind) ? PROCESS_ITEM_GAP : ITEM_GAP;
+    return base + gap;
   }, []);
 
   const measure = useCallback(
@@ -290,11 +299,14 @@ export function VirtualTimeline<
       {range.virtualized ? <VirtualGap height={range.paddingTop} position="before" /> : null}
       {visible.map((item, offset) => {
         const index = range.start + offset;
+        const nextItem = items[index + 1];
+        const compactGap = isProcessKind(item.kind) && isProcessKind(nextItem?.kind);
         return (
           <VirtualTimelineItem
             key={item.id}
             id={item.id}
             last={index === items.length - 1}
+            compactGap={compactGap}
             onMeasure={measure}
           >
             <TimelineErrorBoundary resetKey={item.id}>
@@ -326,11 +338,13 @@ function VirtualGap({ height, position }: { height: number; position: "before" |
 function VirtualTimelineItem({
   id,
   last,
+  compactGap,
   onMeasure,
   children
 }: {
   id: string;
   last: boolean;
+  compactGap: boolean;
   onMeasure: (id: string, height: number) => void;
   children: ReactNode;
 }) {
@@ -346,7 +360,11 @@ function VirtualTimelineItem({
     return () => observer.disconnect();
   }, [id, onMeasure]);
   return (
-    <div ref={ref} data-virtual-id={id} className={last ? "min-w-0" : "mb-2.5 min-w-0 sm:mb-3"}>
+    <div
+      ref={ref}
+      data-virtual-id={id}
+      className={last ? "min-w-0" : compactGap ? "mb-0.5 min-w-0" : "mb-2.5 min-w-0 sm:mb-3"}
+    >
       {children}
     </div>
   );

@@ -817,16 +817,12 @@ function ReasoningCard({
   item,
   defaultOpen,
   autoCollapse,
-  showProviderLabel,
-  providerName,
   highlightClass,
   onLoadFull
 }: {
   item: TimelineItem;
   defaultOpen: boolean;
   autoCollapse: boolean;
-  showProviderLabel: boolean;
-  providerName?: string | undefined;
   highlightClass: string;
   onLoadFull?: (() => void) | undefined;
 }) {
@@ -887,9 +883,6 @@ function ReasoningCard({
             {charCount.toLocaleString()} 字
           </span>
         </span>
-        {showProviderLabel && providerName ? (
-          <span className="provider-pill max-w-28 truncate">{providerName}</span>
-        ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           {item.createdAt ? <EventTime value={item.createdAt} /> : null}
           {isStreaming ? (
@@ -1439,8 +1432,6 @@ function EventCardComponent({
         item={item}
         defaultOpen={defaultOpen}
         autoCollapse={autoCollapseReasoning}
-        showProviderLabel={showProviderLabel}
-        providerName={providerName}
         highlightClass={highlightClass}
         onLoadFull={onLoadFull}
       />
