@@ -61,6 +61,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
   const tools = new Map<string, RecordValue>();
   const streamTools = new Map<string, string>();
   const toolJson = new Map<string, string>();
+  const foregroundTools = new Set<string>();
   const activeTasks = new Set<string>();
   const taskTools = new Map<string, string>();
   const taskStatus = new Map<string, string>();
@@ -179,7 +180,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
       : {})
   });
 
-  const normalize = (raw: unknown): BridgeEvent[] => {
+  const normalize = (raw: unknown, { interruptedBySteer = false } = {}): BridgeEvent[] => {
     const message = record(raw);
     const events: BridgeEvent[] = [];
     if (typeof message.session_id === "string" && message.session_id !== threadId) {
@@ -280,6 +281,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
           const toolId = String(block.id);
           const payload = toolPayload(toolId, String(block.name), record(block.input), parent);
           const existed = tools.has(toolId);
+          if (!parent) foregroundTools.add(toolId);
           tools.set(toolId, payload);
           toolJson.delete(toolId);
           events.push(
@@ -300,6 +302,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
       for (const block of blocks(message.message?.content)) {
         if (block.type !== "tool_result") continue;
         const toolId = String(block.tool_use_id);
+        if (!parent) foregroundTools.delete(toolId);
         const payload = tools.get(toolId) ?? { itemId: toolId, tool: "tool", ...metadata(parent) };
         const output = contentText(block.content);
         const result = record(message.tool_use_result);
@@ -479,6 +482,16 @@ export function createClaudeNormalizer(request: BridgeRequest) {
         })
       );
     } else if (message.type === "result") {
+      foregroundTools.clear();
+      const succeeded = !message.is_error && message.subtype === "success";
+      if (succeeded || interruptedBySteer) {
+        for (const block of text.values())
+          if (!block.parent && !block.completed) events.push(...completeText(block));
+      }
+      if (interruptedBySteer) {
+        assistantSeen = false;
+        return events;
+      }
       const usage = record(message.usage);
       const normalizedUsage = {
         input_tokens:
@@ -500,14 +513,12 @@ export function createClaudeNormalizer(request: BridgeRequest) {
         permissionDenials: message.permission_denials,
         clientType: "claude-code"
       };
-      if (message.is_error || message.subtype !== "success") {
+      if (!succeeded) {
         const reason = Array.isArray(message.errors) ? message.errors.join("\n") : message.result;
         events.push(
           emit("run.failed", { ...payload, message: reason || `Claude Code ${message.subtype}` })
         );
       } else {
-        for (const block of text.values())
-          if (!block.parent && !block.completed) events.push(...completeText(block));
         if (!assistantSeen && typeof message.result === "string" && message.result)
           events.push(
             ...textEvents(`result:${message.uuid}`, 0, message.result, false, null, true)
@@ -517,5 +528,5 @@ export function createClaudeNormalizer(request: BridgeRequest) {
     }
     return events;
   };
-  return { normalize, emit, activeTasks, taskTools };
+  return { normalize, emit, activeTasks, taskTools, foregroundTools };
 }

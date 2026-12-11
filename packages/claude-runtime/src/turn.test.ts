@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Options, Query, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { bridgeRequestSchema, type BridgeEvent } from "@codex-omni/protocol";
 import { ClaudeTurn } from "./turn.js";
 
@@ -26,6 +26,61 @@ const result = {
 } as unknown as SDKMessage;
 
 describe("Claude turn lifecycle", () => {
+  it("keeps early inserted prompts in order after the original turn is interrupted before output", async () => {
+    const events: BridgeEvent[] = [];
+    const create = vi.fn(
+      ({ prompt }: { prompt: string | AsyncIterable<SDKUserMessage> }) =>
+        ({
+          close: vi.fn(),
+          async *[Symbol.asyncIterator]() {
+            const inputs = (prompt as AsyncIterable<SDKUserMessage>)[Symbol.asyncIterator]();
+            const { value: context } = await inputs.next();
+            const { value: original } = await inputs.next();
+            const { value: first } = await inputs.next();
+            const { value: second } = await inputs.next();
+            expect(context).toMatchObject({ shouldQuery: false, isSynthetic: true });
+            expect(original).toMatchObject({
+              message: { content: [{ type: "text", text: "start" }] }
+            });
+            expect(first).toMatchObject({
+              message: { content: [{ type: "text", text: "first insert" }] },
+              priority: "now"
+            });
+            expect(second).toMatchObject({
+              message: { content: [{ type: "text", text: "second insert" }] },
+              priority: "now"
+            });
+            yield {
+              ...result,
+              subtype: "error_during_execution",
+              terminal_reason: "aborted_streaming",
+              is_error: true,
+              errors: ["Interrupted before output"],
+              user_message_uuids: [original.uuid]
+            };
+            yield { ...result, user_message_uuids: [first.uuid, second.uuid] };
+          }
+        }) as unknown as Query
+    );
+    const turn = new ClaudeTurn(
+      { ...request, conversationContext: "Previous conversation" },
+      (event) => events.push(event),
+      create
+    );
+    const running = turn.run();
+    const [firstAccepted, secondAccepted] = await Promise.all([
+      turn.steer("first insert"),
+      turn.steer("second insert"),
+      running
+    ]);
+    expect([firstAccepted, secondAccepted]).toEqual([true, true]);
+    expect(events.map((event) => event.type)).toEqual([
+      "thread.started",
+      "assistant.completed",
+      "turn.completed"
+    ]);
+  });
+
   it("always asks interactive questions in bypass mode and passes human answers back to the tool", async () => {
     let options!: Options;
     const events: BridgeEvent[] = [];

@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { isPathInsideRoot } from "@codex-omni/agent-runtime";
-import { query, type CanUseTool, type Options, type Query } from "@anthropic-ai/claude-agent-sdk";
+import {
+  query,
+  type CanUseTool,
+  type Options,
+  type Query,
+  type SDKUserMessage
+} from "@anthropic-ai/claude-agent-sdk";
 import type {
   ApprovalResponse,
   BridgeEvent,
@@ -16,6 +22,7 @@ import { createClaudeNormalizer } from "./normalizer.js";
 export class ClaudeTurn {
   private abortController = new AbortController();
   private prompts = new PromptQueue();
+  private promptWrites: Promise<unknown> = Promise.resolve();
   private approvals = new Map<string, (response: ApprovalResponse) => void>();
   private normalizer: ReturnType<typeof createClaudeNormalizer>;
   private query: Query | undefined;
@@ -158,14 +165,44 @@ export class ClaudeTurn {
     };
   };
 
-  async steer(message: string, attachments?: TurnAttachment[]) {
-    if (!this.acceptingInput) return false;
-    const input = await claudeInput(message, this.request.cwd, attachments);
+  private pushPrompt(input: SDKUserMessage) {
     if (!this.acceptingInput) return false;
     if (this.releaseTimer) clearTimeout(this.releaseTimer);
     this.pendingPrompts.add(input.uuid!);
     this.prompts.push(input);
     return true;
+  }
+
+  private async enqueueInitialPrompt() {
+    if (this.request.conversationContext) {
+      const context = await claudeInput(this.request.conversationContext, this.request.cwd);
+      if (!this.acceptingInput) return;
+      this.prompts.push({
+        ...context,
+        isSynthetic: true,
+        client_composed: true,
+        shouldQuery: false
+      });
+    }
+    const input = await claudeInput(this.request.message, this.request.cwd, this.request.attachments);
+    this.pushPrompt(input);
+  }
+
+  steer(message: string, attachments?: TurnAttachment[]) {
+    // Keep prompts in arrival order while reading attachments.
+    const pending = this.promptWrites.then(async () => {
+      if (!this.acceptingInput) return false;
+      const input = await claudeInput(message, this.request.cwd, attachments);
+      // Preserve the current tool's output and redirect the next model request.
+      const toolInProgress = this.normalizer.foregroundTools.size > 0 || this.approvals.size > 0;
+      return this.pushPrompt({
+        ...input,
+        origin: { kind: "human" },
+        priority: toolInProgress ? "next" : "now"
+      });
+    });
+    this.promptWrites = pending.catch(() => {});
+    return pending;
   }
 
   async stopTask(taskId: string) {
@@ -275,22 +312,29 @@ export class ClaudeTurn {
       const staged = stageClaudeSettings(options.settings);
       cleanupSettings = staged.cleanup;
       options.settings = staged.file;
-      if (this.request.conversationContext) {
-        const context = await claudeInput(this.request.conversationContext, this.request.cwd);
-        this.prompts.push({
-          ...context,
-          isSynthetic: true,
-          client_composed: true,
-          shouldQuery: false
-        });
-      }
-      await this.steer(this.request.message, this.request.attachments);
+      const initial = this.enqueueInitialPrompt();
+      this.promptWrites = initial;
+      await initial;
+      if (!this.acceptingInput) return;
       this.query = this.createQuery({ prompt: this.prompts, options });
       for await (const message of this.query) {
         if (message.type === "assistant" || message.type === "stream_event") {
           if (this.releaseTimer) clearTimeout(this.releaseTimer);
         }
-        for (const event of this.normalizer.normalize(message)) {
+        let interruptedBySteer = false;
+        if (message.type === "result") {
+          const ids =
+            message.user_message_uuids ??
+            (message.user_message_uuid ? [message.user_message_uuid] : []);
+          if (ids.length) for (const id of ids) this.pendingPrompts.delete(id);
+          else if (!message.queued_turn_count) this.pendingPrompts.clear();
+          interruptedBySteer =
+            this.pendingPrompts.size > 0 &&
+            (message.terminal_reason === "aborted_streaming" ||
+              message.terminal_reason === "aborted_tools");
+          if (interruptedBySteer) completed = undefined;
+        }
+        for (const event of this.normalizer.normalize(message, { interruptedBySteer })) {
           const payload = event.payload as Record<string, unknown>;
           if (event.type === "assistant.completed" && typeof payload.text === "string")
             this.latestAssistantText = payload.text;
@@ -308,13 +352,6 @@ export class ClaudeTurn {
             if (event.type === "run.failed") failed = true;
           }
         }
-        if (message.type === "result") {
-          const ids =
-            message.user_message_uuids ??
-            (message.user_message_uuid ? [message.user_message_uuid] : []);
-          if (ids.length) for (const id of ids) this.pendingPrompts.delete(id);
-          else if (!message.queued_turn_count) this.pendingPrompts.clear();
-        }
         if (failed) {
           release();
           break;
@@ -327,7 +364,8 @@ export class ClaudeTurn {
           maybeRelease();
       }
       if (!failed && !this.abortController.signal.aborted) {
-        if (!completed) throw new Error("Claude Code 事件流在返回结果前结束");
+        if (!completed || this.pendingPrompts.size)
+          throw new Error("Claude Code 事件流在返回结果前结束");
         this.onEvent(this.normalizer.emit("turn.completed", completed.payload));
       }
     } finally {

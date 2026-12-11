@@ -15,11 +15,7 @@ afterEach(async () => {
   }
 });
 
-function respondStream(
-  response: ServerResponse,
-  model: string,
-  content: Array<Record<string, unknown>>
-) {
+function startStream(response: ServerResponse, model: string) {
   response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
   const send = (type: string, data: Record<string, unknown>) =>
     response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
@@ -35,6 +31,15 @@ function respondStream(
       usage: { input_tokens: 20, output_tokens: 1 }
     }
   });
+  return send;
+}
+
+function respondStream(
+  response: ServerResponse,
+  model: string,
+  content: Array<Record<string, unknown>>
+) {
+  const send = startStream(response, model);
   content.forEach((block, index) => {
     send("content_block_start", {
       index,
@@ -67,7 +72,162 @@ function respondStream(
   response.end();
 }
 
+async function steeringFixture(
+  handle: (
+    body: { model: string; messages: Array<{ role: string }> },
+    response: ServerResponse
+  ) => void
+) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "omni-claude-steer-"));
+  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  const server = createServer(async (request, response) => {
+    let text = "";
+    for await (const chunk of request) text += String(chunk);
+    if (request.url?.includes("count_tokens")) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end('{"input_tokens":20}');
+    } else if (request.url?.startsWith("/v1/messages")) {
+      handle(JSON.parse(text), response);
+    } else {
+      response.writeHead(404).end("{}");
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  cleanups.push(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  const { port } = server.address() as { port: number };
+  const adapter = new ClaudeWorkerAdapter();
+  cleanups.push(async () => adapter.shutdown());
+  const request: BridgeRequest = {
+    protocolVersion: 1,
+    clientType: "claude-code",
+    requestId: "steering",
+    projectId: "project",
+    sessionId: "session",
+    cwd: directory,
+    runtimeKey: "provider",
+    runtimeHome: directory,
+    homeMode: "api-key",
+    apiKey: "fixture-key",
+    baseUrl: `http://127.0.0.1:${port}`,
+    model: "sonnet",
+    message: "START_ORIGINAL_WORK",
+    sandbox: "danger-full-access",
+    approvalPolicy: "never",
+    networkAccessEnabled: true,
+    claude: { permissionMode: "bypassPermissions" },
+    messageEnvVars: {
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      DISABLE_TELEMETRY: "1",
+      DISABLE_ERROR_REPORTING: "1"
+    }
+  };
+  return { adapter, request };
+}
+
 describe("Claude worker with the real Agent SDK and local Messages API", () => {
+  it("interrupts a live response and sends the inserted message on the same thread", async () => {
+    let oldStreamAborted = false;
+    const { adapter, request } = await steeringFixture((body, response) => {
+      const user = JSON.stringify(body.messages.findLast((message) => message.role === "user"));
+      if (user?.includes("SWITCH_TO_NEW_WORK")) {
+        respondStream(response, body.model, [{ type: "text", text: "REDIRECTED_REPLY" }]);
+      } else if (user?.includes("START_ORIGINAL_WORK")) {
+        const send = startStream(response, body.model);
+        send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+        send("content_block_delta", { index: 0, delta: { type: "text_delta", text: "OLD_DRAFT" } });
+        const finish = setTimeout(() => {
+          send("content_block_stop", { index: 0 });
+          send("message_delta", {
+            delta: { stop_reason: "end_turn", stop_sequence: null },
+            usage: { output_tokens: 10 }
+          });
+          send("message_stop", {});
+          response.end();
+        }, 4_000);
+        response.once("close", () => {
+          oldStreamAborted = !response.writableEnded;
+          clearTimeout(finish);
+        });
+      } else {
+        respondStream(response, body.model, [{ type: "text", text: "auxiliary" }]);
+      }
+    });
+    const events: BridgeEvent[] = [];
+    let accepted: Promise<boolean> | undefined;
+    await adapter.run(request, (event) => {
+      events.push(event);
+      if (
+        !accepted &&
+        event.type === "assistant.delta" &&
+        (event.payload as { delta?: string }).delta === "OLD_DRAFT"
+      ) {
+        accepted = adapter.sendAcknowledgedCommand(request.sessionId, {
+          type: "turn.steer",
+          message: "SWITCH_TO_NEW_WORK"
+        });
+      }
+    });
+
+    expect(await accepted).toBe(true);
+    expect(oldStreamAborted).toBe(true);
+    expect(events.filter((event) => event.type === "thread.started")).toHaveLength(1);
+    const replies = events
+      .filter((event) => event.type === "assistant.completed")
+      .map((event) => event.payload as { text: string; itemId: string });
+    expect(replies.map((reply) => reply.text)).toEqual(["OLD_DRAFT", "REDIRECTED_REPLY"]);
+    expect(new Set(replies.map((reply) => reply.itemId)).size).toBe(2);
+    expect(events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(events.at(-1)?.type).toBe("turn.completed");
+  }, 30_000);
+
+  it("lets an active tool finish and includes the steer in the next model request", async () => {
+    let nextRequest: string | undefined;
+    const { adapter, request } = await steeringFixture((body, response) => {
+      const user = JSON.stringify(body.messages.findLast((message) => message.role === "user"));
+      if (user?.includes("fixture_bash") || user?.includes("SWITCH_TO_NEW_WORK")) {
+        nextRequest ??= user;
+        respondStream(response, body.model, [{ type: "text", text: "REDIRECTED_REPLY" }]);
+      } else if (user?.includes("START_ORIGINAL_WORK")) {
+        respondStream(response, body.model, [
+          {
+            type: "tool_use",
+            id: "fixture_bash",
+            name: "Bash",
+            input: {
+              command:
+                "touch tool-started && while [ ! -f tool-release ]; do sleep 0.05; done && sleep 0.3 && printf TOOL_FINISHED"
+            }
+          }
+        ]);
+      } else {
+        respondStream(response, body.model, [{ type: "text", text: "auxiliary" }]);
+      }
+    });
+    const events: BridgeEvent[] = [];
+    const steerDuringTool = async () => {
+      try {
+        await vi.waitFor(() => readFile(path.join(request.cwd, "tool-started")), { timeout: 15_000 });
+        expect(
+          await adapter.sendAcknowledgedCommand(request.sessionId, {
+            type: "turn.steer",
+            message: "SWITCH_TO_NEW_WORK"
+          })
+        ).toBe(true);
+      } finally {
+        await writeFile(path.join(request.cwd, "tool-release"), "");
+      }
+    };
+    await Promise.all([adapter.run(request, (event) => events.push(event)), steerDuringTool()]);
+
+    expect(nextRequest).toContain("TOOL_FINISHED");
+    expect(nextRequest).toContain("SWITCH_TO_NEW_WORK");
+    expect(events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(events.at(-1)?.type).toBe("turn.completed");
+  }, 30_000);
+
   it("runs bypass permission mode without an inherited sandbox marker", async () => {
     vi.stubEnv("IS_SANDBOX", undefined);
     const directory = await mkdtemp(path.join(os.tmpdir(), "omni-claude-bypass-"));
