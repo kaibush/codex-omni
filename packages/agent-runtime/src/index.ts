@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -89,6 +89,18 @@ const signalTree = (child: ChildProcess, signal: NodeJS.Signals) => {
   }
 };
 
+function explainWorkerSpawnError(error: NodeJS.ErrnoException, cwd: string) {
+  // Node reports the executable path even when spawn fails to enter the cwd.
+  if (error.code !== "ENOENT" && error.code !== "ENOTDIR") return error;
+  try {
+    if (statSync(cwd).isDirectory()) return error;
+  } catch (statError) {
+    const code = (statError as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") return error;
+  }
+  return new Error(`工程路径 ${cwd} 不存在或不是目录`, { cause: error });
+}
+
 export function terminateRecordedWorker(workerPid: number, requestId: string) {
   if (!Number.isSafeInteger(workerPid) || workerPid <= 0) return false;
   const matchesRecordedWorker = () => {
@@ -140,16 +152,21 @@ export class AgentBridgeWorkerAdapter {
       : [fileURLToPath(sourceUrl)];
     return new Promise((resolve, reject) => {
       const startedAt = Date.now();
-      const child = spawn(process.execPath, args, {
-        stdio: ["pipe", "pipe", "pipe"],
-        cwd: request.cwd,
-        detached: process.platform !== "win32",
-        env: {
-          ...process.env,
-          CODEX_OMNI_RUN_ID: request.requestId,
-          CODEX_OMNI_SESSION_ID: request.sessionId
-        }
-      });
+      let child: ChildProcess;
+      try {
+        child = spawn(process.execPath, args, {
+          stdio: ["pipe", "pipe", "pipe"],
+          cwd: request.cwd,
+          detached: process.platform !== "win32",
+          env: {
+            ...process.env,
+            CODEX_OMNI_RUN_ID: request.requestId,
+            CODEX_OMNI_SESSION_ID: request.sessionId
+          }
+        });
+      } catch (error) {
+        throw explainWorkerSpawnError(error as NodeJS.ErrnoException, request.cwd);
+      }
       const active: ActiveWorker = {
         child,
         requestId: request.requestId,
@@ -204,7 +221,7 @@ export class AgentBridgeWorkerAdapter {
           settleReject(new Error(`Invalid bridge event: ${String(error)}`));
         }
       });
-      child.once("error", (error) => settleReject(error));
+      child.once("error", (error) => settleReject(explainWorkerSpawnError(error, request.cwd)));
       child.stdin?.on("error", (error) => {
         signalTree(child, "SIGTERM");
         settleReject(error);

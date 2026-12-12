@@ -210,6 +210,19 @@ rl.once("line", line => {
     expect(worker.runtimeInfo("s")).toBeNull();
   });
 
+  it.each(["missing-directory", "worker.cjs"])(
+    "reports the project path when the worker cannot enter %s",
+    async (entry) => {
+      const worker = await adapter();
+      const cwd = path.join(dir, entry);
+      const events: BridgeEvent[] = [];
+      await expect(worker.run({ ...request(), cwd }, (event) => events.push(event))).rejects.toThrow(
+        `工程路径 ${cwd} 不存在或不是目录`
+      );
+      expect(events).toEqual([]);
+    }
+  );
+
   it.each([
     ["empty", INCOMPLETE_TURN_MESSAGE],
     ["failed", "upstream failure"],
