@@ -2606,6 +2606,57 @@ describe("RunManager failure retry", () => {
 });
 
 describe("RunManager steer inserts", () => {
+  it("only forwards to a live session child and records the request without queueing stale directives", async () => {
+    const { project, session, socket } = fixture();
+    let release!: () => void;
+    runtimeMocks.run.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+    );
+    manager = new RunManager(store!, "/tmp/runtime");
+    const running = manager.handle(
+      { type: "turn.start", projectId: project.id, sessionId: session.id, message: "first" },
+      socket
+    );
+    await vi.waitFor(() => expect(runtimeMocks.run).toHaveBeenCalledTimes(1));
+    const runId = store!.getLatestRun(session.id)!.id;
+    const target = { id: "child", runId };
+    store!.upsertEventMessage({
+      sessionId: session.id,
+      role: "tool",
+      content: "",
+      eventType: "tool.output",
+      itemId: `${runId}:spawn`,
+      dataJson: JSON.stringify({
+        tool: "spawn_agent",
+        receiverThreadIds: [target.id],
+        nickname: "Ada",
+        status: "completed"
+      })
+    });
+    await expect(
+      manager.controlAgent(session.id, { ...target, runId: "stale" }, "change")
+    ).rejects.toThrow("当前任务");
+    await expect(manager.controlAgent(session.id, { ...target, id: "other" })).rejects.toThrow(
+      "当前任务"
+    );
+    await manager.controlAgent(session.id, target, "change");
+    expect(runtimeMocks.steer).toHaveBeenCalledWith(
+      session.id,
+      expect.stringMatching(/send_input.*child[\s\S]*change/),
+      []
+    );
+    expect(manager.agents(session.id)[0]?.logs.at(-1)?.text).toBe("@Ada change");
+    runtimeMocks.steer.mockReturnValueOnce(false);
+    await expect(manager.controlAgent(session.id, target, "refused")).rejects.toThrow();
+    expect(store!.listQueuedTurns(session.id)).toHaveLength(0);
+    release();
+    await running;
+    expect(manager.agents(session.id)[0]?.controllable).toBe(false);
+    await expect(manager.controlAgent(session.id, target, "again")).rejects.toThrow("当前任务");
+  });
   it("inserts a selected queued message with its attachments exactly once and keeps the remaining order", async () => {
     const { project, session, socket, sent, imagePath } = attachmentFixture();
     let release!: () => void;

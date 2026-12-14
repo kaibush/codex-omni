@@ -56,6 +56,7 @@ import { LiveDuration } from "./WorkspaceStatus";
 import type { RunState, WorkspaceView } from "./workspace-model";
 
 export function WorkspaceHeader({
+  agentTeam,
   host,
   sidebar,
   isMobile,
@@ -95,6 +96,7 @@ export function WorkspaceHeader({
   terminalProcessesSummary,
   onOpenTerminalProcesses
 }: {
+  agentTeam?: React.ReactNode;
   host?: HostInfo | undefined;
   sidebar: boolean;
   isMobile: boolean;
@@ -402,6 +404,7 @@ export function WorkspaceHeader({
 
       {/* Right Utility Actions */}
       <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
+        {workspaceView === "chat" && agentTeam}
         <HostResourceStatus
           host={host}
           className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"

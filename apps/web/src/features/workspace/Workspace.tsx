@@ -1,4 +1,6 @@
-import { clientType, type ClientType } from "@codex-omni/protocol";
+import { clientType, type AgentEntry, type ClientType } from "@codex-omni/protocol";
+import { AgentTeam } from "./AgentTeam";
+import { agentDirective, controlAgent } from "./agent-team";
 import {
   lazy,
   Suspense,
@@ -578,6 +580,13 @@ export function Workspace() {
     enabled: Boolean(sessionId),
     refetchOnWindowFocus: false
   });
+  const agentQuery = useQuery({
+    queryKey: ["session-agents", sessionId],
+    queryFn: ({ signal }) => api<AgentEntry[]>(`/api/sessions/${sessionId}/agents`, { signal }),
+    enabled: Boolean(sessionId) && detail.isSuccess,
+    retry: 1
+  });
+  const agents = agentQuery.data ?? [];
   useEffect(() => {
     if (
       projectId &&
@@ -847,6 +856,7 @@ export function Workspace() {
     let disposed = false;
     let reconnectTimer: number | undefined;
     let timelineFlushTimer: number | undefined;
+    let agentTimer: number | undefined;
     let timelineFlushRaf: number | undefined;
     let settledTurn = false;
     let timelineUpdates: Array<(current: TimelineItem[]) => TimelineItem[]> = [];
@@ -1023,6 +1033,34 @@ export function Workspace() {
       }
       if (event.sessionId !== sessionId) return;
       const payload = (event.payload ?? {}) as Record<string, any>;
+      if (
+        agentTimer === undefined &&
+        (payload.subagent ||
+          payload.taskId ||
+          payload.receiverThreadIds ||
+          [
+            "Agent",
+            "Task",
+            "SendMessage",
+            "spawn_agent",
+            "wait_agent",
+            "close_agent",
+            "send_input",
+            "resume_agent"
+          ].includes(payload.tool) ||
+          [
+            "session.rewound",
+            "session.snapshot",
+            "turn.completed",
+            "run.failed",
+            "run.interrupted"
+          ].includes(event.type))
+      ) {
+        agentTimer = window.setTimeout(() => {
+          agentTimer = undefined;
+          void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] });
+        }, 500);
+      }
 
       if (event.type === "session.rewound" && payload.session) {
         timelineUpdates = [];
@@ -1444,6 +1482,7 @@ export function Workspace() {
     return () => {
       disposed = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (agentTimer) window.clearTimeout(agentTimer);
       clearTimelineFlush();
       timelineUpdates = [];
       socket.current = null;
@@ -2253,6 +2292,28 @@ export function Workspace() {
     const usingOverride = overrideText != null;
     const raw = (usingOverride ? overrideText : input).trim();
     const files = usingOverride ? [] : attachments;
+    const directive = !usingOverride && agentDirective(raw, agents);
+    if (directive) {
+      if (sending) return;
+      if (!directive.agent || agentQuery.isError)
+        return setSendNotice("代理不可用，请重新选择运行中的代理");
+      if (!directive.message || directive.message.length > 16000 || files.length)
+        return setSendNotice("请填写 1 至 16000 字的代理指令，暂不支持附件");
+      setSending(true);
+      try {
+        await controlAgent(sessionId, directive.agent, directive.message);
+        if (currentSessionId.current !== sessionId) return;
+        setInput((current) => (current === input ? "" : current));
+        setSendNotice("已提交主代理转发，等待执行记录确认");
+      } catch (error) {
+        if (currentSessionId.current === sessionId)
+          setSendNotice(error instanceof Error ? error.message : "提交失败");
+      } finally {
+        setSending(false);
+        void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] });
+      }
+      return;
+    }
     const chosenProviderId = options?.providerId || providerId;
     const chosenModel = options?.model ?? model;
     const reason = sendBlockReason({
@@ -2978,6 +3039,19 @@ export function Workspace() {
         {activeProject ? (
           <>
             <WorkspaceHeader
+              agentTeam={
+                sessionId && (
+                  <AgentTeam
+                    key={sessionId}
+                    agents={agents}
+                    sessionId={sessionId}
+                    stale={agentQuery.isError}
+                    refresh={() =>
+                      void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
+                    }
+                  />
+                )
+              }
               host={runtime.data?.host}
               sidebar={sidebar}
               isMobile={isMobile}
@@ -3114,6 +3188,7 @@ export function Workspace() {
                     onJumpOutline={(id) => void jumpToOutlineMessage(id)}
                   />
                   <WorkspaceComposer
+                    agents={agentQuery.isError ? [] : agents}
                     workspaceView={workspaceView}
                     activeSession={activeSession ?? undefined}
                     dragActive={dragActive}

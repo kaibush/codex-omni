@@ -38,6 +38,7 @@ import {
 import { captureGitCheckpoint } from "./project-git.js";
 import { backfillSessionRolloutTools, rolloutToolPayload } from "./session-rollout.js";
 import { mergeToolPayload } from "./tool-payload.js";
+import { sessionAgents } from "./session-agents.js";
 import { applyPlanMode, applyProjectRules } from "./workspace-loop.js";
 import { buildForkContext, FORK_CONTEXT_MESSAGE_LIMIT } from "./session-context.js";
 import {
@@ -1118,7 +1119,45 @@ export class RunManager {
     return this.queueCommand(command);
   }
 
-  private async steerTurn(command: SteerCommand, requireActive = false) {
+  agents(sessionId: string) {
+    return sessionAgents(
+      this.store.listAgentMessages(sessionId),
+      this.activeRuns.get(sessionId)?.runId
+    );
+  }
+
+  async controlAgent(sessionId: string, target: { id: string; runId: string }, message?: string) {
+    const session = this.store.getSession(sessionId);
+    const agent = this.agents(sessionId).find(
+      (entry) => entry.id === target.id && entry.runId === target.runId
+    );
+    if (!session || !agent?.controllable || !this.worker.isActive(sessionId))
+      throw new Error("该子代理已结束或不属于当前任务");
+    if (message === undefined) {
+      if (!(await this.worker.stopTask(sessionId, agent.id)))
+        throw new Error("客户端未接受停止请求");
+      return;
+    }
+    const tool = session.clientType === "claude-code" ? "SendMessage" : "send_input";
+    await this.steerTurn(
+      {
+        type: "turn.steer",
+        clientId: nanoid(),
+        sessionId,
+        projectId: session.projectId,
+        displayMessage: `@${agent.name} ${message}`,
+        message: `请使用 ${tool} 将下面的用户指令转发给当前子代理 ID ${JSON.stringify(agent.id)}，保持其他代理的任务不变。若代理已结束或无法转发，请告知用户原因，不要新建代理。\n\n${message}`
+      },
+      true,
+      target
+    );
+  }
+
+  private async steerTurn(
+    command: SteerCommand,
+    requireActive = false,
+    agentTarget?: { id: string; runId: string }
+  ) {
     const session = this.store.getSession(command.sessionId);
     const project = this.store.getProject(command.projectId);
     if (!session || !project || session.projectId !== project.id)
@@ -1182,7 +1221,7 @@ export class RunManager {
       providerId,
       eventType: "user.message",
       itemId: persistedItemId,
-      dataJson: JSON.stringify({ turnOptions, steer: true, pending: true })
+      dataJson: JSON.stringify({ turnOptions, steer: true, pending: true, agentTarget })
     });
     const persisted = this.store.getMessageByItemId(command.sessionId, persistedItemId);
     this.broadcast(command.sessionId, {
@@ -2123,7 +2162,7 @@ export class RunManager {
     }
     if (command.type === "task.stop") {
       if (!(await this.worker.stopTask(command.sessionId, command.taskId)))
-        throw new Error("当前会话没有可停止的 Claude 子任务");
+        throw new Error("当前会话没有可停止的子任务");
       return;
     }
     if (command.type === "approval.respond") {

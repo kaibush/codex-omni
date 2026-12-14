@@ -246,7 +246,9 @@ function cleanTimelineItems(items: TimelineItem[]): TimelineItem[] {
   return coalesceDuplicatePlanItems(
     hideSupersededStreamErrors(
       hideSupersededClaudeStreams(
-        items.filter((item) => !isRuntimePlaceholder(item.data, item.text))
+        items.filter(
+          (item) => !item.data?.agentThreadId && !isRuntimePlaceholder(item.data, item.text)
+        )
       )
     )
   );

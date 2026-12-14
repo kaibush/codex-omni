@@ -1,4 +1,5 @@
-import { clientName, type ClientType } from "@codex-omni/protocol";
+import { clientName, type AgentEntry, type ClientType } from "@codex-omni/protocol";
+import { agentDirective, agentKey, agentMention } from "./agent-team";
 import { ClientIcon } from "@/components/ClientIcon";
 import { claudePermissionLabels } from "./ClaudeRuntimeFields";
 import {
@@ -69,6 +70,7 @@ import {
 } from "./composer-layout";
 
 export function WorkspaceComposer({
+  agents,
   clientType = "codex",
   onClientChange,
   workspaceView,
@@ -155,6 +157,7 @@ export function WorkspaceComposer({
   insertQueuedTurn: (id: string) => void;
   insertingQueueId: string;
   selectedProvider: Provider | undefined;
+  agents: AgentEntry[];
   mentionRange: { start: number; query: string } | null;
   slashOpen: boolean;
   extraSlashCommands: SlashCommand[];
@@ -224,12 +227,15 @@ export function WorkspaceComposer({
     if (continuationOpen) openPanel("none");
   }, [continuationOpen]);
 
-  const queueOnly = workspaceSettings.sendMode === "queue";
-  const sendLabel = queueOnly
-    ? "加入消息队列"
-    : runState?.status === "running"
-      ? "直接插入消息"
-      : "发送消息";
+  const directive = agentDirective(input, agents);
+  const queueOnly = !directive && workspaceSettings.sendMode === "queue";
+  const sendLabel = directive
+    ? "提交主代理转发"
+    : queueOnly
+      ? "加入消息队列"
+      : runState?.status === "running"
+        ? "直接插入消息"
+        : "发送消息";
 
   const openEnhance = (source = input) => {
     const text = source.trim();
@@ -365,6 +371,42 @@ export function WorkspaceComposer({
                       >
                         <span className="font-medium">{item.name}</span>
                         <span className="text-[10px] text-muted-foreground">{item.title}</span>
+                      </button>
+                    ))}
+                {mentionRange?.start === 0 &&
+                  agents
+                    .filter(
+                      (agent) =>
+                        agent.controllable &&
+                        `${agent.name} ${agent.prompt}`
+                          .toLowerCase()
+                          .includes(mentionRange.query.toLowerCase())
+                    )
+                    .map((agent) => (
+                      <button
+                        key={agentKey(agent)}
+                        type="button"
+                        className="flex min-h-11 w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left hover:bg-muted"
+                        onClick={() => {
+                          setInput(
+                            insertAt(
+                              input,
+                              0,
+                              mentionRange.query.length + 1,
+                              `${agentMention(agent)} `
+                            )
+                          );
+                          setMentionRange(null);
+                          setMentionItems([]);
+                          inputRef.current?.focus();
+                        }}
+                      >
+                        <span className="max-w-full truncate font-medium">
+                          代理 · {agent.name} · {agent.id.slice(-8)}
+                        </span>
+                        <span className="max-w-full truncate text-muted-foreground">
+                          主代理转发 · {agent.prompt}
+                        </span>
                       </button>
                     ))}
                 {mentionRange &&

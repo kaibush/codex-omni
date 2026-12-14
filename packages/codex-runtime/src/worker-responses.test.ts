@@ -37,7 +37,8 @@ describe.skipIf(process.platform === "win32")(
       toolBeforeEmptyReply = false,
       streamedReasoning = false,
       commandToolBeforeReply = false,
-      slowFirstReplyMs = 0
+      slowFirstReplyMs = 0,
+      spawnChild: false | "complete" | "stop" = false
     ) {
       const requests: Array<{
         url: string;
@@ -77,13 +78,22 @@ describe.skipIf(process.platform === "win32")(
           type: "response.created",
           response: { id: "resp-fixture", status: "in_progress", output: [] }
         });
+        if (spawnChild && requests.length > 1 && body.includes("call-cmd-fixture")) {
+          await new Promise((resolve) => setTimeout(resolve, spawnChild === "stop" ? 4200 : 2200));
+        } else if (spawnChild === "stop" && requests.length > 1) {
+          await new Promise((resolve) => setTimeout(resolve, 5200));
+          if (res.destroyed) return;
+        }
         if (commandToolReply) {
           const tool = {
             id: "fc-cmd-fixture",
             type: "function_call",
             call_id: "call-cmd-fixture",
-            name: "exec_command",
-            arguments: JSON.stringify({ cmd: "sleep 0.5 && echo step1_done" }),
+            name: spawnChild ? "spawn_agent" : "exec_command",
+            ...(spawnChild ? { namespace: "multi_agent_v1" } : {}),
+            arguments: JSON.stringify(
+              spawnChild ? { message: "Child task" } : { cmd: "sleep 0.5 && echo step1_done" }
+            ),
             status: "completed"
           };
           emit({ type: "response.output_item.added", output_index: 0, item: tool });
@@ -265,6 +275,46 @@ describe.skipIf(process.platform === "win32")(
       };
       return { request, requests };
     }
+
+    it("collects a child transcript without replacing the main thread", async () => {
+      const { request } = await fixture(false, false, false, false, true, 0, "complete");
+      const events: BridgeEvent[] = [];
+      await worker!.run(request, (event) => events.push(event));
+      expect(events.filter((event) => event.type === "thread.started")).toHaveLength(1);
+      expect(events.map((event) => event.payload)).toContainEqual(
+        expect.objectContaining({ tool: "subagent_message", output: "fixture completed" })
+      );
+    }, 15000);
+
+    it("interrupts only a running child and keeps the main turn alive", async () => {
+      const { request } = await fixture(false, false, false, false, true, 0, "stop");
+      const events: BridgeEvent[] = [];
+      let accepted: boolean | string = false;
+      await worker!.run(request, (event) => {
+        events.push(event);
+        const data = event.payload as Record<string, string>;
+        if (data.tool === "subagent_state" && data.status === "inProgress" && data.agentThreadId) {
+          void worker!
+            .sendAcknowledgedCommand(request.sessionId, {
+              type: "task.stop",
+              taskId: data.agentThreadId
+            })
+            .then(
+              (result) => {
+                accepted = result;
+              },
+              (error) => {
+                accepted = String(error);
+              }
+            );
+        }
+      });
+      expect(accepted, JSON.stringify(events)).toBe(true);
+      expect(events.at(-1)?.type).toBe("turn.completed");
+      expect(events.map((event) => event.payload)).toContainEqual(
+        expect.objectContaining({ tool: "subagent_state", status: "interrupted" })
+      );
+    }, 15000);
 
     it("distinguishes an empty upstream completion from a final answer on the resumed thread", async () => {
       const { request } = await fixture(false, true);

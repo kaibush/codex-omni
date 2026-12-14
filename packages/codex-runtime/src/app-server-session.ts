@@ -12,6 +12,7 @@ import {
 import { isCodexImageAttachment, sanitizeCodexAttachments } from "./codex-input.js";
 import { bundledCodexCliPath } from "./codex-versions.js";
 import { createCollabRolloutTailer } from "./collab-rollout.js";
+import { createAgentThreads } from "./agent-threads.js";
 import { codexLaunchOptions } from "./configuration.js";
 import { gitMetadataWritableRoots } from "./git-metadata.js";
 import { resolveCodexModelRuntimeConfig } from "./model-runtime-config.js";
@@ -61,6 +62,9 @@ function normalizeCollabTool(raw: unknown) {
   const map: Record<string, string> = {
     spawnAgent: "spawn_agent",
     sendInput: "send_input",
+    sendMessage: "send_input",
+    followupTask: "send_input",
+    interruptAgent: "close_agent",
     resumeAgent: "resume_agent",
     wait: "wait_agent",
     closeAgent: "close_agent"
@@ -174,6 +178,7 @@ export type AppServerTurnControls = {
   pullSteerInput: () => { message: string; attachments?: TurnAttachment[] } | undefined;
   hasSteerInput: () => boolean;
   onSteerInput?: (listener: () => void) => () => void;
+  onStopTask?: (handler: (id: string) => Promise<void>) => void;
   codexPathOverride?: string;
 };
 
@@ -300,6 +305,7 @@ export async function runCodexAppServerSession(
   const seenNativeToolItems = new Set<string>();
   const flushCollab = () => {
     for (const event of collabTailer.flush()) {
+      agents.observe(activeThreadId, event.tool, event.receiverThreadIds ?? []);
       const key = `${event.tool}:${event.itemId}`;
       if (event.tool === "view_image" && seenNativeToolItems.has("view_image")) continue;
       if (seenNativeToolItems.has(event.itemId) || seenNativeToolItems.has(key)) continue;
@@ -374,6 +380,13 @@ export async function runCodexAppServerSession(
       writeRpc({ id, method, params });
     });
   };
+
+  const agents = createAgentThreads(callRpc, (payload) => {
+    controls.send(envelope("tool.output", payload));
+  });
+  controls.onStopTask?.(agents.stop);
+  const agentTimer = setInterval(agents.poll, 1500);
+  agentTimer.unref();
 
   const failPending = (reason: Error) => {
     closed = true;
@@ -695,6 +708,11 @@ export async function runCodexAppServerSession(
     }
 
     if (type === "collabAgentToolCall") {
+      agents.observe(
+        activeThreadId,
+        normalizeCollabTool(item.tool),
+        asIdList(item.receiverThreadIds)
+      );
       seenNativeToolItems.add(rawId);
       segmentHasFinalResponse = false;
       controls.send(
@@ -752,12 +770,7 @@ export async function runCodexAppServerSession(
 
   const handleNotification = (method: string, params: RecordValue) => {
     const threadId = asString(params.threadId) || asString(asRecord(params.thread)?.id);
-    if (
-      method !== "thread/started" &&
-      threadId &&
-      activeThreadId &&
-      threadId !== activeThreadId
-    ) {
+    if (threadId && activeThreadId && threadId !== activeThreadId) {
       // Ignore sub-agent thread streams so they do not pollute the primary timeline.
       return;
     }
@@ -1109,6 +1122,7 @@ export async function runCodexAppServerSession(
         return { failed: true, exitCode: 1 };
       }
 
+      await agents.drain();
       // If a steer arrived right as the turn was finishing (or mid-turn steer was rejected),
       // continue on the same resident app-server thread under a fresh segment prefix.
       if (hasPendingSteer()) {
@@ -1143,6 +1157,7 @@ export async function runCodexAppServerSession(
     return { failed: true, exitCode: 1 };
   } finally {
     unsubscribeSteer?.();
+    clearInterval(agentTimer);
     clearInterval(collabTimer);
     flushCollab();
     stdoutLines.close();

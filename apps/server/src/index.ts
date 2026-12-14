@@ -1375,6 +1375,39 @@ app.get("/api/sessions/:id", { preHandler: auth }, async (req, reply) => {
     threadGoal: await sessionThreadGoal(session)
   };
 });
+app.get("/api/sessions/:id/agents", { preHandler: auth }, async (req, reply) => {
+  const session = store.getSession(routeId(req));
+  if (!session) return reply.code(404).send({ error: "Session not found" });
+  const { target } = z.object({ target: z.string().optional() }).parse(req.query);
+  const agents = runs.agents(session.id);
+  if (target) return agents.find((agent) => `${agent.runId}:${agent.id}` === target)?.logs ?? [];
+  return agents.map((agent) => ({
+    ...agent,
+    logs: agent.logs.slice(-1).map((log) => ({ ...log, text: "" }))
+  }));
+});
+app.post("/api/sessions/:id/agents", { preHandler: auth }, async (req, reply) => {
+  const command = z
+    .object({
+      id: z.string().min(1),
+      runId: z.string().min(1),
+      action: z.enum(["stop", "forward"]),
+      message: z.string().trim().min(1).max(16000).optional()
+    })
+    .parse(req.body);
+  if (command.action === "forward" && !command.message)
+    return reply.code(400).send({ error: "请输入指令" });
+  try {
+    await runs.controlAgent(
+      routeId(req),
+      { id: command.id, runId: command.runId },
+      command.action === "forward" ? command.message : undefined
+    );
+    return { accepted: true };
+  } catch (error) {
+    return reply.code(409).send({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
 app.get("/api/sessions/:id/outline", { preHandler: auth }, async (req, reply) => {
   const session = store.getSession(routeId(req));
   if (!session) return reply.code(404).send({ error: "Session not found" });

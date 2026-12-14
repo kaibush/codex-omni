@@ -52,10 +52,10 @@ export class RuntimeRouter {
     return this.adapter(sessionId).respond(sessionId, requestId, decision, response);
   }
   stopTask(sessionId: string, taskId: string) {
-    return (
-      this.selected.get(sessionId) === "claude-code" &&
-      this.adapters["claude-code"].sendAcknowledgedCommand(sessionId, { type: "task.stop", taskId })
-    );
+    return this.adapter(sessionId).sendAcknowledgedCommand(sessionId, {
+      type: "task.stop",
+      taskId
+    });
   }
   shutdown() {
     for (const adapter of Object.values(this.adapters)) adapter.shutdown();

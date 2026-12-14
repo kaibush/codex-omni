@@ -8,8 +8,8 @@ const PASSWORD = "password12";
 
 export async function ensureWorkspace(page: Page, sendMode: "queue" | "steer" = "steer") {
   await page.goto("/");
-  const setup = page.getByText("设置管理员账户");
-  const login = page.getByText("登录工作台");
+  const setup = page.getByRole("heading", { name: "创建管理员" });
+  const login = page.getByRole("heading", { name: "进入工作台" });
   await expect(setup.or(login)).toBeVisible();
   if (await setup.isVisible()) {
     await page.getByLabel("账户").fill(USER);

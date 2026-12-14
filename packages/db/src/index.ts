@@ -1490,6 +1490,19 @@ export class Store {
       )
       .all(sessionId) as MessageRow[];
   }
+  listAgentMessages(sessionId: string) {
+    return this.db
+      .prepare(
+        `SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt
+      FROM messages WHERE session_id=? AND role IN ('tool','user') AND json_valid(data_json)
+      AND (json_extract(data_json,'$.agentTarget') IS NOT NULL OR (role='tool' AND (
+        json_extract(data_json,'$.parentToolUseId') IS NOT NULL OR json_extract(data_json,'$.agentThreadId') IS NOT NULL
+        OR json_extract(data_json,'$.receiverThreadIds') IS NOT NULL OR json_extract(data_json,'$.tool') IN
+        ('Agent','Task','SendMessage','spawn_agent','wait_agent','send_input','resume_agent','close_agent'))))
+      ORDER BY created_at,rowid`
+      )
+      .all(sessionId) as MessageRow[];
+  }
   hasMessageRole(sessionId: string, role: MessageRow["role"]) {
     return Boolean(
       this.db

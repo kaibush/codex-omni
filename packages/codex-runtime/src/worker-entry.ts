@@ -22,10 +22,20 @@ const approvalResponses = new Map<string, (response: ApprovalResponse) => void>(
 const steerInputs: Array<{ message: string; attachments?: TurnAttachment[] }> = [];
 const steerListeners = new Set<() => void>();
 const approveForSession = new Set<string>();
+let stopTask: ((id: string) => Promise<void>) | undefined;
 
 rl.on("line", (input) => {
   try {
     const response = JSON.parse(input);
+    if (response.type === "task.stop") {
+      const reply = { type: "command.response", commandId: response.commandId };
+      if (!stopTask) return send({ ...reply, accepted: false });
+      void stopTask(response.taskId).then(
+        () => send({ ...reply, accepted: true }),
+        (error) => send({ ...reply, accepted: false, error: String(error) })
+      );
+      return;
+    }
     if (response.type === "approval.respond") {
       const parsed = approvalResponseSchema.safeParse(response);
       const decision: ApprovalResponse = parsed.success
@@ -81,6 +91,9 @@ const requestApproval = (prompt: ApprovalPromptRequest): Promise<ApprovalRespons
 try {
   const result = await runCodexAppServerSession(request, {
     send,
+    onStopTask: (handler) => {
+      stopTask = handler;
+    },
     requestApproval,
     hasSteerInput: () => steerInputs.length > 0,
     pullSteerInput: () => steerInputs.shift(),

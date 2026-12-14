@@ -64,6 +64,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
   const foregroundTools = new Set<string>();
   const activeTasks = new Set<string>();
   const taskTools = new Map<string, string>();
+  const agentTasks = new Set<string>();
   const taskStatus = new Map<string, string>();
   const todos = new Map<string, RecordValue>();
 
@@ -318,6 +319,9 @@ export function createClaudeNormalizer(request: BridgeRequest) {
         events.push({
           ...emit("tool.output", {
             ...payload,
+            ...(["Agent", "Task"].includes(payload.tool) && result.agentId
+              ? { taskId: result.agentId }
+              : {}),
             output,
             result,
             status: block.is_error ? "failed" : background ? "in_progress" : "completed",
@@ -398,6 +402,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
         if (message.tool_use_id) taskTools.set(taskId, String(message.tool_use_id));
         const toolId = taskTools.get(taskId);
         const payload = toolId ? tools.get(toolId) : undefined;
+        if (message.task_type === "local_agent" || message.subagent_type) agentTasks.add(taskId);
         const rawStatus =
           message.subtype === "task_notification"
             ? message.status
@@ -411,14 +416,15 @@ export function createClaudeNormalizer(request: BridgeRequest) {
           emit(message.subtype === "task_started" ? "tool.started" : "tool.output", {
             ...payload,
             itemId: toolId ?? `task:${taskId}`,
-            tool: payload?.tool ?? "Agent",
+            tool: payload?.tool ?? (agentTasks.has(taskId) ? "Agent" : "background_task"),
+            parentTaskId: message.parent_task_id,
             taskId,
             status,
             description: message.description ?? message.patch?.description,
             summary: message.summary,
             ...(message.summary ? { output: message.summary } : {}),
             usage: message.usage,
-            nickname: message.subagent_type ?? payload?.nickname,
+            nickname: payload?.nickname ?? message.subagent_type,
             background: message.is_backgrounded ?? message.patch?.is_backgrounded,
             outputFile: message.output_file
           })

@@ -9,6 +9,19 @@ export * from "./clients.js";
 export * from "./codex-config.js";
 export * from "./failure-retry.js";
 
+export type AgentEntry = {
+  id: string;
+  runId: string;
+  name: string;
+  parentId: string;
+  prompt: string;
+  status: "running" | "completed" | "failed" | "stopped" | "unknown";
+  startedAt: number;
+  updatedAt: number;
+  controllable: boolean;
+  logs: { id: string; at: number; title: string; text: string; status: string }[];
+};
+
 export const sandboxSchema = z.enum(["read-only", "workspace-write", "danger-full-access"]);
 export const approvalPolicySchema = z.enum(["untrusted", "on-request", "never"]);
 
