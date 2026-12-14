@@ -1,6 +1,18 @@
 import type { AgentEntry } from "@codex-omni/protocol";
 import { api } from "@/lib/api";
 
+export function agentModelKey(providerId: string) {
+  return `codex-omni:subagent-model:${providerId}`;
+}
+
+export function agentModelPreset(providerId: string) {
+  try {
+    return localStorage.getItem(agentModelKey(providerId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function agentKey(agent: AgentEntry) {
   return `${agent.runId}:${agent.id}`;
 }

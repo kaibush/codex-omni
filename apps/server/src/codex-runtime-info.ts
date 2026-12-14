@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { bundledCodexVersions } from "@codex-omni/codex-runtime";
+import { bundledCodexCliPath, bundledCodexVersions } from "@codex-omni/codex-runtime";
 import { ReleaseVersion } from "./update-check.js";
 
 const execFileAsync = promisify(execFile);
@@ -9,6 +9,24 @@ const NPM_LATEST_URL = `https://registry.npmjs.org/${NPM_PACKAGE}/latest`;
 const NPM_CACHE_MS = 60 * 60 * 1000;
 const PATH_CACHE_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 8_000;
+
+let agentCatalog: Promise<string[]> | undefined;
+
+export function codexAgentModels() {
+  return (agentCatalog ??= execFileAsync(bundledCodexCliPath(), ["debug", "models", "--bundled"], {
+    encoding: "utf8",
+    timeout: 5000,
+    maxBuffer: 8 * 1024 * 1024
+  })
+    .then(({ stdout }) => {
+      const models: { slug: string; visibility: string }[] = JSON.parse(stdout).models;
+      return models.filter((entry) => entry.visibility === "list").map((entry) => entry.slug);
+    })
+    .catch(() => {
+      agentCatalog = undefined;
+      throw new Error("无法读取 Codex 子代理模型目录");
+    }));
+}
 
 export type CodexRuntimeInfo = {
   sdkVersion: string;

@@ -13,6 +13,7 @@ export type AgentEntry = {
   id: string;
   runId: string;
   name: string;
+  model?: string;
   parentId: string;
   prompt: string;
   status: "running" | "completed" | "failed" | "stopped" | "unknown";
@@ -281,6 +282,7 @@ export type TurnAttachment = z.infer<typeof turnAttachmentSchema>;
 
 export const turnOptionsSchema = z.object({
   model: z.string().optional(),
+  subagentModel: z.string().trim().min(1).max(256).regex(/^\S+$/).optional(),
   reasoningEffort: codexReasoningEffortSchema.optional(),
   sandbox: sandboxSchema.optional(),
   approvalPolicy: approvalPolicySchema.optional(),
@@ -441,6 +443,7 @@ export const bridgeRequestSchema = z
     message: z.string(),
     conversationContext: z.string().max(200_000).optional(),
     model: z.string().optional(),
+    subagentModel: turnOptionsSchema.shape.subagentModel,
     reasoningEffort: codexReasoningEffortSchema.optional(),
     ...modelRuntimeSettingsFields,
     baseUrl: z.string().optional(),

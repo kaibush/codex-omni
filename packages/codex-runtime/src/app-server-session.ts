@@ -271,6 +271,9 @@ export async function runCodexAppServerSession(
 
   const configOverrides = [
     ...(launch.configOverrides ?? []),
+    ...(request.subagentModel
+      ? [`agents.default_subagent_model=${JSON.stringify(request.subagentModel)}`]
+      : []),
     ...(modelRuntime.contextWindow ? [`model_context_window=${modelRuntime.contextWindow}`] : []),
     ...(modelRuntime.autoCompactTokenLimit
       ? [`model_auto_compact_token_limit=${modelRuntime.autoCompactTokenLimit}`]

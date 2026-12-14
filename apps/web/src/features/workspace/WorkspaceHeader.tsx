@@ -194,7 +194,7 @@ export function WorkspaceHeader({
     : activeProject.displayPath;
 
   return (
-    <header className="workspace-header relative flex shrink-0 flex-col">
+    <header className="workspace-header @container relative flex shrink-0 flex-col">
       <div className="relative flex items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:gap-3 sm:px-5 sm:py-0">
         {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
         <div className="order-1 flex min-w-0 flex-1 items-center gap-2 lg:max-w-[36%]">
@@ -351,7 +351,7 @@ export function WorkspaceHeader({
       </div>
 
       {/* Desktop Centered Floating Glass Capsule View Switcher (>= 640px) */}
-      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex xl:absolute xl:left-1/2 xl:-translate-x-1/2">
+      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex @min-[84rem]:absolute @min-[84rem]:left-1/2 @min-[84rem]:-translate-x-1/2">
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"

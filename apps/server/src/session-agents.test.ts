@@ -33,7 +33,11 @@ it("links nested Claude agent tool calls without mixing identical tool ids from 
         "done"
       ),
       event("read", { tool: "Read", parentToolUseId: "nested", path: "app.ts" }, "file text"),
-      event("reply", { tool: "subagent_message", parentToolUseId: "nested" }, "child reply")
+      event(
+        "reply",
+        { tool: "subagent_message", parentToolUseId: "nested", agentModel: "sonnet" },
+        "child reply"
+      )
     ],
     "run"
   );
@@ -46,6 +50,7 @@ it("links nested Claude agent tool calls without mixing identical tool ids from 
     controllable: true
   });
   const child = agents.find((agent) => agent.id === "child");
+  expect(child?.model).toBe("sonnet");
   expect(child).toMatchObject({ status: "completed", parentId: "parent", controllable: false });
   expect(child?.logs.map((log) => log.text)).toEqual(["done", "app.ts\nfile text", "child reply"]);
 });
@@ -65,7 +70,12 @@ it("keeps Codex spawn completion separate from individual results and child inte
           second: { status: "errored", message: "failed" }
         }
       }),
-      event("stop", { tool: "subagent_state", agentThreadId: "third", status: "interrupted" })
+      event("stop", {
+        tool: "subagent_state",
+        agentThreadId: "third",
+        status: "interrupted",
+        agentModel: "gpt-5.5"
+      })
     ],
     "run"
   );
@@ -76,6 +86,7 @@ it("keeps Codex spawn completion separate from individual results and child inte
     "running"
   ]);
   expect(agents[0]?.logs[0]?.text).toBe("result");
+  expect(agents[2]?.model).toBe("gpt-5.5");
   expect(agents[1]?.logs[0]?.text).toBe("failed");
   expect(agents.filter((agent) => agent.controllable).map((agent) => agent.id)).toEqual(["last"]);
 });

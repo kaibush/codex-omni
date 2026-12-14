@@ -1,6 +1,6 @@
 import { clientType, type AgentEntry, type ClientType } from "@codex-omni/protocol";
 import { AgentTeam } from "./AgentTeam";
-import { agentDirective, controlAgent } from "./agent-team";
+import { agentDirective, agentModelPreset, controlAgent } from "./agent-team";
 import {
   lazy,
   Suspense,
@@ -2296,18 +2296,18 @@ export function Workspace() {
     if (directive) {
       if (sending) return;
       if (!directive.agent || agentQuery.isError)
-        return setSendNotice("代理不可用，请重新选择运行中的代理");
+        return toast.error("代理不可用，请重新选择运行中的代理");
       if (!directive.message || directive.message.length > 16000 || files.length)
-        return setSendNotice("请填写 1 至 16000 字的代理指令，暂不支持附件");
+        return toast.error("请填写 1 至 16000 字的代理指令，暂不支持附件");
       setSending(true);
       try {
         await controlAgent(sessionId, directive.agent, directive.message);
         if (currentSessionId.current !== sessionId) return;
         setInput((current) => (current === input ? "" : current));
-        setSendNotice("已提交主代理转发，等待执行记录确认");
+        toast.success("已提交主代理转发，等待执行记录确认");
       } catch (error) {
         if (currentSessionId.current === sessionId)
-          setSendNotice(error instanceof Error ? error.message : "提交失败");
+          toast.error(error instanceof Error ? error.message : "提交失败");
       } finally {
         setSending(false);
         void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] });
@@ -2418,6 +2418,8 @@ export function Workspace() {
       const targetClient = clientType(
         providers.data?.find((entry) => entry.id === chosenProviderId)?.kind
       );
+      const preset = agentModelPreset(chosenProviderId);
+      const subagentModel = preset === "inherit" ? chosenModel : preset;
       const codexReasoningEffort =
         targetClient === "codex" && workspaceSettings.reasoningEffort
           ? workspaceSettings.reasoningEffort
@@ -2433,6 +2435,7 @@ export function Workspace() {
         ...(composed.attachments.length ? { attachments: composed.attachments } : {}),
         providerId: chosenProviderId,
         ...(chosenModel ? { model: chosenModel } : {}),
+        ...(subagentModel ? { subagentModel } : {}),
         ...(codexReasoningEffort ? { reasoningEffort: codexReasoningEffort } : {}),
         sandbox: workspaceSettings.sandbox,
         approvalPolicy: workspaceSettings.approvalPolicy,
@@ -2457,6 +2460,7 @@ export function Workspace() {
             options: {
               autoStart: true,
               ...(chosenModel ? { model: chosenModel } : {}),
+              ...(subagentModel ? { subagentModel } : {}),
               ...(codexReasoningEffort ? { reasoningEffort: codexReasoningEffort } : {}),
               sandbox: workspaceSettings.sandbox,
               approvalPolicy: workspaceSettings.approvalPolicy,
@@ -3045,6 +3049,11 @@ export function Workspace() {
                     key={sessionId}
                     agents={agents}
                     sessionId={sessionId}
+                    providerId={providerId}
+                    providerName={selectedProvider?.name ?? ""}
+                    client={composerClient}
+                    models={availableModels}
+                    mainModel={model}
                     stale={agentQuery.isError}
                     refresh={() =>
                       void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })

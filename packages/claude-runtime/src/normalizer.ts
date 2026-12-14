@@ -78,8 +78,9 @@ export function createClaudeNormalizer(request: BridgeRequest) {
     type,
     payload: { ...(payload as RecordValue), clientType: "claude-code" }
   });
+  const agentModels = new Map<string, string>();
   const metadata = (parent: string | null) =>
-    parent ? { parentToolUseId: parent, subagent: true } : {};
+    parent ? { parentToolUseId: parent, subagent: true, agentModel: agentModels.get(parent) } : {};
   const textEvents = (
     messageId: string,
     index: number,
@@ -194,8 +195,10 @@ export function createClaudeNormalizer(request: BridgeRequest) {
       firstResponseAt ??= Date.now();
       const event = record(message.event);
       const scope = parent ?? "main";
-      if (event.type === "message_start")
+      if (event.type === "message_start") {
         streams.set(scope, String(event.message?.id ?? message.uuid));
+        if (parent && event.message?.model) agentModels.set(parent, event.message.model);
+      }
       const streamId = streams.get(scope) ?? String(message.uuid);
       const index = Number(event.index ?? 0);
       const id = `${streamId}:${index}`;
@@ -260,6 +263,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
     } else if (message.type === "assistant") {
       firstResponseAt ??= Date.now();
       const assistant = record(message.message);
+      if (parent && assistant.model) agentModels.set(parent, assistant.model);
       const messageId = String(assistant.id ?? message.uuid);
       const content = blocks(assistant.content);
       const used = new Set<number>();

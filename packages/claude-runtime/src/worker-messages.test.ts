@@ -609,7 +609,8 @@ describe("Claude worker with the real Agent SDK and local Messages API", () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "omni-claude-agent-"));
     cleanups.push(() => rm(directory, { recursive: true, force: true }));
     let launched = false;
-    let childCalled = false;
+    let childModel = "";
+    let parentModel = "";
     const server = createServer(async (request, response) => {
       let bodyText = "";
       for await (const chunk of request) bodyText += String(chunk);
@@ -628,10 +629,11 @@ describe("Claude worker with the real Agent SDK and local Messages API", () => {
         body.messages.findLast((message: { role: string }) => message.role === "user")
       );
       if (last.includes("SUBAGENT_WORK_MARKER")) {
-        childCalled = true;
+        childModel = body.model;
         respondStream(response, body.model, [{ type: "text", text: "SUBAGENT_ONLY_REPLY" }]);
       } else if (!launched && body.tools?.some((tool: { name: string }) => tool.name === "Agent")) {
         launched = true;
+        parentModel = body.model;
         respondStream(response, body.model, [
           {
             type: "tool_use",
@@ -670,6 +672,7 @@ describe("Claude worker with the real Agent SDK and local Messages API", () => {
         apiKey: "fixture",
         baseUrl: `http://127.0.0.1:${port}`,
         model: "sonnet",
+        subagentModel: "claude-opus-4-6",
         claude: { maxTurns: 8 },
         message: "Use an agent to inspect this fixture",
         sandbox: "workspace-write",
@@ -687,7 +690,8 @@ describe("Claude worker with the real Agent SDK and local Messages API", () => {
           adapter.respond("session", (event.payload as any).approvalId, "accept");
       }
     );
-    expect(childCalled, JSON.stringify(events)).toBe(true);
+    expect(childModel, JSON.stringify(events)).toBe("claude-opus-4-6");
+    expect(parentModel).toContain("sonnet");
     expect(events.at(-1)?.type).toBe("turn.completed");
     expect(
       events.some(
@@ -707,6 +711,7 @@ describe("Claude worker with the real Agent SDK and local Messages API", () => {
         (event) =>
           event.type === "tool.output" &&
           (event.payload as any).tool === "subagent_message" &&
+          (event.payload as any).agentModel === childModel &&
           String((event.payload as any).output).includes("SUBAGENT_ONLY_REPLY")
       )
     ).toBe(true);

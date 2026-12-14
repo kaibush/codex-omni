@@ -94,7 +94,7 @@ import { clearThreadGoal, readThreadGoal } from "./thread-goal.js";
 import { isCodexThreadId, purgeProviderThreads } from "./provider-thread-cleanup.js";
 import { searchWorkspace } from "./workspace-search.js";
 import { collectHostInfo } from "./host-info.js";
-import { collectCodexRuntimeInfo } from "./codex-runtime-info.js";
+import { codexAgentModels, collectCodexRuntimeInfo } from "./codex-runtime-info.js";
 import { UpdateCheckService } from "./update-check.js";
 import { resolveStaticDir } from "./static-dir.js";
 import { resolveDatabasePath } from "./database-path.js";
@@ -708,6 +708,7 @@ app.get("/api/providers/:id/models", { preHandler: auth }, async (req, reply) =>
   return { models, fetched: result.fetched ?? 0, error: result.ok ? undefined : result.error };
 });
 app.get("/api/clients", { preHandler: auth }, async () => CLIENTS);
+app.get("/api/clients/codex/agent-models", { preHandler: auth }, async () => codexAgentModels());
 app.get("/api/runtime", { preHandler: auth }, async () => ({
   defaultCodexHome,
   clientsRoot: path.join(runtimeRoot, "clients"),

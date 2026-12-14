@@ -277,12 +277,19 @@ describe.skipIf(process.platform === "win32")(
     }
 
     it("collects a child transcript without replacing the main thread", async () => {
-      const { request } = await fixture(false, false, false, false, true, 0, "complete");
+      const { request, requests } = await fixture(false, false, false, false, true, 0, "complete");
+      request.subagentModel = "gpt-5.5";
       const events: BridgeEvent[] = [];
       await worker!.run(request, (event) => events.push(event));
+      expect(requests[0]?.body.model).toBe("omni-fixture");
+      expect(requests.map((entry) => entry.body.model)).toContain("gpt-5.5");
       expect(events.filter((event) => event.type === "thread.started")).toHaveLength(1);
       expect(events.map((event) => event.payload)).toContainEqual(
-        expect.objectContaining({ tool: "subagent_message", output: "fixture completed" })
+        expect.objectContaining({
+          tool: "subagent_message",
+          output: "fixture completed",
+          agentModel: "gpt-5.5"
+        })
       );
     }, 15000);
 

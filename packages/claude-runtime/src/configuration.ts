@@ -72,6 +72,10 @@ function requestEnvironment(request: BridgeRequest) {
   delete env.HOME;
   delete env.CODEX_HOME;
   delete env.CLAUDECODE;
+  if (request.subagentModel) {
+    env.CLAUDE_CODE_SUBAGENT_MODEL = request.subagentModel;
+    env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE = "1";
+  }
   if (request.apiKey) {
     env.ANTHROPIC_API_KEY = request.apiKey;
     env.ANTHROPIC_AUTH_TOKEN = "";

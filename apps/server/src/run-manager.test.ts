@@ -3217,7 +3217,13 @@ describe("RunManager recovery and queue", () => {
     };
     await manager.handle(command, socket);
     await manager.handle(
-      { ...command, clientId: "queue-2", message: "second", autoStart: false },
+      {
+        ...command,
+        clientId: "queue-2",
+        message: "second",
+        autoStart: false,
+        subagentModel: "gpt-5.5"
+      },
       socket
     );
     expect(runtimeMocks.run).not.toHaveBeenCalled();
@@ -3250,7 +3256,10 @@ describe("RunManager recovery and queue", () => {
     pending[0]!.resolve();
     await first;
     await vi.waitFor(() => expect(pending).toHaveLength(2));
-    expect(runtimeMocks.run.mock.calls[1]?.[0]).toMatchObject({ message: "second" });
+    expect(runtimeMocks.run.mock.calls[1]?.[0]).toMatchObject({
+      message: "second",
+      subagentModel: "gpt-5.5"
+    });
     expect(store!.listQueuedTurns(session.id)).toEqual([]);
     await manager.handle(
       { ...command, clientId: "queue-2", message: "second", autoStart: false },

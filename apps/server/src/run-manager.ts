@@ -791,6 +791,7 @@ export class RunManager {
       message: command.message,
       ...(command.providerId ? { providerId: command.providerId } : {}),
       ...(command.model ? { model: command.model } : {}),
+      ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
       ...(command.reasoningEffort ? { reasoningEffort: command.reasoningEffort } : {}),
       ...(command.sandbox ? { sandbox: command.sandbox } : {}),
       ...(command.approvalPolicy ? { approvalPolicy: command.approvalPolicy } : {}),
@@ -1185,6 +1186,7 @@ export class RunManager {
         ...(command.displayMessage ? { displayMessage: command.displayMessage } : {}),
         ...(command.providerId ? { providerId: command.providerId } : {}),
         ...(command.model ? { model: command.model } : {}),
+        ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
         ...(command.sandbox ? { sandbox: command.sandbox } : {}),
         ...(command.approvalPolicy ? { approvalPolicy: command.approvalPolicy } : {}),
         ...(command.claude ? { claude: command.claude } : {}),
@@ -1204,6 +1206,7 @@ export class RunManager {
     const providerId = this.store.getRun(active.runId)?.providerId ?? session.providerId;
     const turnOptions = {
       ...(command.model ? { model: command.model } : {}),
+      ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
       ...(command.sandbox ? { sandbox: command.sandbox } : {}),
       ...(command.approvalPolicy ? { approvalPolicy: command.approvalPolicy } : {}),
       ...(command.claude ? { claude: command.claude } : {}),
@@ -1280,6 +1283,7 @@ export class RunManager {
       optionsJson: JSON.stringify({
         autoStart: command.autoStart === true,
         ...(command.model ? { model: command.model } : {}),
+        ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
         ...(command.reasoningEffort ? { reasoningEffort: command.reasoningEffort } : {}),
         ...(command.sandbox ? { sandbox: command.sandbox } : {}),
         ...(command.approvalPolicy ? { approvalPolicy: command.approvalPolicy } : {}),
@@ -1310,6 +1314,7 @@ export class RunManager {
       message: item.message,
       ...(item.providerId ? { providerId: item.providerId } : {}),
       ...(options.model ? { model: String(options.model) } : {}),
+      ...(options.subagentModel ? { subagentModel: String(options.subagentModel) } : {}),
       ...(normalizeReasoningEffort(options.reasoningEffort)
         ? { reasoningEffort: normalizeReasoningEffort(options.reasoningEffort) }
         : {}),
@@ -1527,6 +1532,7 @@ export class RunManager {
         : undefined;
     const turnOptions = {
       ...(selectedModel ? { model: selectedModel } : {}),
+      ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
       ...(selectedReasoningEffort ? { reasoningEffort: selectedReasoningEffort } : {}),
       sandbox: planMode ? ("read-only" as const) : (command.sandbox ?? settings.sandbox),
       approvalPolicy: command.approvalPolicy ?? settings.approvalPolicy,
@@ -1809,6 +1815,7 @@ export class RunManager {
             mode: turnOptions.mode,
             message: runtimeMessage,
             ...(selectedModel ? { model: selectedModel } : {}),
+            ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
             ...(selectedReasoningEffort ? { reasoningEffort: selectedReasoningEffort } : {}),
             ...(provider.contextWindow != null ? { contextWindow: provider.contextWindow } : {}),
             ...(provider.autoCompactTokenLimit != null

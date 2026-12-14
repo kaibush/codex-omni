@@ -105,6 +105,7 @@ export function sessionAgents(rows: MessageRow[], activeRunId?: string) {
     }
     const child = find(data.agentThreadId) ?? parent;
     if (child) {
+      if (text(data.agentModel)) child.model = text(data.agentModel);
       child.name = text(data.nickname) || child.name || text(data.agentRole);
       if (data.tool === "subagent_state") {
         child.status = status(data.status);

@@ -55,6 +55,7 @@ export function createAgentThreads(rpc: Rpc, publish: (payload: Fields) => void)
       agentThreadId: threadId,
       parentThreadId: thread.parentThreadId,
       nickname: thread.agentNickname,
+      agentModel: thread.model,
       agentRole: thread.agentRole
     };
     for (const turn of turns) {
