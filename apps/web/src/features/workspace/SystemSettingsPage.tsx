@@ -126,7 +126,7 @@ export function SystemSettingsPage() {
   const runtimeQuery = useQuery({
     queryKey: ["runtime"],
     queryFn: () => api<RuntimeInfo>("/api/runtime"),
-    refetchInterval: 30_000
+    refetchInterval: 5_000
   });
   const projectsQuery = useQuery({
     queryKey: ["projects"],

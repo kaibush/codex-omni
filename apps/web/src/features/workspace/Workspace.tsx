@@ -527,7 +527,9 @@ export function Workspace() {
   const runtime = useQuery({
     queryKey: ["runtime"],
     queryFn: () => api<RuntimeInfo>("/api/runtime"),
-    refetchInterval: 30_000
+    // Real-time host metrics arrive over the shared WebSocket every 2s.
+    // Only fall back to HTTP polling when WebSocket is disconnected.
+    refetchInterval: connection === "connected" ? false : 30_000
   });
   const activeRuns = useActiveRuns(true);
   const terminalProcesses = useTerminalProcesses(true, terminalProcessesOpen ? 3000 : 15_000);
@@ -1062,6 +1064,37 @@ export function Workspace() {
       try {
         event = JSON.parse(String(message.data));
       } catch {
+        return;
+      }
+      if (event.type === "host.metrics" && event.payload?.sample) {
+        const update = event.payload as {
+          sample: { at: number; cpu: number; memory: number; storage: number; load1: number };
+          uptimeSec?: number;
+          cpu?: RuntimeInfo["host"]["cpu"];
+          memory?: RuntimeInfo["host"]["memory"];
+          storage?: RuntimeInfo["host"]["storage"];
+        };
+        qc.setQueryData<RuntimeInfo>(["runtime"], (current) => {
+          if (!current) return current;
+          const previousHistory = current.host.history ?? [];
+          const last = previousHistory.at(-1);
+          const nextHistory =
+            last && last.at === update.sample.at
+              ? [...previousHistory.slice(0, -1), update.sample]
+              : [...previousHistory, update.sample].slice(-60);
+          return {
+            ...current,
+            host: {
+              ...current.host,
+              ...(typeof update.uptimeSec === "number" ? { uptimeSec: update.uptimeSec } : {}),
+              sampledAt: update.sample.at,
+              ...(update.cpu ? { cpu: update.cpu } : {}),
+              ...(update.memory ? { memory: update.memory } : {}),
+              ...(update.storage ? { storage: update.storage } : {}),
+              history: nextHistory
+            }
+          };
+        });
         return;
       }
       if (event.type === "server.error") {

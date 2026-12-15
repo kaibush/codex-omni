@@ -14,6 +14,14 @@ export type CpuTimes = {
   total: number;
 };
 
+export type HostMetricSample = {
+  at: number;
+  cpu: number;
+  memory: number;
+  storage: number;
+  load1: number;
+};
+
 export type HostInfo = {
   app: { name: string; version: string };
   node: string;
@@ -22,6 +30,7 @@ export type HostInfo = {
   arch: string;
   release: string;
   uptimeSec: number;
+  sampledAt?: number;
   cpu: {
     model: string;
     cores: number;
@@ -32,6 +41,15 @@ export type HostInfo = {
   };
   memory: HostResource;
   storage: HostResource & { path: string };
+  history?: HostMetricSample[];
+};
+
+export type HostMetricsUpdate = {
+  sample: HostMetricSample;
+  uptimeSec: number;
+  cpu: HostInfo["cpu"];
+  memory: HostInfo["memory"];
+  storage: HostInfo["storage"];
 };
 
 function readAppMeta() {
@@ -135,6 +153,19 @@ export async function readMemory(): Promise<HostResource> {
   return { total, used, free: available, usage: usagePercent(used, total) };
 }
 
+async function readStorage(storagePath: string): Promise<HostInfo["storage"]> {
+  try {
+    const stats = await statfs(storagePath);
+    const block = Number(stats.bsize);
+    const total = Number(stats.blocks) * block;
+    const free = Number(stats.bavail) * block;
+    const used = Math.max(0, total - free);
+    return { path: storagePath, total, used, free, usage: usagePercent(used, total) };
+  } catch {
+    return { path: storagePath, total: 0, used: 0, free: 0, usage: 0 };
+  }
+}
+
 export async function collectHostInfo(storagePath: string): Promise<HostInfo> {
   const app = readAppMeta();
   const cpus = os.cpus();
@@ -143,25 +174,11 @@ export async function collectHostInfo(storagePath: string): Promise<HostInfo> {
   const load1 = load[0] ?? 0;
   const load5 = load[1] ?? 0;
   const load15 = load[2] ?? 0;
-  const memory = await readMemory();
-  const usage = await sampleCpuUsage();
-  let storage: HostInfo["storage"] = {
-    path: storagePath,
-    total: 0,
-    used: 0,
-    free: 0,
-    usage: 0
-  };
-  try {
-    const stats = await statfs(storagePath);
-    const block = Number(stats.bsize);
-    const total = Number(stats.blocks) * block;
-    const free = Number(stats.bavail) * block;
-    const used = Math.max(0, total - free);
-    storage = { path: storagePath, total, used, free, usage: usagePercent(used, total) };
-  } catch {
-    // Keep empty storage when the mount cannot be read.
-  }
+  const [memory, usage, storage] = await Promise.all([
+    readMemory(),
+    sampleCpuUsage(),
+    readStorage(storagePath)
+  ]);
   return {
     app,
     node: process.version,
@@ -170,6 +187,7 @@ export async function collectHostInfo(storagePath: string): Promise<HostInfo> {
     arch: os.arch(),
     release: os.release(),
     uptimeSec: Math.round(os.uptime()),
+    sampledAt: Date.now(),
     cpu: {
       model: (cpus[0]?.model ?? "未知").replace(/\s+/g, " ").trim(),
       cores,
@@ -180,5 +198,192 @@ export async function collectHostInfo(storagePath: string): Promise<HostInfo> {
     },
     memory,
     storage
+  };
+}
+
+export type HostMetricsMonitorOptions = {
+  idleIntervalMs?: number;
+  activeIntervalMs?: number;
+  storageIntervalMs?: number;
+  historySize?: number;
+  readCpu?: () => Promise<CpuTimes>;
+  readMem?: () => Promise<HostResource>;
+  readDisk?: () => Promise<HostInfo["storage"]>;
+  now?: () => number;
+};
+
+export function createHostMetricsMonitor(
+  storagePath: string,
+  options: HostMetricsMonitorOptions = {}
+) {
+  const idleIntervalMs = options.idleIntervalMs ?? 5_000;
+  const activeIntervalMs = options.activeIntervalMs ?? 2_000;
+  const storageIntervalMs = options.storageIntervalMs ?? 30_000;
+  const historySize = options.historySize ?? 60;
+  const readCpu = options.readCpu ?? readHostCpuTimes;
+  const readMem = options.readMem ?? readMemory;
+  const readDisk = options.readDisk ?? (() => readStorage(storagePath));
+  const now = options.now ?? (() => Date.now());
+
+  const app = readAppMeta();
+  const cpus = os.cpus();
+  const cores = cpus.length || 1;
+  const cpuModel = (cpus[0]?.model ?? "未知").replace(/\s+/g, " ").trim();
+
+  let previousCpu: CpuTimes | null = null;
+  let cachedStorage: HostInfo["storage"] = {
+    path: storagePath,
+    total: 0,
+    used: 0,
+    free: 0,
+    usage: 0
+  };
+  let storageSampledAt = -Infinity;
+  let latest: HostInfo | null = null;
+  const history: HostMetricSample[] = [];
+  const listeners = new Set<(update: HostMetricsUpdate) => void>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let running = false;
+  let inFlight: Promise<HostInfo> | null = null;
+
+  const currentIntervalMs = () => (listeners.size > 0 ? activeIntervalMs : idleIntervalMs);
+
+  const scheduleNext = () => {
+    if (!running) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void tick().finally(() => scheduleNext());
+    }, currentIntervalMs());
+    timer.unref?.();
+  };
+
+  const tick = async (emit = true): Promise<HostInfo> => {
+    if (inFlight) return inFlight;
+    inFlight = (async () => {
+      const ts = now();
+      const shouldReadStorage = ts - storageSampledAt >= storageIntervalMs || !latest;
+      const [cpuTimes, memory, nextStorage] = await Promise.all([
+        readCpu(),
+        readMem(),
+        shouldReadStorage ? readDisk() : Promise.resolve(cachedStorage)
+      ]);
+      if (shouldReadStorage) {
+        cachedStorage = nextStorage;
+        storageSampledAt = ts;
+      }
+      const usage = previousCpu ? cpuUsageFromTimes(previousCpu, cpuTimes) : 0;
+      const hadPrevious = previousCpu !== null;
+      previousCpu = cpuTimes;
+      const load = os.loadavg();
+      const load1 = Number((load[0] ?? 0).toFixed(2));
+      const load5 = Number((load[1] ?? 0).toFixed(2));
+      const load15 = Number((load[2] ?? 0).toFixed(2));
+      const sample: HostMetricSample = {
+        at: ts,
+        cpu: usage,
+        memory: memory.usage,
+        storage: cachedStorage.usage,
+        load1
+      };
+      // Only push into history once we have a real CPU delta (or after initial baseline)
+      if (hadPrevious || history.length === 0) {
+        if (!hadPrevious && history.length === 0) {
+          history.push(sample);
+        } else {
+          if (history.length === 1 && history[0]!.cpu === 0 && ts - history[0]!.at < 3000) {
+            history[0] = sample;
+          } else {
+            history.push(sample);
+            if (history.length > historySize) history.shift();
+          }
+        }
+      }
+      const cpu: HostInfo["cpu"] = {
+        model: cpuModel,
+        cores,
+        load1,
+        load5,
+        load15,
+        usage
+      };
+      const uptimeSec = Math.round(os.uptime());
+      latest = {
+        app,
+        node: process.version,
+        hostname: os.hostname(),
+        platform: os.platform(),
+        arch: os.arch(),
+        release: os.release(),
+        uptimeSec,
+        sampledAt: ts,
+        cpu,
+        memory,
+        storage: cachedStorage,
+        history: [...history]
+      };
+      if (emit && listeners.size > 0) {
+        const update: HostMetricsUpdate = {
+          sample,
+          uptimeSec,
+          cpu,
+          memory,
+          storage: cachedStorage
+        };
+        for (const listener of listeners) {
+          try {
+            listener(update);
+          } catch {
+            // Isolate faulty subscribers
+          }
+        }
+      }
+      return latest;
+    })().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  };
+
+  return {
+    start() {
+      if (running) return;
+      running = true;
+      void tick(false).finally(() => scheduleNext());
+    },
+    stop() {
+      running = false;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      listeners.clear();
+    },
+    tick,
+    async getHostInfo(): Promise<HostInfo> {
+      if (latest) return { ...latest, history: [...history] };
+      return tick(false);
+    },
+    subscribe(listener: (update: HostMetricsUpdate) => void) {
+      const wasEmpty = listeners.size === 0;
+      listeners.add(listener);
+      if (running && wasEmpty) {
+        // Accelerate cadence immediately when the first live viewer connects
+        scheduleNext();
+      }
+      return () => {
+        listeners.delete(listener);
+        if (running && listeners.size === 0) {
+          // Relax back to low-frequency background cadence when no live viewers remain
+          scheduleNext();
+        }
+      };
+    },
+    get subscriberCount() {
+      return listeners.size;
+    },
+    get history() {
+      return [...history];
+    }
   };
 }

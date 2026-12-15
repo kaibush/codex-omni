@@ -93,7 +93,7 @@ import { backfillSessionRolloutTools } from "./session-rollout.js";
 import { clearThreadGoal, readThreadGoal } from "./thread-goal.js";
 import { isCodexThreadId, purgeProviderThreads } from "./provider-thread-cleanup.js";
 import { searchWorkspace } from "./workspace-search.js";
-import { collectHostInfo } from "./host-info.js";
+import { createHostMetricsMonitor } from "./host-info.js";
 import { codexAgentModels, collectCodexRuntimeInfo } from "./codex-runtime-info.js";
 import { UpdateCheckService } from "./update-check.js";
 import { resolveStaticDir } from "./static-dir.js";
@@ -204,6 +204,7 @@ const runs = new RunManager(store, runtimeRoot);
 const terminals = new TerminalManager();
 const terminalChats = new TerminalChatManager(store);
 const updateCheck = new UpdateCheckService();
+const hostMetrics = createHostMetricsMonitor(path.dirname(dataPath));
 runs.reconcileStartup();
 terminalChats.restore();
 const stopScheduledJobs =
@@ -714,7 +715,7 @@ app.get("/api/runtime", { preHandler: auth }, async () => ({
   clientsRoot: path.join(runtimeRoot, "clients"),
   clients: CLIENTS,
   defaultClaudeHome: clientRuntimeHome("claude-code", runtimeRoot),
-  host: await collectHostInfo(path.dirname(dataPath)),
+  host: await hostMetrics.getHostInfo(),
   claude: claudeRuntimeInfo(),
   codex: await collectCodexRuntimeInfo()
 }));
@@ -2525,6 +2526,14 @@ app.get("/api/terminal-sessions/:id/transcript", { preHandler: auth }, async (re
   return { items: store.searchTerminalEvents(id, query.q, query.limit) };
 });
 app.get("/api/ws", { websocket: true, preValidation: auth }, (socket) => {
+  const unsubscribeHostMetrics = hostMetrics.subscribe((payload) => {
+    if (socket.readyState !== socket.OPEN) return;
+    try {
+      socket.send(JSON.stringify({ type: "host.metrics", payload }));
+    } catch {
+      // Socket closed mid-send; close handler cleans up subscription.
+    }
+  });
   const sendError = (error: unknown, clientId?: string, sessionId?: string) => {
     if (socket.readyState !== socket.OPEN) return;
     socket.send(
@@ -2558,7 +2567,10 @@ app.get("/api/ws", { websocket: true, preValidation: auth }, (socket) => {
       sendError(error);
     }
   });
-  socket.on("close", () => runs.unsubscribeSocket(socket));
+  socket.on("close", () => {
+    unsubscribeHostMetrics();
+    runs.unsubscribeSocket(socket);
+  });
 });
 const terminalCommandSchema = z.discriminatedUnion("type", [
   z.object({
@@ -2651,6 +2663,7 @@ app.get("/api/terminal-chat/ws", { websocket: true, preValidation: auth }, (sock
 });
 app.addHook("onClose", async () => {
   stopScheduledJobs();
+  hostMetrics.stop();
   await updateCheck.stop();
   runs.shutdown();
   terminals.shutdown();
@@ -2675,6 +2688,7 @@ if (staticDir) {
 const host = process.env.CODEX_OMNI_HOST ?? "127.0.0.1";
 const port = Number(process.env.CODEX_OMNI_PORT ?? 8790);
 await app.listen({ host, port });
+hostMetrics.start();
 updateCheck.start();
 app.log.info(
   {

@@ -438,6 +438,14 @@ export type HostResource = {
   usage: number;
 };
 
+export type HostMetricSample = {
+  at: number;
+  cpu: number;
+  memory: number;
+  storage: number;
+  load1: number;
+};
+
 export type HostInfo = {
   app: { name: string; version: string };
   node: string;
@@ -446,6 +454,7 @@ export type HostInfo = {
   arch: string;
   release: string;
   uptimeSec: number;
+  sampledAt?: number | undefined;
   cpu: {
     model: string;
     cores: number;
@@ -456,6 +465,7 @@ export type HostInfo = {
   };
   memory: HostResource;
   storage: HostResource & { path: string };
+  history?: HostMetricSample[] | undefined;
 };
 
 export type CodexRuntimeInfo = {

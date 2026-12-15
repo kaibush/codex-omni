@@ -4,7 +4,9 @@ import {
   collectHostInfo,
   cpuUsageFromTimes,
   createCpuUsageSampler,
-  parseProcCpuTimes
+  createHostMetricsMonitor,
+  parseProcCpuTimes,
+  type HostMetricsUpdate
 } from "./host-info.js";
 
 describe("collectHostInfo", () => {
@@ -83,5 +85,67 @@ describe("CPU sampling window", () => {
     const sample = createCpuUsageSampler(read, async () => undefined);
     await expect(sample()).rejects.toThrow("read failed");
     expect(await sample()).toBe(80);
+  });
+});
+
+describe("createHostMetricsMonitor", () => {
+  it("computes zero-wait CPU deltas, caches disk reads, caps history, and notifies subscribers", async () => {
+    let ts = 10_000;
+    const cpuReads = [
+      { idle: 100, total: 200 },
+      { idle: 140, total: 300 }, // delta idle=40, total=100 -> 60%
+      { idle: 210, total: 400 }, // delta idle=70, total=100 -> 30%
+      { idle: 230, total: 500 } // delta idle=20, total=100 -> 80%
+    ];
+    let cpuIdx = 0;
+    const readCpu = vi.fn(async () => cpuReads[Math.min(cpuIdx++, cpuReads.length - 1)]!);
+    const readMem = vi.fn(async () => ({
+      total: 1000,
+      used: 600,
+      free: 400,
+      usage: 60
+    }));
+    const readDisk = vi.fn(async () => ({
+      path: "/tmp",
+      total: 1000,
+      used: 500,
+      free: 500,
+      usage: 50
+    }));
+
+    const monitor = createHostMetricsMonitor("/tmp", {
+      historySize: 2,
+      storageIntervalMs: 30_000,
+      readCpu,
+      readMem,
+      readDisk,
+      now: () => ts
+    });
+
+    const received: HostMetricsUpdate[] = [];
+    const unsub = monitor.subscribe((update) => received.push(update));
+    expect(monitor.subscriberCount).toBe(1);
+
+    await monitor.tick();
+    ts += 2_000;
+    await monitor.tick();
+    ts += 2_000;
+    await monitor.tick();
+    ts += 31_000;
+    await monitor.tick();
+
+    // Disk only sampled on initial tick and after 30s interval
+    expect(readDisk).toHaveBeenCalledTimes(2);
+    expect(received.map((item) => item.cpu.usage)).toEqual([0, 60, 30, 80]);
+
+    const snapshot = await monitor.getHostInfo();
+    expect(snapshot.cpu.usage).toBe(80);
+    // History ring buffer capped at historySize = 2
+    expect(snapshot.history).toHaveLength(2);
+    expect(snapshot.history?.map((point) => point.cpu)).toEqual([30, 80]);
+
+    unsub();
+    expect(monitor.subscriberCount).toBe(0);
+    monitor.stop();
   });
 });
