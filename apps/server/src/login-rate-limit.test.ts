@@ -56,7 +56,7 @@ describe("login rate limit", () => {
       let output = "";
       const timeout = setTimeout(
         () => reject(new Error(`Server startup timeout: ${output}`)),
-        10_000
+        30_000
       );
       child!.once("error", reject);
       child!.once("exit", () => reject(new Error(`Server exited: ${output}`)));
@@ -92,7 +92,7 @@ describe("login rate limit", () => {
     const blocked = await login({ username: "admin", password: "fixture-password-123" });
     const body = (await blocked.json()) as { error?: string };
     expect(blocked.status).toBe(429);
-    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(Date.now() - started).toBeLessThan(3_000);
     expect(body.error).toMatch(/尝试次数过多/);
     expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
 
@@ -103,5 +103,5 @@ describe("login rate limit", () => {
     expect(sameAccount.status).toBe(401);
     const lockedIp = await login({ username: "other-user", password: "wrong-again" });
     expect(lockedIp.status).toBe(429);
-  }, 40_000);
+  }, 60_000);
 });

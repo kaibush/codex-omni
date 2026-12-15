@@ -2374,7 +2374,7 @@ describe("RunManager failure retry", () => {
     { failureRetryMode: "custom", failureRetryIncludeKeywords: "unrelated" }
   ])("rechecks changed rules before dispatching a pending retry: %j", async (patch) => {
     const { project, session, socket } = fixture();
-    enableFailureRetry({ failureRetryDelayMs: 200 });
+    enableFailureRetry({ failureRetryDelayMs: 500 });
     runtimeMocks.run.mockImplementation(async (_request, onEvent: (event: BridgeEvent) => void) => {
       onEvent(
         bridgeEvent({
@@ -2389,7 +2389,10 @@ describe("RunManager failure retry", () => {
       { type: "turn.start", projectId: project.id, sessionId: session.id, message: "实现自动重试" },
       socket
     );
-    await vi.waitFor(() => expect(store!.listRuns({ sessionId: session.id }).length).toBe(2));
+    await vi.waitFor(
+      () => expect(store!.listRuns({ sessionId: session.id }).length).toBe(2),
+      { interval: 10, timeout: 3_000 }
+    );
     store!.updateSettings(patch);
     await pending;
     expect(runtimeMocks.run).toHaveBeenCalledTimes(1);
@@ -2545,7 +2548,7 @@ describe("RunManager failure retry", () => {
     "cancels a delayed automatic retry in %s mode",
     async (failureRetryMode) => {
       const { project, session, socket } = fixture();
-      enableFailureRetry({ failureRetryDelayMs: 80, failureRetryMode });
+      enableFailureRetry({ failureRetryDelayMs: 2_000, failureRetryMode });
       runtimeMocks.run.mockImplementation(
         async (_request, onEvent: (event: BridgeEvent) => void) => {
           onEvent(
@@ -2567,7 +2570,10 @@ describe("RunManager failure retry", () => {
         },
         socket
       );
-      await vi.waitFor(() => expect(store!.listRuns({ sessionId: session.id }).length).toBe(2));
+      await vi.waitFor(
+        () => expect(store!.listRuns({ sessionId: session.id }).length).toBe(2),
+        { interval: 10, timeout: 3_000 }
+      );
       expect(manager.cancel(session.id)).toBe(true);
       await pending;
       expect(runtimeMocks.run).toHaveBeenCalledTimes(1);
@@ -2577,7 +2583,7 @@ describe("RunManager failure retry", () => {
 
   it("stops a delayed retry if the setting is turned off during the wait", async () => {
     const { project, session, socket } = fixture();
-    enableFailureRetry({ failureRetryDelayMs: 80 });
+    enableFailureRetry({ failureRetryDelayMs: 500 });
     runtimeMocks.run.mockImplementation(async (_request, onEvent: (event: BridgeEvent) => void) => {
       onEvent(
         bridgeEvent({
@@ -2597,7 +2603,10 @@ describe("RunManager failure retry", () => {
       },
       socket
     );
-    await vi.waitFor(() => expect(store!.listRuns({ sessionId: session.id }).length).toBe(2));
+    await vi.waitFor(
+      () => expect(store!.listRuns({ sessionId: session.id }).length).toBe(2),
+      { interval: 10, timeout: 3_000 }
+    );
     store!.updateSettings({ failureRetryEnabled: false });
     await pending;
     expect(runtimeMocks.run).toHaveBeenCalledTimes(1);

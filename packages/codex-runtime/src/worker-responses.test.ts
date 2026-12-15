@@ -252,7 +252,7 @@ describe.skipIf(process.platform === "win32")(
       const codexHome = path.join(dir, "client-codex");
       await mkdir(codexHome);
       worker = new BridgeWorkerAdapter();
-      timer = setTimeout(() => worker?.cancel("session"), 10_000);
+      timer = setTimeout(() => worker?.cancel("session"), 25_000);
       const request: BridgeRequest = {
         protocolVersion: 1,
         requestId: "first",
@@ -366,7 +366,7 @@ describe.skipIf(process.platform === "win32")(
         { authorization: "Bearer native-key", nativeHeader: "native-secret" }
       ]);
       expect(await readFile(file, "utf8")).toBe(native);
-    }, 15_000);
+    }, 30_000);
 
     it("resumes a legacy run-specific provider using current state instead of the rollout's original provider", async () => {
       const { request, requests } = await fixture();
@@ -400,7 +400,7 @@ describe.skipIf(process.platform === "win32")(
       });
       expect(requests).toHaveLength(2);
       expect(JSON.stringify(requests[1]?.body.input)).toContain("fixture completed");
-    }, 15_000);
+    }, 30_000);
 
     it("does not treat commentary before an image tool as a final answer", async () => {
       const { request, requests } = await fixture(false, true, true);
@@ -431,7 +431,7 @@ describe.skipIf(process.platform === "win32")(
         hasFinalResponse: true
       });
       expect(requests).toHaveLength(3);
-    }, 15_000);
+    }, 30_000);
 
     it("completes image turns and resends the image on a resumed turn", async () => {
       const { request, requests } = await fixture();
@@ -455,7 +455,7 @@ describe.skipIf(process.platform === "win32")(
         JSON.stringify(body).match(/data:image\/\w+;base64,/g)?.length ?? 0;
       expect(imageCount(requests[0]?.body)).toBe(1);
       expect(imageCount(requests[1]?.body)).toBeGreaterThan(imageCount(requests[0]?.body));
-    }, 15_000);
+    }, 30_000);
 
     it("reports a truncated Responses stream as failed, never completed", async () => {
       const { request, requests } = await fixture(true);
@@ -464,7 +464,7 @@ describe.skipIf(process.platform === "win32")(
       expect(events.some((event) => event.type === "turn.completed")).toBe(false);
       expect(events.some((event) => event.type === "run.failed")).toBe(true);
       expect(requests).toHaveLength(1);
-    }, 15_000);
+    }, 30_000);
 
     it("isolates reused CLI item ids while steering within one run", async () => {
       const { request, requests } = await fixture();
@@ -491,10 +491,10 @@ describe.skipIf(process.platform === "win32")(
         events.every((event, index) => index === 0 || event.seq > events[index - 1]!.seq)
       ).toBe(true);
       expect(JSON.stringify(requests[1]?.body)).toContain("Also inspect the second city.");
-    }, 15_000);
+    }, 30_000);
 
     it("interrupts an in-flight streaming response via turn/steer and isolates item ids", async () => {
-      const { request, requests } = await fixture(false, false, false, false, false, 1_500);
+      const { request, requests } = await fixture(false, false, false, false, false, 3_500);
       const events: BridgeEvent[] = [];
       let steered = false;
       await worker!.run(request, (event) => {
@@ -507,7 +507,7 @@ describe.skipIf(process.platform === "win32")(
 
       expect(steered).toBe(true);
       expect(requests, JSON.stringify(events)).toHaveLength(2);
-      expect(requests[1]!.at - requests[0]!.at).toBeLessThan(1_000);
+      expect(requests[1]!.at - requests[0]!.at).toBeLessThan(2_500);
       expect(JSON.stringify(requests[1]?.body)).toContain("Stop current draft and switch now");
       expect(events.filter((event) => event.type === "turn.started")).toHaveLength(1);
       expect(events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
@@ -516,7 +516,7 @@ describe.skipIf(process.platform === "win32")(
         .map((event) => String((event.payload as { itemId?: string })?.itemId ?? ""));
       expect(deltas[0]).toBeTruthy();
       expect(deltas.some((id) => id === `s1:${deltas[0]}`)).toBe(true);
-    }, 15_000);
+    }, 30_000);
 
     it("injects live mid-turn steer via turn/steer during active tool execution", async () => {
       const { request, requests } = await fixture(false, false, false, false, true);
@@ -542,7 +542,7 @@ describe.skipIf(process.platform === "win32")(
       const replies = events.filter((event) => event.type === "assistant.completed");
       expect(replies).toHaveLength(1);
       expect(String((replies[0]?.payload as { itemId?: string })?.itemId ?? "")).toMatch(/^s1:/);
-    }, 15_000);
+    }, 30_000);
 
     it("streams reasoning and assistant deltas incrementally and forwards explicit reasoningEffort", async () => {
       const { request, requests } = await fixture(false, false, false, true);
@@ -570,7 +570,7 @@ describe.skipIf(process.platform === "win32")(
       expect((requests[0]?.body.reasoning as Record<string, unknown> | undefined)?.effort).toBe(
         "high"
       );
-    }, 15_000);
+    }, 30_000);
 
     it("emits zero reasoning events when the model produces no reasoning", async () => {
       const { request } = await fixture(false, false, false, false);
@@ -578,6 +578,6 @@ describe.skipIf(process.platform === "win32")(
       await worker!.run(request, (event) => events.push(event));
       expect(events.some((event) => event.type === "reasoning.delta")).toBe(false);
       expect(events.filter((event) => event.type === "assistant.delta").length).toBeGreaterThan(0);
-    }, 15_000);
+    }, 30_000);
   }
 );

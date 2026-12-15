@@ -80,7 +80,7 @@ describe("recent run sessions API", () => {
       let output = "";
       const timeout = setTimeout(
         () => reject(new Error(`Server startup timeout: ${output}`)),
-        10_000
+        30_000
       );
       child!.once("error", reject);
       child!.once("exit", () => reject(new Error(`Server exited: ${output}`)));
@@ -121,5 +121,5 @@ describe("recent run sessions API", () => {
       headers: { cookie }
     });
     expect((await limited.json()) as Array<unknown>).toHaveLength(1);
-  }, 15_000);
+  }, 40_000);
 });

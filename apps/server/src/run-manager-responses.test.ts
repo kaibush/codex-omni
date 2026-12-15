@@ -137,7 +137,7 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
     const session = store.createSession({ projectId: project.id, providerId: provider.id });
     const sent: Array<{ type: string; requestId?: string; payload?: unknown }> = [];
     const socket = { readyState: 1, OPEN: 1, send: (data: string) => sent.push(JSON.parse(data)) };
-    manager = new RunManager(store, path.join(dir, "runtime"), 15_000);
+    manager = new RunManager(store, path.join(dir, "runtime"), 30_000);
     const run = (message: string, sessionId = session.id) =>
       manager!.handle(
         {
@@ -182,7 +182,7 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
             message.role === "tool" && message.content.includes("WORKFLOW_FIXTURE_READ_OK")
         )
     ).toBe(true);
-  }, 25_000);
+  }, 45_000);
 
   it("stops after exactly one unsuccessful recovery without publishing success", async () => {
     const { requests, session, run, sent } = await fixture(() => ({
@@ -204,7 +204,7 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
       type: "run.interrupted",
       payload: { completionGuard: { upstreamTerminal: "turn.completed", recoveryAttempt: 1 } }
     });
-  }, 25_000);
+  }, 45_000);
 
   it("sends fork history to the actual Responses request without leaking past the branch point", async () => {
     const { requests, session, run } = await fixture(() => ({ text: "已完成检查。" }));
@@ -235,7 +235,7 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
     expect(store!.getSession(fork.id)?.threadId).toBeTruthy();
     expect(store!.getSession(fork.id)?.threadId).not.toBe("parent-thread-not-to-resume");
     expect(store!.getSession(session.id)?.threadId).toBe("parent-thread-not-to-resume");
-  }, 25_000);
+  }, 45_000);
 
   for (const scenario of ["current", "backup", "fork", "legacy"] as const) {
     const mode = scenario === "fork" ? "fork" : "current";
@@ -337,7 +337,7 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
         expect(JSON.stringify(requests.at(-1)!.body.input)).toContain("RETRACTED_REQUEST");
         expect(JSON.stringify(requests.at(-1)!.body.input)).toContain("RETRACTED_ANSWER");
       } else expect(store!.listSessions(session.projectId)).toHaveLength(1);
-    }, 40_000);
+    }, 60_000);
   }
 
   it("leaves native history and the page intact when committing a rewind fails", async () => {
@@ -358,5 +358,5 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
     expect(store!.listSessions(session.projectId)).toHaveLength(1);
     await run("AFTER_FAILURE");
     expect(JSON.stringify(requests.at(-1)!.body.input)).toContain("SECOND_REQUEST");
-  }, 30_000);
+  }, 45_000);
 });

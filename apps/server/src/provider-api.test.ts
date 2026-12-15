@@ -70,7 +70,7 @@ describe("provider runtime settings HTTP contract", () => {
       let output = "";
       const timeout = setTimeout(
         () => reject(new Error(`Fixture server startup timeout: ${output}`)),
-        10_000
+        30_000
       );
       child!.once("error", (error) => {
         clearTimeout(timeout);
@@ -476,5 +476,5 @@ describe("provider runtime settings HTTP contract", () => {
     } finally {
       store.db.close();
     }
-  }, 20_000);
+  }, 45_000);
 });

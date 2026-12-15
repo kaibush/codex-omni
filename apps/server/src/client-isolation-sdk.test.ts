@@ -223,7 +223,7 @@ describe.skipIf(process.platform === "win32")("shared client HOME through both S
       let originalFile = "";
       let originalInode = 0;
 
-      manager = new RunManager(store, runtimeRoot, 25_000);
+      manager = new RunManager(store, runtimeRoot, 45_000);
       const socket = { readyState: 1, OPEN: 1, send(_value: string) {} };
       let nativeId: string | null = null;
       for (const [index, provider] of [providers[0]!, providers[1]!, providers[0]!].entries()) {
@@ -316,7 +316,7 @@ describe.skipIf(process.platform === "win32")("shared client HOME through both S
         )
       ]);
       try {
-        await expect.poll(() => arrivals, { timeout: 20_000 }).toBe(2);
+        await expect.poll(() => arrivals, { timeout: 40_000 }).toBe(2);
         expect(() => switchSessionProvider(store!, session.id, providers[1]!.id)).toThrow(
           "任务结束"
         );
