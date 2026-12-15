@@ -384,11 +384,17 @@ export async function runCodexAppServerSession(
     });
   };
 
-  const agents = createAgentThreads(callRpc, (payload) => {
-    controls.send(envelope("tool.output", payload));
-  });
+  const agents = createAgentThreads(
+    callRpc,
+    (payload) => {
+      controls.send(envelope("tool.output", payload));
+    },
+    (payload) => {
+      controls.send(envelope("subagent.delta", payload));
+    }
+  );
   controls.onStopTask?.(agents.stop);
-  const agentTimer = setInterval(agents.poll, 1500);
+  const agentTimer = setInterval(agents.poll, 800);
   agentTimer.unref();
 
   const failPending = (reason: Error) => {
@@ -774,7 +780,8 @@ export async function runCodexAppServerSession(
   const handleNotification = (method: string, params: RecordValue) => {
     const threadId = asString(params.threadId) || asString(asRecord(params.thread)?.id);
     if (threadId && activeThreadId && threadId !== activeThreadId) {
-      // Ignore sub-agent thread streams so they do not pollute the primary timeline.
+      // Route sub-agent thread deltas to dedicated subagent.delta stream without polluting the primary timeline.
+      agents.handleNotification(method, params, activeThreadId);
       return;
     }
 

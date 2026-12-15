@@ -100,6 +100,10 @@ export function ProviderDialog({
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [cardTestResults, setCardTestResults] = useState<
+    Record<string, { ok: boolean; text: string }>
+  >({});
   const [error, setError] = useState("");
   const [envDraft, setEnvDraft] = useState("");
   const [showSecrets, setShowSecrets] = useState(false);
@@ -125,6 +129,8 @@ export function ProviderDialog({
       setFormOpen(false);
       setEditing(empty);
       setProviderQuery("");
+      setTestingId(null);
+      setCardTestResults({});
     }
   }, [open, initialClient]);
   const isClaude = editing.kind === "claude-code";
@@ -344,19 +350,22 @@ export function ProviderDialog({
             <X className="size-4" />
           </DialogClose>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <div className="mr-auto flex gap-1 rounded-lg border p-1" aria-label="供应商客户端">
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            className="grid grid-cols-2 gap-1 rounded-lg border p-1 sm:inline-flex"
+            aria-label="供应商客户端"
+          >
             {CLIENTS.map((client) => (
               <button
                 key={client.id}
                 type="button"
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm ${clientFilter === client.id ? "bg-accent font-medium" : "text-muted-foreground hover:bg-muted"}`}
+                className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm whitespace-nowrap sm:h-8 sm:min-h-0 sm:px-3 ${clientFilter === client.id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-muted"}`}
                 aria-pressed={clientFilter === client.id}
                 onClick={() => setClientFilter(client.id)}
               >
-                <ClientIcon client={client.id} />
-                {client.name}
-                <span className="text-xs text-muted-foreground">
+                <ClientIcon client={client.id} className="size-4 shrink-0" />
+                <span>{client.name}</span>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">
                   {providers.filter((provider) => clientType(provider.kind) === client.id).length}
                 </span>
               </button>
@@ -373,16 +382,21 @@ export function ProviderDialog({
               if (file) void importProvider(file);
             }}
           />
-          <Button
-            variant="outline"
-            className="h-8 flex-1 rounded-lg sm:flex-none"
-            onClick={() => importRef.current?.click()}
-          >
-            <FileUp className="size-4" /> 导入
-          </Button>
-          <Button className="h-8 flex-1 rounded-lg sm:flex-none" onClick={() => begin()}>
-            <Plus className="size-4" /> 新增供应商
-          </Button>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <Button
+              variant="outline"
+              className="h-9 rounded-lg whitespace-nowrap sm:h-8"
+              onClick={() => importRef.current?.click()}
+            >
+              <FileUp className="size-4 shrink-0" /> 导入
+            </Button>
+            <Button
+              className="h-9 rounded-lg whitespace-nowrap sm:h-8"
+              onClick={() => begin()}
+            >
+              <Plus className="size-4 shrink-0" /> 新增供应商
+            </Button>
+          </div>
         </div>
         <div className="relative shrink-0">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -391,7 +405,7 @@ export function ProviderDialog({
             onChange={(event) => setProviderQuery(event.target.value)}
             placeholder="搜索供应商名称、模型或地址"
             aria-label="搜索供应商"
-            className="pr-8 pl-8"
+            className="h-10 pr-8 pl-8 sm:h-9"
           />
           {providerQuery ? (
             <button
@@ -404,60 +418,74 @@ export function ProviderDialog({
             </button>
           ) : null}
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
+        <div className="no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain">
           {visibleProviders.map((provider) => {
             const mode = homeModeLabel[provider.homeMode ?? "managed"];
             const envCount = Object.keys(provider.messageEnvVars ?? {}).length;
+            const testing = testingId === provider.id;
+            const cardResult = cardTestResults[provider.id];
             return (
-              <article key={provider.id} className="rounded-lg border p-3">
+              <article key={provider.id} className="shrink-0 rounded-xl border border-border/80 bg-card p-3">
                 <button
                   type="button"
                   className="block w-full min-w-0 text-left"
                   onClick={() => onSelect(provider.id)}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <ClientIcon client={clientType(provider.kind)} />
-                    <span className="line-clamp-2 min-w-0 flex-1 break-all text-sm font-medium">
+                    <ClientIcon client={clientType(provider.kind)} className="size-4 shrink-0" />
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-sm leading-snug font-medium text-foreground">
                       {provider.name}
                     </span>
                     {provider.isDefault ? (
-                      <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-lg bg-muted px-1.5 text-[11px] text-muted-foreground">
-                        <Star className="size-3 fill-amber-400 text-amber-400" />
+                      <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-muted px-2 text-[11px] whitespace-nowrap text-muted-foreground">
+                        <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />
                         默认
                       </span>
                     ) : null}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-muted-foreground">
+                  <span className="mt-1.5 block truncate text-xs leading-relaxed text-muted-foreground">
                     {clientName(provider.kind)} · {provider.model || "客户端默认"} ·{" "}
                     {provider.baseUrl || "本地登录"}
                   </span>
                   {provider.runtimeHome ? (
                     <span
-                      className="mt-1 block truncate font-mono text-[11px] text-muted-foreground"
+                      className="mt-0.5 block truncate font-mono text-[11px] leading-relaxed text-muted-foreground"
                       title={provider.runtimeHome}
                     >
                       {provider.runtimeHome}
                     </span>
                   ) : null}
-                  <span className="mt-1 block text-[11px] text-muted-foreground">
+                  <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
                     {mode} · 环境变量 {envCount} 项
                   </span>
                 </button>
-                <div className="mt-2 grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:justify-end">
+                {cardResult ? (
+                  <p
+                    role="status"
+                    className={`mt-2 rounded-lg border px-2.5 py-1.5 text-xs leading-relaxed break-words ${
+                      cardResult.ok
+                        ? "border-border/75 bg-muted/55 text-foreground"
+                        : "border-destructive/30 bg-destructive/8 text-destructive"
+                    }`}
+                  >
+                    {cardResult.text}
+                  </p>
+                ) : null}
+                <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:justify-end">
                   {!provider.isDefault ? (
                     <Button
                       type="button"
                       variant="outline"
-                      className="h-8 w-full rounded-lg px-2 text-xs sm:w-auto"
+                      className="h-9 w-full rounded-lg px-2 text-xs whitespace-nowrap sm:h-8 sm:w-auto"
                       onClick={() => onSave({ ...provider, isDefault: true })}
                     >
-                      <Star className="size-3.5" /> 默认
+                      <Star className="size-3.5 shrink-0" /> 默认
                     </Button>
                   ) : null}
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-8 w-full rounded-lg px-2 text-xs sm:w-auto"
+                    className="h-9 w-full rounded-lg px-2 text-xs whitespace-nowrap sm:h-8 sm:w-auto"
                     onClick={async () => {
                       try {
                         await api(`/api/providers/${provider.id}/clone`, { method: "POST" });
@@ -468,21 +496,23 @@ export function ProviderDialog({
                       }
                     }}
                   >
-                    <Copy className="size-3.5" /> 复制
+                    <Copy className="size-3.5 shrink-0" /> 复制
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-8 w-full rounded-lg px-2 text-xs sm:w-auto"
+                    className="h-9 w-full rounded-lg px-2 text-xs whitespace-nowrap sm:h-8 sm:w-auto"
                     onClick={() => void exportProvider(provider.id, provider.name)}
                   >
-                    <Download className="size-3.5" /> 导出
+                    <Download className="size-3.5 shrink-0" /> 导出
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-8 w-full rounded-lg px-2 text-xs sm:w-auto"
+                    disabled={testing}
+                    className="h-9 w-full rounded-lg px-2 text-xs whitespace-nowrap sm:h-8 sm:w-auto"
                     onClick={async () => {
+                      setTestingId(provider.id);
                       try {
                         const result = await api<{
                           ok: boolean;
@@ -490,31 +520,42 @@ export function ProviderDialog({
                           models: string[];
                           error?: string;
                         }>(`/api/providers/${provider.id}/test`, { method: "POST" });
-                        toast[result.ok ? "success" : "error"](
-                          result.ok
-                            ? `连接成功 · ${result.durationMs}ms · 获取 ${result.models.length} 个模型`
-                            : `连接失败 · ${result.error || "上游没有返回模型"}`
-                        );
+                        const message = result.ok
+                          ? `连接成功 · ${result.durationMs}ms · 获取 ${result.models.length} 个模型`
+                          : `连接失败 · ${result.error || "上游没有返回模型"}`;
+                        setCardTestResults((current) => ({
+                          ...current,
+                          [provider.id]: { ok: result.ok, text: message }
+                        }));
+                        toast[result.ok ? "success" : "error"](message);
                         if (result.models.length) await onRefresh?.();
                       } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "测试失败");
+                        const message = error instanceof Error ? error.message : "测试失败";
+                        setCardTestResults((current) => ({
+                          ...current,
+                          [provider.id]: { ok: false, text: `测试失败 · ${message}` }
+                        }));
+                        toast.error(message);
+                      } finally {
+                        setTestingId((current) => (current === provider.id ? null : current));
                       }
                     }}
                   >
-                    <RefreshCw className="size-3.5" /> 测试
+                    <RefreshCw className={`size-3.5 shrink-0 ${testing ? "animate-spin" : ""}`} />
+                    {testing ? "测试中" : "测试"}
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-8 w-full rounded-lg px-2 text-xs sm:w-auto"
+                    className="h-9 w-full rounded-lg px-2 text-xs whitespace-nowrap sm:h-8 sm:w-auto"
                     onClick={() => begin(provider)}
                   >
-                    <Pencil className="size-3.5" /> 编辑
+                    <Pencil className="size-3.5 shrink-0" /> 编辑
                   </Button>
                   <Button
                     type="button"
                     variant="destructive"
-                    className="h-8 w-full rounded-lg px-2 text-xs sm:w-auto"
+                    className="h-9 w-full rounded-lg px-2 text-xs whitespace-nowrap sm:h-8 sm:w-auto"
                     disabled={deletingId === provider.id}
                     onClick={async () => {
                       if (!confirm(`删除 Provider「${provider.name}」？`)) return;
@@ -530,7 +571,7 @@ export function ProviderDialog({
                       }
                     }}
                   >
-                    <Trash2 className="size-3.5" /> 删除
+                    <Trash2 className="size-3.5 shrink-0" /> 删除
                   </Button>
                 </div>
               </article>
@@ -568,7 +609,7 @@ export function ProviderDialog({
             </DialogClose>
           </div>
           <form
-            className="provider-form grid min-h-0 min-w-0 max-w-full flex-1 gap-3 overflow-y-auto overscroll-contain sm:grid-cols-2"
+            className="provider-form no-scrollbar min-h-0 min-w-0 max-w-full flex-1 space-y-3 overflow-y-auto overscroll-contain sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
@@ -582,7 +623,7 @@ export function ProviderDialog({
                   className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
                 />
                 <select
-                  className="field field-client-select h-8 rounded-lg"
+                  className="field field-client-select rounded-lg sm:h-8"
                   value={editing.kind}
                   disabled={Boolean(editing.id)}
                   onChange={(event) => {

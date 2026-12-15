@@ -1649,6 +1649,10 @@ export class RunManager {
         completionEvent = event;
         return;
       }
+      if (event.type === "subagent.delta") {
+        this.broadcast(session.id, event);
+        return;
+      }
       const payload = (event.payload ?? {}) as Record<string, any>;
       if (event.type === "tool.output" && eventToolName(payload) === "context_compacted") {
         compactedThisTurn = true;

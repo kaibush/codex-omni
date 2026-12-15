@@ -274,4 +274,71 @@ describe("AgentTeam", () => {
     expect(host.textContent).toContain("发送并唤醒");
     expect(host.querySelector('textarea[aria-label="追加指令"]')).not.toBeNull();
   });
+
+  it("renders live streaming thinking, command output, and reply in subagent detail view", async () => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    const liveAgent: AgentEntry = {
+      id: "kepler-live",
+      runId: "run-5678",
+      name: "Kepler",
+      model: "grok-4.7",
+      prompt: "检查并汇总",
+      parentId: "",
+      startedAt: Date.now() - 12_000,
+      updatedAt: Date.now(),
+      controllable: true,
+      status: "running",
+      logs: []
+    };
+
+    act(() => {
+      root!.render(
+        <QueryClientProvider client={qc!}>
+          <TooltipProvider>
+            <AgentTeamPanel
+              agents={[liveAgent]}
+              liveStreams={{
+                "kepler-live": {
+                  reasoning: "先检查页面结构",
+                  reasoningStreaming: true,
+                  message: "正在输出实时回复片段",
+                  messageStreaming: true,
+                  command: "ls -la",
+                  commandOutput: "pelican-bike.html",
+                  commandStreaming: true,
+                  updatedAt: Date.now()
+                }
+              }}
+              sessionId="sess-1"
+              providerId="prov-1"
+              providerName="工作台演示"
+              client="codex"
+              models={["grok-4.7"]}
+              mainModel="grok-4.7"
+              stale={false}
+              refresh={vi.fn()}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    const card = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Kepler")
+    );
+    await act(async () => {
+      card?.click();
+    });
+
+    expect(host.textContent).toContain("实时思考");
+    expect(host.textContent).toContain("先检查页面结构");
+    expect(host.textContent).toContain("实时命令输出");
+    expect(host.textContent).toContain("pelican-bike.html");
+    expect(host.textContent).toContain("实时回复");
+    expect(host.textContent).toContain("正在输出实时回复片段");
+  });
 });

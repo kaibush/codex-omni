@@ -103,6 +103,16 @@ select.field {
   padding-top: 0;
   padding-bottom: 0;
 }
+@media screen and (max-width: 767px) {
+  input.field,
+  select.field {
+    height: auto;
+    min-height: 2.5rem;
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+    line-height: 1.35;
+  }
+}
 textarea.field {
   min-height: 5rem;
   field-sizing: content;

@@ -1,4 +1,9 @@
-import { clientType, type AgentEntry, type ClientType } from "@codex-omni/protocol";
+import {
+  clientType,
+  type AgentEntry,
+  type ClientType,
+  type SubagentDeltaPayload
+} from "@codex-omni/protocol";
 import {
   LiveWorkbenchDesktopPanel,
   LiveWorkbenchOverlay,
@@ -15,7 +20,14 @@ import {
   type LiveWorkbenchMode,
   type LiveWorkbenchTab
 } from "./live-workbench";
-import { agentDirective, agentModelPreset, controlAgent, isAgentAlive } from "./agent-team";
+import {
+  agentDirective,
+  agentModelPreset,
+  applySubagentDelta,
+  controlAgent,
+  isAgentAlive,
+  type SubagentLiveStream
+} from "./agent-team";
 import {
   lazy,
   Suspense,
@@ -301,6 +313,7 @@ export function Workspace() {
   const [connection, setConnection] = useState<ConnectionState>("connecting");
   const [pageVisible, setPageVisible] = useState(() => document.visibilityState === "visible");
   const [runState, setRunState] = useState<RunState | null>(null);
+  const [subagentStreams, setSubagentStreams] = useState<Record<string, SubagentLiveStream>>({});
   const [reconnectNonce, setReconnectNonce] = useState(0);
   const [sendNotice, setSendNotice] = useState("");
   const [clearingGoal, setClearingGoal] = useState(false);
@@ -645,6 +658,10 @@ export function Workspace() {
     refetchInterval: runState?.status === "running" ? 2500 : false,
     retry: 1
   });
+  useEffect(() => {
+    setSubagentStreams({});
+  }, [sessionId]);
+
   const agents = agentQuery.data ?? [];
   useEffect(() => {
     if (
@@ -1150,6 +1167,22 @@ export function Workspace() {
         return;
       }
       if (event.sessionId !== sessionId) return;
+      if (event.type === "subagent.delta") {
+        const deltaPayload = (event.payload ?? {}) as SubagentDeltaPayload;
+        setSubagentStreams((current) => applySubagentDelta(current, deltaPayload));
+        if (deltaPayload.kind === "state" || deltaPayload.kind === "item_done") {
+          if (agentTimer === undefined) {
+            agentTimer = window.setTimeout(() => {
+              agentTimer = undefined;
+              void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] });
+            }, 350);
+          }
+        }
+        return;
+      }
+      if (["turn.completed", "run.failed", "run.interrupted"].includes(event.type)) {
+        setSubagentStreams({});
+      }
       const payload = (event.payload ?? {}) as Record<string, any>;
       if (
         agentTimer === undefined &&
@@ -3541,6 +3574,7 @@ export function Workspace() {
                         onOpenFile={requestOpenFile}
                         agentProps={{
                           agents,
+                          liveStreams: subagentStreams,
                           sessionId,
                           providerId,
                           providerName: selectedProvider?.name ?? "",
@@ -3585,6 +3619,7 @@ export function Workspace() {
                       onOpenFile={requestOpenFile}
                       agentProps={{
                         agents,
+                        liveStreams: subagentStreams,
                         sessionId,
                         providerId,
                         providerName: selectedProvider?.name ?? "",

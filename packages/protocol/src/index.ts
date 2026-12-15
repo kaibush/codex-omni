@@ -9,6 +9,17 @@ export * from "./clients.js";
 export * from "./codex-config.js";
 export * from "./failure-retry.js";
 
+export type SubagentDeltaPayload = {
+  agentThreadId: string;
+  kind: "reasoning" | "message" | "command" | "state" | "item_done";
+  itemId?: string | undefined;
+  delta?: string | undefined;
+  text?: string | undefined;
+  command?: string | undefined;
+  status?: string | undefined;
+  at?: number | undefined;
+};
+
 export type AgentEntry = {
   id: string;
   runId: string;
@@ -256,6 +267,7 @@ export const eventSchema = z.object({
     "assistant.completed",
     "tool.started",
     "tool.output",
+    "subagent.delta",
     "file.change",
     "approval.requested",
     "run.reconnecting",

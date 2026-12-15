@@ -1,5 +1,127 @@
-import type { AgentEntry } from "@codex-omni/protocol";
+import type { AgentEntry, SubagentDeltaPayload } from "@codex-omni/protocol";
 import { api } from "@/lib/api";
+
+export type SubagentLiveStream = {
+  reasoning: string;
+  reasoningStreaming: boolean;
+  message: string;
+  messageStreaming: boolean;
+  command: string;
+  commandOutput: string;
+  commandStreaming: boolean;
+  updatedAt: number;
+};
+
+export function applySubagentDelta(
+  current: Record<string, SubagentLiveStream>,
+  payload: SubagentDeltaPayload
+): Record<string, SubagentLiveStream> {
+  const id = payload.agentThreadId;
+  if (!id) return current;
+  const now = payload.at ?? Date.now();
+
+  if (payload.kind === "state") {
+    if (payload.status === "running") {
+      return {
+        ...current,
+        [id]: {
+          reasoning: "",
+          reasoningStreaming: false,
+          message: "",
+          messageStreaming: false,
+          command: "",
+          commandOutput: "",
+          commandStreaming: false,
+          updatedAt: now
+        }
+      };
+    }
+    if (["completed", "failed", "interrupted", "stopped"].includes(String(payload.status))) {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    }
+    return current;
+  }
+
+  const prev: SubagentLiveStream = current[id] ?? {
+    reasoning: "",
+    reasoningStreaming: false,
+    message: "",
+    messageStreaming: false,
+    command: "",
+    commandOutput: "",
+    commandStreaming: false,
+    updatedAt: now
+  };
+
+  if (payload.kind === "reasoning") {
+    const reasoning =
+      payload.text !== undefined
+        ? payload.text
+        : `${prev.reasoning}${payload.delta ?? ""}`.slice(-16000);
+    return {
+      ...current,
+      [id]: {
+        ...prev,
+        reasoning,
+        reasoningStreaming: true,
+        updatedAt: now
+      }
+    };
+  }
+
+  if (payload.kind === "message") {
+    const message =
+      payload.text !== undefined
+        ? payload.text
+        : `${prev.message}${payload.delta ?? ""}`.slice(-16000);
+    return {
+      ...current,
+      [id]: {
+        ...prev,
+        message,
+        messageStreaming: true,
+        reasoningStreaming: false,
+        updatedAt: now
+      }
+    };
+  }
+
+  if (payload.kind === "command") {
+    const command = payload.command !== undefined ? payload.command : prev.command;
+    const commandOutput =
+      payload.text !== undefined
+        ? payload.text
+        : `${prev.commandOutput}${payload.delta ?? ""}`.slice(-16000);
+    return {
+      ...current,
+      [id]: {
+        ...prev,
+        command,
+        commandOutput,
+        commandStreaming: true,
+        updatedAt: now
+      }
+    };
+  }
+
+  if (payload.kind === "item_done") {
+    return {
+      ...current,
+      [id]: {
+        ...prev,
+        reasoningStreaming: false,
+        messageStreaming: false,
+        commandStreaming: false,
+        updatedAt: now
+      }
+    };
+  }
+
+  return current;
+}
 
 export function agentModelKey(providerId: string) {
   return `codex-omni:subagent-model:${providerId}`;

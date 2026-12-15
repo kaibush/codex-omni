@@ -1,28 +1,31 @@
 import type { AgentEntry, ClientType } from "@codex-omni/protocol";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   AtSign,
+  Brain,
   Check,
   ChevronDown,
   ChevronRight,
-  Clock3,
   Copy,
   Cpu,
   LoaderCircle,
+  MessageSquareText,
   Network,
   RefreshCw,
   Sparkles,
   Square,
+  SquareTerminal,
   Terminal
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { BorderBeam } from "@/components/ui/motion-primitives";
 import {
   Sheet,
   SheetContent,
@@ -42,7 +45,8 @@ import {
   agentModelKey,
   agentModelPreset,
   controlAgent,
-  isAgentAlive
+  isAgentAlive,
+  type SubagentLiveStream
 } from "./agent-team";
 
 type ModelProps = {
@@ -232,6 +236,189 @@ function AgentStatusPill({ agent, now }: { agent: AgentEntry; now: number }) {
   );
 }
 
+function AgentLiveStreamCard({ stream }: { stream: SubagentLiveStream }) {
+  const outputRef = useRef<HTMLPreElement | null>(null);
+  const streaming = stream.reasoningStreaming || stream.messageStreaming || stream.commandStreaming;
+  const hasContent = Boolean(
+    stream.reasoning.trim() || stream.message.trim() || stream.command || stream.commandOutput.trim()
+  );
+
+  useEffect(() => {
+    const node = outputRef.current;
+    if (node && stream.commandStreaming) {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, [stream.commandOutput, stream.commandStreaming]);
+
+  if (!hasContent) return null;
+
+  return (
+    <section
+      aria-label="子代理实时流式输出"
+      className="relative overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70"
+    >
+      {streaming ? <BorderBeam active duration={5.5} /> : null}
+      {stream.reasoning.trim() ? (
+        <div className="px-3 py-2.5">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-foreground/85">
+              <Brain className="size-3.5 text-muted-foreground" />
+              <span>实时思考</span>
+            </span>
+            {stream.reasoningStreaming ? (
+              <span className="inline-flex items-center gap-1 font-mono text-[10px]">
+                <LoaderCircle className="size-2.5 animate-spin text-foreground" />
+                生成中
+              </span>
+            ) : null}
+          </div>
+          <div className="text-[12px] leading-relaxed text-foreground/85 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {stream.reasoning}
+            {stream.reasoningStreaming ? <span className="live-caret" aria-hidden="true" /> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {stream.command || stream.commandOutput.trim() ? (
+        <div className="px-3 py-2.5">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-foreground/85">
+              <SquareTerminal className="size-3.5 text-muted-foreground" />
+              <span>实时命令输出</span>
+            </span>
+            {stream.commandStreaming ? (
+              <span className="inline-flex items-center gap-1 font-mono text-[10px]">
+                <LoaderCircle className="size-2.5 animate-spin text-foreground" />
+                执行中
+              </span>
+            ) : null}
+          </div>
+          {stream.command ? (
+            <div className="mb-1.5 truncate font-mono text-[11px] text-muted-foreground">
+              $ {stream.command}
+            </div>
+          ) : null}
+          {stream.commandOutput.trim() ? (
+            <pre
+              ref={outputRef}
+              className="no-scrollbar max-h-44 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {stream.commandOutput}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
+
+      {stream.message.trim() ? (
+        <div className="px-3 py-2.5">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-foreground/85">
+              <MessageSquareText className="size-3.5 text-muted-foreground" />
+              <span>实时回复</span>
+            </span>
+            {stream.messageStreaming ? (
+              <span className="inline-flex items-center gap-1 font-mono text-[10px]">
+                <LoaderCircle className="size-2.5 animate-spin text-foreground" />
+                输出中
+              </span>
+            ) : null}
+          </div>
+          <div className="text-xs leading-relaxed text-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {stream.message}
+            {stream.messageStreaming ? <span className="live-caret" aria-hidden="true" /> : null}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function AgentTaskSummaryCard({
+  agent,
+  hasLogs,
+  onMentionAgent,
+  onCloseOverlay
+}: {
+  agent: AgentEntry;
+  hasLogs: boolean;
+  onMentionAgent?: ((mention: string) => void) | undefined;
+  onCloseOverlay?: (() => void) | undefined;
+}) {
+  const [promptOpen, setPromptOpen] = useState(!hasLogs);
+  const firstLine = (agent.prompt || "未提供任务描述").replace(/\s+/g, " ").trim();
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+          <Cpu className="size-3 shrink-0" />
+          <span className="truncate text-foreground/90">
+            运行模型 · {agent.model || "客户端未报告"}
+          </span>
+        </span>
+        {agent.controllable && onMentionAgent ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 rounded-full px-2 text-[11px] text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              onMentionAgent(`${agentMention(agent)} `);
+              onCloseOverlay?.();
+            }}
+          >
+            <AtSign className="size-3" />
+            在主对话 @TA
+          </Button>
+        ) : null}
+      </div>
+      <div>
+        <div className="flex items-center gap-1.5 px-3 py-2">
+          <button
+            type="button"
+            aria-expanded={promptOpen}
+            onClick={() => setPromptOpen((value) => !value)}
+            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+          >
+            <ChevronRight
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                promptOpen && "rotate-90"
+              )}
+            />
+            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">分配任务</span>
+            {!promptOpen ? (
+              <span className="min-w-0 flex-1 truncate text-[11.5px] text-foreground/75">
+                · {firstLine}
+              </span>
+            ) : null}
+          </button>
+          {agent.prompt ? (
+            <button
+              type="button"
+              onClick={() => {
+                void copyTextToClipboard(agent.prompt).then((ok) => {
+                  if (ok) toast.success("已复制任务描述");
+                });
+              }}
+              aria-label="复制任务描述"
+              title="复制任务描述"
+              className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Copy className="size-3" />
+            </button>
+          ) : null}
+        </div>
+        {promptOpen ? (
+          <p className="px-3 pb-2.5 pl-8 text-xs leading-relaxed text-foreground/85 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            {agent.prompt || "未提供任务描述"}
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 function AgentLogItem({ log }: { log: AgentEntry["logs"][number] }) {
   const defaultExpanded =
     log.status === "in_progress" ||
@@ -243,8 +430,14 @@ function AgentLogItem({ log }: { log: AgentEntry["logs"][number] }) {
 
   const isRunning = log.status === "in_progress";
   const isFailed = log.status === "failed";
-  const isReply =
-    log.title === "代理回复" || log.title === "任务结果" || log.title === "代理结果";
+  const isProse =
+    log.title === "代理回复" ||
+    log.title === "任务结果" ||
+    log.title === "代理结果" ||
+    log.title === "执行摘要" ||
+    log.title === "主代理发送" ||
+    log.title === "已提交主代理转发";
+  const preview = log.text ? log.text.replace(/\s+/g, " ").trim() : "";
 
   const copyOutput = () => {
     if (!log.text) return;
@@ -259,50 +452,13 @@ function AgentLogItem({ log }: { log: AgentEntry["logs"][number] }) {
   };
 
   return (
-    <li className="relative pl-5 pb-3 last:pb-0">
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute top-2.5 left-0 grid size-3.5 -translate-x-1/2 place-items-center rounded-full border bg-background",
-          isRunning
-            ? "border-emerald-500/60"
-            : isFailed
-              ? "border-destructive/60"
-              : isReply
-                ? "border-foreground/40"
-                : "border-border"
-        )}
-      >
-        <span
-          className={cn(
-            "size-1.5 rounded-full",
-            isRunning
-              ? "omni-pulse-dot bg-emerald-500 text-emerald-500"
-              : isFailed
-                ? "bg-destructive"
-                : isReply
-                  ? "bg-foreground"
-                  : "bg-muted-foreground/65"
-          )}
-        />
-      </span>
-      <div
-        className={cn(
-          "overflow-hidden rounded-xl border transition-colors",
-          isFailed
-            ? "border-destructive/30 bg-destructive/[0.03]"
-            : isRunning
-              ? "border-emerald-500/30 bg-emerald-500/[0.03]"
-              : isReply
-                ? "border-border/85 bg-card"
-                : "border-border/70 bg-card/70"
-        )}
-      >
+    <li className={cn("transition-colors", isFailed && "bg-destructive/[0.03]")}>
+      <div className="flex items-center gap-1.5 px-3 py-2">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
-          className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/45"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
           <ChevronRight
             className={cn(
@@ -310,47 +466,52 @@ function AgentLogItem({ log }: { log: AgentEntry["logs"][number] }) {
               open && "rotate-90"
             )}
           />
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-            {log.title}
-          </span>
-          {isRunning ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
-              <LoaderCircle className="size-2.5 animate-spin" />
-              执行中
+          <span className="shrink-0 text-xs font-medium text-foreground">{log.title}</span>
+          {!open && preview ? (
+            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground/80">
+              {preview}
             </span>
-          ) : isFailed ? (
-            <span className="shrink-0 rounded-full bg-destructive/12 px-1.5 py-0.5 font-mono text-[10px] text-destructive">
-              失败
-            </span>
-          ) : null}
-          <time className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
-            {new Date(log.at).toLocaleTimeString()}
-          </time>
+          ) : (
+            <span className="flex-1" />
+          )}
         </button>
-        {open ? (
-          <div className="border-t border-border/60 bg-muted/25 px-3 py-2.5">
-            {log.text ? (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={copyOutput}
-                  aria-label="复制输出"
-                  title={copied ? "已复制" : "复制输出"}
-                  className="absolute top-1.5 right-1.5 inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-background/90 px-1.5 font-mono text-[10px] text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
-                  {copied ? "已复制" : "复制"}
-                </button>
-                <pre className="no-scrollbar max-h-64 overflow-y-auto pr-14 font-mono text-[11.5px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {log.text}
-                </pre>
+        {isRunning ? (
+          <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
+        ) : isFailed ? (
+          <span className="shrink-0 font-mono text-[10px] text-destructive">失败</span>
+        ) : null}
+        {open && log.text ? (
+          <button
+            type="button"
+            onClick={copyOutput}
+            aria-label="复制输出"
+            title={copied ? "已复制" : "复制输出"}
+            className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            {copied ? <Check className="size-3 text-foreground" /> : <Copy className="size-3" />}
+          </button>
+        ) : null}
+        <time className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+          {new Date(log.at).toLocaleTimeString()}
+        </time>
+      </div>
+      {open ? (
+        <div className="px-3 pb-2.5 pl-8">
+          {log.text ? (
+            isProse ? (
+              <div className="text-xs leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {log.text}
               </div>
             ) : (
-              <p className="font-mono text-[11px] text-muted-foreground">暂无输出</p>
-            )}
-          </div>
-        ) : null}
-      </div>
+              <pre className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {log.text}
+              </pre>
+            )
+          ) : (
+            <p className="font-mono text-[11px] text-muted-foreground">暂无输出</p>
+          )}
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -465,6 +626,7 @@ function AgentControls({
 
 export type AgentTeamSharedProps = ModelProps & {
   agents: AgentEntry[];
+  liveStreams?: Record<string, SubagentLiveStream> | undefined;
   sessionId: string;
   refresh: () => void;
   refreshing?: boolean;
@@ -475,6 +637,7 @@ export type AgentTeamSharedProps = ModelProps & {
 
 export function AgentTeamPanel({
   agents,
+  liveStreams,
   sessionId,
   refresh,
   refreshing = false,
@@ -493,6 +656,7 @@ export function AgentTeamPanel({
   const [now, setNow] = useState(Date.now);
   const current = agents.find((agent) => agentKey(agent) === selected);
   const currentAlive = Boolean(current && isAgentAlive(current));
+  const currentStream = current ? liveStreams?.[current.id] : undefined;
   const detail = useQuery({
     queryKey: ["session-agents", sessionId, selected],
     enabled: active && Boolean(current),
@@ -546,14 +710,11 @@ export function AgentTeamPanel({
           >
             <ArrowLeft className="size-3.5" />
           </Button>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1" title={`${parentName(current)} → ${current.id}`}>
+            <div className="flex items-center gap-2">
               <span className="truncate text-xs font-semibold text-foreground">{current.name}</span>
               <AgentStatusPill agent={current} now={now} />
             </div>
-            <p className="truncate font-mono text-[10.5px] text-muted-foreground">
-              {parentName(current)} → {current.id}
-            </p>
           </div>
           <Button
             type="button"
@@ -632,7 +793,7 @@ export function AgentTeamPanel({
       <ScrollableWorkbenchPane
         key={selected}
         hintLabel="向下滚动查看更多子代理信息"
-        watchKey={`${selected}:${filter}:${agents.length}:${detail.data?.length ?? 0}`}
+        watchKey={`${selected}:${filter}:${agents.length}:${detail.data?.length ?? 0}:${currentStream?.updatedAt ?? 0}`}
         contentClassName="space-y-0"
       >
         {!current && modelProps.providerId ? (
@@ -682,61 +843,22 @@ export function AgentTeamPanel({
         ) : null}
 
         {current ? (
-          <div className="space-y-3.5">
-            <section className="rounded-xl border border-border/75 bg-card p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-foreground/90 break-all">
-                  <Cpu className="size-3 shrink-0 text-muted-foreground" />
-                  <span>运行模型 · {current.model || "客户端未报告"}</span>
-                </span>
-                {current.controllable && onMentionAgent ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 rounded-lg px-2 text-[11px]"
-                    onClick={() => {
-                      onMentionAgent(`${agentMention(current)} `);
-                      onCloseOverlay?.();
-                    }}
-                  >
-                    <AtSign className="size-3" />
-                    在主对话 @TA
-                  </Button>
-                ) : null}
-              </div>
-              <div className="mt-2.5">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <h3 className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                    <Clock3 className="size-3" />
-                    分配任务 · {new Date(current.startedAt).toLocaleString()}
-                  </h3>
-                  {current.prompt ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void copyTextToClipboard(current.prompt).then((ok) => {
-                          if (ok) toast.success("已复制任务描述");
-                        });
-                      }}
-                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <Copy className="size-3" />
-                      复制
-                    </button>
-                  ) : null}
-                </div>
-                <p className="rounded-lg bg-muted/45 p-2.5 text-xs leading-relaxed text-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {current.prompt || "未提供任务描述"}
-                </p>
-              </div>
-            </section>
+          <div className="space-y-3">
+            {currentStream ? <AgentLiveStreamCard stream={currentStream} /> : null}
 
-            <section>
-              <div className="mb-2.5 flex items-center justify-between gap-2">
-                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <AgentTaskSummaryCard
+              key={`task:${agentKey(current)}`}
+              agent={current}
+              hasLogs={Boolean(detail.data?.length || currentStream)}
+              onMentionAgent={onMentionAgent}
+              onCloseOverlay={onCloseOverlay}
+            />
+
+            <section className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <h3 className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
                   <Terminal className="size-3.5 text-muted-foreground" />
-                  执行记录 · 最新在前
+                  执行记录
                 </h3>
                 {detail.data?.length ? (
                   <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
@@ -768,7 +890,7 @@ export function AgentTeamPanel({
                   )}
                 </div>
               ) : (
-                <ol className="ml-2 border-l border-border/80">
+                <ol className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
                   {detail.data
                     .slice()
                     .reverse()
@@ -857,6 +979,7 @@ export function AgentTeamPanel({
 
 export function AgentTeam({
   agents,
+  liveStreams,
   sessionId,
   refresh,
   refreshing = false,
@@ -871,6 +994,7 @@ export function AgentTeam({
   const [now, setNow] = useState(Date.now);
   const current = agents.find((agent) => agentKey(agent) === selected);
   const currentAlive = Boolean(current && isAgentAlive(current));
+  const currentStream = current ? liveStreams?.[current.id] : undefined;
   const detail = useQuery({
     queryKey: ["session-agents", sessionId, selected],
     enabled: open && Boolean(current),
@@ -1117,63 +1241,22 @@ export function AgentTeam({
           ) : null}
 
           {current ? (
-            <div className="space-y-4">
-              <section className="rounded-2xl border border-border/75 bg-card/85 p-3.5 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-muted/50 px-2 py-1 font-mono text-[11px] text-foreground/90 break-all">
-                    <Cpu className="size-3 shrink-0 text-muted-foreground" />
-                    <span>运行模型 · {current.model || "客户端未报告"}</span>
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {current.controllable && onMentionAgent ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 rounded-lg px-2 text-[11px]"
-                        onClick={() => {
-                          onMentionAgent(`${agentMention(current)} `);
-                          setOpen(false);
-                        }}
-                      >
-                        <AtSign className="size-3" />
-                        在主对话 @TA
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground">
-                      <Clock3 className="size-3" />
-                      分配任务 · {new Date(current.startedAt).toLocaleString()}
-                    </h3>
-                    {current.prompt ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void copyTextToClipboard(current.prompt).then((ok) => {
-                            if (ok) toast.success("已复制任务描述");
-                          });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      >
-                        <Copy className="size-3" />
-                        复制
-                      </button>
-                    ) : null}
-                  </div>
-                  <p className="rounded-xl bg-muted/40 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {current.prompt || "未提供任务描述"}
-                  </p>
-                </div>
-              </section>
+            <div className="space-y-3">
+              {currentStream ? <AgentLiveStreamCard stream={currentStream} /> : null}
 
-              <section>
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <AgentTaskSummaryCard
+                key={`sheet-task:${agentKey(current)}`}
+                agent={current}
+                hasLogs={Boolean(detail.data?.length || currentStream)}
+                onMentionAgent={onMentionAgent}
+                onCloseOverlay={() => setOpen(false)}
+              />
+
+              <section className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h3 className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
                     <Terminal className="size-3.5 text-muted-foreground" />
-                    执行记录 · 最新在前
+                    执行记录
                   </h3>
                   {detail.data?.length ? (
                     <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
@@ -1205,7 +1288,7 @@ export function AgentTeam({
                     )}
                   </div>
                 ) : (
-                  <ol className="ml-2 border-l border-border/80">
+                  <ol className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
                     {detail.data
                       .slice()
                       .reverse()
