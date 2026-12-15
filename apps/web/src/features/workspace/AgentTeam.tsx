@@ -443,6 +443,385 @@ function AgentControls({
   );
 }
 
+export type AgentTeamSharedProps = ModelProps & {
+  agents: AgentEntry[];
+  sessionId: string;
+  refresh: () => void;
+  refreshing?: boolean;
+  stale: boolean;
+  onInsertPrompt?: ((prompt: string) => void) | undefined;
+  onMentionAgent?: ((mention: string) => void) | undefined;
+};
+
+export function AgentTeamPanel({
+  agents,
+  sessionId,
+  refresh,
+  refreshing = false,
+  stale,
+  onInsertPrompt,
+  onMentionAgent,
+  active = true,
+  onCloseOverlay,
+  ...modelProps
+}: AgentTeamSharedProps & {
+  active?: boolean;
+  onCloseOverlay?: (() => void) | undefined;
+}) {
+  const [selected, setSelected] = useState("");
+  const [filter, setFilter] = useState<AgentFilter>("all");
+  const [now, setNow] = useState(Date.now);
+  const current = agents.find((agent) => agentKey(agent) === selected);
+  const detail = useQuery({
+    queryKey: ["session-agents", sessionId, selected],
+    enabled: active && Boolean(current),
+    queryFn: ({ signal }) =>
+      api<AgentEntry["logs"]>(
+        `/api/sessions/${sessionId}/agents?target=${encodeURIComponent(selected)}`,
+        { signal }
+      ),
+    gcTime: 0
+  });
+  const running = useMemo(() => agents.filter((agent) => agent.status === "running"), [agents]);
+  const history = useMemo(() => agents.filter((agent) => agent.status !== "running"), [agents]);
+  const parentName = (agent: AgentEntry) =>
+    agents.find((other) => other.runId === agent.runId && other.id === agent.parentId)?.name ??
+    "主代理";
+
+  useEffect(() => {
+    if (!active || !running.length) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active, running.length]);
+
+  const visibleGroups: Array<{ key: string; title: string; items: AgentEntry[]; isHistory: boolean }> =
+    filter === "running"
+      ? [{ key: "running", title: "运行中", items: running, isHistory: false }]
+      : filter === "history"
+        ? [{ key: "history", title: "历史记录", items: history, isHistory: true }]
+        : [
+            { key: "running", title: "运行中", items: running, isHistory: false },
+            { key: "history", title: "历史记录", items: history, isHistory: true }
+          ];
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {current ? (
+        <div className="flex shrink-0 items-center gap-2 border-b border-border/70 bg-background/85 px-3.5 py-2.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0 rounded-lg"
+            aria-label="返回代理列表"
+            onClick={() => setSelected("")}
+          >
+            <ArrowLeft className="size-3.5" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-xs font-semibold text-foreground">{current.name}</span>
+              <AgentStatusPill agent={current} now={now} />
+            </div>
+            <p className="truncate font-mono text-[10.5px] text-muted-foreground">
+              {parentName(current)} → {current.id}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+            aria-label="刷新代理状态"
+            title="刷新代理状态"
+            onClick={() => {
+              refresh();
+              void detail.refetch();
+            }}
+          >
+            <RefreshCw
+              className={cn("size-3.5", (refreshing || detail.isFetching) && "animate-spin")}
+            />
+          </Button>
+        </div>
+      ) : agents.length > 0 ? (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background/70 px-3.5 py-2">
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: "all", label: "全部", count: agents.length },
+                { id: "running", label: "运行中", count: running.length },
+                { id: "history", label: "历史", count: history.length }
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={cn(
+                  "inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors",
+                  filter === tab.id
+                    ? "bg-foreground text-background"
+                    : "bg-muted/65 text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                <span>{tab.label}</span>
+                <span className="font-mono text-[10px] opacity-80 tabular-nums">{tab.count}</span>
+              </button>
+            ))}
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+            aria-label="刷新代理状态"
+            title="刷新代理状态"
+            onClick={refresh}
+          >
+            <RefreshCw className={cn("size-3", refreshing && "animate-spin")} />
+          </Button>
+        </div>
+      ) : null}
+
+      {stale ? (
+        <div className="flex items-center justify-between gap-2 border-b border-destructive/20 bg-destructive/8 px-3.5 py-2 text-xs text-destructive">
+          <span className="inline-flex items-center gap-1.5">
+            <AlertCircle className="size-3.5 shrink-0" />
+            代理状态读取失败
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 rounded-md px-2 text-[11px] text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={refresh}
+          >
+            点击重试
+          </Button>
+        </div>
+      ) : null}
+
+      <div key={selected} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5">
+        {!current && modelProps.providerId ? (
+          <AgentModel key={modelProps.providerId} {...modelProps} />
+        ) : null}
+
+        {!current && !agents.length && !stale ? (
+          <div className="rounded-xl border border-dashed border-border/80 bg-card/70 px-4 py-6 text-center">
+            <span className="mx-auto mb-2.5 grid size-9 place-items-center rounded-xl border border-border/75 bg-background text-foreground">
+              <Network className="size-4" />
+            </span>
+            <p className="text-xs font-semibold text-foreground">还没有子代理</p>
+            <p className="mx-auto mt-1 max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
+              在主对话中让主代理拆分子任务后，可在此实时查看执行轨迹、追加转发指令或单独停止。
+            </p>
+            <div className="mt-3.5 space-y-1.5 text-left">
+              {QUICK_DELEGATION_EXAMPLES.map((example) => (
+                <button
+                  key={example.title}
+                  type="button"
+                  onClick={() => {
+                    if (onInsertPrompt) {
+                      onInsertPrompt(example.prompt);
+                      onCloseOverlay?.();
+                    } else {
+                      void copyTextToClipboard(example.prompt).then((ok) => {
+                        if (ok) toast.success("已复制分工示例，可直接粘贴到输入框");
+                      });
+                    }
+                  }}
+                  className="group flex w-full items-start gap-2 rounded-xl border border-border/75 bg-card p-2.5 text-left transition-colors hover:border-foreground/20"
+                >
+                  <Sparkles className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-medium text-foreground">
+                      {example.title}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed text-muted-foreground">
+                      {example.prompt}
+                    </span>
+                  </span>
+                  <ArrowUpRight className="mt-0.5 size-3 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {current ? (
+          <div className="space-y-3.5">
+            <section className="rounded-xl border border-border/75 bg-card p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-foreground/90 break-all">
+                  <Cpu className="size-3 shrink-0 text-muted-foreground" />
+                  <span>运行模型 · {current.model || "客户端未报告"}</span>
+                </span>
+                {current.controllable && onMentionAgent ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 rounded-lg px-2 text-[11px]"
+                    onClick={() => {
+                      onMentionAgent(`${agentMention(current)} `);
+                      onCloseOverlay?.();
+                    }}
+                  >
+                    <AtSign className="size-3" />
+                    在主对话 @TA
+                  </Button>
+                ) : null}
+              </div>
+              <div className="mt-2.5">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                    <Clock3 className="size-3" />
+                    分配任务 · {new Date(current.startedAt).toLocaleString()}
+                  </h3>
+                  {current.prompt ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void copyTextToClipboard(current.prompt).then((ok) => {
+                          if (ok) toast.success("已复制任务描述");
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <Copy className="size-3" />
+                      复制
+                    </button>
+                  ) : null}
+                </div>
+                <p className="rounded-lg bg-muted/45 p-2.5 text-xs leading-relaxed text-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {current.prompt || "未提供任务描述"}
+                </p>
+              </div>
+            </section>
+
+            <section>
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <Terminal className="size-3.5 text-muted-foreground" />
+                  执行记录 · 最新在前
+                </h3>
+                {detail.data?.length ? (
+                  <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                    共 {detail.data.length} 步
+                  </span>
+                ) : null}
+              </div>
+              {detail.isError ? (
+                <div className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/8 px-3 py-2 text-xs text-destructive">
+                  <span>执行记录读取失败</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 rounded-md px-2 text-xs text-destructive"
+                    onClick={() => void detail.refetch()}
+                  >
+                    点击重试
+                  </Button>
+                </div>
+              ) : !detail.data?.length ? (
+                <div className="rounded-xl border border-dashed border-border/75 bg-card/60 px-4 py-5 text-center text-xs text-muted-foreground">
+                  {detail.isPending ? (
+                    <span className="inline-flex items-center gap-2">
+                      <LoaderCircle className="size-3.5 animate-spin" />
+                      正在读取执行记录…
+                    </span>
+                  ) : (
+                    "暂无执行记录"
+                  )}
+                </div>
+              ) : (
+                <ol className="ml-2 border-l border-border/80">
+                  {detail.data
+                    .slice()
+                    .reverse()
+                    .map((log) => (
+                      <AgentLogItem key={log.id} log={log} />
+                    ))}
+                </ol>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div className="space-y-3.5">
+            {visibleGroups.map((group) =>
+              group.items.length ? (
+                <section key={group.key} className="space-y-1.5">
+                  <h3 className="px-0.5 font-mono text-[10.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+                    {group.title} · {group.items.length}
+                  </h3>
+                  <div className="space-y-1.5">
+                    {group.items.map((agent) => {
+                      const isRunning = agent.status === "running";
+                      return (
+                        <button
+                          type="button"
+                          key={agentKey(agent)}
+                          className={cn(
+                            "group flex w-full items-center gap-2.5 rounded-xl border p-3 text-left transition-colors",
+                            isRunning
+                              ? "border-foreground/20 bg-card shadow-2xs hover:border-foreground/30"
+                              : "border-border/75 bg-card hover:border-foreground/20"
+                          )}
+                          onClick={() => setSelected(agentKey(agent))}
+                        >
+                          <span className="min-w-0 flex-1 space-y-1">
+                            <span className="flex items-center justify-between gap-2">
+                              <strong className="truncate text-xs font-semibold text-foreground">
+                                {agent.name}
+                              </strong>
+                              <AgentStatusPill agent={agent} now={now} />
+                            </span>
+                            <span className="line-clamp-2 block text-[11.5px] leading-relaxed text-muted-foreground">
+                              {agent.prompt || agent.id}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10.5px] text-muted-foreground">
+                              {agent.model ? (
+                                <span className="rounded border border-border/70 bg-background/80 px-1.5 py-0.5 text-foreground/85">
+                                  {agent.model}
+                                </span>
+                              ) : null}
+                              <span className="truncate">
+                                {parentName(agent)} →{" "}
+                                {group.isHistory
+                                  ? new Date(agent.startedAt).toLocaleString()
+                                  : (agent.logs.at(-1)?.title ?? "等待输出")}
+                              </span>
+                            </span>
+                          </span>
+                          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null
+            )}
+            {agents.length > 0 && visibleGroups.every((group) => group.items.length === 0) ? (
+              <div className="rounded-xl border border-dashed border-border/75 bg-card/60 px-4 py-5 text-center text-xs text-muted-foreground">
+                当前筛选下暂无子代理
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {current?.controllable && !stale ? (
+        <AgentControls
+          key={`controls:${selected}`}
+          agent={current}
+          sessionId={sessionId}
+          refresh={refresh}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function AgentTeam({
   agents,
   sessionId,
@@ -452,15 +831,7 @@ export function AgentTeam({
   onInsertPrompt,
   onMentionAgent,
   ...modelProps
-}: ModelProps & {
-  agents: AgentEntry[];
-  sessionId: string;
-  refresh: () => void;
-  refreshing?: boolean;
-  stale: boolean;
-  onInsertPrompt?: ((prompt: string) => void) | undefined;
-  onMentionAgent?: ((mention: string) => void) | undefined;
-}) {
+}: AgentTeamSharedProps) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [filter, setFilter] = useState<AgentFilter>("all");

@@ -44,6 +44,9 @@
   --studio-surface: oklch(1 0 0);
   --studio-user-bg: oklch(0.96 0.002 260);
   --studio-user-border: oklch(0.91 0.003 260);
+  --live-accent: #0f766e;
+  --live-accent-soft: #f0fdfa;
+  --live-accent-border: #ccfbf1;
 }
 
 .dark {
@@ -90,6 +93,9 @@
   --studio-surface: oklch(0.132 0.003 260);
   --studio-user-bg: oklch(0.205 0.005 260);
   --studio-user-border: oklch(1 0 0 / 10%);
+  --live-accent: #2dd4bf;
+  --live-accent-soft: rgba(45, 212, 191, 0.11);
+  --live-accent-border: rgba(45, 212, 191, 0.28);
 }
 
 @theme inline {

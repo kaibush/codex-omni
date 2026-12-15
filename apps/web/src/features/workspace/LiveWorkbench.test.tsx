@@ -1,0 +1,146 @@
+/** @vitest-environment jsdom */
+import type { AgentEntry } from "@codex-omni/protocol";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type { TimelineItem } from "@/types";
+import { LiveWorkbenchDesktopPanel, MobileLiveIsland } from "./LiveWorkbench";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("@/lib/api", () => ({
+  api: vi.fn(async () => [])
+}));
+
+describe("LiveWorkbench", () => {
+  let root: Root | null = null;
+  let host: HTMLDivElement | null = null;
+  let qc: QueryClient | null = null;
+  const originalResizeObserver = globalThis.ResizeObserver;
+
+  beforeEach(() => {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+
+  afterEach(() => {
+    if (root) {
+      act(() => root?.unmount());
+      root = null;
+    }
+    qc?.clear();
+    qc = null;
+    host?.remove();
+    host = null;
+    globalThis.ResizeObserver = originalResizeObserver;
+  });
+
+  it("renders live reasoning, running tool output, and allows switching tabs in desktop workbench", async () => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    const events: TimelineItem[] = [
+      { id: "u-1", kind: "user", text: "run tests", createdAt: 10 },
+      { id: "r-1", kind: "reasoning", text: "分析虚拟列表边界", streaming: true, createdAt: 11 },
+      {
+        id: "t-1",
+        kind: "tool",
+        text: "PASS VirtualTimeline.test.tsx",
+        data: { command: "pnpm test", status: "in_progress", output: "PASS VirtualTimeline.test.tsx" },
+        streaming: true,
+        createdAt: 12
+      }
+    ];
+
+    const onTabChange = vi.fn();
+    const agents: AgentEntry[] = [];
+
+    act(() => {
+      root!.render(
+        <QueryClientProvider client={qc!}>
+          <TooltipProvider>
+            <LiveWorkbenchDesktopPanel
+              open={true}
+              onOpenChange={vi.fn()}
+              mode="always"
+              onModeChange={vi.fn()}
+              width={388}
+              onWidthChange={vi.fn()}
+              activeTab="live"
+              onTabChange={onTabChange}
+              events={events}
+              runState={{ startedAt: Date.now() - 5000, status: "running" }}
+              clientType="codex"
+              agentProps={{
+                agents,
+                sessionId: "sess-1",
+                providerId: "p-1",
+                providerName: "演示",
+                client: "codex",
+                models: ["gpt-5.4"],
+                mainModel: "gpt-5.4",
+                stale: false,
+                refresh: vi.fn()
+              }}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    expect(host.textContent).toContain("分析虚拟列表边界");
+    expect(host.textContent).toContain("PASS VirtualTimeline.test.tsx");
+    expect(host.textContent).toContain("pnpm test");
+
+    const agentsTab = Array.from(host.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("子代理")
+    ) as HTMLButtonElement | undefined;
+    expect(agentsTab).not.toBeUndefined();
+    await act(async () => {
+      agentsTab?.click();
+    });
+    expect(onTabChange).toHaveBeenCalledWith("agents");
+  });
+
+  it("renders MobileLiveIsland during active run and invokes onOpen on click", async () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const onOpen = vi.fn();
+
+    act(() => {
+      root!.render(
+        <MobileLiveIsland
+          events={[
+            {
+              id: "t-1",
+              kind: "tool",
+              data: { command: "pnpm typecheck", status: "in_progress" },
+              streaming: true,
+              createdAt: Date.now()
+            }
+          ]}
+          runState={{ startedAt: Date.now() - 8000, status: "running" }}
+          agents={[]}
+          onOpen={onOpen}
+        />
+      );
+    });
+
+    const button = host.querySelector("button") as HTMLButtonElement | null;
+    expect(button).not.toBeNull();
+    expect(button?.textContent).toContain("pnpm typecheck");
+
+    await act(async () => {
+      button?.click();
+    });
+    expect(onOpen).toHaveBeenCalledWith("live");
+  });
+});

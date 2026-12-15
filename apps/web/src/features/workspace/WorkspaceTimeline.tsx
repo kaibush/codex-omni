@@ -178,7 +178,8 @@ export function WorkspaceTimeline({
   clearingGoal,
   onClearThreadGoal,
   outlineItems,
-  onJumpOutline
+  onJumpOutline,
+  offloadLiveStream = false
 }: {
   workspaceView: "chat" | "files" | "git" | "terminal" | "terminal-chat";
   messageHits: Array<{ projectId: string; sessionId: string; messageId: string }>;
@@ -245,6 +246,7 @@ export function WorkspaceTimeline({
   onClearThreadGoal?: () => void;
   outlineItems: SessionOutlineItem[];
   onJumpOutline: (id: string) => void;
+  offloadLiveStream?: boolean | undefined;
 }) {
   const detail = { isError: detailError, refetch: refetchDetail };
   const timelineView: TimelineView = isTimelineView(workspaceSettings.timelineView)
@@ -676,6 +678,7 @@ export function WorkspaceTimeline({
                           item.streaming !== false)
                       }
                       autoCollapseReasoning={workspaceSettings.autoCollapseReasoning !== false}
+                      offloadLiveStream={offloadLiveStream && timelineView === "folded"}
                       hidden={item.kind === "reasoning" && !showReasoning}
                       showProviderLabel={workspaceSettings.showProviderLabels}
                       providerName={

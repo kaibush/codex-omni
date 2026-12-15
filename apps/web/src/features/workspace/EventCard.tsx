@@ -748,6 +748,7 @@ type EventCardProps = {
   providerName?: string | undefined;
   defaultOpen?: boolean;
   autoCollapseReasoning?: boolean;
+  offloadLiveStream?: boolean;
   hidden?: boolean;
   showProviderLabel?: boolean;
   highlighted?: boolean | undefined;
@@ -789,6 +790,7 @@ function areEventCardPropsEqual(prev: EventCardProps, next: EventCardProps) {
     prev.highlighted === next.highlighted &&
     prev.defaultOpen === next.defaultOpen &&
     prev.autoCollapseReasoning === next.autoCollapseReasoning &&
+    prev.offloadLiveStream === next.offloadLiveStream &&
     prev.hidden === next.hidden &&
     prev.showProviderLabel === next.showProviderLabel &&
     prev.providerName === next.providerName &&
@@ -817,12 +819,14 @@ function ReasoningCard({
   item,
   defaultOpen,
   autoCollapse,
+  offloadLiveStream = false,
   highlightClass,
   onLoadFull
 }: {
   item: TimelineItem;
   defaultOpen: boolean;
   autoCollapse: boolean;
+  offloadLiveStream?: boolean;
   highlightClass: string;
   onLoadFull?: (() => void) | undefined;
 }) {
@@ -831,19 +835,19 @@ function ReasoningCard({
   const userToggledRef = useRef(false);
   const wasStreamingRef = useRef(isStreaming);
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const [open, setOpen] = useState(() => (isStreaming ? true : defaultOpen));
+  const [open, setOpen] = useState(() => (isStreaming && !offloadLiveStream ? true : defaultOpen));
 
   useEffect(() => {
     if (isStreaming) {
       wasStreamingRef.current = true;
-      if (!userToggledRef.current) setOpen(true);
+      if (!userToggledRef.current && !offloadLiveStream) setOpen(true);
       return;
     }
     if (wasStreamingRef.current && autoCollapse && !userToggledRef.current) {
       setOpen(false);
     }
     wasStreamingRef.current = false;
-  }, [autoCollapse, isStreaming]);
+  }, [autoCollapse, isStreaming, offloadLiveStream]);
 
   useEffect(() => {
     if (!isStreaming || !open) return;
@@ -1053,11 +1057,13 @@ function ActivityRailCard({
   item,
   defaultOpen,
   autoCollapse,
+  offloadLiveStream = false,
   highlightClass
 }: {
   item: TimelineItem;
   defaultOpen: boolean;
   autoCollapse: boolean;
+  offloadLiveStream?: boolean;
   highlightClass: string;
 }) {
   const groupedItems = Array.isArray(item.data?.items) ? (item.data.items as TimelineItem[]) : [];
@@ -1069,19 +1075,19 @@ function ActivityRailCard({
   const hasFailed = groupedItems.some((entry) => entry.data?.status === "failed");
   const userToggledRef = useRef(false);
   const wasStreamingRef = useRef(isStreaming);
-  const [open, setOpen] = useState(() => (isStreaming ? true : defaultOpen));
+  const [open, setOpen] = useState(() => (isStreaming && !offloadLiveStream ? true : defaultOpen));
 
   useEffect(() => {
     if (isStreaming) {
       wasStreamingRef.current = true;
-      if (!userToggledRef.current) setOpen(true);
+      if (!userToggledRef.current && !offloadLiveStream) setOpen(true);
       return;
     }
     if (wasStreamingRef.current && autoCollapse && !userToggledRef.current) {
       setOpen(false);
     }
     wasStreamingRef.current = false;
-  }, [autoCollapse, isStreaming]);
+  }, [autoCollapse, isStreaming, offloadLiveStream]);
 
   const toolCount = groupedItems.filter((entry) => entry.kind === "tool").length;
   const fileCount = groupedItems.filter((entry) => entry.kind === "file").length;
@@ -1263,6 +1269,7 @@ function EventCardComponent({
   providerName,
   defaultOpen = true,
   autoCollapseReasoning = true,
+  offloadLiveStream = false,
   hidden = false,
   showProviderLabel = true,
   highlighted = false,
@@ -1294,7 +1301,7 @@ function EventCardComponent({
   const userToggledRef = useRef(false);
   const wasLiveToolRef = useRef(isLiveTool);
   const [open, setOpen] = useState(() => {
-    if (isLiveTool) return true;
+    if (isLiveTool && !offloadLiveStream) return true;
     if (!defaultOpen) return false;
     if (item.kind === "reasoning") return defaultOpen;
     if (isRuntimePlaceholder(item.data, item.text)) return false;
@@ -1314,14 +1321,14 @@ function EventCardComponent({
   useEffect(() => {
     if (isLiveTool) {
       wasLiveToolRef.current = true;
-      if (!userToggledRef.current) setOpen(true);
+      if (!userToggledRef.current && !offloadLiveStream) setOpen(true);
       return;
     }
     if (wasLiveToolRef.current && !defaultOpen && !userToggledRef.current) {
       setOpen(false);
     }
     wasLiveToolRef.current = false;
-  }, [defaultOpen, isLiveTool]);
+  }, [defaultOpen, isLiveTool, offloadLiveStream]);
   const toggleOpen = () => {
     userToggledRef.current = true;
     setOpen((value) => !value);
@@ -1432,6 +1439,7 @@ function EventCardComponent({
         item={item}
         defaultOpen={defaultOpen}
         autoCollapse={autoCollapseReasoning}
+        offloadLiveStream={offloadLiveStream}
         highlightClass={highlightClass}
         onLoadFull={onLoadFull}
       />
@@ -1445,6 +1453,7 @@ function EventCardComponent({
         item={item}
         defaultOpen={defaultOpen}
         autoCollapse={autoCollapseReasoning}
+        offloadLiveStream={offloadLiveStream}
         highlightClass={highlightClass}
       />
     );

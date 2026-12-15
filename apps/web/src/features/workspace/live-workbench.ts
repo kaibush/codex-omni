@@ -1,0 +1,276 @@
+import {
+  isCommandTool,
+  isRuntimePlaceholder,
+  toolCallOutput,
+  toolCallRequest,
+  toolCallTitle
+} from "@/lib/tool-event";
+import type { TimelineItem } from "@/types";
+import { fileChangeEntries, type FileChangeEntry } from "./file-change";
+
+export type LiveWorkbenchTab = "live" | "agents" | "changes";
+export type LiveWorkbenchMode = "always" | "running" | "manual";
+
+export const LIVE_WORKBENCH_OPEN_KEY = "codex-omni:live-workbench:open";
+export const LIVE_WORKBENCH_MODE_KEY = "codex-omni:live-workbench:mode";
+export const LIVE_WORKBENCH_WIDTH_KEY = "codex-omni:live-workbench:width";
+export const LIVE_WORKBENCH_MIN_WIDTH = 320;
+export const LIVE_WORKBENCH_MAX_WIDTH = 520;
+export const LIVE_WORKBENCH_DEFAULT_WIDTH = 388;
+
+export function clampLiveWorkbenchWidth(value: number) {
+  return Math.min(
+    LIVE_WORKBENCH_MAX_WIDTH,
+    Math.max(LIVE_WORKBENCH_MIN_WIDTH, Math.round(value))
+  );
+}
+
+export function loadLiveWorkbenchMode(): LiveWorkbenchMode {
+  try {
+    const raw = localStorage.getItem(LIVE_WORKBENCH_MODE_KEY);
+    if (raw === "always" || raw === "running" || raw === "manual") return raw;
+  } catch {
+    // private browsing
+  }
+  return "always";
+}
+
+export function persistLiveWorkbenchMode(mode: LiveWorkbenchMode) {
+  try {
+    localStorage.setItem(LIVE_WORKBENCH_MODE_KEY, mode);
+  } catch {
+    // ignore storage failure
+  }
+}
+
+export function loadLiveWorkbenchOpen(): boolean {
+  try {
+    const raw = localStorage.getItem(LIVE_WORKBENCH_OPEN_KEY);
+    if (raw === "0") return false;
+    if (raw === "1") return true;
+  } catch {
+    // private browsing
+  }
+  return true;
+}
+
+export function persistLiveWorkbenchOpen(open: boolean) {
+  try {
+    localStorage.setItem(LIVE_WORKBENCH_OPEN_KEY, open ? "1" : "0");
+  } catch {
+    // ignore storage failure
+  }
+}
+
+export function loadLiveWorkbenchWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(LIVE_WORKBENCH_WIDTH_KEY));
+    if (Number.isFinite(raw) && raw > 0) return clampLiveWorkbenchWidth(raw);
+  } catch {
+    // private browsing
+  }
+  return LIVE_WORKBENCH_DEFAULT_WIDTH;
+}
+
+export function persistLiveWorkbenchWidth(width: number) {
+  try {
+    localStorage.setItem(LIVE_WORKBENCH_WIDTH_KEY, String(clampLiveWorkbenchWidth(width)));
+  } catch {
+    // ignore storage failure
+  }
+}
+
+export type LiveWorkbenchStep = {
+  id: string;
+  kind: "tool" | "file";
+  title: string;
+  request: string;
+  output: string;
+  command: boolean;
+  running: boolean;
+  failed: boolean;
+  createdAt?: number | undefined;
+  files: FileChangeEntry[];
+};
+
+export type LiveWorkbenchFileSummary = {
+  path: string;
+  kind: string;
+  added: number;
+  removed: number;
+  diff?: string | undefined;
+  updatedAt?: number | undefined;
+};
+
+export type LiveTurnSummary = {
+  reasoningText: string;
+  reasoningCount: number;
+  reasoningStreaming: boolean;
+  steps: LiveWorkbenchStep[];
+  activeStep: LiveWorkbenchStep | null;
+  runningStepsCount: number;
+  files: LiveWorkbenchFileSummary[];
+  totalAdded: number;
+  totalRemoved: number;
+  hasActivity: boolean;
+};
+
+function countDiffLines(diff?: string) {
+  if (!diff) return { added: 0, removed: 0 };
+  let added = 0;
+  let removed = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("+")) added += 1;
+    else if (line.startsWith("-")) removed += 1;
+  }
+  return { added, removed };
+}
+
+function collectTurnWindow(events: TimelineItem[]): TimelineItem[] {
+  const clean = events.filter(
+    (item) => !item.historyContext && !isRuntimePlaceholder(item.data, item.text)
+  );
+  if (!clean.length) return [];
+  let lastUserIndex = -1;
+  for (let index = clean.length - 1; index >= 0; index -= 1) {
+    if (clean[index]?.kind === "user") {
+      lastUserIndex = index;
+      break;
+    }
+  }
+  const latestSlice = lastUserIndex >= 0 ? clean.slice(lastUserIndex + 1) : clean;
+  const hasProcessInLatest = latestSlice.some(
+    (item) => item.kind === "reasoning" || item.kind === "tool" || item.kind === "file"
+  );
+  if (hasProcessInLatest || lastUserIndex <= 0) return latestSlice;
+
+  // If the newest user turn hasn't emitted process items yet, inspect the previous turn
+  // so the right workbench stays informative instead of flashing empty.
+  let previousUserIndex = -1;
+  for (let index = lastUserIndex - 1; index >= 0; index -= 1) {
+    if (clean[index]?.kind === "user") {
+      previousUserIndex = index;
+      break;
+    }
+  }
+  return clean.slice(previousUserIndex + 1, lastUserIndex);
+}
+
+export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary {
+  const turnItems = collectTurnWindow(events);
+  const reasoningParts: string[] = [];
+  let reasoningStreaming = false;
+  const steps: LiveWorkbenchStep[] = [];
+  const fileMap = new Map<string, LiveWorkbenchFileSummary>();
+
+  for (const item of turnItems) {
+    if (item.kind === "reasoning") {
+      const text = item.text?.trim() ?? "";
+      if (text) reasoningParts.push(text);
+      if (item.streaming) reasoningStreaming = true;
+      continue;
+    }
+    if (item.kind === "tool") {
+      const command = isCommandTool(item.data);
+      const request = toolCallRequest(item.data);
+      const output = toolCallOutput(item.data, item.text);
+      const title = toolCallTitle(item.data) || request || (command ? "执行命令" : "工具调用");
+      const status = typeof item.data?.status === "string" ? item.data.status : "";
+      const running = item.streaming === true || status === "in_progress";
+      const failed = status === "failed";
+      steps.push({
+        id: item.id,
+        kind: "tool",
+        title,
+        request,
+        output,
+        command,
+        running,
+        failed,
+        createdAt: item.createdAt,
+        files: []
+      });
+      continue;
+    }
+    if (item.kind === "file") {
+      const entries = fileChangeEntries(item.data, item.text);
+      const title =
+        entries.length === 1
+          ? entries[0]!.path
+          : entries.length > 1
+            ? `${entries[0]!.path} 等 ${entries.length} 个文件`
+            : "文件变更";
+      const running = item.streaming === true;
+      steps.push({
+        id: item.id,
+        kind: "file",
+        title,
+        request: "",
+        output: item.text ?? "",
+        command: false,
+        running,
+        failed: false,
+        createdAt: item.createdAt,
+        files: entries
+      });
+      for (const entry of entries) {
+        const counts = countDiffLines(entry.diff);
+        const existing = fileMap.get(entry.path);
+        fileMap.set(entry.path, {
+          path: entry.path,
+          kind: entry.kind || existing?.kind || "update",
+          added: counts.added || existing?.added || 0,
+          removed: counts.removed || existing?.removed || 0,
+          diff: entry.diff ?? existing?.diff,
+          updatedAt: item.createdAt ?? existing?.updatedAt
+        });
+      }
+    }
+  }
+
+  // Also collect file changes across the loaded session window for the "变更" tab
+  // when the latest turn itself has no file edits yet.
+  if (fileMap.size === 0) {
+    for (const item of events) {
+      if (item.kind !== "file") continue;
+      for (const entry of fileChangeEntries(item.data, item.text)) {
+        const counts = countDiffLines(entry.diff);
+        const existing = fileMap.get(entry.path);
+        fileMap.set(entry.path, {
+          path: entry.path,
+          kind: entry.kind || existing?.kind || "update",
+          added: counts.added || existing?.added || 0,
+          removed: counts.removed || existing?.removed || 0,
+          diff: entry.diff ?? existing?.diff,
+          updatedAt: item.createdAt ?? existing?.updatedAt
+        });
+      }
+    }
+  }
+
+  const runningStep = [...steps].reverse().find((step) => step.running) ?? null;
+  const activeStep = runningStep ?? steps.at(-1) ?? null;
+  const files = [...fileMap.values()].sort(
+    (left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0)
+  );
+  let totalAdded = 0;
+  let totalRemoved = 0;
+  for (const file of files) {
+    totalAdded += file.added;
+    totalRemoved += file.removed;
+  }
+
+  return {
+    reasoningText: reasoningParts.join("\n\n"),
+    reasoningCount: reasoningParts.length,
+    reasoningStreaming,
+    steps,
+    activeStep,
+    runningStepsCount: steps.filter((step) => step.running).length,
+    files,
+    totalAdded,
+    totalRemoved,
+    hasActivity: Boolean(reasoningParts.length || steps.length || files.length)
+  };
+}

@@ -1,5 +1,20 @@
 import { clientType, type AgentEntry, type ClientType } from "@codex-omni/protocol";
-import { AgentTeam } from "./AgentTeam";
+import {
+  LiveWorkbenchDesktopPanel,
+  LiveWorkbenchOverlay,
+  LiveWorkbenchTrigger,
+  MobileLiveIsland
+} from "./LiveWorkbench";
+import {
+  loadLiveWorkbenchMode,
+  loadLiveWorkbenchOpen,
+  loadLiveWorkbenchWidth,
+  persistLiveWorkbenchMode,
+  persistLiveWorkbenchOpen,
+  persistLiveWorkbenchWidth,
+  type LiveWorkbenchMode,
+  type LiveWorkbenchTab
+} from "./live-workbench";
 import { agentDirective, agentModelPreset, controlAgent } from "./agent-team";
 import {
   lazy,
@@ -244,7 +259,17 @@ export function Workspace() {
   } | null>(null);
   const [events, setEvents] = useState<TimelineItem[]>([]);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  const [isWideDesktop, setIsWideDesktop] = useState(() => window.innerWidth >= 1280);
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 768);
+  const [workbenchMode, setWorkbenchMode] = useState<LiveWorkbenchMode>(loadLiveWorkbenchMode);
+  const [workbenchOpen, setWorkbenchOpen] = useState<boolean>(() => {
+    const mode = loadLiveWorkbenchMode();
+    if (mode === "always") return loadLiveWorkbenchOpen();
+    return false;
+  });
+  const [workbenchOverlayOpen, setWorkbenchOverlayOpen] = useState(false);
+  const [workbenchWidth, setWorkbenchWidth] = useState<number>(loadLiveWorkbenchWidth);
+  const [workbenchTab, setWorkbenchTab] = useState<LiveWorkbenchTab>("live");
   const [newProject, setNewProject] = useState(false);
   const [pathProject, setPathProject] = useState<Project | null>(null);
   const [newSessionOpen, setNewSessionOpen] = useState(false);
@@ -630,12 +655,29 @@ export function Workspace() {
   useEffect(() => {
     const updateViewport = () => {
       const mobile = window.innerWidth < 768;
+      const wide = window.innerWidth >= 1280;
       setIsMobile(mobile);
+      setIsWideDesktop(wide);
       if (!mobile) setSidebar(true);
+      if (wide) setWorkbenchOverlayOpen(false);
     };
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
   }, []);
+  useEffect(() => {
+    persistLiveWorkbenchMode(workbenchMode);
+  }, [workbenchMode]);
+  useEffect(() => {
+    persistLiveWorkbenchOpen(workbenchOpen);
+  }, [workbenchOpen]);
+  useEffect(() => {
+    persistLiveWorkbenchWidth(workbenchWidth);
+  }, [workbenchWidth]);
+  useEffect(() => {
+    if (workbenchMode === "running" && runState?.status === "running") {
+      setWorkbenchOpen(true);
+    }
+  }, [runState?.status, workbenchMode]);
   useEffect(() => {
     const previous = cachedSessionId.current;
     if (previous && previous !== sessionId) {
@@ -3199,36 +3241,22 @@ export function Workspace() {
           <>
             <WorkspaceHeader
               agentTeam={
-                sessionId && (
-                  <AgentTeam
-                    key={sessionId}
-                    agents={agents}
-                    sessionId={sessionId}
-                    providerId={providerId}
-                    providerName={selectedProvider?.name ?? ""}
-                    client={composerClient}
-                    models={availableModels}
-                    mainModel={model}
+                sessionId ? (
+                  <LiveWorkbenchTrigger
+                    open={isWideDesktop ? workbenchOpen : workbenchOverlayOpen}
+                    running={runState?.status === "running"}
+                    runningAgentsCount={agents.filter((agent) => agent.status === "running").length}
+                    totalAgentsCount={agents.length}
                     stale={agentQuery.isError}
-                    refreshing={agentQuery.isFetching}
-                    onInsertPrompt={(prompt) => {
-                      setInput(prompt);
-                      requestAnimationFrame(() => inputRef.current?.focus());
+                    onToggle={() => {
+                      if (isWideDesktop) {
+                        setWorkbenchOpen((current) => !current);
+                      } else {
+                        setWorkbenchOverlayOpen((current) => !current);
+                      }
                     }}
-                    onMentionAgent={(mention) => {
-                      setInput((current) => {
-                        const trimmed = current.trimStart();
-                        return trimmed.startsWith(mention.trim())
-                          ? current
-                          : `${mention}${trimmed}`;
-                      });
-                      requestAnimationFrame(() => inputRef.current?.focus());
-                    }}
-                    refresh={() =>
-                      void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
-                    }
                   />
-                )
+                ) : null
               }
               host={runtime.data?.host}
               sidebar={sidebar}
@@ -3286,154 +3314,269 @@ export function Workspace() {
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
               {workspaceView !== "terminal-chat" && (
                 <ChatPreviewProvider key={`${projectId}:${sessionId}`} project={activeProject}>
-                  <WorkspaceTimeline
-                    workspaceView={workspaceView}
-                    messageHits={messageHits}
-                    highlightMessageId={highlightMessageId}
-                    jumpMessageHit={jumpMessageHit}
-                    setMessageHits={setMessageHits}
-                    events={events}
-                    setHighlightMessageId={setHighlightMessageId}
-                    chatScroll={chatScroll}
-                    stickToBottom={stickToBottom}
-                    followingLive={followingLive}
-                    liveReturnNonce={liveReturnNonce}
-                    hasDeferredLiveEvents={hasDeferredLiveEvents}
-                    pauseLiveTimeline={pauseLiveTimeline}
-                    resumeLiveTimeline={resumeLiveTimeline}
-                    loadOlderMessages={loadOlderMessages}
-                    hasOlderMessages={hasOlderMessages}
-                    historyLoading={historyLoading}
-                    historyExpanded={historyExpanded.current}
-                    timelineLockId={timelineLockId}
-                    onTimelineLockHandled={handleTimelineLockHandled}
-                    activeSession={activeSession ?? undefined}
-                    projectPath={activeProject?.realPath}
-                    projectDisplayPath={activeProject?.displayPath}
-                    sessionLoading={sessionLoading}
-                    detailError={detail.isError}
-                    refetchDetail={() => void detail.refetch()}
-                    workspaceSettings={workspaceSettings}
-                    providerNames={providerNames}
-                    forkSessionFrom={forkSessionFrom}
-                    setWorkspaceView={setWorkspaceView}
-                    setOpenFileRequest={requestOpenFile}
-                    setInput={setInput}
-                    setAttachments={setAttachments}
-                    inputRef={inputRef}
-                    submitMessage={submitMessage}
-                    retryMessage={retryMessage}
-                    onRewind={(item) => setRewindMessageId(item.messageId ?? item.id)}
-                    quoteToInput={quoteToInput}
-                    copyMessageLink={copyMessageLink}
-                    setCreateFile={setCreateFile}
-                    setCreateFilePath={setCreateFilePath}
-                    socket={socket}
-                    sessionId={sessionId}
-                    setSendNotice={setSendNotice}
-                    setEvents={setEvents}
-                    beginNewSession={beginNewSession}
-                    startSessionPending={startSession.isPending}
-                    recentSessions={projectSessions
-                      .filter((session) => !session.archivedAt)
-                      .slice(0, 12)}
-                    sessionsPending={sessions.isPending}
-                    onOpenSession={(id) =>
-                      openWorkspace(
-                        projectId,
-                        id,
-                        false,
-                        projectSessions.find((session) => session.id === id)?.kind ===
-                          "terminal-chat"
-                          ? "terminal-chat"
-                          : "chat"
-                      )
+                  <div
+                    className={
+                      workspaceView === "chat"
+                        ? "flex min-h-0 flex-1 overflow-hidden"
+                        : "hidden"
                     }
-                    recentOpen={recentOpen}
-                    onCloseRecent={() => setRecentOpen(false)}
-                    onShowRecent={() => {
-                      setRecentOpen(true);
-                      if (isMobile) setSidebar(false);
-                    }}
-                    runState={runState}
-                    connection={connection}
-                    sendNotice={sendNotice}
-                    saveWorkspaceSettings={saveWorkspaceSettings}
-                    loadFullMessage={loadFullMessage}
-                    threadGoal={detail.data?.threadGoal ?? null}
-                    clearingGoal={clearingGoal}
-                    onClearThreadGoal={() => void clearThreadGoal()}
-                    outlineItems={mergeSessionOutline(outlineQuery.data?.items ?? [], events)}
-                    onJumpOutline={(id) => void jumpToOutlineMessage(id)}
-                  />
-                  <WorkspaceComposer
-                    agents={agentQuery.isError ? [] : agents}
-                    workspaceView={workspaceView}
-                    activeSession={activeSession ?? undefined}
-                    dragActive={dragActive}
-                    setDragActive={setDragActive}
-                    addAttachments={addAttachments}
-                    queuedTurns={queuedTurns}
-                    runState={runState}
-                    editingQueueId={editingQueueId}
-                    queueDraft={queueDraft}
-                    setQueueDraft={setQueueDraft}
-                    setEditingQueueId={setEditingQueueId}
-                    updateQueuedTurn={updateQueuedTurn}
-                    removeQueuedTurn={removeQueuedTurn}
-                    moveQueuedTurn={moveQueuedTurn}
-                    insertQueuedTurn={insertQueuedTurn}
-                    insertingQueueId={insertingQueueId}
-                    selectedProvider={selectedProvider ?? undefined}
-                    mentionRange={mentionRange}
-                    slashOpen={slashOpen}
-                    extraSlashCommands={extraSlashCommands}
-                    input={input}
-                    setInput={setInput}
-                    inputRef={inputRef}
-                    mentionItems={mentionItems}
-                    setMentionRange={setMentionRange}
-                    setMentionItems={setMentionItems}
-                    setSlashOpen={setSlashOpen}
-                    attachments={attachments}
-                    setAttachments={setAttachments}
-                    attachError={attachError}
-                    preparingAttachments={preparingAttachments}
-                    attachInputRef={attachInputRef}
-                    projectId={projectId}
-                    providerId={providerId}
-                    setProviderId={chooseProvider}
-                    clientType={composerClient}
-                    onClientChange={chooseClient}
-                    providers={providers.data?.filter(
-                      (entry) => clientType(entry.kind) === composerClient
-                    )}
-                    connection={connection}
-                    reconnectAttempt={reconnectAttempts.current}
-                    runtimeClientHome={
-                      activeSession?.clientType === "claude-code"
-                        ? runtime.data?.defaultClaudeHome
-                        : runtime.data?.defaultCodexHome
-                    }
-                    workspaceSettings={workspaceSettings}
-                    approvalNotice={approvalNotice}
-                    pendingApprovalsCount={pendingApprovals.length}
-                    contextEstimate={contextEstimate}
-                    runtimeOptionsOpen={runtimeOptionsOpen}
-                    setRuntimeOptionsOpen={setRuntimeOptionsOpen}
-                    saveWorkspaceSettings={saveWorkspaceSettings}
-                    model={model}
-                    setModel={chooseModel}
-                    availableModels={availableModels}
-                    cancelTurn={cancelTurn}
-                    blockReason={blockReason}
-                    send={send}
-                    sendNotice={sendNotice}
-                    activeProject={activeProject}
-                    enhanceNonce={enhanceNonce}
-                    hasConversation={timelineHasConversation(events)}
-                    continuationOpen={Boolean(continuation)}
-                  />
+                  >
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                      <WorkspaceTimeline
+                        workspaceView={workspaceView}
+                        messageHits={messageHits}
+                        highlightMessageId={highlightMessageId}
+                        jumpMessageHit={jumpMessageHit}
+                        setMessageHits={setMessageHits}
+                        events={events}
+                        setHighlightMessageId={setHighlightMessageId}
+                        chatScroll={chatScroll}
+                        stickToBottom={stickToBottom}
+                        followingLive={followingLive}
+                        liveReturnNonce={liveReturnNonce}
+                        hasDeferredLiveEvents={hasDeferredLiveEvents}
+                        pauseLiveTimeline={pauseLiveTimeline}
+                        resumeLiveTimeline={resumeLiveTimeline}
+                        loadOlderMessages={loadOlderMessages}
+                        hasOlderMessages={hasOlderMessages}
+                        historyLoading={historyLoading}
+                        historyExpanded={historyExpanded.current}
+                        timelineLockId={timelineLockId}
+                        onTimelineLockHandled={handleTimelineLockHandled}
+                        activeSession={activeSession ?? undefined}
+                        projectPath={activeProject?.realPath}
+                        projectDisplayPath={activeProject?.displayPath}
+                        sessionLoading={sessionLoading}
+                        detailError={detail.isError}
+                        refetchDetail={() => void detail.refetch()}
+                        workspaceSettings={workspaceSettings}
+                        providerNames={providerNames}
+                        forkSessionFrom={forkSessionFrom}
+                        setWorkspaceView={setWorkspaceView}
+                        setOpenFileRequest={requestOpenFile}
+                        setInput={setInput}
+                        setAttachments={setAttachments}
+                        inputRef={inputRef}
+                        submitMessage={submitMessage}
+                        retryMessage={retryMessage}
+                        onRewind={(item) => setRewindMessageId(item.messageId ?? item.id)}
+                        quoteToInput={quoteToInput}
+                        copyMessageLink={copyMessageLink}
+                        setCreateFile={setCreateFile}
+                        setCreateFilePath={setCreateFilePath}
+                        socket={socket}
+                        sessionId={sessionId}
+                        setSendNotice={setSendNotice}
+                        setEvents={setEvents}
+                        beginNewSession={beginNewSession}
+                        startSessionPending={startSession.isPending}
+                        recentSessions={projectSessions
+                          .filter((session) => !session.archivedAt)
+                          .slice(0, 12)}
+                        sessionsPending={sessions.isPending}
+                        onOpenSession={(id) =>
+                          openWorkspace(
+                            projectId,
+                            id,
+                            false,
+                            projectSessions.find((session) => session.id === id)?.kind ===
+                              "terminal-chat"
+                              ? "terminal-chat"
+                              : "chat"
+                          )
+                        }
+                        recentOpen={recentOpen}
+                        onCloseRecent={() => setRecentOpen(false)}
+                        onShowRecent={() => {
+                          setRecentOpen(true);
+                          if (isMobile) setSidebar(false);
+                        }}
+                        runState={runState}
+                        connection={connection}
+                        sendNotice={sendNotice}
+                        saveWorkspaceSettings={saveWorkspaceSettings}
+                        loadFullMessage={loadFullMessage}
+                        threadGoal={detail.data?.threadGoal ?? null}
+                        clearingGoal={clearingGoal}
+                        onClearThreadGoal={() => void clearThreadGoal()}
+                        outlineItems={mergeSessionOutline(outlineQuery.data?.items ?? [], events)}
+                        onJumpOutline={(id) => void jumpToOutlineMessage(id)}
+                        offloadLiveStream={Boolean(sessionId && (workbenchOpen || !isWideDesktop))}
+                      />
+                      {sessionId ? (
+                        <MobileLiveIsland
+                          events={events}
+                          runState={runState}
+                          agents={agentQuery.isError ? [] : agents}
+                          onOpen={(tab) => {
+                            setWorkbenchTab(tab);
+                            setWorkbenchOverlayOpen(true);
+                          }}
+                        />
+                      ) : null}
+                      <WorkspaceComposer
+                        agents={agentQuery.isError ? [] : agents}
+                        workspaceView={workspaceView}
+                        activeSession={activeSession ?? undefined}
+                        dragActive={dragActive}
+                        setDragActive={setDragActive}
+                        addAttachments={addAttachments}
+                        queuedTurns={queuedTurns}
+                        runState={runState}
+                        editingQueueId={editingQueueId}
+                        queueDraft={queueDraft}
+                        setQueueDraft={setQueueDraft}
+                        setEditingQueueId={setEditingQueueId}
+                        updateQueuedTurn={updateQueuedTurn}
+                        removeQueuedTurn={removeQueuedTurn}
+                        moveQueuedTurn={moveQueuedTurn}
+                        insertQueuedTurn={insertQueuedTurn}
+                        insertingQueueId={insertingQueueId}
+                        selectedProvider={selectedProvider ?? undefined}
+                        mentionRange={mentionRange}
+                        slashOpen={slashOpen}
+                        extraSlashCommands={extraSlashCommands}
+                        input={input}
+                        setInput={setInput}
+                        inputRef={inputRef}
+                        mentionItems={mentionItems}
+                        setMentionRange={setMentionRange}
+                        setMentionItems={setMentionItems}
+                        setSlashOpen={setSlashOpen}
+                        attachments={attachments}
+                        setAttachments={setAttachments}
+                        attachError={attachError}
+                        preparingAttachments={preparingAttachments}
+                        attachInputRef={attachInputRef}
+                        projectId={projectId}
+                        providerId={providerId}
+                        setProviderId={chooseProvider}
+                        clientType={composerClient}
+                        onClientChange={chooseClient}
+                        providers={providers.data?.filter(
+                          (entry) => clientType(entry.kind) === composerClient
+                        )}
+                        connection={connection}
+                        reconnectAttempt={reconnectAttempts.current}
+                        runtimeClientHome={
+                          activeSession?.clientType === "claude-code"
+                            ? runtime.data?.defaultClaudeHome
+                            : runtime.data?.defaultCodexHome
+                        }
+                        workspaceSettings={workspaceSettings}
+                        approvalNotice={approvalNotice}
+                        pendingApprovalsCount={pendingApprovals.length}
+                        contextEstimate={contextEstimate}
+                        runtimeOptionsOpen={runtimeOptionsOpen}
+                        setRuntimeOptionsOpen={setRuntimeOptionsOpen}
+                        saveWorkspaceSettings={saveWorkspaceSettings}
+                        model={model}
+                        setModel={chooseModel}
+                        availableModels={availableModels}
+                        cancelTurn={cancelTurn}
+                        blockReason={blockReason}
+                        send={send}
+                        sendNotice={sendNotice}
+                        activeProject={activeProject}
+                        enhanceNonce={enhanceNonce}
+                        hasConversation={timelineHasConversation(events)}
+                        continuationOpen={Boolean(continuation)}
+                      />
+                    </div>
+                    {sessionId ? (
+                      <LiveWorkbenchDesktopPanel
+                        open={workbenchOpen}
+                        onOpenChange={setWorkbenchOpen}
+                        mode={workbenchMode}
+                        onModeChange={(nextMode) => {
+                          setWorkbenchMode(nextMode);
+                          if (nextMode === "always") setWorkbenchOpen(true);
+                          else if (nextMode === "running") {
+                            setWorkbenchOpen(runState?.status === "running");
+                          }
+                        }}
+                        width={workbenchWidth}
+                        onWidthChange={setWorkbenchWidth}
+                        activeTab={workbenchTab}
+                        onTabChange={setWorkbenchTab}
+                        events={events}
+                        runState={runState}
+                        clientType={activeSession?.clientType ?? composerClient}
+                        runTokenLabel={runTokenLabel ?? undefined}
+                        runFirstResponse={runFirstResponse ?? undefined}
+                        onOpenFile={requestOpenFile}
+                        agentProps={{
+                          agents,
+                          sessionId,
+                          providerId,
+                          providerName: selectedProvider?.name ?? "",
+                          client: composerClient,
+                          models: availableModels,
+                          mainModel: model,
+                          stale: agentQuery.isError,
+                          refreshing: agentQuery.isFetching,
+                          onInsertPrompt: (prompt) => {
+                            setInput(prompt);
+                            requestAnimationFrame(() => inputRef.current?.focus());
+                          },
+                          onMentionAgent: (mention) => {
+                            setInput((current) => {
+                              const trimmed = current.trimStart();
+                              return trimmed.startsWith(mention.trim())
+                                ? current
+                                : `${mention}${trimmed}`;
+                            });
+                            requestAnimationFrame(() => inputRef.current?.focus());
+                          },
+                          refresh: () =>
+                            void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                  {sessionId && !isWideDesktop ? (
+                    <LiveWorkbenchOverlay
+                      open={workbenchOverlayOpen}
+                      onOpenChange={setWorkbenchOverlayOpen}
+                      isMobile={isMobile}
+                      mode={workbenchMode}
+                      onModeChange={setWorkbenchMode}
+                      activeTab={workbenchTab}
+                      onTabChange={setWorkbenchTab}
+                      events={events}
+                      runState={runState}
+                      clientType={activeSession?.clientType ?? composerClient}
+                      runTokenLabel={runTokenLabel ?? undefined}
+                      runFirstResponse={runFirstResponse ?? undefined}
+                      onOpenFile={requestOpenFile}
+                      agentProps={{
+                        agents,
+                        sessionId,
+                        providerId,
+                        providerName: selectedProvider?.name ?? "",
+                        client: composerClient,
+                        models: availableModels,
+                        mainModel: model,
+                        stale: agentQuery.isError,
+                        refreshing: agentQuery.isFetching,
+                        onInsertPrompt: (prompt) => {
+                          setInput(prompt);
+                          requestAnimationFrame(() => inputRef.current?.focus());
+                        },
+                        onMentionAgent: (mention) => {
+                          setInput((current) => {
+                            const trimmed = current.trimStart();
+                            return trimmed.startsWith(mention.trim())
+                              ? current
+                              : `${mention}${trimmed}`;
+                          });
+                          requestAnimationFrame(() => inputRef.current?.focus());
+                        },
+                        refresh: () =>
+                          void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
+                      }}
+                    />
+                  ) : null}
                 </ChatPreviewProvider>
               )}
               {activeProject && filesVisited ? (
