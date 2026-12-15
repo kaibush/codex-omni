@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ListTree } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDown, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SessionOutlineItem } from "@/types";
 import {
@@ -64,7 +64,33 @@ export function TimelineOutlinePanel({
   onJump: (id: string) => void;
   onClose: () => void;
 }) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
+
+  const syncScrollHint = useCallback(() => {
+    const node = listRef.current;
+    if (!node) return;
+    const remaining = node.scrollHeight - node.scrollTop - node.clientHeight;
+    setHasMoreBelow(remaining > 12);
+  }, []);
+
+  useEffect(() => {
+    if (!open || items.length === 0) {
+      setHasMoreBelow(false);
+      return;
+    }
+    syncScrollHint();
+    const node = listRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncScrollHint);
+    observer.observe(node);
+    const firstChild = node.firstElementChild;
+    if (firstChild) observer.observe(firstChild);
+    return () => observer.disconnect();
+  }, [open, items.length, syncScrollHint]);
+
   if (!open || items.length === 0) return null;
+
   return (
     <>
       <button
@@ -73,20 +99,55 @@ export function TimelineOutlinePanel({
         aria-label="关闭对话大纲"
         onClick={onClose}
       />
-      <nav className="timeline-outline is-open" aria-label="对话大纲">
-        <p className="timeline-outline-heading">对话大纲</p>
-        {items.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            className={item.id === activeId ? "is-active" : undefined}
-            title={item.title}
-            onClick={() => onJump(item.id)}
+      <nav className="timeline-outline timeline-outline-compact is-open" aria-label="对话大纲">
+        <div className="timeline-outline-header">
+          <p className="timeline-outline-heading">对话大纲</p>
+          <span className="font-mono text-[10px] text-muted-foreground/80 tabular-nums">
+            {items.length}
+          </span>
+        </div>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            ref={listRef}
+            onScroll={syncScrollHint}
+            className="timeline-outline-list no-scrollbar"
           >
-            <span className="timeline-outline-index kind-user">{index + 1}</span>
-            <span className="min-w-0 truncate">{item.title}</span>
-          </button>
-        ))}
+            <div className="flex flex-col gap-0.5 pb-1">
+              {items.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={item.id === activeId ? "is-active" : undefined}
+                  title={item.title}
+                  onClick={() => onJump(item.id)}
+                >
+                  <span className="timeline-outline-index kind-user">{index + 1}</span>
+                  <span className="min-w-0 truncate">{item.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {hasMoreBelow ? (
+            <div className="timeline-outline-scroll-fade">
+              <button
+                type="button"
+                aria-label="向下滚动查看更多大纲"
+                title="向下查看更多"
+                className="timeline-outline-scroll-btn"
+                onClick={() => {
+                  const node = listRef.current;
+                  if (!node) return;
+                  node.scrollBy({
+                    top: Math.max(140, node.clientHeight * 0.72),
+                    behavior: "smooth"
+                  });
+                }}
+              >
+                <ArrowDown className="size-3" />
+              </button>
+            </div>
+          ) : null}
+        </div>
       </nav>
     </>
   );

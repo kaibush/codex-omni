@@ -2391,6 +2391,8 @@ button.user-attachment-path {
   overflow: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   background: color-mix(in oklab, var(--card) 96%, transparent);
@@ -2398,10 +2400,79 @@ button.user-attachment-path {
   box-shadow: 0 12px 32px color-mix(in oklab, var(--foreground) 12%, transparent);
   backdrop-filter: blur(16px);
 }
+.timeline-outline::-webkit-scrollbar {
+  display: none;
+}
 .timeline-outline.is-open {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+}
+.timeline-outline.timeline-outline-compact {
+  max-height: min(17.5rem, 42dvh);
+  overflow: hidden;
+  padding: 0.35rem;
+}
+.timeline-outline-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.1rem 0.35rem 0.3rem;
+}
+.timeline-outline-header .timeline-outline-heading {
+  margin: 0;
+  padding: 0;
+}
+.timeline-outline-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.timeline-outline-scroll-fade {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 1.15rem 0 0.2rem;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--card) 98%, transparent) 25%,
+    color-mix(in oklab, var(--card) 75%, transparent) 65%,
+    transparent
+  );
+}
+.timeline-outline button.timeline-outline-scroll-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  width: 1.55rem;
+  height: 1.55rem;
+  min-height: 1.55rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--background) 96%, transparent);
+  color: var(--muted-foreground);
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--foreground) 10%, transparent);
+  transition:
+    transform 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+.timeline-outline button.timeline-outline-scroll-btn:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+  background: var(--background);
+  color: var(--foreground);
 }
 
 .timeline-recent.timeline-outline {
@@ -2618,6 +2689,21 @@ button.user-attachment-path {
     width: auto;
     max-height: min(70dvh, calc(100% - 3.75rem - env(safe-area-inset-bottom)));
   }
+  .timeline-outline.timeline-outline-compact {
+    left: auto;
+    width: min(17rem, calc(100vw - 1.25rem));
+    max-height: min(18.5rem, 42dvh);
+  }
+  .timeline-outline-header {
+    padding: 0.15rem 0.4rem 0.35rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 0.15rem;
+  }
+  .timeline-outline-header .timeline-outline-heading {
+    border-bottom: 0;
+    margin: 0;
+    padding: 0;
+  }
   .timeline-recent.timeline-outline {
     width: auto;
   }
@@ -2659,7 +2745,7 @@ button.user-attachment-path {
   }
 }
 
-.timeline-outline button {
+.timeline-outline button:not(.timeline-outline-scroll-btn) {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -2670,16 +2756,21 @@ button.user-attachment-path {
   font-size: 0.68rem;
   text-align: left;
 }
-.timeline-outline button:hover,
-.timeline-outline button.is-active {
+.timeline-outline button:not(.timeline-outline-scroll-btn):hover,
+.timeline-outline button:not(.timeline-outline-scroll-btn).is-active {
   background: var(--muted);
   color: var(--foreground);
 }
 @media (max-width: 767px) {
-  .timeline-outline button {
-    min-height: 2.25rem;
+  .timeline-outline button:not(.timeline-outline-scroll-btn) {
+    min-height: 2.4rem;
     padding: 0.45rem 0.5rem;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
+  }
+  .timeline-outline button.timeline-outline-scroll-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    min-height: 1.85rem;
   }
 }
 .timeline-outline .timeline-recent-item,

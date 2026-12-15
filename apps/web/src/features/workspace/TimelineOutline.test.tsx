@@ -3,9 +3,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { TimelineOutline } from "./TimelineOutline";
+import { describe, expect, it, vi } from "vitest";
+import { TimelineOutline, TimelineOutlinePanel } from "./TimelineOutline";
 import { TIMELINE_OUTLINE_STORAGE_KEY } from "./timeline-outline";
 
 describe("TimelineOutline", () => {
@@ -44,6 +46,65 @@ describe("TimelineOutline", () => {
     );
     expect(html).toContain("打开对话大纲");
     expect(html).not.toContain('aria-label="对话大纲"');
+  });
+
+  it("hides scrollbar and toggles downward scroll hint button on overflow", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    try {
+      const items = Array.from({ length: 16 }, (_, index) => ({
+        id: `u-${index + 1}`,
+        title: `问题 ${index + 1}`,
+        createdAt: index + 1
+      }));
+      act(() => {
+        root.render(
+          <TimelineOutlinePanel
+            open={true}
+            items={items}
+            activeId="u-1"
+            onJump={() => undefined}
+            onClose={() => undefined}
+          />
+        );
+      });
+      const list = host.querySelector(".timeline-outline-list.no-scrollbar") as HTMLDivElement | null;
+      expect(list).not.toBeNull();
+      expect(host.querySelector('button[aria-label="向下滚动查看更多大纲"]')).toBeNull();
+
+      const scrollBySpy = vi.fn();
+      list!.scrollBy = scrollBySpy;
+      Object.defineProperty(list!, "clientHeight", { configurable: true, value: 220 });
+      Object.defineProperty(list!, "scrollHeight", { configurable: true, value: 580 });
+      Object.defineProperty(list!, "scrollTop", { configurable: true, writable: true, value: 0 });
+
+      await act(async () => {
+        list!.dispatchEvent(new Event("scroll"));
+      });
+      const downBtn = host.querySelector(
+        'button[aria-label="向下滚动查看更多大纲"]'
+      ) as HTMLButtonElement | null;
+      expect(downBtn).not.toBeNull();
+
+      await act(async () => {
+        downBtn?.click();
+      });
+      expect(scrollBySpy).toHaveBeenCalledWith({
+        top: Math.max(140, 220 * 0.72),
+        behavior: "smooth"
+      });
+
+      list!.scrollTop = 360;
+      await act(async () => {
+        list!.dispatchEvent(new Event("scroll"));
+      });
+      expect(host.querySelector('button[aria-label="向下滚动查看更多大纲"]')).toBeNull();
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
   });
 });
 
