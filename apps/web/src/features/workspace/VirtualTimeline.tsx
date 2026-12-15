@@ -29,12 +29,36 @@ function isProcessKind(kind: string | undefined): boolean {
   return Boolean(kind && PROCESS_KINDS.has(kind));
 }
 
+function pinScrollerToBottom(
+  scroller: HTMLElement,
+  options?: { cancelMomentum?: boolean }
+) {
+  const initialTarget = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  if (options?.cancelMomentum && Math.abs(scroller.scrollTop - initialTarget) > 64) {
+    // iOS Safari / WebKit ignores or overwrites programmatic scrollTop updates
+    // while inertial momentum scrolling is active, which can strand the viewport
+    // over a virtual gap (white screen). Temporarily toggling overflow-y with a
+    // synchronous reflow cleanly cancels UIKit momentum deceleration.
+    const previousOverflowY = scroller.style.overflowY;
+    scroller.style.overflowY = "hidden";
+    void scroller.offsetHeight;
+    scroller.style.overflowY = previousOverflowY;
+  }
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  if (Math.abs(scroller.scrollTop - maxScroll) >= 1) {
+    scroller.scrollTop = maxScroll;
+  }
+}
+
 export function VirtualTimeline<
   T extends { id: string; kind: string; text?: string | undefined; data?: unknown }
 >({
   items,
   scrollRef,
   stickToBottom,
+  followingLive,
+  scrollBottomNonce = 0,
+  onScrollPositionSync,
   scrollToId,
   lockItemId,
   onLockHandled,
@@ -46,6 +70,9 @@ export function VirtualTimeline<
   items: T[];
   scrollRef: RefObject<HTMLElement | null>;
   stickToBottom?: { current: boolean } | undefined;
+  followingLive?: boolean | undefined;
+  scrollBottomNonce?: number | undefined;
+  onScrollPositionSync?: ((scrollTop: number) => void) | undefined;
   scrollToId?: string | undefined;
   lockItemId?: string | undefined;
   onLockHandled?: (() => void) | undefined;
@@ -58,6 +85,7 @@ export function VirtualTimeline<
   overscanPx?: number | undefined;
   threshold?: number | undefined;
 }) {
+  const isFollowingBottom = followingLive ?? Boolean(stickToBottom?.current);
   const listRef = useRef<HTMLDivElement | null>(null);
   const sizeMap = useRef(new Map<string, number>());
   const itemsRef = useRef(items);
@@ -65,16 +93,23 @@ export function VirtualTimeline<
   const stickyRef = useRef({ start: 0, end: 0 });
   const previousItemsRef = useRef(items);
   const previousItems = previousItemsRef.current;
+  const previousScrollBottomNonceRef = useRef(scrollBottomNonce);
+  const scrollBottomRequested = previousScrollBottomNonceRef.current !== scrollBottomNonce;
+  const previousFollowingRef = useRef(isFollowingBottom);
+  const resumedFollowing = !previousFollowingRef.current && isFollowingBottom;
   const headChanged = previousItems[0]?.id !== items[0]?.id;
   const anchorIndex = findTimelineAnchorIndex(items, {
     lockItemId,
     ...(lockItemId || headChanged ? { previousItems } : {})
   });
   const pinToAnchor =
-    anchorIndex >= 0 && (Boolean(lockItemId) || (headChanged && !stickToBottom?.current));
+    anchorIndex >= 0 && (Boolean(lockItemId) || (headChanged && !isFollowingBottom));
   // Keep the previous visible window during a history prepend. Clearing it
   // immediately can leave one blank frame while the new measurements settle.
-  if (headChanged && !pinToAnchor) stickyRef.current = { start: 0, end: 0 };
+  // Always clear stale sticky cards when explicitly jumping back to live tail.
+  if ((headChanged && !pinToAnchor) || scrollBottomRequested || resumedFollowing) {
+    stickyRef.current = { start: 0, end: 0 };
+  }
   const frameRef = useRef<number | null>(null);
   const [version, setVersion] = useState(0);
 
@@ -122,22 +157,36 @@ export function VirtualTimeline<
       const index = itemsRef.current.findIndex((item) => item.id === id);
       const scroller = scrollRef.current;
       const listTop = listRef.current?.offsetTop ?? 0;
+      const delta = previous != null ? next - previous : 0;
+      const followingNow = stickToBottom ? stickToBottom.current : isFollowingBottom;
       if (
         scroller &&
         index >= 0 &&
         previous &&
-        !stickToBottom?.current &&
+        !followingNow &&
         !pinToAnchor &&
-        scroller.scrollTop + listTop > 0
+        scroller.scrollTop > 0
       ) {
         let offset = listTop;
         for (let cursor = 0; cursor < index; cursor += 1) offset += sizeOf(cursor);
-        if (offset < scroller.scrollTop) scroller.scrollTop += next - previous;
+        // Only adjust scrollTop when the resized card sits completely above the
+        // viewport. Compensating for a card currently intersecting the viewport
+        // (e.g. collapsing a tall Thinking/tool card) jumps scrollTop violently
+        // upward into blank space or distant history.
+        if (offset + previous <= scroller.scrollTop) {
+          scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
+        }
       }
       sizeMap.current.set(id, next);
-      bump();
+      if (scroller && followingNow) {
+        pinScrollerToBottom(scroller);
+        onScrollPositionSync?.(scroller.scrollTop);
+      }
+      // Re-window synchronously when a card expands or collapses significantly
+      // so newly exposed space fills immediately without a blank frame.
+      bump(Math.abs(delta) >= 80);
     },
-    [bump, pinToAnchor, scrollRef, sizeOf, stickToBottom]
+    [bump, isFollowingBottom, onScrollPositionSync, pinToAnchor, scrollRef, sizeOf, stickToBottom]
   );
 
   const virtualized = shouldVirtualizeTimeline(items, { threshold });
@@ -172,7 +221,7 @@ export function VirtualTimeline<
       let offset = 0;
       for (let cursor = 0; cursor < anchorIndex; cursor += 1) offset += sizeOf(cursor);
       scrollTop = offset;
-    } else if (stickToBottom?.current) {
+    } else if (isFollowingBottom) {
       scrollTop = Number.MAX_SAFE_INTEGER;
     }
     let nextWindow = visibleWindow({
@@ -185,7 +234,7 @@ export function VirtualTimeline<
     });
     if (
       !pinToAnchor &&
-      !stickToBottom?.current &&
+      !isFollowingBottom &&
       realScrollTop < 8 &&
       nextWindow.paddingTop > viewportHeight
     ) {
@@ -201,7 +250,7 @@ export function VirtualTimeline<
     if (nextWindow.end <= nextWindow.start && items.length) {
       const fallback = Math.max(
         0,
-        pinToAnchor ? anchorIndex : stickToBottom?.current ? items.length - 1 : 0
+        pinToAnchor ? anchorIndex : isFollowingBottom ? items.length - 1 : 0
       );
       const start = Math.max(0, fallback - overscan);
       const end = Math.min(items.length, fallback + 1 + overscan);
@@ -250,29 +299,73 @@ export function VirtualTimeline<
 
   useLayoutEffect(() => {
     previousItemsRef.current = items;
+    const explicitReturn =
+      previousScrollBottomNonceRef.current !== scrollBottomNonce ||
+      (!previousFollowingRef.current && isFollowingBottom);
+    previousScrollBottomNonceRef.current = scrollBottomNonce;
+    previousFollowingRef.current = isFollowingBottom;
     const scroller = scrollRef.current;
     if (pinToAnchor) {
       if (!scroller) return;
       let offset = listRef.current?.offsetTop ?? 0;
       for (let cursor = 0; cursor < anchorIndex; cursor += 1) offset += sizeOf(cursor);
       if (Math.abs(scroller.scrollTop - offset) >= 2) scroller.scrollTop = offset;
+      onScrollPositionSync?.(scroller.scrollTop);
       onLockHandled?.();
       return;
     }
-    if (!scroller || !stickToBottom?.current) return;
-    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-    if (Math.abs(scroller.scrollTop - maxScroll) < 2) return;
-    scroller.scrollTop = maxScroll;
+    if (!scroller || !isFollowingBottom) return;
+    pinScrollerToBottom(scroller, { cancelMomentum: explicitReturn });
+    onScrollPositionSync?.(scroller.scrollTop);
   }, [
     anchorIndex,
+    isFollowingBottom,
     items,
     onLockHandled,
+    onScrollPositionSync,
     pinToAnchor,
+    range.end,
+    range.start,
     range.totalHeight,
+    scrollBottomNonce,
     scrollRef,
-    sizeOf,
-    stickToBottom
+    sizeOf
   ]);
+
+  useEffect(() => {
+    if (!isFollowingBottom || scrollBottomNonce === 0) return;
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    let raf1: number | null = null;
+    let raf2: number | null = null;
+    const verify = (allowCancelMomentum: boolean) => {
+      const followingNow = stickToBottom ? stickToBottom.current : isFollowingBottom;
+      if (!followingNow) return;
+      const node = scrollRef.current;
+      if (!node) return;
+      const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+      if (Math.abs(node.scrollTop - maxScroll) >= 2) {
+        pinScrollerToBottom(node, {
+          cancelMomentum:
+            allowCancelMomentum && Math.abs(node.scrollTop - maxScroll) > node.clientHeight * 0.4
+        });
+        onScrollPositionSync?.(node.scrollTop);
+        bump();
+      }
+    };
+    raf1 = window.requestAnimationFrame(() => {
+      raf1 = null;
+      verify(true);
+      raf2 = window.requestAnimationFrame(() => {
+        raf2 = null;
+        verify(true);
+      });
+    });
+    return () => {
+      if (raf1 != null) window.cancelAnimationFrame(raf1);
+      if (raf2 != null) window.cancelAnimationFrame(raf2);
+    };
+  }, [bump, isFollowingBottom, onScrollPositionSync, scrollBottomNonce, scrollRef, stickToBottom]);
 
   useEffect(() => {
     if (!scrollToId) return;

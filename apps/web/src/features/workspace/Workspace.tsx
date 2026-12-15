@@ -74,7 +74,9 @@ import {
   capHistoryPreserveVisible,
   capLiveTimelineEvents,
   capPausedTimelineEvents,
+  displayTimelineEvents,
   historyAnchorId,
+  isTimelineView,
   liveTimelineHistoryCursor,
   LIVE_TIMELINE_FLUSH_MAX_BATCH,
   LIVE_TIMELINE_FLUSH_MS,
@@ -379,6 +381,7 @@ export function Workspace() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [timelineLockId, setTimelineLockId] = useState<string | undefined>();
   const [followingLive, setFollowingLive] = useState(true);
+  const [liveReturnNonce, setLiveReturnNonce] = useState(0);
   const [hasDeferredLiveEvents, setHasDeferredLiveEvents] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const queuedCommands = useRef<QueuedCommand[]>(loadOutboundCommands());
@@ -408,6 +411,7 @@ export function Workspace() {
   const clockOffsetRef = useRef(0);
   const liveEventsRef = useRef<TimelineItem[]>([]);
   const eventsRef = useRef<TimelineItem[]>([]);
+  const contextBackfilledSessionRef = useRef("");
   const cachedSessionId = useRef(sessionId);
   currentSessionId.current = sessionId;
   eventsRef.current = events;
@@ -424,7 +428,37 @@ export function Workspace() {
       historyLoadingRef.current = false;
       setHistoryLoading(false);
       const latestPage = qc.getQueryData<SessionDetailPage>(["session", sessionId]);
-      const liveCursor = liveTimelineHistoryCursor(liveEventsRef.current);
+      let nextLive = liveEventsRef.current;
+      if (latestPage && latestPage.session.id === sessionId) {
+        const historical = latestPage.messages
+          .filter(isVisibleTimelineMessage)
+          .map((message) => fromMessage(message));
+        if (historical.length) {
+          const resolved = resolveTaskState({
+            sessionStatus: latestPage.session.status,
+            messages: latestPage.latestRun
+              ? [...latestPage.messages, latestPage.latestRun]
+              : latestPage.messages
+          });
+          nextLive = capLiveTimelineEvents(
+            mergeSessionTimeline({
+              historical,
+              current: nextLive,
+              historyExpanded: false,
+              preserveConversation: true,
+              settled: Boolean(resolved && resolved.status !== "running")
+            })
+          );
+          liveEventsRef.current = nextLive;
+        }
+      }
+      // Never wipe the timeline to [] if liveEventsRef was not yet hydrated
+      // (for example after jumping via outline before latest-page cache settled).
+      const restored = nextLive.length
+        ? capLiveTimelineEvents(nextLive)
+        : capLiveTimelineEvents(eventsRef.current);
+      if (restored.length) liveEventsRef.current = restored;
+      const liveCursor = liveTimelineHistoryCursor(restored);
       if (latestPage) {
         setHistoryCursor(liveCursor ?? latestPage.nextCursor);
         setHasOlderMessages(Boolean(liveCursor) || latestPage.hasMore);
@@ -432,12 +466,9 @@ export function Workspace() {
       setTimelineLockId(undefined);
       setFollowingLive(true);
       setHasDeferredLiveEvents(false);
-      setEvents(capLiveTimelineEvents(liveEventsRef.current));
+      setEvents(restored);
+      setLiveReturnNonce((value) => value + 1);
       if (invalidate && sessionId) void qc.invalidateQueries({ queryKey: ["session", sessionId] });
-      window.requestAnimationFrame(() => {
-        const container = chatScroll.current;
-        if (container && stickToBottom.current) container.scrollTop = container.scrollHeight;
-      });
     },
     [qc, sessionId]
   );
@@ -645,6 +676,7 @@ export function Workspace() {
     historyScrollSnapshot.current = null;
     liveEventsRef.current = [];
     eventsRef.current = [];
+    contextBackfilledSessionRef.current = "";
     setTimelineLockId(undefined);
   }, [projectId, qc, sessionId]);
   useEffect(() => {
@@ -694,6 +726,7 @@ export function Workspace() {
     historyScrollSnapshot.current = null;
     liveEventsRef.current = [];
     eventsRef.current = [];
+    contextBackfilledSessionRef.current = "";
     stickToBottom.current = true;
     setEvents([]);
     setRunState(null);
@@ -742,6 +775,15 @@ export function Workspace() {
     // continue to update liveEventsRef; returning to the latest view will
     // reconcile them through restoreLiveTimeline().
     if (!following && expanded) {
+      liveEventsRef.current = capLiveTimelineEvents(
+        mergeSessionTimeline({
+          historical,
+          current: liveEventsRef.current,
+          historyExpanded: false,
+          preserveConversation: true,
+          settled: Boolean(resolved && resolved.status !== "running")
+        })
+      );
       setRunState((current) => reconcileTaskState(current, resolved));
       return;
     }
@@ -1547,8 +1589,8 @@ export function Workspace() {
   const sessionLoading = Boolean(sessionId) && detail.isPending;
   const selectedProvider = providers.data?.find((p) => p.id === providerId) ?? null;
   const loadOlderMessages = useCallback(async () => {
-    const cursor = historyCursor;
-    if (!sessionId || !hasOlderMessages || !cursor || historyLoadingRef.current) return;
+    const initialCursor = historyCursor;
+    if (!sessionId || !hasOlderMessages || !initialCursor || historyLoadingRef.current) return;
     const requestId = ++historyRequestId.current;
     historyLoadingRef.current = true;
     historyExpanded.current = true;
@@ -1556,27 +1598,54 @@ export function Workspace() {
     setFollowingLive(false);
     setHistoryLoading(true);
     try {
-      const params = new URLSearchParams({
-        limit: String(SESSION_PAGE_SIZE),
-        beforeCreatedAt: String(cursor.createdAt),
-        beforeId: cursor.id
-      });
-      const older = await api<SessionDetailPage>(`/api/sessions/${sessionId}?${params}`);
-      if (currentSessionId.current !== sessionId || historyRequestId.current !== requestId) return;
-      const olderEvents = older.messages
-        .filter(isVisibleTimelineMessage)
-        .map((message) => fromMessage(message));
+      const view = isTimelineView(workspaceSettingsRef.current.timelineView)
+        ? workspaceSettingsRef.current.timelineView
+        : "folded";
       const currentEvents = eventsRef.current;
+      const beforeDisplayCount = displayTimelineEvents(currentEvents, view).length;
       const known = new Set(
         currentEvents.filter((item) => !item.historyContext).map((item) => item.id)
       );
-      const prepend = olderEvents.filter((item) => !known.has(item.id));
+      let cursor: MessageCursor | null = initialCursor;
+      let nextHasMore: boolean = hasOlderMessages;
+      let collected: TimelineItem[] = [];
+      const maxPages = view === "folded" ? 3 : 1;
+      for (let pageIndex = 0; pageIndex < maxPages && cursor && nextHasMore; pageIndex += 1) {
+        const pageCursor: MessageCursor = cursor;
+        const queryParams = new URLSearchParams({
+          limit: String(SESSION_PAGE_SIZE),
+          beforeCreatedAt: String(pageCursor.createdAt),
+          beforeId: pageCursor.id
+        });
+        const older: SessionDetailPage = await api<SessionDetailPage>(
+          `/api/sessions/${sessionId}?${queryParams}`
+        );
+        if (currentSessionId.current !== sessionId || historyRequestId.current !== requestId) return;
+        const olderEvents = older.messages
+          .filter(isVisibleTimelineMessage)
+          .map((message) => fromMessage(message));
+        const fresh = olderEvents.filter((item) => !known.has(item.id));
+        for (const item of fresh) known.add(item.id);
+        collected = [...fresh, ...collected];
+        cursor = older.nextCursor;
+        nextHasMore = older.hasMore;
+        if (view !== "folded") break;
+        const hasConversation = collected.some(
+          (item) => item.kind === "user" || item.kind === "assistant"
+        );
+        const previewNext = collected.length
+          ? capHistoryPreserveVisible(collected, currentEvents)
+          : currentEvents;
+        const addedDisplay = displayTimelineEvents(previewNext, view).length - beforeDisplayCount;
+        if (hasConversation && addedDisplay >= 2) break;
+        if (addedDisplay >= 4) break;
+      }
       stickToBottom.current = false;
       setFollowingLive(false);
-      if (!prepend.length) {
+      if (!collected.length) {
         historyScrollSnapshot.current = null;
       } else {
-        const next = capHistoryPreserveVisible(prepend, currentEvents);
+        const next = capHistoryPreserveVisible(collected, currentEvents);
         const anchorId = historyAnchorId(currentEvents.filter((item) => !item.historyContext));
         if (anchorId) {
           historyScrollSnapshot.current = null;
@@ -1589,8 +1658,8 @@ export function Workspace() {
         }
         setEvents(next);
       }
-      setHistoryCursor(older.nextCursor);
-      setHasOlderMessages(older.hasMore);
+      setHistoryCursor(cursor);
+      setHasOlderMessages(nextHasMore);
     } catch (error) {
       if (currentSessionId.current === sessionId && historyRequestId.current === requestId) {
         historyScrollSnapshot.current = null;
@@ -1604,6 +1673,92 @@ export function Workspace() {
       }
     }
   }, [hasOlderMessages, historyCursor, sessionId]);
+  const hasVisibleEvents = events.length > 0;
+  const hasConversationInTimeline = useMemo(() => timelineHasConversation(events), [events]);
+  useEffect(() => {
+    if (
+      !sessionId ||
+      !detail.isSuccess ||
+      !hasOlderMessages ||
+      !historyCursor ||
+      !hasVisibleEvents ||
+      hasConversationInTimeline ||
+      !stickToBottom.current ||
+      historyExpanded.current ||
+      historyLoadingRef.current ||
+      contextBackfilledSessionRef.current === sessionId
+    ) {
+      return;
+    }
+    if (displayTimelineEvents(eventsRef.current, "folded").length > 4) return;
+    contextBackfilledSessionRef.current = sessionId;
+    const revision = historyRevision.current;
+    const startCursor = historyCursor;
+    const startHasMore = hasOlderMessages;
+    void (async () => {
+      try {
+        let cursor: MessageCursor | null = startCursor;
+        let hasMore: boolean = startHasMore;
+        let collected: TimelineItem[] = [];
+        const known = new Set(eventsRef.current.map((item) => item.id));
+        for (let pageIndex = 0; pageIndex < 2 && cursor && hasMore; pageIndex += 1) {
+          const pageCursor: MessageCursor = cursor;
+          const queryParams = new URLSearchParams({
+            limit: "100",
+            beforeCreatedAt: String(pageCursor.createdAt),
+            beforeId: pageCursor.id
+          });
+          const older: SessionDetailPage = await api<SessionDetailPage>(
+            `/api/sessions/${sessionId}?${queryParams}`
+          );
+          if (
+            currentSessionId.current !== sessionId ||
+            historyRevision.current !== revision ||
+            !stickToBottom.current ||
+            historyExpanded.current ||
+            historyLoadingRef.current
+          ) {
+            return;
+          }
+          const olderEvents = older.messages
+            .filter(isVisibleTimelineMessage)
+            .map((message) => fromMessage(message))
+            .filter((item) => !known.has(item.id));
+          for (const item of olderEvents) known.add(item.id);
+          collected = [...olderEvents, ...collected];
+          cursor = older.nextCursor;
+          hasMore = older.hasMore;
+          if (collected.some((item) => item.kind === "user" || item.kind === "assistant")) break;
+        }
+        if (!collected.length) return;
+        setEvents((current) => {
+          if (
+            currentSessionId.current !== sessionId ||
+            historyRevision.current !== revision ||
+            !stickToBottom.current ||
+            historyExpanded.current
+          ) {
+            return current;
+          }
+          const currentIds = new Set(current.map((item) => item.id));
+          const uniqueOlder = collected.filter((item) => !currentIds.has(item.id));
+          if (!uniqueOlder.length) return current;
+          const next = capLiveTimelineEvents([...uniqueOlder, ...current]);
+          liveEventsRef.current = next;
+          return next;
+        });
+      } catch {
+        // Optional context backfill; keep the live timeline untouched on error.
+      }
+    })();
+  }, [
+    detail.isSuccess,
+    hasConversationInTimeline,
+    hasOlderMessages,
+    hasVisibleEvents,
+    historyCursor,
+    sessionId
+  ]);
   const jumpToOutlineMessage = useCallback(
     async (messageId: string) => {
       if (!sessionId || !messageId) return;
@@ -3128,6 +3283,7 @@ export function Workspace() {
                     chatScroll={chatScroll}
                     stickToBottom={stickToBottom}
                     followingLive={followingLive}
+                    liveReturnNonce={liveReturnNonce}
                     hasDeferredLiveEvents={hasDeferredLiveEvents}
                     pauseLiveTimeline={pauseLiveTimeline}
                     resumeLiveTimeline={resumeLiveTimeline}

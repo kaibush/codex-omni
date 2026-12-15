@@ -127,6 +127,7 @@ export function WorkspaceTimeline({
   chatScroll,
   stickToBottom,
   followingLive,
+  liveReturnNonce = 0,
   hasDeferredLiveEvents,
   pauseLiveTimeline,
   resumeLiveTimeline,
@@ -191,6 +192,7 @@ export function WorkspaceTimeline({
   chatScroll: RefObject<HTMLElement | null>;
   stickToBottom: { current: boolean };
   followingLive: boolean;
+  liveReturnNonce?: number | undefined;
   hasDeferredLiveEvents: boolean;
   pauseLiveTimeline: () => void;
   resumeLiveTimeline: () => void;
@@ -293,6 +295,9 @@ export function WorkspaceTimeline({
     touchScroll.current = null;
     lastScrollTop.current = 0;
   }, [sessionId]);
+  const syncLastScrollTop = useCallback((scrollTop: number) => {
+    lastScrollTop.current = scrollTop;
+  }, []);
   const onOpenFile = useCallback(
     (path: string, line: number | null) => {
       setOpenFileRequest(path, line);
@@ -458,6 +463,8 @@ export function WorkspaceTimeline({
           type="button"
           variant="outline"
           className="omni-glass-surface absolute bottom-4 left-1/2 z-20 h-8 -translate-x-1/2 rounded-lg px-3 text-xs font-medium transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
+          onPointerDown={(event) => event.stopPropagation()}
+          onTouchStart={(event) => event.stopPropagation()}
           onClick={resumeLiveTimeline}
         >
           <ArrowDown className="size-3.5 text-primary" />
@@ -595,14 +602,8 @@ export function WorkspaceTimeline({
         }}
         className="chat-scroll absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
       >
-        <div
-          className={`chat-content-width mx-auto flex min-w-0 flex-col py-3 sm:py-4${sessionId ? " min-h-full" : ""}`}
-        >
-          <div
-            className={`flex min-w-0 flex-col gap-2.5 sm:gap-3${
-              sessionId && !sessionLoading && timelineItems.length ? " mt-auto" : ""
-            }`}
-          >
+        <div className="chat-content-width mx-auto flex min-w-0 flex-col py-3 sm:py-4">
+          <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
             {historyLoading ? (
               <div className="timeline-history-loading" role="status">
                 <LoaderCircle className="size-3.5 animate-spin" />
@@ -651,6 +652,9 @@ export function WorkspaceTimeline({
                   items={timelineItems}
                   scrollRef={chatScroll}
                   stickToBottom={stickToBottom}
+                  followingLive={followingLive}
+                  scrollBottomNonce={liveReturnNonce}
+                  onScrollPositionSync={syncLastScrollTop}
                   scrollToId={highlightMessageId || undefined}
                   lockItemId={timelineLockId}
                   onLockHandled={onTimelineLockHandled}
