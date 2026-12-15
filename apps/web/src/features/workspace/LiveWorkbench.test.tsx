@@ -138,7 +138,8 @@ describe("LiveWorkbench", () => {
     expect(onTabChange).toHaveBeenCalledWith("agents");
   });
 
-  it("renders MobileLiveIsland during active run and invokes onOpen on click", async () => {
+  it("renders inline thinking & command preview in MobileLiveIsland, supports tab switch, collapse, and drawer open", async () => {
+    localStorage.removeItem("codex-omni:mobile-live:expanded");
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -149,9 +150,20 @@ describe("LiveWorkbench", () => {
         <MobileLiveIsland
           events={[
             {
+              id: "r-1",
+              kind: "reasoning",
+              text: "**分析指纹采样超时**\n先确认 WebGPU 探测阶段的超时阈值设置。",
+              streaming: true,
+              createdAt: Date.now() - 2000
+            },
+            {
               id: "t-1",
               kind: "tool",
-              data: { command: "pnpm typecheck", status: "in_progress" },
+              data: {
+                command: "pnpm typecheck",
+                status: "in_progress",
+                output: "Checking @codex-omni/web..."
+              },
               streaming: true,
               createdAt: Date.now()
             }
@@ -163,12 +175,41 @@ describe("LiveWorkbench", () => {
       );
     });
 
-    const button = host.querySelector("button") as HTMLButtonElement | null;
-    expect(button).not.toBeNull();
-    expect(button?.textContent).toContain("pnpm typecheck");
+    // Default expanded: streaming reasoning is shown inline
+    expect(host.textContent).toContain("正在思考");
+    expect(host.textContent).toContain("分析指纹采样超时");
+    expect(host.textContent).toContain("WebGPU 探测阶段");
 
+    // Switching inline tab to "执行" shows the live command & output without opening drawer
+    const execTab = Array.from(host.querySelectorAll('button[role="tab"]')).find((btn) =>
+      btn.textContent?.includes("执行")
+    ) as HTMLButtonElement | undefined;
+    expect(execTab).not.toBeUndefined();
     await act(async () => {
-      button?.click();
+      execTab?.click();
+    });
+    expect(host.textContent).toContain("pnpm typecheck");
+    expect(host.textContent).toContain("Checking @codex-omni/web...");
+    expect(onOpen).not.toHaveBeenCalled();
+
+    // Clicking collapse button folds preview to compact 1-line bar
+    const collapseBtn = host.querySelector(
+      'button[aria-label="收起实时预览"]'
+    ) as HTMLButtonElement | null;
+    expect(collapseBtn).not.toBeNull();
+    await act(async () => {
+      collapseBtn?.click();
+    });
+    expect(host.textContent).not.toContain("Checking @codex-omni/web...");
+    expect(host.querySelector('button[aria-label="展开实时预览"]')).not.toBeNull();
+
+    // Clicking expand-drawer button opens full workbench drawer
+    const openBtn = host.querySelector(
+      'button[aria-label="展开完整实时工作台"]'
+    ) as HTMLButtonElement | null;
+    expect(openBtn).not.toBeNull();
+    await act(async () => {
+      openBtn?.click();
     });
     expect(onOpen).toHaveBeenCalledWith("live");
   });

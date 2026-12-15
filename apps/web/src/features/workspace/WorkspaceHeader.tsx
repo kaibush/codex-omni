@@ -11,10 +11,12 @@ import {
   Files,
   GitCompare,
   GitFork,
+  History,
   Menu,
   MessageSquareText,
   Moon,
   MoreHorizontal,
+  PanelRight,
   Pencil,
   Pin,
   PinOff,
@@ -94,7 +96,8 @@ export function WorkspaceHeader({
   recentOpen,
   onToggleRecent,
   terminalProcessesSummary,
-  onOpenTerminalProcesses
+  onOpenTerminalProcesses,
+  onOpenMobileWorkbench
 }: {
   agentTeam?: React.ReactNode;
   host?: HostInfo | undefined;
@@ -147,6 +150,7 @@ export function WorkspaceHeader({
   onToggleRecent: () => void;
   terminalProcessesSummary?: TerminalProcessOverview["summary"] | undefined;
   onOpenTerminalProcesses?: (() => void) | undefined;
+  onOpenMobileWorkbench?: (() => void) | undefined;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
   const { resolvedTheme, setTheme } = useTheme();
@@ -213,7 +217,7 @@ export function WorkspaceHeader({
         <div className="min-w-0 flex-1">
           {/* Mobile micro-eyebrow showing project context + live dot */}
           <div className="flex items-center gap-1.5 sm:hidden">
-            <span className="truncate font-mono text-[10px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
+            <span className="truncate font-mono text-[10.5px] font-medium text-muted-foreground">
               {activeProject.name}
             </span>
             {runState?.status === "running" ? (
@@ -404,18 +408,24 @@ export function WorkspaceHeader({
 
       {/* Right Utility Actions */}
       <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
-        {workspaceView === "chat" && agentTeam}
+        {workspaceView === "chat" && agentTeam ? (
+          <span className="hidden sm:inline-flex">{agentTeam}</span>
+        ) : null}
         <HostResourceStatus
           host={host}
           className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
         />
         {onOpenTerminalProcesses ? (
-          <TerminalProcessesButton
-            summary={terminalProcessesSummary}
-            onClick={onOpenTerminalProcesses}
-          />
+          <span className="hidden sm:inline-flex">
+            <TerminalProcessesButton
+              summary={terminalProcessesSummary}
+              onClick={onOpenTerminalProcesses}
+            />
+          </span>
         ) : null}
-        <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
+        <span className={activeSession ? "hidden sm:inline-flex" : "inline-flex"}>
+          <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
+        </span>
         <span className="hidden sm:inline-flex">
           <ThemeSwitch />
         </span>
@@ -426,10 +436,16 @@ export function WorkspaceHeader({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-8 shrink-0 rounded-full"
+                className="relative size-8 shrink-0 rounded-full"
                 aria-label="Session 更多操作"
               >
                 <MoreHorizontal className="size-4" />
+                {(terminalProcessesSummary?.running ?? 0) > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-emerald-500 sm:hidden"
+                  />
+                ) : null}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -442,6 +458,25 @@ export function WorkspaceHeader({
                 }
               }}
             >
+              {workspaceView === "chat" && onOpenMobileWorkbench ? (
+                <DropdownMenuItem className="sm:hidden" onSelect={onOpenMobileWorkbench}>
+                  <PanelRight /> 实时工作台与子代理
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem className="sm:hidden" onSelect={onToggleRecent}>
+                <History /> 最近对话
+              </DropdownMenuItem>
+              {onOpenTerminalProcesses ? (
+                <DropdownMenuItem className="sm:hidden" onSelect={onOpenTerminalProcesses}>
+                  <TerminalSquare />
+                  <span className="flex-1">终端进程管理</span>
+                  {(terminalProcessesSummary?.running ?? 0) > 0 ? (
+                    <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground tabular-nums">
+                      {terminalProcessesSummary?.running}
+                    </span>
+                  ) : null}
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem
                 className="sm:hidden"
                 onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}

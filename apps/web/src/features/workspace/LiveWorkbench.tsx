@@ -10,6 +10,7 @@ import { Drawer } from "vaul";
 import {
   Brain,
   Check,
+  ChevronDown,
   ChevronRight,
   ChevronUp,
   CircleAlert,
@@ -17,6 +18,7 @@ import {
   ExternalLink,
   FileCode2,
   LoaderCircle,
+  Maximize2,
   Network,
   PanelRight,
   PanelRightClose,
@@ -1155,7 +1157,36 @@ export function LiveWorkbenchOverlay({
   );
 }
 
-/** Mobile & narrow-screen compact Live Island pill docked cleanly above the composer */
+const MOBILE_LIVE_EXPANDED_KEY = "codex-omni:mobile-live:expanded";
+
+function loadMobileLiveExpanded(): boolean {
+  try {
+    const raw = localStorage.getItem(MOBILE_LIVE_EXPANDED_KEY);
+    if (raw === "0") return false;
+    if (raw === "1") return true;
+  } catch {
+    // ignore storage failures
+  }
+  return true;
+}
+
+function persistMobileLiveExpanded(expanded: boolean) {
+  try {
+    localStorage.setItem(MOBILE_LIVE_EXPANDED_KEY, expanded ? "1" : "0");
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function tailLines(text: string, maxLines = 18, maxChars = 1200) {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const clipped = trimmed.length > maxChars ? trimmed.slice(-maxChars) : trimmed;
+  const lines = clipped.split("\n");
+  return lines.length > maxLines ? lines.slice(-maxLines).join("\n") : clipped;
+}
+
+/** Mobile & narrow-screen collapsible inline live thinking & execution preview card */
 export function MobileLiveIsland({
   events,
   runState,
@@ -1171,9 +1202,56 @@ export function MobileLiveIsland({
   const now = useLiveNow(isRunning);
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
   const runningAgents = useMemo(() => agents.filter(isAgentAlive), [agents]);
+  const [expanded, setExpanded] = useState(loadMobileLiveExpanded);
+  const [manualPane, setManualPane] = useState<"reasoning" | "step" | null>(null);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Only show when actively running or sub-agents are running (zero clutter when idle!)
+  const latestSegment = summary.reasoningSegments.at(-1) ?? null;
+  const hasReasoning = Boolean(latestSegment?.text.trim());
+  const hasStep = Boolean(summary.activeStep);
+  const hasBothPanes = hasReasoning && hasStep;
+
+  // Auto-follow whichever stream is actively updating unless user pinned a pane
+  const autoPane: "reasoning" | "step" = summary.reasoningStreaming
+    ? "reasoning"
+    : summary.activeStep?.running
+      ? "step"
+      : hasReasoning
+        ? "reasoning"
+        : "step";
+  const activePane: "reasoning" | "step" =
+    manualPane === "reasoning" && hasReasoning
+      ? "reasoning"
+      : manualPane === "step" && hasStep
+        ? "step"
+        : autoPane;
+
+  // Reset manual pane override when a fresh run starts
+  useEffect(() => {
+    setManualPane(null);
+  }, [runState?.startedAt]);
+
+  const reasoningPreview = useMemo(
+    () => (latestSegment ? tailLines(latestSegment.text, 16, 1000) : ""),
+    [latestSegment]
+  );
+  const stepOutputPreview = useMemo(
+    () => (summary.activeStep?.output ? tailLines(summary.activeStep.output, 14, 900) : ""),
+    [summary.activeStep?.output]
+  );
+
+  // Auto-scroll inline preview to the newest streaming tail
+  useEffect(() => {
+    const node = previewScrollRef.current;
+    if (!node || !expanded) return;
+    node.scrollTop = node.scrollHeight;
+  }, [expanded, activePane, reasoningPreview, stepOutputPreview, summary.activeStep?.id]);
+
+  // Only show when actively running or sub-agents are alive (zero clutter when idle)
   if (!isRunning && runningAgents.length === 0) return null;
+
+  const targetTab: LiveWorkbenchTab =
+    !isRunning && runningAgents.length > 0 ? "agents" : "live";
 
   const headline = summary.reasoningStreaming
     ? "正在思考"
@@ -1185,44 +1263,220 @@ export function MobileLiveIsland({
         ? `${runningAgents.length} 个子代理运行中`
         : "任务执行中";
 
-  const detailLine = [
-    summary.activeStep?.title || (summary.reasoningText ? `${summary.reasoningText.length} 字思考` : ""),
-    runningAgents.length > 0 ? `${runningAgents.length} 子代理` : "",
-    summary.files.length > 0 ? `${summary.files.length} 变更` : ""
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   const elapsed = runState?.startedAt
     ? formatDuration(Math.max(0, now - runState.startedAt))
     : "";
 
+  const metaChips = [
+    summary.steps.length > 0 ? `${summary.steps.length} 步` : "",
+    summary.files.length > 0 ? `${summary.files.length} 变更` : "",
+    runningAgents.length > 0 ? `${runningAgents.length} 子代理` : ""
+  ].filter(Boolean);
+
+  const compactSummary =
+    activePane === "reasoning" && latestSegment
+      ? latestSegment.title
+      : summary.activeStep?.title ||
+        (latestSegment ? latestSegment.title : "") ||
+        (runningAgents.length > 0
+          ? runningAgents.map((a) => a.name || "子代理").slice(0, 2).join("、")
+          : "");
+
+  const toggleExpanded = () => {
+    setExpanded((current) => {
+      const next = !current;
+      persistMobileLiveExpanded(next);
+      return next;
+    });
+  };
+
   return (
     <div className="chat-content-width mx-auto w-full px-3 pb-1.5 sm:px-5 xl:hidden">
-      <button
-        type="button"
-        onClick={() => onOpen(!isRunning && runningAgents.length > 0 ? "agents" : "live")}
-        className="relative flex w-full items-center gap-2.5 overflow-hidden rounded-2xl border border-border/90 bg-card px-3 py-2 text-left shadow-xs transition-colors hover:border-foreground/20 active:scale-[0.99]"
+      <div
+        data-mobile-live-card="true"
+        className="relative overflow-hidden rounded-2xl border border-border/85 bg-card shadow-xs"
       >
-        <BorderBeam active duration={6} />
-        <span className="omni-pulse-dot live-accent-dot size-2 shrink-0 rounded-full" />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <KokonutWaveText text={headline} className="truncate font-semibold text-foreground" />
-            {elapsed ? (
-              <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
-                {elapsed}
+        <BorderBeam active={isRunning} duration={6} />
+
+        {/* Header Strip: Live status + elapsed + mini pane switch + collapse/expand + open drawer */}
+        <div className="flex items-center gap-2 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => onOpen(targetTab)}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            <span className="omni-pulse-dot live-accent-dot size-2 shrink-0 rounded-full" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <KokonutWaveText
+                  text={headline}
+                  className="truncate font-semibold text-foreground"
+                />
+                {elapsed ? (
+                  <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
+                    {elapsed}
+                  </span>
+                ) : null}
+                {metaChips.length > 0 ? (
+                  <span className="hidden truncate font-mono text-[10px] font-normal text-muted-foreground/80 min-[360px]:inline">
+                    · {metaChips.join(" · ")}
+                  </span>
+                ) : null}
               </span>
-            ) : null}
-          </span>
-          {detailLine ? (
-            <span className="mt-0.5 block truncate font-mono text-[10.5px] text-muted-foreground">
-              {detailLine}
+              {!expanded && compactSummary ? (
+                <span className="mt-0.5 block truncate font-mono text-[10.5px] text-muted-foreground">
+                  {compactSummary}
+                </span>
+              ) : null}
             </span>
+          </button>
+
+          {expanded && hasBothPanes ? (
+            <div
+              role="tablist"
+              aria-label="切换实时预览内容"
+              className="inline-flex shrink-0 items-center rounded-full border border-border/70 bg-muted/50 p-0.5 text-[10.5px]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activePane === "reasoning"}
+                onClick={() => setManualPane("reasoning")}
+                className={cn(
+                  "rounded-full px-2 py-0.5 font-medium transition-colors",
+                  activePane === "reasoning"
+                    ? "bg-background text-foreground shadow-2xs"
+                    : "text-muted-foreground"
+                )}
+              >
+                思考
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activePane === "step"}
+                onClick={() => setManualPane("step")}
+                className={cn(
+                  "rounded-full px-2 py-0.5 font-medium transition-colors",
+                  activePane === "step"
+                    ? "bg-background text-foreground shadow-2xs"
+                    : "text-muted-foreground"
+                )}
+              >
+                执行
+              </button>
+            </div>
           ) : null}
-        </span>
-        <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
-      </button>
+
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              onClick={toggleExpanded}
+              aria-label={expanded ? "收起实时预览" : "展开实时预览"}
+              aria-expanded={expanded}
+              className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+            >
+              {expanded ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpen(targetTab)}
+              aria-label="展开完整实时工作台"
+              className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+            >
+              <Maximize2 className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Inline 3-4 line live stream preview body */}
+        {expanded ? (
+          <div className="border-t border-border/55 bg-muted/25">
+            <button
+              type="button"
+              onClick={() => onOpen(targetTab)}
+              aria-label="查看完整实时思考与执行详情"
+              className="block w-full text-left active:bg-muted/45"
+            >
+              <div
+                ref={previewScrollRef}
+                className="no-scrollbar max-h-[5.4rem] overflow-y-auto overscroll-contain px-3 py-2"
+              >
+                {activePane === "reasoning" && latestSegment ? (
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <span className="inline-flex shrink-0 items-center rounded bg-foreground/8 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground/85 tabular-nums">
+                        #{String(latestSegment.index).padStart(2, "0")}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">
+                        {latestSegment.title}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                        {latestSegment.charCount} 字
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-[12px] leading-[1.45] text-muted-foreground">
+                      {reasoningPreview}
+                    </p>
+                  </div>
+                ) : summary.activeStep ? (
+                  <div className="space-y-1 font-mono text-[11px] leading-[1.45]">
+                    <div className="flex items-center gap-1.5 text-foreground/90">
+                      {summary.activeStep.command ? (
+                        <SquareTerminal className="size-3 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <Wrench className="size-3 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {summary.activeStep.command
+                          ? `$ ${summary.activeStep.title}`
+                          : summary.activeStep.title}
+                      </span>
+                    </div>
+                    {stepOutputPreview ? (
+                      <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-[1.4] text-muted-foreground">
+                        {stepOutputPreview}
+                      </pre>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground/75">
+                        {summary.activeStep.running ? "正在等待输出…" : "执行完成"}
+                      </p>
+                    )}
+                  </div>
+                ) : runningAgents.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {runningAgents.slice(0, 4).map((agent) => (
+                      <span
+                        key={agent.id}
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 text-[11px] text-foreground"
+                      >
+                        <span
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full",
+                            agent.status === "running"
+                              ? "omni-pulse-dot bg-emerald-500 text-emerald-500"
+                              : "bg-amber-500"
+                          )}
+                        />
+                        <span className="truncate font-medium">
+                          {agent.name || "子代理"}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {agent.status === "running" ? "运行中" : "待命中"}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11.5px] text-muted-foreground">
+                    正在等待模型首响，点击可查看完整实时工作台…
+                  </p>
+                )}
+              </div>
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

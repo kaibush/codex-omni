@@ -901,13 +901,21 @@ export function WorkspaceTimeline({
               </Alert>
             )}
             {sessionId && runState?.status === "running" && (
-              <RunStatusBubble
-                clientType={activeSession?.clientType}
-                state={runState}
-                connection={connection}
-                notice={sendNotice}
-                activity={liveActivity}
-              />
+              <div
+                className={
+                  connection === "connected" && !sendNotice && !runState.reconnecting
+                    ? "hidden xl:block"
+                    : undefined
+                }
+              >
+                <RunStatusBubble
+                  clientType={activeSession?.clientType}
+                  state={runState}
+                  connection={connection}
+                  notice={sendNotice}
+                  activity={liveActivity}
+                />
+              </div>
             )}
           </div>
         </div>

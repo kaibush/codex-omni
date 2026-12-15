@@ -3377,6 +3377,9 @@ export function Workspace() {
               }}
               terminalProcessesSummary={terminalProcesses.data?.summary}
               onOpenTerminalProcesses={() => setTerminalProcessesOpen(true)}
+              onOpenMobileWorkbench={
+                sessionId ? () => setWorkbenchOverlayOpen(true) : undefined
+              }
             />
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
               {workspaceView !== "terminal-chat" && (
