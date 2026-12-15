@@ -398,8 +398,9 @@ describe("provider runtime settings HTTP contract", () => {
     expect(continuation.body).toMatchObject({
       clientType: "codex",
       parentSessionId: sessionId,
-      continuationMode: "portable-context"
+      continuationMode: "fork"
     });
+    expect(continuation.body.bootstrapPrompt).toBeUndefined();
     expect(continuation.body.id).not.toBe(sessionId);
     const claudeSession = await call(`/api/projects/${projectId}/sessions`, "POST", {
       providerId: claudeId,

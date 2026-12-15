@@ -70,16 +70,20 @@ export function ProviderContinuationDialog({
           >
             <GitFork className="mt-0.5 size-4 shrink-0" />
             <span>
-              <span className="block text-sm font-medium">新建续接对话</span>
+              <span className="block text-sm font-medium">新建分叉对话</span>
               <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-                创建独立对话，带入最近的可读上下文，保留原对话。
+                {source?.clientType === "codex" && source?.threadId
+                  ? "分叉独立原生会话，完整保留历史消息与工具上下文，不改变原对话。"
+                  : "按分叉方式创建独立对话，保留已有消息记录，不改变原对话。"}
               </span>
             </span>
           </button>
         </div>
         <p className="mt-2.5 text-xs leading-5 text-muted-foreground">
           当前对话使用 {clientName(source?.clientType)}，只能切换同一客户端的供应商。
-          新建续接对话会带入最近的文字上下文，过长内容会截断。
+          {source?.clientType === "codex" && source?.threadId
+            ? "新建分叉对话会直接克隆原生会话线程，不再拼接截断摘要提示词。"
+            : "新建分叉对话会保留已有消息并独立延续，原对话保持不变。"}
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <Button
@@ -91,7 +95,7 @@ export function ProviderContinuationDialog({
             取消
           </Button>
           <Button className="h-9 rounded-full px-4" disabled={busy} onClick={() => onConfirm(mode)}>
-            {busy ? "正在切换…" : mode === "same-session" ? "在当前对话继续" : "创建续接对话"}
+            {busy ? "正在切换…" : mode === "same-session" ? "在当前对话继续" : "创建分叉对话"}
           </Button>
         </div>
       </DialogContent>

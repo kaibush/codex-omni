@@ -8,7 +8,6 @@ import {
   switchSessionProvider,
   updateSessionModel
 } from "./session-runtime.js";
-import { buildForkContext } from "./session-context.js";
 import { mkdir, realpath } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -1583,8 +1582,6 @@ app.put("/api/sessions/:id/model", { preHandler: auth }, async (req) => {
   return updateSessionModel(store, routeId(req), body.providerId, body.model);
 });
 app.post("/api/sessions/:id/continue", { preHandler: auth }, async (req) => {
-  const source = store.getSession(routeId(req));
-  if (!source) throw httpError(404, "Source session not found");
   const body = z
     .object({
       providerId: z.string().nullable().optional(),
@@ -1593,40 +1590,12 @@ app.post("/api/sessions/:id/continue", { preHandler: auth }, async (req) => {
       model: z.string().optional()
     })
     .parse(req.body ?? {});
-  if (body.clientType && body.clientType !== source.clientType)
-    throw httpError(400, "不同客户端不能互相续接对话，请新建全新对话");
-  const selection = selectSessionProvider(store, {
-    projectId: source.projectId,
-    ...((body.providerId ?? source.providerId)
-      ? { providerId: (body.providerId ?? source.providerId)! }
-      : {}),
-    clientType: source.clientType
+  return runs.continueSession(routeId(req), {
+    ...(body.providerId !== undefined ? { providerId: body.providerId } : {}),
+    ...(body.clientType !== undefined ? { clientType: body.clientType } : {}),
+    ...(body.title !== undefined ? { title: body.title } : {}),
+    ...(body.model !== undefined ? { model: body.model } : {})
   });
-  const { providerId } = selection;
-  const target = store.createSession({
-    projectId: source.projectId,
-    clientType: selection.clientType,
-    title: body.title?.trim() || source.title,
-    ...(providerId ? { providerId } : {}),
-    ...(providerId === source.providerId ? { model: source.model } : {}),
-    parentSessionId: source.id,
-    continuationMode: "portable-context"
-  });
-  const context = buildForkContext(source.id, store.conversationSince(source.id))
-    .replace(/^此会话从 .*? 分叉。/, `此会话续接自 ${source.id}。`)
-    .replaceAll("分叉点之前", "续接之前")
-    .replaceAll("fork-history", "continuation-history");
-  store.addMessage({
-    sessionId: target.id,
-    role: "system",
-    content: `Continued from session ${source.id}. Portable context:\n\n${context}`,
-    providerId,
-    eventType: "provider.continuation"
-  });
-  return {
-    ...target,
-    bootstrapPrompt: `Continue this coding conversation using the portable history below. Do not repeat it; respond to the next user request in context.\n\n${context}`
-  };
 });
 app.post("/api/sessions/:id/fork", { preHandler: auth }, async (req, reply) => {
   const source = store.getSession(routeId(req));

@@ -1,11 +1,12 @@
 import { RuntimeRouter } from "./runtime-router.js";
 import { clientRuntimeHome, ensureClientHome } from "./client-home.js";
-import { runtimeHistoryContext } from "./session-runtime.js";
+import { runtimeHistoryContext, selectSessionProvider } from "./session-runtime.js";
 import { nanoid } from "nanoid";
 import {
   INCOMPLETE_TURN_MESSAGE,
   sanitizeCodexAttachments,
   terminateRecordedWorker,
+  withNativeFork,
   withNativeRewind,
   type WorkerRuntimeInfo
 } from "@codex-omni/codex-runtime";
@@ -31,6 +32,7 @@ import {
   truncateToolText,
   type BridgeEvent,
   type BridgeRequest,
+  type ClientType,
   type CodexReasoningEffort,
   type RunCommand,
   type TurnAttachment
@@ -434,6 +436,107 @@ export class RunManager {
       });
     }
     return result;
+  }
+
+  async continueSession(
+    sessionId: string,
+    options: {
+      providerId?: string | null;
+      clientType?: ClientType;
+      title?: string;
+      model?: string;
+    } = {}
+  ) {
+    const fail = (message: string, statusCode = 400): never => {
+      throw Object.assign(new Error(message), { statusCode });
+    };
+    const source = this.store.getSession(sessionId);
+    if (!source) return fail("Source session not found", 404);
+    if (options.clientType && options.clientType !== source.clientType)
+      return fail("不同客户端不能互相续接对话，请新建全新对话", 400);
+    const selection = selectSessionProvider(this.store, {
+      projectId: source.projectId,
+      ...((options.providerId ?? source.providerId)
+        ? { providerId: (options.providerId ?? source.providerId)! }
+        : {}),
+      clientType: source.clientType
+    });
+    const { providerId } = selection;
+    const provider = providerId ? this.store.getProvider(providerId) : undefined;
+    const model =
+      options.model !== undefined
+        ? options.model
+        : providerId === source.providerId
+          ? source.model
+          : (provider?.model ?? null);
+    const title = options.title?.trim() || source.title;
+    const native = source.clientType === "codex" && Boolean(source.threadId) && Boolean(provider);
+
+    if (native) {
+      if (this.rewindingSessions.has(sessionId)) return fail("对话正在处理中，请稍后重试", 409);
+      if (
+        this.activeRuns.has(sessionId) ||
+        source.status === "running" ||
+        this.store.getLatestRun(sessionId)?.status === "running" ||
+        this.worker.isActive(sessionId) ||
+        this.failureRetryAborters.has(sessionId) ||
+        this.steeringQueuedTurns.has(sessionId)
+      ) {
+        return fail("请先停止当前任务，再新建分叉续接对话", 409);
+      }
+      const project = this.store.getProject(source.projectId);
+      if (!project) return fail("Project not found", 404);
+      this.rewindingSessions.add(sessionId);
+      try {
+        return await withNativeFork(
+          {
+            protocolVersion: 1,
+            requestId: nanoid(),
+            projectId: project.id,
+            sessionId,
+            threadId: source.threadId!,
+            cwd: project.realPath,
+            runtimeKey: `${source.clientType}::${project.id}::${sessionId}`,
+            runtimeHome: clientRuntimeHome("codex", this.runtimeRoot),
+            homeMode:
+              provider!.homeMode === "native"
+                ? "native"
+                : provider!.homeMode === "api-key"
+                  ? "api-key"
+                  : "managed",
+            ...(model ? { model } : {}),
+            ...(provider!.baseUrl ? { baseUrl: provider!.baseUrl } : {}),
+            ...(provider!.homeMode === "api-key" && provider!.apiKey
+              ? { apiKey: provider!.apiKey }
+              : {}),
+            ...(provider!.configToml ? { configToml: provider!.configToml } : {}),
+            ...(provider!.authJson ? { authJson: provider!.authJson } : {}),
+            ...(provider!.envJson ? { messageEnvVars: JSON.parse(provider!.envJson) } : {}),
+            message: "",
+            sandbox: "read-only",
+            approvalPolicy: "never",
+            networkAccessEnabled: false
+          },
+          (nativeThreadId) =>
+            this.store.forkSession(source.id, undefined, {
+              includeTimeline: Boolean(nativeThreadId),
+              providerId,
+              model,
+              title,
+              threadId: nativeThreadId ?? null
+            })!
+        );
+      } finally {
+        this.rewindingSessions.delete(sessionId);
+      }
+    }
+
+    return this.store.forkSession(source.id, undefined, {
+      includeTimeline: false,
+      providerId,
+      model,
+      title
+    })!;
   }
 
   notifyThreadGoal(sessionId: string, goal: ThreadGoal | null) {

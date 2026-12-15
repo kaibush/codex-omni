@@ -1793,7 +1793,14 @@ export class Store {
   forkSession(
     sourceId: string,
     messageId?: string,
-    options: { before?: boolean; includeTimeline?: boolean } = {}
+    options: {
+      before?: boolean;
+      includeTimeline?: boolean;
+      providerId?: string | null;
+      model?: string | null;
+      title?: string;
+      threadId?: string | null;
+    } = {}
   ) {
     const source = this.getSession(sourceId);
     if (!source) return undefined;
@@ -1814,15 +1821,18 @@ export class Store {
       ? selected.filter((message) => message.role !== "assistant" || message.updatedAt <= pointTime)
       : selected;
     return this.db.transaction(() => {
-      const target = this.createSession({
+      let target = this.createSession({
         projectId: source.projectId,
-        title: `${source.title} (分叉)`,
-        providerId: source.providerId,
-        model: source.model,
+        title: options.title?.trim() || `${source.title} (分叉)`,
+        providerId: options.providerId !== undefined ? options.providerId : source.providerId,
+        model: options.model !== undefined ? options.model : source.model,
         clientType: source.clientType,
         parentSessionId: source.id,
         continuationMode: "fork"
       });
+      if (options.threadId) {
+        target = this.updateSession(target.id, { threadId: options.threadId })!;
+      }
       // Copying in one millisecond with new random ids used to scramble messages
       // having the same timestamp. Keep the snapshot order before the next turn.
       const firstCreatedAt = Date.now() - copied.length;

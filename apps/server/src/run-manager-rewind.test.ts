@@ -2,15 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "@codex-omni/db";
 import { RunManager } from "./run-manager.js";
 
-const native = vi.hoisted(() => ({ prepare: vi.fn() }));
+const native = vi.hoisted(() => ({ prepare: vi.fn(), fork: vi.fn() }));
 vi.mock("@codex-omni/codex-runtime", async (original) => ({
   ...(await original<typeof import("@codex-omni/codex-runtime")>()),
-  withNativeRewind: native.prepare
+  withNativeRewind: native.prepare,
+  withNativeFork: native.fork
 }));
 let store: Store;
 let manager: RunManager;
 beforeEach(() => {
   native.prepare.mockReset();
+  native.fork.mockReset();
 });
 afterEach(() => {
   manager?.shutdown();
@@ -96,5 +98,45 @@ describe("rewind concurrency", () => {
     );
     expect(store.getSession(session.id)?.threadId).toBe("original");
     expect(store.listMessages(session.id)).toHaveLength(1);
+  });
+
+  it("forks native Codex thread on continueSession without injecting a portable prompt", async () => {
+    const { session } = fixture();
+    const targetProvider = store.upsertProvider({
+      name: "Target Codex",
+      model: "gpt-5.4",
+      baseUrl: "https://target.example.com/v1"
+    });
+    store.addMessage({
+      sessionId: session.id,
+      role: "tool",
+      content: "tool output",
+      providerId: session.providerId,
+      eventType: "tool.output"
+    });
+    native.fork.mockImplementation(async (request, commit) => {
+      expect(request.threadId).toBe("original");
+      expect(request.model).toBe("gpt-5.4");
+      expect(request.baseUrl).toBe("https://target.example.com/v1");
+      return commit("forked-native-thread");
+    });
+
+    const continued = await manager.continueSession(session.id, {
+      providerId: targetProvider.id
+    });
+
+    expect(native.fork).toHaveBeenCalledTimes(1);
+    expect(continued).toMatchObject({
+      parentSessionId: session.id,
+      providerId: targetProvider.id,
+      model: "gpt-5.4",
+      threadId: "forked-native-thread",
+      continuationMode: "fork"
+    });
+    const messages = store.listMessages(continued.id);
+    expect(messages.map((m) => m.role)).toEqual(["user", "tool"]);
+    expect(messages.some((m) => m.eventType === "provider.continuation")).toBe(false);
+    // Original session remains untouched
+    expect(store.getSession(session.id)?.threadId).toBe("original");
   });
 });

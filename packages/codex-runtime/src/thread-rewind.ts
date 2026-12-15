@@ -216,20 +216,18 @@ export function nativeRewindBoundary(
   return keep;
 }
 
-/** Prepare an independent native prefix, then publish it with the caller's
- * synchronous transaction. The original thread always remains untouched. */
-export async function withNativeRewind<T>(
+async function withHistoryRpc<T>(
   request: BridgeRequest,
-  messages: RewindMessage[],
-  messageId: string,
-  commit: (threadId?: string) => T
+  clientName: string,
+  actionLabel: string,
+  run: (call: (method: string, params: unknown) => Promise<any>) => Promise<T>
 ): Promise<T> {
-  if (!request.threadId) throw new Error("Native rewind requires a thread");
   const binary = bundledCodexCliPath();
-  if (!binary) throw new Error("找不到内置 Codex CLI，无法回退原生历史");
+  if (!binary) throw new Error(`找不到内置 Codex CLI，无法${actionLabel}`);
   // Fork using the selected route without migrating the original thread's
   // provider metadata. Only the new thread belongs to this launch config.
-  const { threadId: sourceId, ...freshRequest } = request;
+  const { threadId: _sourceId, ...freshRequest } = request;
+  void _sourceId;
   const launch = codexLaunchOptions(freshRequest);
   const args = [
     "app-server",
@@ -253,7 +251,7 @@ export async function withNativeRewind<T>(
   const rejectAll = () => {
     closed = true;
     for (const entry of pending.values())
-      entry.reject(new Error("Codex 原生历史服务已退出，对话未回退"));
+      entry.reject(new Error(`Codex 原生历史服务已退出，无法${actionLabel}`));
     pending.clear();
   };
   child.on("error", rejectAll);
@@ -271,7 +269,7 @@ export async function withNativeRewind<T>(
     pending.delete(data.id);
     if (data.error) {
       // Native errors can echo configuration or transcript text.
-      entry.reject(new Error("Codex 无法读取或回退这段原生历史，对话未改变"));
+      entry.reject(new Error(`Codex 无法${actionLabel}这段原生历史，对话未改变`));
     } else entry.resolve(data.result);
   });
   const call = (method: string, params: unknown): Promise<any> => {
@@ -280,7 +278,7 @@ export async function withNativeRewind<T>(
       const id = ++sequence;
       const timeout = setTimeout(() => {
         pending.delete(id);
-        reject(new Error("读取或回退原生历史超时，对话未改变"));
+        reject(new Error(`${actionLabel}原生历史超时，对话未改变`));
       }, 30_000);
       pending.set(id, {
         resolve: (value) => {
@@ -295,56 +293,14 @@ export async function withNativeRewind<T>(
       child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
     });
   };
-  let preparedId: string | undefined;
-  let committed = false;
   try {
     await call("initialize", {
-      clientInfo: { name: "codex_omni_rewind", version: "1" },
+      clientInfo: { name: clientName, version: "1" },
       capabilities: { experimentalApi: true }
     });
     child.stdin.write(`${JSON.stringify({ method: "initialized" })}\n`);
-    const metadata = await call("thread/read", { threadId: sourceId });
-    const turns: NativeTurn[] = [];
-    if (metadata.thread.historyMode === "paginated") {
-      let cursor: string | null = null;
-      do {
-        const page = await call("thread/turns/list", {
-          threadId: sourceId,
-          itemsView: "full",
-          sortDirection: "asc",
-          limit: 100,
-          cursor
-        });
-        turns.push(...page.data);
-        cursor = page.nextCursor;
-      } while (cursor);
-    } else {
-      const history = await call("thread/read", { threadId: sourceId, includeTurns: true });
-      turns.push(...history.thread.turns);
-      if (history.thread.path) await hydrateLegacyTurns(history.thread.path, turns);
-    }
-    const keep = nativeRewindBoundary(turns, messages, messageId);
-    if (!keep) {
-      // An empty thread/start is not persisted by the CLI. Let the next SDK
-      // turn create a new native thread with no history or snapshot prompt.
-      return commit();
-    }
-    const prepared = await call("thread/fork", {
-      threadId: sourceId,
-      lastTurnId: turns[keep - 1]!.id,
-      excludeTurns: true,
-      cwd: request.cwd,
-      ...(request.model ? { model: request.model } : {})
-    });
-    preparedId = prepared.thread.id;
-    if (!preparedId || preparedId === sourceId) throw new Error("Codex 未生成独立的回退历史");
-    const result = commit(preparedId);
-    committed = true;
-    return result;
+    return await run(call);
   } finally {
-    if (preparedId && !committed && !closed) {
-      await call("thread/archive", { threadId: preparedId }).catch(() => {});
-    }
     lines.close();
     try {
       if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
@@ -354,4 +310,95 @@ export async function withNativeRewind<T>(
     }
     rejectAll();
   }
+}
+
+/** Fork the entire native Codex thread into an independent thread under the
+ * target provider's launch configuration. The original thread stays untouched. */
+export async function withNativeFork<T>(
+  request: BridgeRequest,
+  commit: (threadId?: string) => T
+): Promise<T> {
+  const sourceId = request.threadId;
+  if (!sourceId) throw new Error("Native fork requires a thread");
+  return withHistoryRpc(request, "codex_omni_fork", "分叉", async (call) => {
+    let preparedId: string | undefined;
+    let committed = false;
+    try {
+      const prepared = await call("thread/fork", {
+        threadId: sourceId,
+        excludeTurns: true,
+        cwd: request.cwd,
+        ...(request.model ? { model: request.model } : {})
+      });
+      preparedId = prepared?.thread?.id;
+      if (!preparedId || preparedId === sourceId) throw new Error("Codex 未生成独立的分叉历史");
+      const result = commit(preparedId);
+      committed = true;
+      return result;
+    } finally {
+      if (preparedId && !committed) {
+        await call("thread/archive", { threadId: preparedId }).catch(() => {});
+      }
+    }
+  });
+}
+
+/** Prepare an independent native prefix, then publish it with the caller's
+ * synchronous transaction. The original thread always remains untouched. */
+export async function withNativeRewind<T>(
+  request: BridgeRequest,
+  messages: RewindMessage[],
+  messageId: string,
+  commit: (threadId?: string) => T
+): Promise<T> {
+  const sourceId = request.threadId;
+  if (!sourceId) throw new Error("Native rewind requires a thread");
+  return withHistoryRpc(request, "codex_omni_rewind", "读取或回退", async (call) => {
+    let preparedId: string | undefined;
+    let committed = false;
+    try {
+      const metadata = await call("thread/read", { threadId: sourceId });
+      const turns: NativeTurn[] = [];
+      if (metadata.thread.historyMode === "paginated") {
+        let cursor: string | null = null;
+        do {
+          const page = await call("thread/turns/list", {
+            threadId: sourceId,
+            itemsView: "full",
+            sortDirection: "asc",
+            limit: 100,
+            cursor
+          });
+          turns.push(...page.data);
+          cursor = page.nextCursor;
+        } while (cursor);
+      } else {
+        const history = await call("thread/read", { threadId: sourceId, includeTurns: true });
+        turns.push(...history.thread.turns);
+        if (history.thread.path) await hydrateLegacyTurns(history.thread.path, turns);
+      }
+      const keep = nativeRewindBoundary(turns, messages, messageId);
+      if (!keep) {
+        // An empty thread/start is not persisted by the CLI. Let the next SDK
+        // turn create a new native thread with no history or snapshot prompt.
+        return commit();
+      }
+      const prepared = await call("thread/fork", {
+        threadId: sourceId,
+        lastTurnId: turns[keep - 1]!.id,
+        excludeTurns: true,
+        cwd: request.cwd,
+        ...(request.model ? { model: request.model } : {})
+      });
+      preparedId = prepared.thread.id;
+      if (!preparedId || preparedId === sourceId) throw new Error("Codex 未生成独立的回退历史");
+      const result = commit(preparedId);
+      committed = true;
+      return result;
+    } finally {
+      if (preparedId && !committed) {
+        await call("thread/archive", { threadId: preparedId }).catch(() => {});
+      }
+    }
+  });
 }
