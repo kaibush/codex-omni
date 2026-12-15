@@ -20,6 +20,19 @@ describe("Store", () => {
     expect(recent.at(-1)?.sessionTitle).toBe("Session 2");
     expect(store.listRecentRunSessions(200)).toHaveLength(51);
   });
+  it("breaks same-millisecond run ties by insertion order", () => {
+    store = new Store(":memory:");
+    const provider = store.upsertProvider({ name: "Provider" });
+    const project = store.createProject({ name: "Project", displayPath: "/tmp", realPath: "/tmp", providerId: provider.id });
+    const session = store.createSession({ projectId: project.id, providerId: provider.id });
+    store.createRun({ id: "run-z", sessionId: session.id, projectId: project.id, providerId: provider.id, serviceInstanceId: "test", cwd: "/tmp", startedAt: 100 });
+    store.createRun({ id: "run-a", sessionId: session.id, projectId: project.id, providerId: provider.id, serviceInstanceId: "test", cwd: "/tmp", startedAt: 100 });
+
+    expect(store.getLatestRun(session.id)?.id).toBe("run-a");
+    expect(store.listRuns({ sessionId: session.id }).map((run) => run.id)).toEqual(["run-a", "run-z"]);
+    expect(store.listRunningRuns().map((run) => run.id)).toEqual(["run-a", "run-z"]);
+    expect(store.listRecentRunSessions().find((item) => item.sessionId === session.id)?.id).toBe("run-a");
+  });
   it("can list the same sessions by creation time instead of the latest run", () => {
     store = new Store(":memory:");
     const project = store.createProject({ name: "Project", displayPath: "/tmp", realPath: "/tmp" });

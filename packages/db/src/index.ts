@@ -654,7 +654,7 @@ export class Store {
         this.db.exec("ALTER TABLE sessions ADD COLUMN model TEXT");
         this.db.exec(`UPDATE sessions SET model=COALESCE(
           (SELECT r.model FROM runs r WHERE r.session_id=sessions.id
-            AND r.provider_id=sessions.provider_id ORDER BY r.started_at DESC,r.id DESC LIMIT 1),
+            AND r.provider_id=sessions.provider_id ORDER BY r.started_at DESC,r.rowid DESC LIMIT 1),
           (SELECT p.model FROM providers p WHERE p.id=sessions.provider_id)
         )`);
       })();
@@ -1585,7 +1585,7 @@ export class Store {
     return this.db
       .prepare(
         `SELECT id,session_id as sessionId,project_id as projectId,provider_id as providerId,thread_id as threadId,status,service_instance_id as serviceInstanceId,worker_pid as workerPid,codex_pid as codexPid,worker_started_at as workerStartedAt,model,cwd,started_at as startedAt,first_response_at as firstResponseAt,ended_at as endedAt,last_seq as lastSeq,last_event_at as lastEventAt,heartbeat_at as heartbeatAt,reason,usage_json as usageJson,reconnecting_json as reconnectingJson,source_queue_id as sourceQueueId,created_at as createdAt,updated_at as updatedAt
-         FROM runs WHERE session_id=? ORDER BY started_at DESC,id DESC LIMIT 1`
+         FROM runs WHERE session_id=? ORDER BY started_at DESC,rowid DESC LIMIT 1`
       )
       .get(sessionId) as RunRow | undefined;
   }
@@ -1593,7 +1593,7 @@ export class Store {
     return this.db
       .prepare(
         `SELECT id,session_id as sessionId,project_id as projectId,provider_id as providerId,thread_id as threadId,status,service_instance_id as serviceInstanceId,worker_pid as workerPid,codex_pid as codexPid,worker_started_at as workerStartedAt,model,cwd,started_at as startedAt,first_response_at as firstResponseAt,ended_at as endedAt,last_seq as lastSeq,last_event_at as lastEventAt,heartbeat_at as heartbeatAt,reason,usage_json as usageJson,reconnecting_json as reconnectingJson,source_queue_id as sourceQueueId,created_at as createdAt,updated_at as updatedAt
-         FROM runs WHERE status='running' ORDER BY started_at DESC,id DESC`
+         FROM runs WHERE status='running' ORDER BY started_at DESC,rowid DESC`
       )
       .all() as RunRow[];
   }
@@ -2433,7 +2433,7 @@ export class Store {
       return this.db
         .prepare(
           `SELECT id,session_id as sessionId,project_id as projectId,provider_id as providerId,thread_id as threadId,status,service_instance_id as serviceInstanceId,worker_pid as workerPid,codex_pid as codexPid,worker_started_at as workerStartedAt,model,cwd,started_at as startedAt,first_response_at as firstResponseAt,ended_at as endedAt,last_seq as lastSeq,last_event_at as lastEventAt,heartbeat_at as heartbeatAt,reason,usage_json as usageJson,reconnecting_json as reconnectingJson,source_queue_id as sourceQueueId,created_at as createdAt,updated_at as updatedAt
-           FROM runs WHERE session_id=? ORDER BY started_at DESC,id DESC LIMIT ?`
+           FROM runs WHERE session_id=? ORDER BY started_at DESC,rowid DESC LIMIT ?`
         )
         .all(options.sessionId, limit) as RunRow[];
     }
@@ -2441,14 +2441,14 @@ export class Store {
       return this.db
         .prepare(
           `SELECT id,session_id as sessionId,project_id as projectId,provider_id as providerId,thread_id as threadId,status,service_instance_id as serviceInstanceId,worker_pid as workerPid,codex_pid as codexPid,worker_started_at as workerStartedAt,model,cwd,started_at as startedAt,first_response_at as firstResponseAt,ended_at as endedAt,last_seq as lastSeq,last_event_at as lastEventAt,heartbeat_at as heartbeatAt,reason,usage_json as usageJson,reconnecting_json as reconnectingJson,source_queue_id as sourceQueueId,created_at as createdAt,updated_at as updatedAt
-           FROM runs WHERE project_id=? ORDER BY started_at DESC,id DESC LIMIT ?`
+           FROM runs WHERE project_id=? ORDER BY started_at DESC,rowid DESC LIMIT ?`
         )
         .all(options.projectId, limit) as RunRow[];
     }
     return this.db
       .prepare(
         `SELECT id,session_id as sessionId,project_id as projectId,provider_id as providerId,thread_id as threadId,status,service_instance_id as serviceInstanceId,worker_pid as workerPid,codex_pid as codexPid,worker_started_at as workerStartedAt,model,cwd,started_at as startedAt,first_response_at as firstResponseAt,ended_at as endedAt,last_seq as lastSeq,last_event_at as lastEventAt,heartbeat_at as heartbeatAt,reason,usage_json as usageJson,reconnecting_json as reconnectingJson,source_queue_id as sourceQueueId,created_at as createdAt,updated_at as updatedAt
-         FROM runs ORDER BY started_at DESC,id DESC LIMIT ?`
+         FROM runs ORDER BY started_at DESC,rowid DESC LIMIT ?`
       )
       .all(limit) as RunRow[];
   }
@@ -2462,7 +2462,7 @@ export class Store {
       .prepare(
         `WITH latest AS (
            SELECT r.id,r.session_id,r.project_id,r.provider_id,r.thread_id,r.status,r.model,r.cwd,r.started_at,r.ended_at,r.reason,
-                  ROW_NUMBER() OVER (PARTITION BY r.session_id ORDER BY r.started_at DESC,r.id DESC) AS rank
+                  ROW_NUMBER() OVER (PARTITION BY r.session_id ORDER BY r.started_at DESC,r.rowid DESC) AS rank
            FROM runs r
          )
          SELECT l.id,l.session_id as sessionId,l.project_id as projectId,l.provider_id as providerId,l.thread_id as threadId,
