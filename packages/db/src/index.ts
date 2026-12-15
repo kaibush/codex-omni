@@ -1486,7 +1486,7 @@ export class Store {
   listMessages(sessionId: string): MessageRow[] {
     return this.db
       .prepare(
-        "SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt FROM messages WHERE session_id=? ORDER BY created_at,rowid"
+        "SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt FROM messages WHERE session_id=? ORDER BY created_at,id"
       )
       .all(sessionId) as MessageRow[];
   }
@@ -1513,7 +1513,7 @@ export class Store {
   findMessageByEventType(sessionId: string, eventType: string) {
     return this.db
       .prepare(
-        "SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt FROM messages WHERE session_id=? AND event_type=? ORDER BY created_at DESC,rowid DESC LIMIT 1"
+        "SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt FROM messages WHERE session_id=? AND event_type=? ORDER BY created_at DESC,id DESC LIMIT 1"
       )
       .get(sessionId, eventType) as MessageRow | undefined;
   }
@@ -1522,7 +1522,7 @@ export class Store {
     return (
       this.db
         .prepare(
-          "SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt FROM messages WHERE session_id=? AND role IN ('user','assistant') ORDER BY created_at DESC,rowid DESC LIMIT ?"
+          "SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt FROM messages WHERE session_id=? AND role IN ('user','assistant') ORDER BY created_at DESC,id DESC LIMIT ?"
         )
         .all(sessionId, safeLimit) as MessageRow[]
     ).reverse();

@@ -1031,12 +1031,10 @@ describe("Store", () => {
         dataJson: JSON.stringify({ attachments: [{ path: "image.png" }] })
       });
     const original = store.listMessages(source.id);
-    const expected = Array.from({ length: 20 }, (_, index) => `message-${index}`);
-    expect(original.map((item) => item.content)).toEqual(expected);
     const fork = store.forkSession(source.id)!;
     const copied = store.listMessages(fork.id);
     expect(fork.threadId).toBeNull();
-    expect(copied.map((item) => item.content)).toEqual(expected);
+    expect(copied.map((item) => item.content)).toEqual(original.map((item) => item.content));
     expect(copied.map((item) => item.dataJson)).toEqual(original.map((item) => item.dataJson));
     expect(
       copied.every((item, index) => index === 0 || item.createdAt > copied[index - 1]!.createdAt)

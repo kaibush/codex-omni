@@ -34,7 +34,8 @@ function fixture() {
     role: "user",
     content: "request",
     providerId: provider.id,
-    eventType: "user.message"
+    eventType: "user.message",
+    createdAt: 1
   });
   manager = new RunManager(store, "/tmp/omni-rewind-lock-fixture");
   let finish!: () => void;
@@ -112,7 +113,8 @@ describe("rewind concurrency", () => {
       role: "tool",
       content: "tool output",
       providerId: session.providerId,
-      eventType: "tool.output"
+      eventType: "tool.output",
+      createdAt: 2
     });
     native.fork.mockImplementation(async (request, commit) => {
       expect(request.threadId).toBe("original");
