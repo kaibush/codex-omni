@@ -15,7 +15,7 @@ import {
   type LiveWorkbenchMode,
   type LiveWorkbenchTab
 } from "./live-workbench";
-import { agentDirective, agentModelPreset, controlAgent } from "./agent-team";
+import { agentDirective, agentModelPreset, controlAgent, isAgentAlive } from "./agent-team";
 import {
   lazy,
   Suspense,
@@ -642,6 +642,7 @@ export function Workspace() {
     queryKey: ["session-agents", sessionId],
     queryFn: ({ signal }) => api<AgentEntry[]>(`/api/sessions/${sessionId}/agents`, { signal }),
     enabled: Boolean(sessionId) && detail.isSuccess,
+    refetchInterval: runState?.status === "running" ? 2500 : false,
     retry: 1
   });
   const agents = agentQuery.data ?? [];
@@ -3278,7 +3279,7 @@ export function Workspace() {
                   <LiveWorkbenchTrigger
                     open={isWideDesktop ? workbenchOpen : workbenchOverlayOpen}
                     running={runState?.status === "running"}
-                    runningAgentsCount={agents.filter((agent) => agent.status === "running").length}
+                    runningAgentsCount={agents.filter(isAgentAlive).length}
                     totalAgentsCount={agents.length}
                     stale={agentQuery.isError}
                     onToggle={() => {

@@ -41,7 +41,8 @@ import {
   agentMention,
   agentModelKey,
   agentModelPreset,
-  controlAgent
+  controlAgent,
+  isAgentAlive
 } from "./agent-team";
 
 type ModelProps = {
@@ -174,6 +175,7 @@ function AgentModel({ providerId, providerName, client, models, mainModel }: Mod
 
 const statusLabels: Record<AgentEntry["status"], string> = {
   running: "运行中",
+  idle: "待命中",
   completed: "已完成",
   stopped: "已停止",
   failed: "失败",
@@ -183,8 +185,14 @@ const statusLabels: Record<AgentEntry["status"], string> = {
 function statusTone(status: AgentEntry["status"]) {
   if (status === "running") {
     return {
-      pill: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-      dot: "omni-pulse-dot bg-emerald-500 text-emerald-500"
+      pill: "border-border/80 bg-muted/75 text-foreground",
+      dot: "omni-pulse-dot live-accent-dot"
+    };
+  }
+  if (status === "idle") {
+    return {
+      pill: "border-border/80 bg-card text-foreground/85",
+      dot: "bg-amber-500/85"
     };
   }
   if (status === "failed") {
@@ -195,18 +203,18 @@ function statusTone(status: AgentEntry["status"]) {
   }
   if (status === "completed") {
     return {
-      pill: "border-border/75 bg-muted/60 text-foreground/80",
-      dot: "bg-emerald-500/75"
+      pill: "border-border/75 bg-muted/50 text-muted-foreground",
+      dot: "bg-muted-foreground/55"
     };
   }
   return {
     pill: "border-border/70 bg-muted/45 text-muted-foreground",
-    dot: "bg-muted-foreground/55"
+    dot: "bg-muted-foreground/45"
   };
 }
 
 function AgentStatusPill({ agent, now }: { agent: AgentEntry; now: number }) {
-  const running = agent.status === "running";
+  const alive = isAgentAlive(agent);
   const tone = statusTone(agent.status);
   return (
     <span
@@ -218,7 +226,7 @@ function AgentStatusPill({ agent, now }: { agent: AgentEntry; now: number }) {
       <span className={cn("size-1.5 rounded-full", tone.dot)} />
       <span>
         {statusLabels[agent.status]} ·{" "}
-        {formatDuration(Math.max(0, (running ? now : agent.updatedAt) - agent.startedAt))}
+        {formatDuration(Math.max(0, (alive ? now : agent.updatedAt) - agent.startedAt))}
       </span>
     </span>
   );
@@ -359,12 +367,19 @@ function AgentControls({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const isIdle = agent.status === "idle";
   const submit = async (message?: string) => {
     setBusy(true);
     try {
       await controlAgent(sessionId, agent, message);
       toast.success(
-        message ? "已提交主代理转发，等待执行记录确认" : "已提交停止请求，等待客户端更新"
+        message
+          ? isIdle
+            ? "已提交新指令唤醒该子代理"
+            : "已提交主代理转发，等待执行记录确认"
+          : isIdle
+            ? "已提交关闭代理请求，等待客户端更新"
+            : "已提交停止请求，等待客户端更新"
       );
       setInput("");
     } catch (error) {
@@ -379,7 +394,11 @@ function AgentControls({
     <div className="shrink-0 space-y-2.5 border-t border-border/70 bg-background/95 p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-md">
       <Textarea
         aria-label="追加指令"
-        placeholder="输入追加指令，由主代理转发给此子代理…（Ctrl/⌘ + Enter 发送）"
+        placeholder={
+          isIdle
+            ? "子代理待命中，输入新指令立即唤醒…（Ctrl/⌘ + Enter 发送）"
+            : "输入追加指令，由主代理转发给此子代理…（Ctrl/⌘ + Enter 发送）"
+        }
         value={input}
         disabled={busy}
         maxLength={16000}
@@ -403,7 +422,7 @@ function AgentControls({
               onClick={() => void submit()}
             >
               <Square className="size-3" />
-              确认停止此代理
+              {isIdle ? "确认关闭此代理" : "确认停止此代理"}
             </Button>
             <Button
               variant="ghost"
@@ -425,7 +444,7 @@ function AgentControls({
               onClick={() => setConfirm(true)}
             >
               <Square className="size-3" />
-              停止任务
+              {isIdle ? "关闭代理" : "停止任务"}
             </Button>
             <Button
               size="sm"
@@ -434,7 +453,7 @@ function AgentControls({
               onClick={() => void submit(input.trim())}
             >
               {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-              提交转发
+              {isIdle ? "发送并唤醒" : "提交转发"}
               <ArrowUpRight className="size-3.5" />
             </Button>
           </>
@@ -473,9 +492,11 @@ export function AgentTeamPanel({
   const [filter, setFilter] = useState<AgentFilter>("all");
   const [now, setNow] = useState(Date.now);
   const current = agents.find((agent) => agentKey(agent) === selected);
+  const currentAlive = Boolean(current && isAgentAlive(current));
   const detail = useQuery({
     queryKey: ["session-agents", sessionId, selected],
     enabled: active && Boolean(current),
+    refetchInterval: active && currentAlive ? 2000 : false,
     queryFn: ({ signal }) =>
       api<AgentEntry["logs"]>(
         `/api/sessions/${sessionId}/agents?target=${encodeURIComponent(selected)}`,
@@ -483,8 +504,14 @@ export function AgentTeamPanel({
       ),
     gcTime: 0
   });
-  const running = useMemo(() => agents.filter((agent) => agent.status === "running"), [agents]);
-  const history = useMemo(() => agents.filter((agent) => agent.status !== "running"), [agents]);
+  const running = useMemo(
+    () =>
+      agents
+        .filter(isAgentAlive)
+        .sort((left, right) => (left.status === "running" ? -1 : 1) - (right.status === "running" ? -1 : 1)),
+    [agents]
+  );
+  const history = useMemo(() => agents.filter((agent) => !isAgentAlive(agent)), [agents]);
   const parentName = (agent: AgentEntry) =>
     agents.find((other) => other.runId === agent.runId && other.id === agent.parentId)?.name ??
     "主代理";
@@ -498,11 +525,11 @@ export function AgentTeamPanel({
 
   const visibleGroups: Array<{ key: string; title: string; items: AgentEntry[]; isHistory: boolean }> =
     filter === "running"
-      ? [{ key: "running", title: "运行中", items: running, isHistory: false }]
+      ? [{ key: "running", title: "当前活跃", items: running, isHistory: false }]
       : filter === "history"
         ? [{ key: "history", title: "历史记录", items: history, isHistory: true }]
         : [
-            { key: "running", title: "运行中", items: running, isHistory: false },
+            { key: "running", title: "当前活跃", items: running, isHistory: false },
             { key: "history", title: "历史记录", items: history, isHistory: true }
           ];
 
@@ -551,7 +578,7 @@ export function AgentTeamPanel({
             {(
               [
                 { id: "all", label: "全部", count: agents.length },
-                { id: "running", label: "运行中", count: running.length },
+                { id: "running", label: "活跃", count: running.length },
                 { id: "history", label: "历史", count: history.length }
               ] as const
             ).map((tab) => (
@@ -762,14 +789,14 @@ export function AgentTeamPanel({
                   </h3>
                   <div className="space-y-1.5">
                     {group.items.map((agent) => {
-                      const isRunning = agent.status === "running";
+                      const isAlive = isAgentAlive(agent);
                       return (
                         <button
                           type="button"
                           key={agentKey(agent)}
                           className={cn(
                             "group flex w-full items-center gap-2.5 rounded-xl border p-3 text-left transition-colors",
-                            isRunning
+                            isAlive
                               ? "border-foreground/20 bg-card shadow-2xs hover:border-foreground/30"
                               : "border-border/75 bg-card hover:border-foreground/20"
                           )}
@@ -843,9 +870,11 @@ export function AgentTeam({
   const [filter, setFilter] = useState<AgentFilter>("all");
   const [now, setNow] = useState(Date.now);
   const current = agents.find((agent) => agentKey(agent) === selected);
+  const currentAlive = Boolean(current && isAgentAlive(current));
   const detail = useQuery({
     queryKey: ["session-agents", sessionId, selected],
     enabled: open && Boolean(current),
+    refetchInterval: open && currentAlive ? 2000 : false,
     queryFn: ({ signal }) =>
       api<AgentEntry["logs"]>(
         `/api/sessions/${sessionId}/agents?target=${encodeURIComponent(selected)}`,
@@ -853,8 +882,14 @@ export function AgentTeam({
       ),
     gcTime: 0
   });
-  const running = useMemo(() => agents.filter((agent) => agent.status === "running"), [agents]);
-  const history = useMemo(() => agents.filter((agent) => agent.status !== "running"), [agents]);
+  const running = useMemo(
+    () =>
+      agents
+        .filter(isAgentAlive)
+        .sort((left, right) => (left.status === "running" ? -1 : 1) - (right.status === "running" ? -1 : 1)),
+    [agents]
+  );
+  const history = useMemo(() => agents.filter((agent) => !isAgentAlive(agent)), [agents]);
   const failedCount = useMemo(
     () => agents.filter((agent) => agent.status === "failed").length,
     [agents]

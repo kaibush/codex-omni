@@ -13,6 +13,10 @@ export function agentModelPreset(providerId: string) {
   }
 }
 
+export function isAgentAlive(agent: Pick<AgentEntry, "status">) {
+  return agent.status === "running" || agent.status === "idle";
+}
+
 export function agentKey(agent: AgentEntry) {
   return `${agent.runId}:${agent.id}`;
 }

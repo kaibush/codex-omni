@@ -2649,6 +2649,26 @@ describe("RunManager steer inserts", () => {
       []
     );
     expect(manager.agents(session.id)[0]?.logs.at(-1)?.text).toBe("@Ada change");
+    // Idle Codex subagent stays controllable: can be forwarded new input and closed via close_agent
+    store!.upsertEventMessage({
+      sessionId: session.id,
+      role: "tool",
+      content: "",
+      eventType: "tool.output",
+      itemId: `${runId}:child-state`,
+      dataJson: JSON.stringify({
+        tool: "subagent_state",
+        agentThreadId: target.id,
+        status: "completed"
+      })
+    });
+    expect(manager.agents(session.id)[0]).toMatchObject({ status: "idle", controllable: true });
+    await manager.controlAgent(session.id, target);
+    expect(runtimeMocks.steer).toHaveBeenLastCalledWith(
+      session.id,
+      expect.stringMatching(/close_agent.*child/),
+      []
+    );
     runtimeMocks.steer.mockReturnValueOnce(false);
     await expect(manager.controlAgent(session.id, target, "refused")).rejects.toThrow();
     expect(store!.listQueuedTurns(session.id)).toHaveLength(0);

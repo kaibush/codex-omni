@@ -52,6 +52,7 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn, formatMessageTime } from "@/lib/utils";
 import type { TimelineItem } from "@/types";
 import { AgentTeamPanel, type AgentTeamSharedProps } from "./AgentTeam";
+import { isAgentAlive } from "./agent-team";
 import { GitDiffView } from "./GitDiffView";
 import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {
@@ -534,11 +535,11 @@ function LiveExecutionTab({
         </section>
       ) : null}
 
-      {/* Running Sub-Agents Preview Strip */}
+      {/* Active Sub-Agents Preview Strip (Running + Standby) */}
       {runningAgents.length > 0 ? (
         <section className="shrink-0 space-y-1.5">
           <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
-            <span>运行中子代理 · {runningAgents.length}</span>
+            <span>活跃子代理 · {runningAgents.length}</span>
             <button
               type="button"
               onClick={onSwitchToAgents}
@@ -548,22 +549,32 @@ function LiveExecutionTab({
             </button>
           </div>
           <div className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
-            {runningAgents.slice(0, 3).map((agent) => (
-              <button
-                key={`${agent.runId}:${agent.id}`}
-                type="button"
-                onClick={onSwitchToAgents}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/45"
-              >
-                <span className="omni-pulse-dot live-accent-dot size-1.5 shrink-0 rounded-full" />
-                <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                  {agent.name}
-                </span>
-                <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                  {formatDuration(Math.max(0, now - agent.startedAt))}
-                </span>
-              </button>
-            ))}
+            {runningAgents.slice(0, 3).map((agent) => {
+              const busy = agent.status === "running";
+              return (
+                <button
+                  key={`${agent.runId}:${agent.id}`}
+                  type="button"
+                  onClick={onSwitchToAgents}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/45"
+                >
+                  <span
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      busy
+                        ? "omni-pulse-dot live-accent-dot"
+                        : "bg-amber-500/80"
+                    )}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                    {agent.name}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                    {busy ? "运行中" : "待命"} · {formatDuration(Math.max(0, now - agent.startedAt))}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
       ) : null}
@@ -804,7 +815,7 @@ function WorkbenchInner({
 }) {
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
   const runningAgents = useMemo(
-    () => agentProps.agents.filter((agent) => agent.status === "running"),
+    () => agentProps.agents.filter(isAgentAlive),
     [agentProps.agents]
   );
 
@@ -1159,10 +1170,7 @@ export function MobileLiveIsland({
   const isRunning = runState?.status === "running";
   const now = useLiveNow(isRunning);
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
-  const runningAgents = useMemo(
-    () => agents.filter((agent) => agent.status === "running"),
-    [agents]
-  );
+  const runningAgents = useMemo(() => agents.filter(isAgentAlive), [agents]);
 
   // Only show when actively running or sub-agents are running (zero clutter when idle!)
   if (!isRunning && runningAgents.length === 0) return null;

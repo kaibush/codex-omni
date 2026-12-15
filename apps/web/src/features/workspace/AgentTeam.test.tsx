@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AgentTeam } from "./AgentTeam";
+import { AgentTeam, AgentTeamPanel } from "./AgentTeam";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -218,5 +218,60 @@ describe("AgentTeam", () => {
     });
     expect(onMentionAgent).toHaveBeenCalledTimes(1);
     expect(onMentionAgent.mock.calls[0]?.[0]).toMatch(/^@前端开发#/);
+  });
+
+  it("shows idle alive subagent in active section with wakeup reply and close controls", async () => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    const idleAgent: AgentEntry = {
+      id: "kepler-1",
+      runId: "run-5678",
+      name: "Kepler",
+      model: "grok-4.7",
+      prompt: "核对进度并汇报",
+      parentId: "",
+      startedAt: Date.now() - 45_000,
+      updatedAt: Date.now() - 10_000,
+      controllable: true,
+      status: "idle",
+      logs: []
+    };
+
+    act(() => {
+      root!.render(
+        <QueryClientProvider client={qc!}>
+          <TooltipProvider>
+            <AgentTeamPanel
+              agents={[idleAgent]}
+              sessionId="sess-1"
+              providerId="prov-1"
+              providerName="工作台演示"
+              client="codex"
+              models={["grok-4.7"]}
+              mainModel="grok-4.7"
+              stale={false}
+              refresh={vi.fn()}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    expect(host.textContent).toContain("当前活跃 · 1");
+    expect(host.textContent).toContain("待命中");
+
+    const card = Array.from(host.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Kepler")
+    );
+    await act(async () => {
+      card?.click();
+    });
+
+    expect(host.textContent).toContain("关闭代理");
+    expect(host.textContent).toContain("发送并唤醒");
+    expect(host.querySelector('textarea[aria-label="追加指令"]')).not.toBeNull();
   });
 });

@@ -16,7 +16,7 @@ export type AgentEntry = {
   model?: string;
   parentId: string;
   prompt: string;
-  status: "running" | "completed" | "failed" | "stopped" | "unknown";
+  status: "running" | "idle" | "completed" | "failed" | "stopped" | "unknown";
   startedAt: number;
   updatedAt: number;
   controllable: boolean;

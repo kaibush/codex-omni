@@ -1135,9 +1135,25 @@ export class RunManager {
     if (!session || !agent?.controllable || !this.worker.isActive(sessionId))
       throw new Error("该子代理已结束或不属于当前任务");
     if (message === undefined) {
-      if (!(await this.worker.stopTask(sessionId, agent.id)))
-        throw new Error("客户端未接受停止请求");
-      return;
+      if (agent.status === "running" && (await this.worker.stopTask(sessionId, agent.id))) {
+        return;
+      }
+      if (session.clientType !== "claude-code") {
+        await this.steerTurn(
+          {
+            type: "turn.steer",
+            clientId: nanoid(),
+            sessionId,
+            projectId: session.projectId,
+            displayMessage: `关闭子代理 @${agent.name}`,
+            message: `请使用 close_agent 关闭子代理 ID ${JSON.stringify(agent.id)}，保持其他代理的任务不变。若该子代理已关闭，请简要说明。`
+          },
+          true,
+          target
+        );
+        return;
+      }
+      throw new Error("客户端未接受停止请求");
     }
     const tool = session.clientType === "claude-code" ? "SendMessage" : "send_input";
     await this.steerTurn(

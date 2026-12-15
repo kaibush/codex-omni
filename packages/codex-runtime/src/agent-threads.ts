@@ -110,11 +110,18 @@ export function createAgentThreads(rpc: Rpc, publish: (payload: Fields) => void)
   };
   return {
     observe(parent: string, tool: string, ids: string[]) {
+      let wake = false;
       for (const id of ids) {
-        if (tool === "spawn_agent" && id !== parent && !children.has(id)) children.set(id, parent);
-        if (["send_input", "resume_agent", "wait_agent", "close_agent"].includes(tool))
+        if (tool === "spawn_agent" && id !== parent && !children.has(id)) {
+          children.set(id, parent);
+          wake = true;
+        }
+        if (["send_input", "resume_agent", "wait_agent", "close_agent"].includes(tool)) {
           finished.delete(id);
+          wake = true;
+        }
       }
+      if (wake) poll();
     },
     poll,
     async drain() {

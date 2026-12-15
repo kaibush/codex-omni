@@ -30,6 +30,8 @@ function status(value: unknown): AgentEntry["status"] {
 export function sessionAgents(rows: MessageRow[], activeRunId?: string) {
   const entries = new Map<string, AgentEntry>();
   const tools = new Map<string, AgentEntry>();
+  const codexThreads = new Set<string>();
+  const closedThreads = new Set<string>();
   const events = rows.map((row) => {
     const data = JSON.parse(row.dataJson ?? "{}") ?? {};
     const runId = text(data.agentTarget?.runId) || row.itemId?.split(":")[0] || "history";
@@ -65,6 +67,7 @@ export function sessionAgents(rows: MessageRow[], activeRunId?: string) {
       for (const id of data.receiverThreadIds) {
         if (!text(id)) continue;
         const entry = add(id, runId, row);
+        codexThreads.add(`${runId}:${id}`);
         entry.name = text(data.nickname) || entry.name;
         entry.prompt = text(data.prompt) || text(data.input?.message) || entry.prompt;
         entry.parentId = text(data.senderThreadId);
@@ -105,10 +108,13 @@ export function sessionAgents(rows: MessageRow[], activeRunId?: string) {
     }
     const child = find(data.agentThreadId) ?? parent;
     if (child) {
+      const childKey = `${child.runId}:${child.id}`;
       if (text(data.agentModel)) child.model = text(data.agentModel);
       child.name = text(data.nickname) || child.name || text(data.agentRole);
       if (data.tool === "subagent_state") {
-        child.status = status(data.status);
+        const next = status(data.status);
+        if (next !== "unknown") child.status = next;
+        if (["shutdown", "killed"].includes(String(data.status))) closedThreads.add(childKey);
         child.updatedAt = Math.max(child.updatedAt, row.updatedAt);
         if (!row.content) continue;
       }
@@ -142,29 +148,59 @@ export function sessionAgents(rows: MessageRow[], activeRunId?: string) {
     for (const id of ids) {
       const entry = find(id);
       if (!entry) continue;
+      const entryKey = `${entry.runId}:${entry.id}`;
       const state = states[id];
       const next = status(
         state?.status ?? (typeof state === "string" ? state : Object.keys(state ?? {})[0])
       );
+      if (data.tool === "send_input") {
+        const sentPrompt = text(data.prompt) || text(data.input?.message);
+        if (sentPrompt) log(entry, "主代理发送", sentPrompt);
+        else entry.updatedAt = Math.max(entry.updatedAt, row.updatedAt);
+        if (data.status !== "failed" && !closedThreads.has(entryKey)) {
+          entry.status = "running";
+        }
+        continue;
+      }
+      if (data.tool === "close_agent") {
+        if (data.status === "completed" || next === "stopped") {
+          closedThreads.add(entryKey);
+          entry.status = "stopped";
+        } else if (next !== "unknown") {
+          entry.status = next;
+        }
+        entry.updatedAt = Math.max(entry.updatedAt, row.updatedAt);
+        continue;
+      }
       if (next !== "unknown") entry.status = next;
-      if (data.tool === "close_agent" && data.status === "completed" && entry.status === "running")
-        entry.status = "stopped";
-      if (data.tool === "resume_agent" && data.status === "completed" && !state)
-        entry.status = "running";
+      if (data.tool === "resume_agent" && data.status === "completed") {
+        closedThreads.delete(entryKey);
+        if (!state || next === "unknown" || next === "completed") entry.status = "running";
+      }
       const result = text(state?.message) || text(state?.completed) || text(state?.errored);
       if (result) log(entry, "代理结果", result);
-      else if (["send_input", "SendMessage"].includes(data.tool))
+      else if (data.tool === "SendMessage")
         log(entry, "主代理发送", text(data.prompt) || text(data.input?.message));
-      else if (next !== "unknown" || data.tool === "close_agent")
+      else if (next !== "unknown")
         entry.updatedAt = Math.max(entry.updatedAt, row.updatedAt);
     }
   }
-  for (const entry of entries.values()) {
+  for (const [key, entry] of entries.entries()) {
     entry.name ||= `代理 ${entry.id.slice(-6)}`;
     if (!entries.has(`${entry.runId}:${entry.parentId}`) || entry.parentId === entry.id)
       entry.parentId = "";
-    if (entry.status === "running" && entry.runId !== activeRunId) entry.status = "unknown";
-    entry.controllable &&= entry.status === "running" && entry.runId === activeRunId;
+    const inActiveRun = entry.runId === activeRunId;
+    if (
+      inActiveRun &&
+      codexThreads.has(key) &&
+      !closedThreads.has(key) &&
+      entry.status === "completed"
+    ) {
+      entry.status = "idle";
+    }
+    if (entry.status === "running" && !inActiveRun) entry.status = "unknown";
+    if (entry.status === "idle" && !inActiveRun) entry.status = "completed";
+    entry.controllable &&= (entry.status === "running" || entry.status === "idle") && inActiveRun;
   }
   return [...entries.values()].sort((left, right) => right.startedAt - left.startedAt);
 }
