@@ -48,7 +48,8 @@ describe("LiveWorkbench", () => {
 
     const events: TimelineItem[] = [
       { id: "u-1", kind: "user", text: "run tests", createdAt: 10 },
-      { id: "r-1", kind: "reasoning", text: "分析虚拟列表边界", streaming: true, createdAt: 11 },
+      { id: "r-0", kind: "reasoning", text: "**检查历史分页**\n先看游标逻辑", streaming: false, createdAt: 10 },
+      { id: "r-1", kind: "reasoning", text: "**分析虚拟列表边界**\n正在验证滚动锁定", streaming: true, createdAt: 11 },
       {
         id: "t-1",
         kind: "tool",
@@ -95,9 +96,23 @@ describe("LiveWorkbench", () => {
       );
     });
 
+    expect(host.textContent).toContain("共 2 组");
+    expect(host.textContent).toContain("#02");
+    expect(host.textContent).toContain("#01");
     expect(host.textContent).toContain("分析虚拟列表边界");
+    expect(host.textContent).toContain("正在验证滚动锁定");
+    // Earlier segment #01 starts collapsed so segments are clearly separated
+    expect(host.textContent).not.toContain("先看游标逻辑");
     expect(host.textContent).toContain("PASS VirtualTimeline.test.tsx");
     expect(host.textContent).toContain("pnpm test");
+
+    // Clicking earlier segment #01 expands it cleanly
+    const seg1Btn = host.querySelector('[data-reasoning-segment="r-0"] button') as HTMLButtonElement | null;
+    expect(seg1Btn).not.toBeNull();
+    await act(async () => {
+      seg1Btn?.click();
+    });
+    expect(host.textContent).toContain("先看游标逻辑");
 
     const agentsTab = Array.from(host.querySelectorAll("button")).find((btn) =>
       btn.textContent?.includes("子代理")

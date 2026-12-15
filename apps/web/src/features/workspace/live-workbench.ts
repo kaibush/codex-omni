@@ -80,6 +80,17 @@ export function persistLiveWorkbenchWidth(width: number) {
   }
 }
 
+export type LiveReasoningSegment = {
+  id: string;
+  index: number;
+  title: string;
+  text: string;
+  charCount: number;
+  streaming: boolean;
+  createdAt?: number | undefined;
+  nextStepTitle?: string | undefined;
+};
+
 export type LiveWorkbenchStep = {
   id: string;
   kind: "tool" | "file";
@@ -103,6 +114,7 @@ export type LiveWorkbenchFileSummary = {
 };
 
 export type LiveTurnSummary = {
+  reasoningSegments: LiveReasoningSegment[];
   reasoningText: string;
   reasoningCount: number;
   reasoningStreaming: boolean;
@@ -114,6 +126,21 @@ export type LiveTurnSummary = {
   totalRemoved: number;
   hasActivity: boolean;
 };
+
+function summarizeReasoningTitle(text: string, index: number): string {
+  const firstLine =
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .find(Boolean) ?? "";
+  const cleaned = firstLine
+    .replace(/^#+\s*/, "")
+    .replace(/^\*\*(.+?)\*\*$/, "$1")
+    .replace(/^[-*]\s+/, "")
+    .trim();
+  if (!cleaned) return `思考片段 #${index}`;
+  return cleaned.length > 56 ? `${cleaned.slice(0, 56)}…` : cleaned;
+}
 
 function countDiffLines(diff?: string) {
   if (!diff) return { added: 0, removed: 0 };
@@ -159,7 +186,7 @@ function collectTurnWindow(events: TimelineItem[]): TimelineItem[] {
 
 export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary {
   const turnItems = collectTurnWindow(events);
-  const reasoningParts: string[] = [];
+  const reasoningSegments: LiveReasoningSegment[] = [];
   let reasoningStreaming = false;
   const steps: LiveWorkbenchStep[] = [];
   const fileMap = new Map<string, LiveWorkbenchFileSummary>();
@@ -167,8 +194,19 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
   for (const item of turnItems) {
     if (item.kind === "reasoning") {
       const text = item.text?.trim() ?? "";
-      if (text) reasoningParts.push(text);
       if (item.streaming) reasoningStreaming = true;
+      if (text) {
+        const index = reasoningSegments.length + 1;
+        reasoningSegments.push({
+          id: item.id,
+          index,
+          title: summarizeReasoningTitle(text, index),
+          text,
+          charCount: text.length,
+          streaming: item.streaming === true,
+          createdAt: item.createdAt
+        });
+      }
       continue;
     }
     if (item.kind === "tool") {
@@ -179,6 +217,10 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
       const status = typeof item.data?.status === "string" ? item.data.status : "";
       const running = item.streaming === true || status === "in_progress";
       const failed = status === "failed";
+      const lastReasoning = reasoningSegments.at(-1);
+      if (lastReasoning && !lastReasoning.nextStepTitle) {
+        lastReasoning.nextStepTitle = title;
+      }
       steps.push({
         id: item.id,
         kind: "tool",
@@ -201,6 +243,10 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
           : entries.length > 1
             ? `${entries[0]!.path} 等 ${entries.length} 个文件`
             : "文件变更";
+      const lastReasoning = reasoningSegments.at(-1);
+      if (lastReasoning && !lastReasoning.nextStepTitle) {
+        lastReasoning.nextStepTitle = title;
+      }
       const running = item.streaming === true;
       steps.push({
         id: item.id,
@@ -261,9 +307,12 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
     totalRemoved += file.removed;
   }
 
+  const reasoningText = reasoningSegments.map((segment) => segment.text).join("\n\n");
+
   return {
-    reasoningText: reasoningParts.join("\n\n"),
-    reasoningCount: reasoningParts.length,
+    reasoningSegments,
+    reasoningText,
+    reasoningCount: reasoningSegments.length,
     reasoningStreaming,
     steps,
     activeStep,
@@ -271,6 +320,6 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
     files,
     totalAdded,
     totalRemoved,
-    hasActivity: Boolean(reasoningParts.length || steps.length || files.length)
+    hasActivity: Boolean(reasoningSegments.length || steps.length || files.length)
   };
 }

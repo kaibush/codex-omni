@@ -42,6 +42,19 @@ describe("live-workbench helpers", () => {
 
     const summary = extractLiveTurnSummary(events);
     expect(summary.reasoningCount).toBe(2);
+    expect(summary.reasoningSegments).toHaveLength(2);
+    expect(summary.reasoningSegments[0]).toMatchObject({
+      id: "r-1",
+      index: 1,
+      title: "checking timeline"
+    });
+    expect(summary.reasoningSegments[1]).toMatchObject({
+      id: "r-2",
+      index: 2,
+      title: "running vitest",
+      streaming: true,
+      nextStepTitle: "pnpm test"
+    });
     expect(summary.reasoningStreaming).toBe(true);
     expect(summary.reasoningText).toContain("checking timeline");
     expect(summary.reasoningText).toContain("running vitest");

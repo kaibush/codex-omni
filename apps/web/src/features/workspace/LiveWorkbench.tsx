@@ -10,7 +10,6 @@ import { Drawer } from "vaul";
 import {
   Brain,
   Check,
-  ChevronDown,
   ChevronRight,
   ChevronUp,
   CircleAlert,
@@ -57,6 +56,7 @@ import { GitDiffView } from "./GitDiffView";
 import {
   clampLiveWorkbenchWidth,
   extractLiveTurnSummary,
+  type LiveReasoningSegment,
   type LiveWorkbenchFileSummary,
   type LiveWorkbenchMode,
   type LiveWorkbenchStep,
@@ -111,6 +111,200 @@ function CopyMiniButton({ text, label = "复制" }: { text: string; label?: stri
   );
 }
 
+function ReasoningSegmentRow({
+  segment,
+  isLatest,
+  forceOpen,
+  manualOpen,
+  onToggle
+}: {
+  segment: LiveReasoningSegment;
+  isLatest: boolean;
+  forceOpen: boolean;
+  manualOpen: boolean | undefined;
+  onToggle: () => void;
+}) {
+  const expanded = forceOpen ? true : (manualOpen ?? (segment.streaming || isLatest));
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const badgeNumber = String(segment.index).padStart(2, "0");
+
+  useEffect(() => {
+    if (!segment.streaming || !expanded) return;
+    const node = bodyRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [expanded, segment.streaming, segment.text]);
+
+  return (
+    <div
+      data-reasoning-segment={segment.id}
+      className={cn(
+        "live-workbench-step-enter transition-colors",
+        segment.streaming ? "bg-muted/25" : "bg-card"
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/40"
+      >
+        <ChevronRight
+          className={cn(
+            "mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform",
+            expanded && "rotate-90"
+          )}
+        />
+        <span
+          className={cn(
+            "mt-0.5 inline-flex h-4 shrink-0 items-center rounded px-1 font-mono text-[10px] font-semibold tabular-nums",
+            segment.streaming || isLatest
+              ? "bg-foreground text-background"
+              : "bg-muted text-muted-foreground"
+          )}
+        >
+          #{badgeNumber}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-xs",
+                expanded || segment.streaming
+                  ? "font-semibold text-foreground"
+                  : "font-medium text-foreground/85"
+              )}
+              title={segment.title}
+            >
+              {segment.title}
+            </span>
+            {segment.streaming ? (
+              <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
+            ) : null}
+          </span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">
+            <span>{segment.charCount.toLocaleString()} 字</span>
+            {segment.createdAt ? <span>{formatMessageTime(segment.createdAt)}</span> : null}
+            {segment.nextStepTitle ? (
+              <span className="max-w-[11rem] truncate text-muted-foreground/85">
+                ↳ {segment.nextStepTitle}
+              </span>
+            ) : null}
+          </span>
+        </span>
+      </button>
+      {expanded ? (
+        <div className="px-3 pt-0.5 pb-3 pl-8">
+          <div className="relative rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] text-muted-foreground">
+                第 {segment.index} 组思考
+                {segment.streaming ? " · 实时输出中" : ""}
+              </span>
+              <CopyMiniButton text={segment.text} />
+            </div>
+            <div
+              ref={bodyRef}
+              className={cn(
+                "overflow-y-auto overscroll-contain border-l-2 pl-2.5 text-xs leading-relaxed text-foreground/85 whitespace-pre-wrap [overflow-wrap:anywhere]",
+                segment.streaming ? "max-h-48 border-foreground/60" : "max-h-56 border-border"
+              )}
+            >
+              {segment.text}
+              {segment.streaming ? <span className="stream-cursor" aria-hidden="true" /> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ReasoningSegmentsCard({
+  segments,
+  totalText,
+  streaming
+}: {
+  segments: LiveReasoningSegment[];
+  totalText: string;
+  streaming: boolean;
+}) {
+  const [expandAll, setExpandAll] = useState(false);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  if (!segments.length) return null;
+
+  const latestId = segments.at(-1)?.id;
+  const ordered = segments.slice().reverse();
+
+  return (
+    <section className="relative shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card">
+      {streaming ? <BorderBeam active duration={6} /> : null}
+      <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground">
+          <Brain
+            className={cn(
+              "size-3.5 shrink-0",
+              streaming ? "text-foreground" : "text-muted-foreground"
+            )}
+          />
+          {streaming ? (
+            <KokonutWaveText text="思考流" className="font-semibold text-foreground" />
+          ) : (
+            <span>思考流</span>
+          )}
+          <span className="font-mono text-[10.5px] font-normal text-muted-foreground tabular-nums">
+            共 {segments.length} 组 · {totalText.length.toLocaleString()} 字
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {segments.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setExpandAll((value) => !value);
+                setToggled({});
+              }}
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-background/80 px-1.5 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {expandAll ? "仅看最新" : "全部展开"}
+            </button>
+          ) : null}
+          <CopyMiniButton text={totalText} label={segments.length > 1 ? "复制全部" : "复制"} />
+        </div>
+      </div>
+      <div
+        className={cn(
+          "divide-y divide-border/75 overflow-y-auto overscroll-contain",
+          expandAll ? "max-h-[440px]" : "max-h-[320px]"
+        )}
+      >
+        {ordered.map((segment) => (
+          <ReasoningSegmentRow
+            key={segment.id}
+            segment={segment}
+            isLatest={segment.id === latestId}
+            forceOpen={expandAll}
+            manualOpen={toggled[segment.id]}
+            onToggle={() => {
+              if (expandAll) {
+                setExpandAll(false);
+                const nextState: Record<string, boolean> = {};
+                for (const item of segments) {
+                  nextState[item.id] = item.id !== segment.id;
+                }
+                setToggled(nextState);
+                return;
+              }
+              const currentlyOpen =
+                toggled[segment.id] ?? (segment.streaming || segment.id === latestId);
+              setToggled((current) => ({ ...current, [segment.id]: !currentlyOpen }));
+            }}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function LiveExecutionTab({
   events,
   runState,
@@ -134,8 +328,7 @@ function LiveExecutionTab({
   const now = useLiveNow(isRunning);
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
-  const [thinkingExpanded, setThinkingExpanded] = useState(false);
-  const thinkingBoxRef = useRef<HTMLDivElement | null>(null);
+  const [stepsCollapsed, setStepsCollapsed] = useState(false);
   const outputBoxRef = useRef<HTMLPreElement | null>(null);
 
   const selectedStep: LiveWorkbenchStep | null = useMemo(() => {
@@ -152,12 +345,6 @@ function LiveExecutionTab({
       setSelectedStepId(null);
     }
   }, [summary.activeStep?.id, summary.activeStep?.running]);
-
-  useEffect(() => {
-    if (!summary.reasoningStreaming) return;
-    const node = thinkingBoxRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [summary.reasoningStreaming, summary.reasoningText]);
 
   useEffect(() => {
     if (!selectedStep?.running) return;
@@ -184,9 +371,9 @@ function LiveExecutionTab({
       : "等待任务";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3.5">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3.5">
       {/* Compact Run Status Bar */}
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           {isRunning ? (
             <span className="omni-pulse-dot live-accent-dot size-2 shrink-0 rounded-full" />
@@ -225,64 +412,18 @@ function LiveExecutionTab({
         </div>
       ) : null}
 
-      {/* Thinking Stream Card */}
-      {summary.reasoningText ? (
-        <section className="relative overflow-hidden rounded-xl border border-border/80 bg-card">
-          {summary.reasoningStreaming ? <BorderBeam active duration={6} /> : null}
-          <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-            <button
-              type="button"
-              onClick={() => setThinkingExpanded((value) => !value)}
-              className="flex min-w-0 items-center gap-1.5 text-left text-xs font-semibold text-foreground"
-            >
-              <Brain
-                className={cn(
-                  "size-3.5 shrink-0",
-                  summary.reasoningStreaming ? "text-foreground" : "text-muted-foreground"
-                )}
-              />
-              {summary.reasoningStreaming ? (
-                <KokonutWaveText text="思考流" className="font-semibold text-foreground" />
-              ) : (
-                <span>思考流</span>
-              )}
-              <span className="font-mono text-[10.5px] font-normal text-muted-foreground tabular-nums">
-                {summary.reasoningCount > 1 ? `${summary.reasoningCount} 段 · ` : ""}
-                {summary.reasoningText.length.toLocaleString()} 字
-              </span>
-            </button>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <CopyMiniButton text={summary.reasoningText} />
-              <button
-                type="button"
-                onClick={() => setThinkingExpanded((value) => !value)}
-                aria-label={thinkingExpanded ? "收起思考高度" : "展开完整思考"}
-                className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {thinkingExpanded ? (
-                  <ChevronUp className="size-3.5" />
-                ) : (
-                  <ChevronDown className="size-3.5" />
-                )}
-              </button>
-            </div>
-          </div>
-          <div
-            ref={thinkingBoxRef}
-            className={cn(
-              "overflow-y-auto overscroll-contain px-3 py-2.5 text-xs leading-relaxed text-foreground/85 whitespace-pre-wrap [overflow-wrap:anywhere]",
-              thinkingExpanded ? "max-h-[420px]" : "max-h-40"
-            )}
-          >
-            {summary.reasoningText}
-            {summary.reasoningStreaming ? <span className="stream-cursor" aria-hidden="true" /> : null}
-          </div>
-        </section>
+      {/* Segmented Thinking Stream Card */}
+      {summary.reasoningSegments.length > 0 ? (
+        <ReasoningSegmentsCard
+          segments={summary.reasoningSegments}
+          totalText={summary.reasoningText}
+          streaming={summary.reasoningStreaming}
+        />
       ) : null}
 
       {/* Active / Selected Command & Tool Output Card */}
       {selectedStep ? (
-        <section className="relative overflow-hidden rounded-xl border border-border/80 bg-card">
+        <section className="relative shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card">
           {selectedStep.running ? <BorderBeam active duration={5.5} /> : null}
           <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -328,7 +469,7 @@ function LiveExecutionTab({
           </div>
 
           {selectedStep.request ? (
-            <div className="border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] text-muted-foreground break-all">
+            <div className="max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
               {selectedStep.command ? `$ ${selectedStep.request}` : selectedStep.request}
             </div>
           ) : null}
@@ -372,7 +513,7 @@ function LiveExecutionTab({
 
       {/* Running Sub-Agents Preview Strip */}
       {runningAgents.length > 0 ? (
-        <section className="space-y-1.5">
+        <section className="shrink-0 space-y-1.5">
           <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
             <span>运行中子代理 · {runningAgents.length}</span>
             <button
@@ -404,61 +545,76 @@ function LiveExecutionTab({
         </section>
       ) : null}
 
-      {/* Execution Steps List (Latest First) */}
+      {/* Execution Steps List (Latest First, bounded height & collapsible so it never squeezes thinking/output) */}
       {summary.steps.length > 0 ? (
-        <section className="space-y-1.5">
-          <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
-            <span>执行步骤</span>
-            <span className="font-mono tabular-nums">
+        <section className="shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card">
+          <button
+            type="button"
+            aria-expanded={!stepsCollapsed}
+            onClick={() => setStepsCollapsed((value) => !value)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11.5px] font-semibold text-foreground transition-colors hover:bg-muted/40"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChevronRight
+                className={cn(
+                  "size-3.5 text-muted-foreground transition-transform",
+                  !stepsCollapsed && "rotate-90"
+                )}
+              />
+              <span>执行步骤</span>
+            </span>
+            <span className="font-mono text-[10.5px] font-normal text-muted-foreground tabular-nums">
               {summary.runningStepsCount > 0 ? `进行中 ${summary.runningStepsCount} / ` : ""}共{" "}
               {summary.steps.length} 步
             </span>
-          </div>
-          <div className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
-            {summary.steps
-              .slice()
-              .reverse()
-              .map((step) => {
-                const isSelected = selectedStep?.id === step.id;
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    onClick={() => setSelectedStepId(step.id)}
-                    className={cn(
-                      "live-workbench-step-enter flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] transition-colors",
-                      step.running || isSelected
-                        ? "bg-muted/65 text-foreground"
-                        : "hover:bg-muted/40"
-                    )}
-                  >
-                    {step.running ? (
-                      <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
-                    ) : step.failed ? (
-                      <CircleAlert className="size-3 shrink-0 text-destructive" />
-                    ) : (
-                      <Check className="size-3 shrink-0 text-muted-foreground" />
-                    )}
-                    <span
+          </button>
+          {!stepsCollapsed ? (
+            <div className="max-h-52 divide-y divide-border/70 overflow-y-auto overscroll-contain border-t border-border/70">
+              {summary.steps
+                .slice()
+                .reverse()
+                .map((step) => {
+                  const isSelected = selectedStep?.id === step.id;
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => setSelectedStepId(step.id)}
                       className={cn(
-                        "min-w-0 flex-1 truncate font-mono",
-                        isSelected || step.running
-                          ? "font-medium text-foreground"
-                          : "text-foreground/80"
+                        "live-workbench-step-enter flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] transition-colors",
+                        step.running || isSelected
+                          ? "bg-muted/65 text-foreground"
+                          : "hover:bg-muted/40"
                       )}
-                      title={step.request || step.title}
                     >
-                      {step.title}
-                    </span>
-                    {step.createdAt ? (
-                      <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                        {formatMessageTime(step.createdAt)}
+                      {step.running ? (
+                        <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
+                      ) : step.failed ? (
+                        <CircleAlert className="size-3 shrink-0 text-destructive" />
+                      ) : (
+                        <Check className="size-3 shrink-0 text-muted-foreground" />
+                      )}
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate font-mono",
+                          isSelected || step.running
+                            ? "font-medium text-foreground"
+                            : "text-foreground/80"
+                        )}
+                        title={step.request || step.title}
+                      >
+                        {step.title}
                       </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-          </div>
+                      {step.createdAt ? (
+                        <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                          {formatMessageTime(step.createdAt)}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+            </div>
+          ) : null}
         </section>
       ) : null}
     </div>
@@ -491,7 +647,7 @@ function LiveChangesTab({
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3.5">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3.5">
       <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card px-3 py-2 text-xs">
         <span className="font-medium text-foreground">共 {files.length} 个文件</span>
         {totalAdded > 0 || totalRemoved > 0 ? (
