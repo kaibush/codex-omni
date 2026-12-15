@@ -332,7 +332,7 @@ function AgentLogItem({ log }: { log: AgentEntry["logs"][number] }) {
                   {copied ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
                   {copied ? "已复制" : "复制"}
                 </button>
-                <pre className="max-h-64 overflow-y-auto pr-14 font-mono text-[11.5px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <pre className="no-scrollbar max-h-64 overflow-y-auto pr-14 font-mono text-[11.5px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {log.text}
                 </pre>
               </div>
@@ -601,7 +601,7 @@ export function AgentTeamPanel({
         </div>
       ) : null}
 
-      <div key={selected} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5">
+      <div key={selected} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5">
         {!current && modelProps.providerId ? (
           <AgentModel key={modelProps.providerId} {...modelProps} />
         ) : null}
@@ -1028,7 +1028,7 @@ export function AgentTeam({
           </div>
         ) : null}
 
-        <div key={selected} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+        <div key={selected} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
           {!current && modelProps.providerId ? (
             <AgentModel key={modelProps.providerId} {...modelProps} />
           ) : null}

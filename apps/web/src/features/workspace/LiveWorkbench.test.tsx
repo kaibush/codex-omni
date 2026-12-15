@@ -96,7 +96,7 @@ describe("LiveWorkbench", () => {
       );
     });
 
-    expect(host.textContent).toContain("共 2 组");
+    expect(host.textContent).toContain("2 组");
     expect(host.textContent).toContain("#02");
     expect(host.textContent).toContain("#01");
     expect(host.textContent).toContain("分析虚拟列表边界");
@@ -157,5 +157,78 @@ describe("LiveWorkbench", () => {
       button?.click();
     });
     expect(onOpen).toHaveBeenCalledWith("live");
+  });
+
+  it("hides scrollbars and shows bottom scroll-down hint icon when content overflows", async () => {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+
+    act(() => {
+      root!.render(
+        <QueryClientProvider client={qc!}>
+          <TooltipProvider>
+            <LiveWorkbenchDesktopPanel
+              open={true}
+              onOpenChange={vi.fn()}
+              mode="always"
+              onModeChange={vi.fn()}
+              width={388}
+              onWidthChange={vi.fn()}
+              activeTab="live"
+              onTabChange={vi.fn()}
+              events={[
+                { id: "u-1", kind: "user", text: "inspect", createdAt: 10 },
+                { id: "r-1", kind: "reasoning", text: "**检查**\n内容", streaming: false, createdAt: 11 }
+              ]}
+              runState={null}
+              clientType="codex"
+              agentProps={{
+                agents: [],
+                sessionId: "sess-1",
+                providerId: "p-1",
+                providerName: "演示",
+                client: "codex",
+                models: ["gpt-5.4"],
+                mainModel: "gpt-5.4",
+                stale: false,
+                refresh: vi.fn()
+              }}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+    });
+
+    const scrollBox = host.querySelector(".no-scrollbar.overflow-y-auto") as HTMLDivElement | null;
+    expect(scrollBox).not.toBeNull();
+    expect(host.querySelector('button[aria-label="向下滚动查看更多执行内容"]')).toBeNull();
+
+    const scrollBySpy = vi.fn();
+    scrollBox!.scrollBy = scrollBySpy;
+    Object.defineProperty(scrollBox!, "clientHeight", { configurable: true, value: 300 });
+    Object.defineProperty(scrollBox!, "scrollHeight", { configurable: true, value: 780 });
+    Object.defineProperty(scrollBox!, "scrollTop", { configurable: true, writable: true, value: 0 });
+
+    await act(async () => {
+      scrollBox!.dispatchEvent(new Event("scroll"));
+    });
+
+    const hintButton = host.querySelector(
+      'button[aria-label="向下滚动查看更多执行内容"]'
+    ) as HTMLButtonElement | null;
+    expect(hintButton).not.toBeNull();
+
+    await act(async () => {
+      hintButton?.click();
+    });
+    expect(scrollBySpy).toHaveBeenCalledWith({ top: 220, behavior: "smooth" });
+
+    scrollBox!.scrollTop = 480;
+    await act(async () => {
+      scrollBox!.dispatchEvent(new Event("scroll"));
+    });
+    expect(host.querySelector('button[aria-label="向下滚动查看更多执行内容"]')).toBeNull();
   });
 });
