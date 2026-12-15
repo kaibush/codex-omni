@@ -1,13 +1,13 @@
 import {
   ChevronDown,
   ChevronUp,
-  CornerDownRight,
   Ellipsis,
   LoaderCircle,
   Paperclip,
   Pencil,
   Trash2,
-  X
+  X,
+  Zap
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -148,18 +148,17 @@ export function QueuedTurnsPanel({
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      className="queue-touch-target inline-flex h-6 items-center gap-1 rounded-full border border-border/85 bg-background px-2 text-[11px] font-medium text-foreground/85 transition-colors hover:border-foreground/25 hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-45"
-                      title={connected ? "立即插队发送给当前任务" : "连接恢复后可直接插队"}
+                      className="queue-touch-target grid size-6.5 place-items-center rounded-full border border-border/80 bg-background text-foreground/80 shadow-2xs transition-colors hover:border-foreground/30 hover:bg-foreground hover:text-background disabled:pointer-events-none disabled:opacity-40"
+                      title={connected ? "立即插队发送" : "连接恢复后可直接插队"}
                       aria-label="直接插入队列消息"
                       disabled={!connected || Boolean(insertingId)}
                       onClick={() => onInsert(item.id)}
                     >
                       {isInserting ? (
-                        <LoaderCircle className="size-3 animate-spin" />
+                        <LoaderCircle className="size-3.5 animate-spin" />
                       ) : (
-                        <CornerDownRight className="size-3" />
+                        <Zap className="size-3.5" />
                       )}
-                      <span>插队</span>
                     </button>
 
                     <div className="sm:hidden">

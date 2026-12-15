@@ -189,31 +189,37 @@ const statusLabels: Record<AgentEntry["status"], string> = {
 function statusTone(status: AgentEntry["status"]) {
   if (status === "running") {
     return {
-      pill: "border-border/80 bg-muted/75 text-foreground",
-      dot: "omni-pulse-dot live-accent-dot"
+      pill: "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+      dot: "omni-pulse-dot bg-emerald-500 text-emerald-500"
     };
   }
   if (status === "idle") {
     return {
-      pill: "border-border/80 bg-card text-foreground/85",
-      dot: "bg-amber-500/85"
-    };
-  }
-  if (status === "failed") {
-    return {
-      pill: "border-destructive/30 bg-destructive/10 text-destructive",
-      dot: "bg-destructive"
+      pill: "border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+      dot: "bg-amber-500"
     };
   }
   if (status === "completed") {
     return {
-      pill: "border-border/75 bg-muted/50 text-muted-foreground",
-      dot: "bg-muted-foreground/55"
+      pill: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+      dot: "bg-sky-500"
+    };
+  }
+  if (status === "failed") {
+    return {
+      pill: "border-destructive/35 bg-destructive/10 text-destructive",
+      dot: "bg-destructive"
+    };
+  }
+  if (status === "stopped") {
+    return {
+      pill: "border-zinc-400/35 bg-zinc-500/10 text-zinc-600 dark:text-zinc-400",
+      dot: "bg-zinc-400"
     };
   }
   return {
-    pill: "border-border/70 bg-muted/45 text-muted-foreground",
-    dot: "bg-muted-foreground/45"
+    pill: "border-orange-400/30 bg-orange-500/10 text-orange-700/85 dark:text-orange-300/85",
+    dot: "bg-orange-400"
   };
 }
 
@@ -931,7 +937,7 @@ export function AgentTeamPanel({
                               </strong>
                               <AgentStatusPill agent={agent} now={now} />
                             </span>
-                            <span className="line-clamp-2 block text-[11.5px] leading-relaxed text-muted-foreground">
+                            <span className="line-clamp-2 text-[11.5px] leading-relaxed text-muted-foreground">
                               {agent.prompt || agent.id}
                             </span>
                             <span className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10.5px] text-muted-foreground">
@@ -1331,7 +1337,7 @@ export function AgentTeam({
                                 </strong>
                                 <AgentStatusPill agent={agent} now={now} />
                               </span>
-                              <span className="line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
+                              <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                                 {agent.prompt || agent.id}
                               </span>
                               <span className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10.5px] text-muted-foreground">
