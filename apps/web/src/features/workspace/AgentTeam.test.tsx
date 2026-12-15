@@ -1,0 +1,222 @@
+/** @vitest-environment jsdom */
+import type { AgentEntry } from "@codex-omni/protocol";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AgentTeam } from "./AgentTeam";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("@/lib/api", () => ({
+  api: vi.fn(async (url: string) => {
+    if (url.includes("/api/clients/codex/agent-models")) {
+      return ["gpt-5.4", "gpt-5.5"];
+    }
+    if (url.includes("?target=")) {
+      return [
+        {
+          id: "step-1",
+          at: Date.now() - 10_000,
+          title: "Read",
+          text: "Workspace.tsx",
+          status: "completed"
+        },
+        {
+          id: "step-2",
+          at: Date.now() - 2_000,
+          title: "代理回复",
+          text: "已完成检查",
+          status: "completed"
+        }
+      ];
+    }
+    return { accepted: true };
+  })
+}));
+
+const sampleAgents: AgentEntry[] = [
+  {
+    id: "agent-4321",
+    runId: "run-5678",
+    name: "前端开发",
+    model: "gpt-5.5",
+    prompt: "实现子代理面板重构与移动端适配",
+    parentId: "",
+    startedAt: Date.now() - 65_000,
+    updatedAt: Date.now(),
+    controllable: true,
+    status: "running",
+    logs: [
+      {
+        id: "step-1",
+        at: Date.now() - 10_000,
+        title: "Read",
+        text: "Workspace.tsx",
+        status: "completed"
+      }
+    ]
+  },
+  {
+    id: "review-1",
+    runId: "run-5678",
+    name: "接口检查",
+    model: "gpt-5.4",
+    prompt: "核对分页游标逻辑",
+    parentId: "",
+    startedAt: Date.now() - 120_000,
+    updatedAt: Date.now() - 30_000,
+    controllable: false,
+    status: "completed",
+    logs: []
+  }
+];
+
+describe("AgentTeam", () => {
+  let root: Root | null = null;
+  let host: HTMLDivElement | null = null;
+  let qc: QueryClient | null = null;
+  const originalResizeObserver = globalThis.ResizeObserver;
+
+  beforeEach(() => {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+
+  afterEach(() => {
+    if (root) {
+      act(() => root?.unmount());
+      root = null;
+    }
+    qc?.clear();
+    qc = null;
+    host?.remove();
+    host = null;
+    globalThis.ResizeObserver = originalResizeObserver;
+    localStorage.clear();
+  });
+
+  function renderTeam(props: Partial<Parameters<typeof AgentTeam>[0]> = {}) {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const refresh = vi.fn();
+    act(() => {
+      root!.render(
+        <QueryClientProvider client={qc!}>
+          <TooltipProvider>
+            <AgentTeam
+              agents={[]}
+              sessionId="sess-1"
+              providerId="prov-1"
+              providerName="工作台演示"
+              client="codex"
+              models={["gpt-5.5"]}
+              mainModel="gpt-5.5"
+              stale={false}
+              refresh={refresh}
+              {...props}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+    });
+    return { refresh };
+  }
+
+  it("renders a compact header pill aligned with top-bar utility controls and inserts quick prompt", async () => {
+    const onInsertPrompt = vi.fn();
+    renderTeam({ agents: [], onInsertPrompt });
+
+    const trigger = document.querySelector('button[aria-label*="代理协作"]') as HTMLButtonElement;
+    expect(trigger).not.toBeNull();
+    expect(trigger.className).toContain("sm:h-7");
+    expect(trigger.className).not.toContain("h-11");
+
+    await act(async () => {
+      trigger.click();
+    });
+
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain("还没有子代理");
+
+    const quickButton = Array.from(dialog.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("前后端并行排查")
+    );
+    expect(quickButton).not.toBeUndefined();
+
+    await act(async () => {
+      quickButton?.click();
+    });
+    expect(onInsertPrompt).toHaveBeenCalledTimes(1);
+    expect(onInsertPrompt.mock.calls[0]?.[0]).toContain("两个子代理");
+  });
+
+  it("filters agents, drills into execution rail, toggles step logs and triggers @mention", async () => {
+    const onMentionAgent = vi.fn();
+    renderTeam({ agents: sampleAgents, onMentionAgent });
+
+    const trigger = document.querySelector('button[aria-label*="代理协作"]') as HTMLButtonElement;
+    expect(trigger.textContent).toContain("1/2");
+
+    await act(async () => {
+      trigger.click();
+    });
+
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain("前端开发");
+    expect(dialog.textContent).toContain("接口检查");
+
+    // Filter to running only
+    const runningTab = Array.from(dialog.querySelectorAll("button")).find((button) =>
+      button.textContent?.startsWith("运行中")
+    );
+    await act(async () => {
+      runningTab?.click();
+    });
+    expect(dialog.textContent).toContain("前端开发");
+    expect(dialog.textContent).not.toContain("接口检查");
+
+    // Open agent detail
+    const agentCard = Array.from(dialog.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("前端开发")
+    );
+    await act(async () => {
+      agentCard?.click();
+    });
+
+    // Wait for detail query to resolve
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(dialog.textContent).toContain("运行模型 · gpt-5.5");
+    expect(dialog.textContent).toContain("已完成检查");
+
+    // Toggle collapsed Read step
+    const readToggle = Array.from(dialog.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Read")
+    );
+    expect(readToggle).not.toBeUndefined();
+    await act(async () => {
+      readToggle?.click();
+    });
+    expect(dialog.textContent).toContain("Workspace.tsx");
+
+    // Click "@TA" quick mention
+    const mentionBtn = Array.from(dialog.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("在主对话 @TA")
+    );
+    await act(async () => {
+      mentionBtn?.click();
+    });
+    expect(onMentionAgent).toHaveBeenCalledTimes(1);
+    expect(onMentionAgent.mock.calls[0]?.[0]).toMatch(/^@前端开发#/);
+  });
+});

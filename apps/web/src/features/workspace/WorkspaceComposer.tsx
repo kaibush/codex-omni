@@ -401,10 +401,16 @@ export function WorkspaceComposer({
                           inputRef.current?.focus();
                         }}
                       >
-                        <span className="max-w-full truncate font-medium">
-                          代理 · {agent.name} · {agent.id.slice(-8)}
+                        <span className="flex max-w-full items-center gap-1.5 font-medium">
+                          <span
+                            aria-hidden="true"
+                            className="omni-pulse-dot size-1.5 shrink-0 rounded-full bg-emerald-500 text-emerald-500"
+                          />
+                          <span className="truncate">
+                            代理 · {agent.name} · {agent.id.slice(-8)}
+                          </span>
                         </span>
-                        <span className="max-w-full truncate text-muted-foreground">
+                        <span className="max-w-full truncate text-[11px] text-muted-foreground">
                           主代理转发 · {agent.prompt}
                         </span>
                       </button>

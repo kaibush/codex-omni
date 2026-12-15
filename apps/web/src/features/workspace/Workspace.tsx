@@ -3210,6 +3210,20 @@ export function Workspace() {
                     models={availableModels}
                     mainModel={model}
                     stale={agentQuery.isError}
+                    refreshing={agentQuery.isFetching}
+                    onInsertPrompt={(prompt) => {
+                      setInput(prompt);
+                      requestAnimationFrame(() => inputRef.current?.focus());
+                    }}
+                    onMentionAgent={(mention) => {
+                      setInput((current) => {
+                        const trimmed = current.trimStart();
+                        return trimmed.startsWith(mention.trim())
+                          ? current
+                          : `${mention}${trimmed}`;
+                      });
+                      requestAnimationFrame(() => inputRef.current?.focus());
+                    }}
                     refresh={() =>
                       void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
                     }
