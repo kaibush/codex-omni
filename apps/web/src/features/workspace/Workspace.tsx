@@ -3550,7 +3550,7 @@ export function Workspace() {
                         continuationOpen={Boolean(continuation)}
                       />
                     </div>
-                    {sessionId ? (
+                    {sessionId && isWideDesktop ? (
                       <LiveWorkbenchDesktopPanel
                         open={workbenchOpen}
                         onOpenChange={setWorkbenchOpen}

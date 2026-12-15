@@ -3522,7 +3522,7 @@ button.user-attachment-path {
 /* Live Workbench Inspector — Pure Neutral Surface + Single Quiet Teal Live Accent */
 .live-workbench-panel {
   position: relative;
-  display: flex;
+  display: none;
   min-height: 0;
   flex-direction: column;
   border-left: 1px solid var(--border);
@@ -3530,6 +3530,11 @@ button.user-attachment-path {
   transition:
     opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (min-width: 1280px) {
+  .live-workbench-panel {
+    display: flex;
+  }
 }
 .live-workbench-resize {
   position: absolute;
