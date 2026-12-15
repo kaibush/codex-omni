@@ -3,8 +3,6 @@ import { ClientIcon } from "@/components/ClientIcon";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   CheckCircle2,
   CircleAlert,
   Clock3,
@@ -15,7 +13,6 @@ import {
   Square,
   Unlock,
   WifiOff,
-  Zap,
   type LucideIcon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -203,42 +200,27 @@ export function RunSummary({ state }: { state: RunState }) {
   const contextUsage = parseContextUsage(state.usage);
   const appearance = runStatusAppearance(state.status);
   const StatusIcon = appearance.icon;
-  const inputLabel = inputTokens != null ? formatTokens(Number(inputTokens)) : null;
-  const outputLabel = outputTokens != null ? formatTokens(Number(outputTokens)) : null;
+  const detailTooltip = [
+    taskStatusLabel(state.status),
+    `耗时 ${elapsed}`,
+    firstResponse ? `首响 ${firstResponse}` : "",
+    inputTokens != null ? `输入 ${formatTokens(Number(inputTokens))} tok` : "",
+    outputTokens != null ? `输出 ${formatTokens(Number(outputTokens))} tok` : "",
+    contextUsage ? contextUsage.title : ""
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div className="composer-summary">
-      <span className="composer-summary-item" title={taskStatusLabel(state.status)}>
-        <StatusIcon className={`size-3.5 ${appearance.iconClassName}`} />
+    <div className="composer-summary" title={detailTooltip}>
+      <span className="composer-summary-item">
+        <StatusIcon className={`size-3 ${appearance.iconClassName}`} />
         {appearance.label}
       </span>
-      <span className="composer-summary-item" title={`本次耗时 ${elapsed}`}>
-        <Clock3 className="size-3.5" />
+      <span className="composer-summary-item">
+        <Clock3 className="size-3 opacity-75" />
         {elapsed}
       </span>
-      {firstResponse ? (
-        <span className="composer-summary-item" title={`首响 ${firstResponse}`}>
-          <Zap className="size-3.5" />
-          {firstResponse}
-        </span>
-      ) : null}
-      {inputLabel ? (
-        <span
-          className="composer-summary-item"
-          title={`输入 ${Number(inputTokens).toLocaleString()} tokens`}
-        >
-          <ArrowDownToLine className="size-3.5" />
-          {inputLabel}
-        </span>
-      ) : null}
-      {outputLabel ? (
-        <span
-          className="composer-summary-item"
-          title={`输出 ${Number(outputTokens).toLocaleString()} tokens`}
-        >
-          <ArrowUpFromLine className="size-3.5" />
-          {outputLabel}
-        </span>
-      ) : null}
       {contextUsage ? (
         <span
           className={
@@ -248,7 +230,7 @@ export function RunSummary({ state }: { state: RunState }) {
           }
           title={contextUsage.title}
         >
-          <Gauge className="size-3.5" />
+          <Gauge className="size-3 opacity-75" />
           {contextUsage.label}
         </span>
       ) : null}

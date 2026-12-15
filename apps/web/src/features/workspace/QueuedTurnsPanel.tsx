@@ -1,12 +1,13 @@
 import {
   ChevronDown,
   ChevronUp,
+  CornerDownRight,
   Ellipsis,
-  ListPlus,
   LoaderCircle,
+  Paperclip,
   Pencil,
-  SendHorizontal,
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,123 +48,156 @@ export function QueuedTurnsPanel({
   onMove: (id: string, direction: "up" | "down") => void;
   onInsert: (id: string) => void;
 }) {
+  const multiple = items.length > 1;
+
   return (
-    <section className="mb-2 overflow-hidden rounded-xl border border-border bg-muted/45">
-      <header className="flex min-h-9 items-center gap-2 border-b border-border px-3 text-xs">
-        <ListPlus className="size-3.5 text-primary" />
-        <b className="shrink-0">待发送 · {items.length}</b>
-        <span className="ml-auto text-muted-foreground">
-          <span className="sm:hidden">完成后自动发送</span>
-          <span className="hidden sm:inline">当前任务结束后自动发送</span>
-        </span>
-      </header>
-      <div className="max-h-48 overflow-y-auto">
+    <section
+      aria-label="待发送消息队列"
+      className="-mx-3 -mt-3 mb-2.5 overflow-hidden rounded-t-[calc(1.35rem-1px)] border-b border-border/65 bg-muted/30"
+    >
+      {multiple ? (
+        <header className="flex items-center justify-between gap-2 border-b border-border/50 px-3.5 py-1.5 text-[11px] text-muted-foreground">
+          <span className="font-medium text-foreground/80">待发 · {items.length}</span>
+          <span>当前任务结束后依次发送</span>
+        </header>
+      ) : null}
+
+      <div className="no-scrollbar max-h-40 divide-y divide-border/50 overflow-y-auto overscroll-contain">
         {items.map((item, index) => {
           const attachments = queuedAttachmentMeta(item.options);
+          const isEditing = editingId === item.id;
+          const isInserting = insertingId === item.id;
+
           return (
-            <div
-              key={item.id}
-              className="flex min-h-10 items-start gap-2 border-b border-border/60 px-3 py-2 last:border-b-0"
-            >
-              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-background text-[10px] font-semibold text-muted-foreground">
-                {index + 1}
-              </span>
-              {editingId === item.id ? (
-                <div className="min-w-0 flex-1">
+            <div key={item.id} className="group px-3.5 py-2 transition-colors hover:bg-muted/35">
+              {isEditing ? (
+                <div className="space-y-1.5">
                   <Textarea
                     value={editValue}
                     onChange={(event) => onEditValue(event.target.value)}
                     rows={2}
                     autoFocus
-                    className="min-h-14 resize-none bg-background text-sm"
+                    className="min-h-14 resize-none rounded-lg border-border/80 bg-background text-xs leading-relaxed"
                     onKeyDown={(event) => {
                       if (event.key === "Escape") onCancelEdit();
-                      if (event.key === "Enter" && (event.ctrlKey || event.metaKey))
+                      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                         onSaveEdit(item.id, editValue);
+                      }
                     }}
                   />
-                  <div className="mt-1 flex justify-end gap-3 p-1.5 sm:gap-1 sm:p-0">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="queue-touch-target"
-                      onClick={onCancelEdit}
-                    >
-                      取消
-                    </Button>
-                    <Button
-                      type="button"
-                      className="queue-touch-target"
-                      disabled={!editValue.trim()}
-                      onClick={() => onSaveEdit(item.id, editValue)}
-                    >
-                      保存
-                    </Button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="hidden text-[10.5px] text-muted-foreground sm:inline">
+                      Ctrl/Cmd + Enter 保存 · Esc 取消
+                    </span>
+                    <div className="ml-auto flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="queue-touch-target h-7 rounded-full px-2.5 text-xs"
+                        onClick={onCancelEdit}
+                      >
+                        取消
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="queue-touch-target h-7 rounded-full px-3 text-xs"
+                        disabled={!editValue.trim()}
+                        onClick={() => onSaveEdit(item.id, editValue)}
+                      >
+                        保存
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-start">
-                  <div className="min-w-0 flex-1">
-                    <p className="whitespace-pre-wrap break-words text-xs leading-5 text-foreground">
+                <div className="flex items-center gap-2">
+                  {multiple ? (
+                    <span className="grid size-4.5 shrink-0 place-items-center rounded-full bg-background/90 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                      {index + 1}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 rounded-full bg-background/90 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      待发
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isInserting}
+                    onClick={() => onBeginEdit(item)}
+                    title="点击直接编辑待发内容"
+                    className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-left"
+                  >
+                    <span className="line-clamp-2 min-w-0 break-words text-xs leading-5 text-foreground/90">
                       {queuePreviewText(item)}
-                    </p>
-                    {attachments.length > 0 && (
-                      <p className="mt-1 text-[10px] text-muted-foreground">
-                        附件 {attachments.map((file) => file.name).join("、")}
-                      </p>
-                    )}
-                  </div>
-                  <div className="ml-auto flex shrink-0 items-center gap-3 p-1.5 sm:gap-1 sm:p-0">
-                    <Button
+                    </span>
+                    {attachments.length > 0 ? (
+                      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-border/70 bg-background/80 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                        <Paperclip className="size-2.5 shrink-0" />
+                        <span className="truncate">
+                          {attachments.length === 1
+                            ? attachments[0]?.name
+                            : `${attachments.length} 个附件`}
+                        </span>
+                      </span>
+                    ) : null}
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
                       type="button"
-                      variant="outline"
-                      size="icon"
-                      className="queue-touch-target"
-                      title={connected ? "立即插入当前任务" : "连接恢复后可直接插入"}
+                      className="queue-touch-target inline-flex h-6 items-center gap-1 rounded-full border border-border/85 bg-background px-2 text-[11px] font-medium text-foreground/85 transition-colors hover:border-foreground/25 hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-45"
+                      title={connected ? "立即插队发送给当前任务" : "连接恢复后可直接插队"}
                       aria-label="直接插入队列消息"
                       disabled={!connected || Boolean(insertingId)}
                       onClick={() => onInsert(item.id)}
                     >
-                      {insertingId === item.id ? (
-                        <LoaderCircle data-icon="inline-start" className="animate-spin" />
+                      {isInserting ? (
+                        <LoaderCircle className="size-3 animate-spin" />
                       ) : (
-                        <SendHorizontal data-icon="inline-start" />
+                        <CornerDownRight className="size-3" />
                       )}
-                    </Button>
+                      <span>插队</span>
+                    </button>
+
                     <div className="sm:hidden">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button
+                          <button
                             type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="queue-touch-target"
+                            className="queue-touch-target grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                             aria-label="队列消息更多操作"
                           >
-                            <Ellipsis data-icon="inline-start" />
-                          </Button>
+                            <Ellipsis className="size-3.5" />
+                          </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" side="top">
                           <DropdownMenuGroup>
+                            {multiple ? (
+                              <>
+                                <DropdownMenuItem
+                                  className="min-h-11"
+                                  disabled={index === 0}
+                                  onSelect={() => onMove(item.id, "up")}
+                                >
+                                  <ChevronUp data-icon="inline-start" />
+                                  上移
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  className="min-h-11"
+                                  disabled={index === items.length - 1}
+                                  onSelect={() => onMove(item.id, "down")}
+                                >
+                                  <ChevronDown data-icon="inline-start" />
+                                  下移
+                                </DropdownMenuItem>
+                              </>
+                            ) : null}
                             <DropdownMenuItem
                               className="min-h-11"
-                              disabled={index === 0}
-                              onSelect={() => onMove(item.id, "up")}
-                            >
-                              <ChevronUp data-icon="inline-start" />
-                              上移
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="min-h-11"
-                              disabled={index === items.length - 1}
-                              onSelect={() => onMove(item.id, "down")}
-                            >
-                              <ChevronDown data-icon="inline-start" />
-                              下移
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="min-h-11"
-                              disabled={insertingId === item.id}
+                              disabled={isInserting}
                               onSelect={() => onBeginEdit(item)}
                             >
                               <Pencil data-icon="inline-start" />
@@ -172,61 +206,62 @@ export function QueuedTurnsPanel({
                             <DropdownMenuItem
                               className="min-h-11"
                               variant="destructive"
-                              disabled={insertingId === item.id}
+                              disabled={isInserting}
                               onSelect={() => onRemove(item.id)}
                             >
                               <Trash2 data-icon="inline-start" />
-                              删除消息
+                              移除
                             </DropdownMenuItem>
                           </DropdownMenuGroup>
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
-                    <div className="hidden items-center gap-1 sm:flex">
-                      <Button
+
+                    <div className="hidden items-center gap-0.5 sm:flex">
+                      {multiple ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-label="上移队列消息"
+                            title="上移"
+                            disabled={index === 0}
+                            onClick={() => onMove(item.id, "up")}
+                            className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                          >
+                            <ChevronUp className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="下移队列消息"
+                            title="下移"
+                            disabled={index === items.length - 1}
+                            onClick={() => onMove(item.id, "down")}
+                            className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                          >
+                            <ChevronDown className="size-3.5" />
+                          </button>
+                        </>
+                      ) : null}
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="上移队列消息"
-                        title="上移队列消息"
-                        disabled={index === 0}
-                        onClick={() => onMove(item.id, "up")}
-                      >
-                        <ChevronUp />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label="下移队列消息"
-                        title="下移队列消息"
-                        disabled={index === items.length - 1}
-                        onClick={() => onMove(item.id, "down")}
-                      >
-                        <ChevronDown />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
                         aria-label="编辑队列消息"
-                        title="编辑队列消息"
-                        disabled={insertingId === item.id}
+                        title="编辑"
+                        disabled={isInserting}
                         onClick={() => onBeginEdit(item)}
+                        className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                       >
-                        <Pencil />
-                      </Button>
-                      <Button
+                        <Pencil className="size-3" />
+                      </button>
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="icon"
                         aria-label="删除队列消息"
-                        title="删除队列消息"
-                        disabled={insertingId === item.id}
+                        title="移除"
+                        disabled={isInserting}
                         onClick={() => onRemove(item.id)}
+                        className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-none disabled:opacity-30"
                       >
-                        <Trash2 />
-                      </Button>
+                        <X className="size-3.5" />
+                      </button>
                     </div>
                   </div>
                 </div>

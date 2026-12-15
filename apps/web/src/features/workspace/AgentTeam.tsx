@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDuration } from "./workspace-model";
+import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {
   agentKey,
   agentMention,
@@ -601,7 +602,12 @@ export function AgentTeamPanel({
         </div>
       ) : null}
 
-      <div key={selected} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5">
+      <ScrollableWorkbenchPane
+        key={selected}
+        hintLabel="向下滚动查看更多子代理信息"
+        watchKey={`${selected}:${filter}:${agents.length}:${detail.data?.length ?? 0}`}
+        contentClassName="space-y-0"
+      >
         {!current && modelProps.providerId ? (
           <AgentModel key={modelProps.providerId} {...modelProps} />
         ) : null}
@@ -808,7 +814,7 @@ export function AgentTeamPanel({
             ) : null}
           </div>
         )}
-      </div>
+      </ScrollableWorkbenchPane>
 
       {current?.controllable && !stale ? (
         <AgentControls

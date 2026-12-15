@@ -106,6 +106,20 @@ describe("LiveWorkbench", () => {
     expect(host.textContent).toContain("PASS VirtualTimeline.test.tsx");
     expect(host.textContent).toContain("pnpm test");
 
+    // Clicking command output header collapses/expands the output body cleanly
+    const outputToggle = Array.from(host.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("命令输出")
+    ) as HTMLButtonElement | undefined;
+    expect(outputToggle).not.toBeUndefined();
+    await act(async () => {
+      outputToggle?.click();
+    });
+    expect(host.textContent).not.toContain("PASS VirtualTimeline.test.tsx");
+    await act(async () => {
+      outputToggle?.click();
+    });
+    expect(host.textContent).toContain("PASS VirtualTimeline.test.tsx");
+
     // Clicking earlier segment #01 expands it cleanly
     const seg1Btn = host.querySelector('[data-reasoning-segment="r-0"] button') as HTMLButtonElement | null;
     expect(seg1Btn).not.toBeNull();

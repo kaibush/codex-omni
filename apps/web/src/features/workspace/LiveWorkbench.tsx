@@ -1,16 +1,13 @@
 import type { AgentEntry, ClientType } from "@codex-omni/protocol";
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode
+  type PointerEvent as ReactPointerEvent
 } from "react";
 import { Drawer } from "vaul";
 import {
-  ArrowDown,
   Brain,
   Check,
   ChevronRight,
@@ -56,6 +53,7 @@ import { cn, formatMessageTime } from "@/lib/utils";
 import type { TimelineItem } from "@/types";
 import { AgentTeamPanel, type AgentTeamSharedProps } from "./AgentTeam";
 import { GitDiffView } from "./GitDiffView";
+import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {
   clampLiveWorkbenchWidth,
   extractLiveTurnSummary,
@@ -301,66 +299,6 @@ function ReasoningSegmentsCard({
   );
 }
 
-function ScrollableWorkbenchPane({
-  children,
-  hintLabel = "向下滚动查看更多内容",
-  watchKey
-}: {
-  children: ReactNode;
-  hintLabel?: string;
-  watchKey?: string | number;
-}) {
-  const [hasMoreBelow, setHasMoreBelow] = useState(false);
-  const scrollBoxRef = useRef<HTMLDivElement | null>(null);
-
-  const syncScrollHint = useCallback(() => {
-    const node = scrollBoxRef.current;
-    if (!node) return;
-    const remaining = node.scrollHeight - node.scrollTop - node.clientHeight;
-    setHasMoreBelow(remaining > 24);
-  }, []);
-
-  useEffect(() => {
-    syncScrollHint();
-    const node = scrollBoxRef.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(syncScrollHint);
-    observer.observe(node);
-    const firstChild = node.firstElementChild;
-    if (firstChild) observer.observe(firstChild);
-    return () => observer.disconnect();
-  }, [syncScrollHint, watchKey]);
-
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div
-        ref={scrollBoxRef}
-        onScroll={syncScrollHint}
-        className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5"
-      >
-        <div className="space-y-3">{children}</div>
-      </div>
-      {hasMoreBelow ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-sidebar via-sidebar/85 to-transparent pt-6 pb-2.5">
-          <button
-            type="button"
-            aria-label={hintLabel}
-            title="向下查看更多"
-            onClick={() => {
-              const node = scrollBoxRef.current;
-              if (!node) return;
-              node.scrollBy({ top: Math.max(220, node.clientHeight * 0.72), behavior: "smooth" });
-            }}
-            className="pointer-events-auto inline-flex size-7 items-center justify-center rounded-full border border-border/90 bg-background/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:text-foreground active:scale-95"
-          >
-            <ArrowDown className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function LiveExecutionTab({
   events,
   runState,
@@ -384,6 +322,7 @@ function LiveExecutionTab({
   const now = useLiveNow(isRunning);
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
+  const [outputCollapsed, setOutputCollapsed] = useState(false);
   const [stepsCollapsed, setStepsCollapsed] = useState(false);
   const [showAllSteps, setShowAllSteps] = useState(false);
   const outputBoxRef = useRef<HTMLPreElement | null>(null);
@@ -427,7 +366,7 @@ function LiveExecutionTab({
       ? "最近一轮执行"
       : "等待任务";
 
-  const watchKey = `${summary.reasoningCount}:${summary.reasoningText.length}:${summary.steps.length}:${selectedStepId ?? ""}:${stepsCollapsed ? 1 : 0}:${showAllSteps ? 1 : 0}:${runningAgents.length}`;
+  const watchKey = `${summary.reasoningCount}:${summary.reasoningText.length}:${summary.steps.length}:${selectedStepId ?? ""}:${outputCollapsed ? 1 : 0}:${stepsCollapsed ? 1 : 0}:${showAllSteps ? 1 : 0}:${runningAgents.length}`;
 
   return (
     <ScrollableWorkbenchPane hintLabel="向下滚动查看更多执行内容" watchKey={watchKey}>
@@ -483,9 +422,25 @@ function LiveExecutionTab({
       {/* Active / Selected Command & Tool Output Card */}
       {selectedStep ? (
         <section className="relative shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card">
-          {selectedStep.running ? <BorderBeam active duration={5.5} /> : null}
-          <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-            <div className="flex min-w-0 items-center gap-1.5">
+          {selectedStep.running && !outputCollapsed ? <BorderBeam active duration={5.5} /> : null}
+          <div
+            className={cn(
+              "flex items-center justify-between gap-2 px-3 py-2",
+              !outputCollapsed && "border-b border-border/70"
+            )}
+          >
+            <button
+              type="button"
+              aria-expanded={!outputCollapsed}
+              onClick={() => setOutputCollapsed((value) => !value)}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+            >
+              <ChevronRight
+                className={cn(
+                  "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                  !outputCollapsed && "rotate-90"
+                )}
+              />
               {selectedStep.kind === "file" ? (
                 <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
               ) : selectedStep.command ? (
@@ -503,14 +458,19 @@ function LiveExecutionTab({
                   )}
                 />
               )}
-              <span className="truncate text-xs font-semibold text-foreground">
+              <span className="shrink-0 text-xs font-semibold text-foreground">
                 {selectedStep.kind === "file"
                   ? "文件变更"
                   : selectedStep.command
                     ? "命令输出"
                     : "工具输出"}
               </span>
-            </div>
+              {outputCollapsed && selectedStep.title ? (
+                <span className="min-w-0 truncate font-mono text-[10.5px] font-normal text-muted-foreground">
+                  · {selectedStep.title}
+                </span>
+              ) : null}
+            </button>
             <div className="flex shrink-0 items-center gap-1.5">
               {selectedStep.running ? (
                 <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-medium text-muted-foreground">
@@ -527,46 +487,50 @@ function LiveExecutionTab({
             </div>
           </div>
 
-          {selectedStep.request ? (
-            <div className="no-scrollbar max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {selectedStep.command ? `$ ${selectedStep.request}` : selectedStep.request}
-            </div>
-          ) : null}
-
-          {selectedStep.kind === "file" && selectedStep.files.length > 0 ? (
-            <div className="no-scrollbar max-h-60 space-y-2 overflow-y-auto overscroll-contain p-2.5">
-              {selectedStep.files.map((entry) => (
-                <div key={entry.path} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate font-mono text-foreground">{entry.path}</span>
-                    {onOpenFile ? (
-                      <button
-                        type="button"
-                        onClick={() => onOpenFile(entry.path, null)}
-                        className="inline-flex shrink-0 items-center gap-1 text-[10.5px] text-muted-foreground hover:text-foreground"
-                      >
-                        打开 <ExternalLink className="size-2.5" />
-                      </button>
-                    ) : null}
-                  </div>
-                  {entry.diff ? (
-                    <GitDiffView diff={entry.diff} path={entry.path} />
-                  ) : null}
+          {!outputCollapsed ? (
+            <>
+              {selectedStep.request ? (
+                <div className="no-scrollbar max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
+                  {selectedStep.command ? `$ ${selectedStep.request}` : selectedStep.request}
                 </div>
-              ))}
-            </div>
-          ) : selectedStep.output ? (
-            <pre
-              ref={outputBoxRef}
-              className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
-            >
-              {selectedStep.output}
-            </pre>
-          ) : (
-            <div className="bg-muted/30 px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
-              {selectedStep.running ? "正在等待输出…" : "无输出内容"}
-            </div>
-          )}
+              ) : null}
+
+              {selectedStep.kind === "file" && selectedStep.files.length > 0 ? (
+                <div className="no-scrollbar max-h-60 space-y-2 overflow-y-auto overscroll-contain p-2.5">
+                  {selectedStep.files.map((entry) => (
+                    <div key={entry.path} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate font-mono text-foreground">{entry.path}</span>
+                        {onOpenFile ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenFile(entry.path, null)}
+                            className="inline-flex shrink-0 items-center gap-1 text-[10.5px] text-muted-foreground hover:text-foreground"
+                          >
+                            打开 <ExternalLink className="size-2.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                      {entry.diff ? (
+                        <GitDiffView diff={entry.diff} path={entry.path} />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : selectedStep.output ? (
+                <pre
+                  ref={outputBoxRef}
+                  className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                >
+                  {selectedStep.output}
+                </pre>
+              ) : (
+                <div className="bg-muted/30 px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
+                  {selectedStep.running ? "正在等待输出…" : "无输出内容"}
+                </div>
+              )}
+            </>
+          ) : null}
         </section>
       ) : null}
 
@@ -637,7 +601,10 @@ function LiveExecutionTab({
                       <button
                         key={step.id}
                         type="button"
-                        onClick={() => setSelectedStepId(step.id)}
+                        onClick={() => {
+                          setSelectedStepId(step.id);
+                          setOutputCollapsed(false);
+                        }}
                         className={cn(
                           "live-workbench-step-enter flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] transition-colors",
                           step.running || isSelected

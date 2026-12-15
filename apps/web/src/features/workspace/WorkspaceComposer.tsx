@@ -15,7 +15,6 @@ import {
   ChevronDown,
   FileText,
   Image,
-  ListPlus,
   LoaderCircle,
   Paperclip,
   SlidersHorizontal,
@@ -293,7 +292,6 @@ export function WorkspaceComposer({
   const hasStatusStrip =
     connection !== "connected" ||
     Boolean(approvalNotice) ||
-    queuedTurns.length > 0 ||
     Boolean(sendNotice && !runState);
 
   return (
@@ -348,9 +346,11 @@ export function WorkspaceComposer({
                 connected={connection === "connected"}
               />
             )}
-            {runState && runState.status !== "running" && <RunSummary state={runState} />}
+            {queuedTurns.length === 0 && runState && runState.status !== "running" && (
+              <RunSummary state={runState} />
+            )}
             {(mentionRange || slashOpen) && (
-              <div className="mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm">
+              <div className="no-scrollbar mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm">
                 {slashOpen &&
                   sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands])
                     .filter((item) =>
@@ -571,13 +571,6 @@ export function WorkspaceComposer({
                       iconClassName="text-amber-600"
                       title={approvalNotice}
                       label={`待审批 ${pendingApprovals.length}`}
-                    />
-                  ) : null}
-                  {queuedTurns.length > 0 ? (
-                    <StatusChip
-                      icon={ListPlus}
-                      title={`待发送队列 ${queuedTurns.length} 条`}
-                      label={`队列 ${queuedTurns.length}`}
                     />
                   ) : null}
                   {sendNotice && !runState ? (

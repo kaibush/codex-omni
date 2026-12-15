@@ -464,7 +464,7 @@ export function WorkspaceTimeline({
         <Button
           type="button"
           variant="outline"
-          className="omni-glass-surface absolute bottom-4 left-1/2 z-20 h-8 -translate-x-1/2 rounded-lg px-3 text-xs font-medium transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
+          className="omni-glass-surface absolute bottom-4 left-1/2 z-20 h-8 -translate-x-1/2 rounded-full px-3 text-xs font-medium transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
           onPointerDown={(event) => event.stopPropagation()}
           onTouchStart={(event) => event.stopPropagation()}
           onClick={resumeLiveTimeline}
@@ -602,7 +602,7 @@ export function WorkspaceTimeline({
             void loadOlderMessages();
           }
         }}
-        className="chat-scroll absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
+        className="chat-scroll no-scrollbar absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
       >
         <div className="chat-content-width mx-auto flex min-w-0 flex-col py-3 sm:py-4">
           <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
