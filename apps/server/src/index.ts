@@ -1130,13 +1130,15 @@ app.get("/api/projects/:id/git/log", { preHandler: auth }, async (req) => {
     .object({
       limit: z.coerce.number().int().min(1).max(200).optional(),
       skip: z.coerce.number().int().min(0).max(200_000).optional(),
-      all: z.enum(["1", "0", "true", "false"]).optional()
+      all: z.enum(["1", "0", "true", "false"]).optional(),
+      q: z.string().max(200).optional()
     })
     .parse(req.query ?? {});
   return listGitLogPage(rootPath, {
     limit: query.limit ?? 40,
     skip: query.skip ?? 0,
-    all: query.all === "1" || query.all === "true"
+    all: query.all === "1" || query.all === "true",
+    ...(query.q ? { q: query.q } : {})
   });
 });
 app.get("/api/projects/:id/git/blame", { preHandler: auth }, async (req) => {

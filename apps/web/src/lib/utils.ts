@@ -77,44 +77,27 @@ export function formatShanghaiCompactDateTime(value?: string | number | Date | n
 
 export function formatDateTime(value?: number | null) {
   if (!value) return "";
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).format(new Date(value));
+  const date = parseDateValue(value);
+  if (!date) return "";
+  const p = shanghaiParts(date);
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
 export function formatCompactDateTime(value?: number | null) {
   if (!value) return "";
-  const date = new Date(value);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat("zh-CN", {
-    ...(sameYear ? {} : { year: "numeric" }),
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).format(date);
+  const date = parseDateValue(value);
+  if (!date) return "";
+  return formatShanghaiCompactDateTime(date);
 }
 
 export function formatMessageTime(value?: number | null) {
   if (!value) return "";
-  const date = new Date(value);
-  const now = new Date();
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-  if (sameDay) {
-    return new Intl.DateTimeFormat("zh-CN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    }).format(date);
+  const date = parseDateValue(value);
+  if (!date) return "";
+  const p = shanghaiParts(date);
+  const now = shanghaiParts(new Date());
+  if (p.year === now.year && p.month === now.month && p.day === now.day) {
+    return `${p.hour}:${p.minute}`;
   }
   return formatCompactDateTime(value);
 }

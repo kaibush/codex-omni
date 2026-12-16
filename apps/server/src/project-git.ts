@@ -63,6 +63,7 @@ export type GitBlameResult = {
 
 const MAX_GIT_LOG_LIMIT = 200;
 const MAX_GIT_LOG_SKIP = 200_000;
+const MAX_GIT_LOG_SEARCH_SCAN = 2000;
 const MAX_BLAME_STDOUT_CHARS = 32_000_000;
 const BLAME_TIMEOUT_MS = 20_000;
 
@@ -444,21 +445,32 @@ function parseGitLog(stdout: string): GitCommitSummary[] {
 
 export async function listGitLogPage(
   rootPath: string,
-  options: { limit?: number; skip?: number; all?: boolean } = {}
+  options: { limit?: number; skip?: number; all?: boolean; q?: string } = {}
 ): Promise<GitLogPage> {
   const limit = Math.min(Math.max(options.limit ?? 40, 1), MAX_GIT_LOG_LIMIT);
   const skip = Math.min(Math.max(options.skip ?? 0, 0), MAX_GIT_LOG_SKIP);
+  const query = (options.q ?? "").trim().slice(0, 200).toLowerCase();
   const args = [
     "log",
-    `--max-count=${limit + 1}`,
-    `--skip=${skip}`,
+    ...(options.all ? ["--all"] : []),
+    `--max-count=${query ? MAX_GIT_LOG_SEARCH_SCAN : limit + 1}`,
+    ...(query ? [] : [`--skip=${skip}`]),
     "--date=iso-strict",
     "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%s"
   ];
-  if (options.all) args.splice(1, 0, "--all");
   try {
     const commits = parseGitLog((await runGit(rootPath, args)).stdout);
-    return { commits: commits.slice(0, limit), hasMore: commits.length > limit };
+    const filtered = query
+      ? commits.filter(
+          (commit) =>
+            commit.hash.toLowerCase().includes(query) ||
+            commit.shortHash.toLowerCase().includes(query) ||
+            commit.author.toLowerCase().includes(query) ||
+            commit.subject.toLowerCase().includes(query)
+        )
+      : commits;
+    const page = query ? filtered.slice(skip, skip + limit + 1) : filtered;
+    return { commits: page.slice(0, limit), hasMore: page.length > limit };
   } catch {
     return { commits: [], hasMore: false };
   }

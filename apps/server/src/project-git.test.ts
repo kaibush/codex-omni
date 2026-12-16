@@ -136,6 +136,53 @@ describe("project git helpers", () => {
     ).toBe(true);
   });
 
+  it("filters git log commits by hash prefix, author, subject and paginates matches", async () => {
+    const root = await repo();
+    await git(root, ["config", "user.name", "Alice"]);
+    await writeFile(path.join(root, "src", "a.ts"), "v1\n");
+    await git(root, ["add", "."]);
+    await git(root, ["commit", "-m", "feat: 桌面模式第一版"]);
+
+    await git(root, ["config", "user.name", "Bob"]);
+    await writeFile(path.join(root, "src", "a.ts"), "v2\n");
+    await git(root, ["add", "."]);
+    await git(root, ["commit", "-m", "fix: 修复滚动"]);
+
+    await git(root, ["config", "user.name", "Alice"]);
+    await writeFile(path.join(root, "src", "a.ts"), "v3\n");
+    await git(root, ["add", "."]);
+    await git(root, ["commit", "-m", "feat: 桌面模式第二版"]);
+
+    const all = await listGitLogPage(root, { limit: 10 });
+    const target = all.commits.find((commit) => commit.subject === "fix: 修复滚动")!;
+    expect(target).toBeTruthy();
+
+    // Hash prefix match (case-insensitive)
+    const byHash = await listGitLogPage(root, { q: target.shortHash.slice(0, 5).toUpperCase() });
+    expect(byHash.commits.map((commit) => commit.hash)).toContain(target.hash);
+
+    // Author match (case-insensitive)
+    const byAuthor = await listGitLogPage(root, { q: "alice" });
+    expect(byAuthor.commits.map((commit) => commit.subject)).toEqual([
+      "feat: 桌面模式第二版",
+      "feat: 桌面模式第一版"
+    ]);
+    expect(byAuthor.hasMore).toBe(false);
+
+    // Subject match + pagination
+    const page1 = await listGitLogPage(root, { q: "  桌面模式 ", limit: 1, skip: 0 });
+    expect(page1.commits.map((commit) => commit.subject)).toEqual(["feat: 桌面模式第二版"]);
+    expect(page1.hasMore).toBe(true);
+
+    const page2 = await listGitLogPage(root, { q: "桌面模式", limit: 1, skip: 1 });
+    expect(page2.commits.map((commit) => commit.subject)).toEqual(["feat: 桌面模式第一版"]);
+    expect(page2.hasMore).toBe(false);
+
+    // Non-flag injection safety: query starting with "--" does not get interpreted as git CLI option
+    const safeDash = await listGitLogPage(root, { q: "--version" });
+    expect(safeDash).toEqual({ commits: [], hasMore: false });
+  });
+
   it("blames committed lines and marks buffer edits as uncommitted", async () => {
     const root = await repo();
     const blame = await gitBlame(root, "src/a.ts");

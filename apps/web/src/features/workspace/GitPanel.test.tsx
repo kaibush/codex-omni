@@ -218,3 +218,132 @@ it("displays commit times in Asia/Shanghai and supports copying commit IDs, time
     `commit ${fullHash}\nAuthor: kaibush\nDate: 2026-12-16 12:50:27 (Asia/Shanghai)\n\n新增轻量虚拟桌面功能\n\n支持 iOS 竖屏适配`
   ]);
 });
+
+it("filters git history with debounced search and auto-loads more commits on scroll", async () => {
+  const requests: string[] = [];
+  const firstPage = {
+    hash: "1111111000000000000000000000000000000000",
+    shortHash: "1111111",
+    author: "kaibush",
+    date: "2026-12-16T05:00:00Z",
+    subject: "feat: 初始页面"
+  };
+  const secondPage = {
+    hash: "2222222000000000000000000000000000000000",
+    shortHash: "2222222",
+    author: "alice",
+    date: "2026-12-16T04:00:00Z",
+    subject: "fix: 更早的修复"
+  };
+  const searchedCommit = {
+    hash: "3333333000000000000000000000000000000000",
+    shortHash: "3333333",
+    author: "bob",
+    date: "2026-12-16T03:00:00Z",
+    subject: "chore: 桌面搜索优化"
+  };
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = new URL(input, "http://localhost");
+      requests.push(`${url.pathname}${url.search}`);
+      let data: unknown;
+      if (url.pathname.endsWith("/repositories")) {
+        data = {
+          repositories: [{ path: "/workspace", relativePath: ".", name: "workspace" }],
+          truncated: false
+        };
+      } else if (url.pathname.endsWith("/status")) {
+        data = { isRepository: true, branch: "main", files: [] };
+      } else if (url.pathname.endsWith("/operations")) {
+        data = [];
+      } else if (url.pathname.endsWith("/log")) {
+        const q = url.searchParams.get("q") ?? "";
+        const skip = Number(url.searchParams.get("skip") ?? "0");
+        if (q === "nomatch") {
+          data = { commits: [], hasMore: false };
+        } else if (q === "桌面") {
+          data = { commits: [searchedCommit], hasMore: false };
+        } else if (skip === 0) {
+          data = { commits: [firstPage], hasMore: true };
+        } else {
+          data = { commits: [secondPage], hasMore: false };
+        }
+      } else {
+        throw new Error(`Unexpected request: ${url}`);
+      }
+      return new Response(JSON.stringify(data), {
+        headers: { "content-type": "application/json" }
+      });
+    })
+  );
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    <GitPanel
+      project={{
+        id: "project",
+        name: "workspace",
+        realPath: "/workspace",
+        displayPath: "/workspace",
+        providerId: null,
+        createdAt: 0,
+        updatedAt: 0
+      }}
+    />
+  );
+
+  const historyTab = await vi.waitFor(() => {
+    const btn = Array.from(container.querySelectorAll('[role="tab"]')).find((el) =>
+      el.textContent?.includes("历史")
+    );
+    expect(btn).toBeTruthy();
+    return btn as HTMLButtonElement;
+  });
+  historyTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  historyTab.click();
+
+  await vi.waitFor(() => expect(container.textContent).toContain("feat: 初始页面"));
+  expect(container.textContent).toContain("加载更早的提交");
+
+  // Scroll near bottom triggers automatic load-more with skip=1
+  const commitsContainer = container.querySelector(".git-history-commits") as HTMLDivElement;
+  Object.defineProperty(commitsContainer, "scrollHeight", { value: 600, configurable: true });
+  Object.defineProperty(commitsContainer, "clientHeight", { value: 300, configurable: true });
+  Object.defineProperty(commitsContainer, "scrollTop", { value: 240, configurable: true });
+  commitsContainer.dispatchEvent(new Event("scroll", { bubbles: true }));
+
+  await vi.waitFor(() => expect(container.textContent).toContain("fix: 更早的修复"));
+  expect(requests.some((item) => item.includes("/log?") && item.includes("skip=1"))).toBe(true);
+
+  // Search input filters commits via debounced ?q=
+  const searchInput = container.querySelector(
+    'input[placeholder="搜索提交 ID、作者或说明…"]'
+  ) as HTMLInputElement;
+  expect(searchInput.className).toContain("text-base");
+  expect(searchInput.className).toContain("sm:text-xs");
+  const setInputValue = (value: string) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      searchInput,
+      value
+    );
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  setInputValue("桌面");
+  await vi.waitFor(() => expect(container.textContent).toContain("chore: 桌面搜索优化"));
+  expect(requests.some((item) => item.includes("q=%E6%A1%8C%E9%9D%A2"))).toBe(true);
+
+  // Empty search result state
+  setInputValue("nomatch");
+  await vi.waitFor(() => expect(container.textContent).toContain("没有匹配的提交记录"));
+
+  // Clear button resets query immediately
+  const clearBtn = container.querySelector('[aria-label="清空搜索"]') as HTMLButtonElement;
+  expect(clearBtn).toBeTruthy();
+  clearBtn.click();
+  await vi.waitFor(() => expect(container.textContent).toContain("feat: 初始页面"));
+});

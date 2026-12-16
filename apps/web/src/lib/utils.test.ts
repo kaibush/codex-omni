@@ -55,30 +55,34 @@ describe("isScrolledToBottom", () => {
 });
 
 describe("formatDateTime", () => {
-  it("formats timestamps in zh-CN", () => {
-    expect(formatDateTime(Date.UTC(2026, 2, 12, 6, 20))).toMatch(/2026/);
+  it("formats timestamps in Asia/Shanghai", () => {
+    expect(formatDateTime(Date.UTC(2026, 2, 12, 6, 20))).toBe("2026-03-12 14:20");
     expect(formatDateTime(null)).toBe("");
   });
 
-  it("omits the year for compact dates in the current year", () => {
-    const now = new Date();
-    const stamp = new Date(now.getFullYear(), 2, 12, 14, 20).getTime();
-    expect(formatCompactDateTime(stamp)).not.toContain(String(now.getFullYear()));
-    expect(formatCompactDateTime(stamp)).toMatch(/03/);
+  it("omits the year for compact dates in the current Shanghai year", () => {
+    const currentYear = Number(formatShanghaiDateTime(Date.now()).slice(0, 4));
+    const stamp = Date.UTC(currentYear, 2, 12, 6, 20);
+    expect(formatCompactDateTime(stamp)).not.toContain(String(currentYear));
+    expect(formatCompactDateTime(stamp)).toBe("03-12 14:20");
   });
 });
 
 describe("formatMessageTime", () => {
-  it("shows hours and minutes for timestamps on the same day", () => {
-    const now = new Date();
-    const stamp = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 14, 5).getTime();
+  it("shows hours and minutes for timestamps on the same Shanghai day", () => {
+    const [year, month, day] = formatShanghaiDateTime(Date.now())
+      .slice(0, 10)
+      .split("-")
+      .map(Number);
+    const stamp = Date.UTC(year!, month! - 1, day!, 6, 5);
     expect(formatMessageTime(stamp)).toBe("14:05");
     expect(formatMessageTime(null)).toBe("");
   });
 
   it("falls back to compact dates for other days", () => {
-    const stamp = new Date(2024, 0, 2, 9, 8).getTime();
+    const stamp = Date.UTC(2024, 0, 2, 1, 8);
     expect(formatMessageTime(stamp)).toBe(formatCompactDateTime(stamp));
+    expect(formatMessageTime(stamp)).toBe("2024-01-02 09:08");
   });
 });
 

@@ -17,8 +17,10 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
-  Trash2
+  Trash2,
+  X
 } from "lucide-react";
 import { api as baseApi } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -202,11 +204,19 @@ export function GitPanel({
   const [newBranch, setNewBranch] = useState("");
   const [commits, setCommits] = useState<GitCommitSummary[]>([]);
   const [historyScope, setHistoryScope] = useState<"branch" | "all">("branch");
+  const [historyQueryInput, setHistoryQueryInput] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const historyRequest = useRef(0);
   const historyScopeRef = useRef(historyScope);
   historyScopeRef.current = historyScope;
+  const historyQueryRef = useRef(historyQuery);
+  historyQueryRef.current = historyQuery;
+  const historyLoadingRef = useRef(false);
+  const historyCommitsRef = useRef<HTMLDivElement | null>(null);
+  const historySentinelRef = useRef<HTMLDivElement | null>(null);
   const [detail, setDetail] = useState<GitCommitDetail | null>(null);
   const [historyFile, setHistoryFile] = useState<string | null>(null);
   const [historyDiff, setHistoryDiff] = useState("");
@@ -262,17 +272,25 @@ export function GitPanel({
         setError(reason instanceof Error ? reason.message : String(reason));
     }
   };
-  const loadHistory = async (options?: { skip?: number; scope?: "branch" | "all" }) => {
+  const loadHistory = async (options?: {
+    skip?: number;
+    scope?: "branch" | "all";
+    query?: string;
+  }) => {
     const scope = options?.scope ?? historyScopeRef.current;
+    const query = (options?.query ?? historyQueryRef.current).trim();
     const skip = options?.skip ?? 0;
     const requestId = ++historyRequest.current;
+    historyLoadingRef.current = true;
     setHistoryLoading(true);
+    setHistoryLoadFailed(false);
     try {
       const params = new URLSearchParams({
         limit: String(HISTORY_PAGE_SIZE),
         skip: String(skip)
       });
       if (scope === "all") params.set("all", "1");
+      if (query) params.set("q", query);
       const result = await api<{ commits: GitCommitSummary[]; hasMore: boolean }>(
         `/api/projects/${project.id}/git/log?${params.toString()}`
       );
@@ -285,10 +303,14 @@ export function GitPanel({
       });
     } catch (reason) {
       if (historyRequest.current !== requestId) return;
+      setHistoryLoadFailed(true);
       if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
         setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      if (historyRequest.current === requestId) setHistoryLoading(false);
+      if (historyRequest.current === requestId) {
+        historyLoadingRef.current = false;
+        setHistoryLoading(false);
+      }
     }
   };
   const loadOperations = async () => {
@@ -360,11 +382,16 @@ export function GitPanel({
     if (repositoryProject !== project.id || !repository) return;
     localStorage.setItem(`git-repository:${project.id}`, repository);
     historyRequest.current += 1;
+    historyLoadingRef.current = false;
+    setHistoryLoading(false);
+    setHistoryLoadFailed(false);
     setStatus(null);
     setExpanded({});
     setMessage("");
     setBranches([]);
     setNewBranch("");
+    setHistoryQueryInput("");
+    setHistoryQuery("");
     setHistoryHasMore(false);
     setCommits([]);
     setDetail(null);
@@ -374,17 +401,43 @@ export function GitPanel({
     void refresh();
   }, [project.id, repositoryProject, repository]);
   useEffect(() => {
+    const trimmed = historyQueryInput.trim();
+    if (trimmed === historyQuery) return;
+    const timer = window.setTimeout(() => {
+      setHistoryQuery(trimmed);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [historyQueryInput, historyQuery]);
+  useEffect(() => {
     if (repositoryProject !== project.id || !repository) return;
     if (tab === "branches") void loadBranches();
-    if (tab === "history") void loadHistory({ skip: 0, scope: historyScope });
+    if (tab === "history") void loadHistory({ skip: 0, scope: historyScope, query: historyQuery });
     if (tab === "timeline") void loadOperations();
-  }, [project.id, project.realPath, repositoryProject, repository, tab, historyScope]);
+  }, [project.id, project.realPath, repositoryProject, repository, tab, historyScope, historyQuery]);
+  useEffect(() => {
+    if (tab !== "history" || !historyHasMore || historyLoading || historyLoadFailed) return;
+    const sentinel = historySentinelRef.current;
+    const root = historyCommitsRef.current;
+    if (!sentinel || !root || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting) && !historyLoadingRef.current) {
+          void loadHistory({ skip: commits.length });
+        }
+      },
+      { root, rootMargin: "120px" }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [tab, historyHasMore, historyLoading, historyLoadFailed, commits.length]);
   const focusedCommit = useRef<number | null>(null);
   useEffect(() => {
     if (!focusCommit || focusedCommit.current === focusCommit.nonce) return;
     focusedCommit.current = focusCommit.nonce;
+    setHistoryQueryInput("");
+    setHistoryQuery("");
     setTab("history");
-    void loadHistory({ skip: 0 }).then(() => openCommit(focusCommit.hash));
+    void loadHistory({ skip: 0, query: "" }).then(() => openCommit(focusCommit.hash));
   }, [focusCommit]);
 
   const staged = useMemo(() => status?.files.filter((file) => file.staged) ?? [], [status]);
@@ -933,25 +986,63 @@ export function GitPanel({
         <div
           className={`git-history-layout ${detail && mobileHistoryPane === "detail" ? "is-detail" : ""}`}
         >
-          <div className="git-history-commits">
-            <div className="sticky top-0 z-[1] flex items-center gap-1 border-b border-border bg-background px-2 py-1.5">
-              <button
-                type="button"
-                className={`h-7 rounded-lg px-2 text-[11px] ${historyScope === "branch" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
-                onClick={() => setHistoryScope("branch")}
-              >
-                当前分支
-              </button>
-              <button
-                type="button"
-                className={`h-7 rounded-lg px-2 text-[11px] ${historyScope === "all" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
-                onClick={() => setHistoryScope("all")}
-              >
-                所有分支
-              </button>
-              <span className="ml-auto text-[10px] text-muted-foreground">
-                {historyLoading ? "加载中" : `${commits.length}${historyHasMore ? "+" : ""} 条`}
-              </span>
+          <div
+            ref={historyCommitsRef}
+            className="git-history-commits"
+            onScroll={(event) => {
+              if (!historyHasMore || historyLoading || historyLoadingRef.current) return;
+              const target = event.currentTarget;
+              if (target.scrollHeight - target.scrollTop - target.clientHeight < 120) {
+                void loadHistory({ skip: commits.length });
+              }
+            }}
+          >
+            <div className="sticky top-0 z-[1] border-b border-border bg-background px-2 py-1.5">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className={`h-7 rounded-lg px-2 text-[11px] ${historyScope === "branch" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+                  onClick={() => setHistoryScope("branch")}
+                >
+                  当前分支
+                </button>
+                <button
+                  type="button"
+                  className={`h-7 rounded-lg px-2 text-[11px] ${historyScope === "all" ? "bg-muted text-foreground" : "text-muted-foreground"}`}
+                  onClick={() => setHistoryScope("all")}
+                >
+                  所有分支
+                </button>
+                <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
+                  {historyLoading && <LoaderCircle className="size-3 animate-spin" />}
+                  {historyLoading ? "加载中" : `${commits.length}${historyHasMore ? "+" : ""} 条`}
+                </span>
+              </div>
+              <div className="relative mt-1.5 flex items-center">
+                <Search className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={historyQueryInput}
+                  onChange={(event) => setHistoryQueryInput(event.target.value)}
+                  placeholder="搜索提交 ID、作者或说明…"
+                  aria-label="搜索提交历史"
+                  className="h-7 w-full min-w-0 rounded-lg border border-input bg-muted/35 pl-7 pr-7 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[2px] focus-visible:ring-ring/40 sm:text-xs"
+                />
+                {historyQueryInput ? (
+                  <button
+                    type="button"
+                    className="absolute right-1 grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label="清空搜索"
+                    title="清空搜索"
+                    onClick={() => {
+                      setHistoryQueryInput("");
+                      setHistoryQuery("");
+                    }}
+                  >
+                    <X className="size-3" />
+                  </button>
+                ) : null}
+              </div>
             </div>
             {commits.map((commitItem) => {
               const commitShanghaiTime = formatShanghaiDateTime(commitItem.date);
@@ -999,18 +1090,23 @@ export function GitPanel({
               );
             })}
             {historyHasMore ? (
-              <button
-                type="button"
-                className="w-full px-3 py-2 text-left text-[11px] text-primary hover:bg-muted"
-                disabled={historyLoading}
-                onClick={() => void loadHistory({ skip: commits.length })}
-              >
-                {historyLoading ? "正在加载更早的提交" : "加载更早的提交"}
-              </button>
+              <div ref={historySentinelRef}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px] text-primary hover:bg-muted disabled:opacity-60"
+                  disabled={historyLoading}
+                  onClick={() => void loadHistory({ skip: commits.length })}
+                >
+                  {historyLoading && <LoaderCircle className="size-3 animate-spin" />}
+                  {historyLoading ? "正在加载更早的提交" : "加载更早的提交"}
+                </button>
+              </div>
             ) : commits.length > 0 ? (
               <p className="git-empty">已显示全部 {commits.length} 条提交</p>
             ) : historyLoading ? (
               <p className="git-empty">正在读取提交记录</p>
+            ) : historyQuery ? (
+              <p className="git-empty">没有匹配的提交记录</p>
             ) : (
               <p className="git-empty">暂无提交记录</p>
             )}

@@ -9,6 +9,7 @@ import { Workspace } from "@/features/workspace/Workspace";
 import { DesktopPage } from "@/features/workspace/DesktopPage";
 import { SystemSettingsPage } from "@/features/workspace/SystemSettingsPage";
 import { SystemUpdateDialog } from "@/features/workspace/SystemUpdateDialog";
+import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 function isAuthenticationError(error: unknown) {
   return (
     error instanceof Error &&
@@ -62,15 +63,17 @@ export function App() {
     );
   return (
     <>
-      <Routes>
-        <Route path="/" element={<Workspace />} />
-        <Route path="/desktop" element={<DesktopPage />} />
-        <Route path="/projects/:projectId" element={<Workspace />} />
-        <Route path="/projects/:projectId/sessions/:sessionId" element={<Workspace />} />
-        <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
-        <Route path="/settings/:section" element={<SystemSettingsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <RouteErrorBoundary>
+        <Routes>
+          <Route path="/" element={<Workspace />} />
+          <Route path="/desktop" element={<DesktopPage />} />
+          <Route path="/projects/:projectId" element={<Workspace />} />
+          <Route path="/projects/:projectId/sessions/:sessionId" element={<Workspace />} />
+          <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
+          <Route path="/settings/:section" element={<SystemSettingsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </RouteErrorBoundary>
       <SystemUpdateDialog />
     </>
   );
