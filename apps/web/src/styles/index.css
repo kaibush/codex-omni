@@ -205,7 +205,7 @@ input[type="checkbox"] {
     bottom: auto;
     left: 0;
     width: 100%;
-    height: var(--app-viewport-height, 100svh);
+    height: var(--app-viewport-height, 100dvh);
     min-height: 0;
     max-height: none;
     overflow: hidden;
@@ -2143,8 +2143,15 @@ button.user-attachment-path {
 }
 
 @supports (-webkit-touch-callout: none) {
-  html {
-    --app-viewport-height: 100svh;
+  @media not (display-mode: standalone) {
+    html {
+      --app-viewport-height: 100svh;
+    }
+  }
+  @media (display-mode: standalone) {
+    html {
+      --app-viewport-height: 100%;
+    }
   }
 }
 

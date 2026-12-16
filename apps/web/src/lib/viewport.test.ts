@@ -123,6 +123,19 @@ describe("resolveAppViewport", () => {
     ).toEqual({ height: 430, offsetTop: 86 });
   });
 
+  it("fills full layout height in iOS standalone mode when visualViewport lags behind innerHeight", () => {
+    expect(
+      resolveAppViewport({
+        ...iphone16Pro,
+        visualHeight: 781,
+        visualOffsetTop: 0,
+        innerHeight: 874,
+        clientHeight: 874,
+        standalone: true
+      })
+    ).toEqual({ height: 874, offsetTop: 0 });
+  });
+
   it("falls back to the layout viewport when visualViewport is missing", () => {
     expect(
       resolveAppViewport({
