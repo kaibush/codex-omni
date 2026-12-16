@@ -5,6 +5,8 @@ import {
   formatDataSize,
   formatDateTime,
   formatMessageTime,
+  formatShanghaiCompactDateTime,
+  formatShanghaiDateTime,
   formatUptime,
   isScrolledToBottom
 } from "./utils";
@@ -93,5 +95,21 @@ describe("formatUptime", () => {
     expect(formatUptime(90)).toBe("1 分钟");
     expect(formatUptime(3700)).toBe("1 小时 1 分钟");
     expect(formatUptime(90000)).toBe("1 天 1 小时");
+  });
+});
+
+describe("Shanghai timezone formatters", () => {
+  it("converts UTC and offset ISO timestamps to Asia/Shanghai (UTC+8)", () => {
+    expect(formatShanghaiDateTime("2026-12-16T04:50:27Z")).toBe("2026-12-16 12:50:27");
+    expect(formatShanghaiDateTime("2026-12-15T20:05:09-05:00")).toBe("2026-12-16 09:05:09");
+    expect(formatShanghaiDateTime("2026-12-16T16:00:00Z")).toBe("2026-12-17 00:00:00");
+    expect(formatShanghaiDateTime("")).toBe("");
+    expect(formatShanghaiDateTime("invalid-date")).toBe("invalid-date");
+  });
+
+  it("formats compact Shanghai date with year omitted when in the same Shanghai year", () => {
+    const currentYear = formatShanghaiDateTime(Date.now()).slice(0, 4);
+    expect(formatShanghaiCompactDateTime(`${currentYear}-03-05T01:08:00Z`)).toBe("03-05 09:08");
+    expect(formatShanghaiCompactDateTime("2022-03-05T01:08:00Z")).toBe("2022-03-05 09:08");
   });
 });

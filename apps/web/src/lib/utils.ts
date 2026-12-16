@@ -26,6 +26,55 @@ export function isScrolledToBottom(
   return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
 }
 
+export const SHANGHAI_TIME_ZONE = "Asia/Shanghai";
+
+function parseDateValue(value?: string | number | Date | null): Date | null {
+  if (value === null || value === undefined || value === "") return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function shanghaiParts(date: Date) {
+  const parts = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: SHANGHAI_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const rawHour = get("hour");
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: rawHour === "24" ? "00" : rawHour,
+    minute: get("minute"),
+    second: get("second")
+  };
+}
+
+export function formatShanghaiDateTime(value?: string | number | Date | null): string {
+  const date = parseDateValue(value);
+  if (!date) return typeof value === "string" ? value.trim() : "";
+  const p = shanghaiParts(date);
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+export function formatShanghaiCompactDateTime(value?: string | number | Date | null): string {
+  const date = parseDateValue(value);
+  if (!date) return typeof value === "string" ? value.trim() : "";
+  const p = shanghaiParts(date);
+  const currentYear = shanghaiParts(new Date()).year;
+  return p.year === currentYear
+    ? `${p.month}-${p.day} ${p.hour}:${p.minute}`
+    : `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+
 export function formatDateTime(value?: number | null) {
   if (!value) return "";
   return new Intl.DateTimeFormat("zh-CN", {

@@ -3,6 +3,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { GitPanel } from "./GitPanel";
 
+vi.mock("@/lib/clipboard", () => ({
+  copyTextToClipboard: vi.fn(async () => true)
+}));
+import { copyTextToClipboard } from "@/lib/clipboard";
+
 vi.mock("./GitDiffView", () => ({ GitDiffView: () => null }));
 vi.mock("@/components/ui/select", async () => {
   const { createElement, Fragment } = await import("react");
@@ -106,4 +111,110 @@ it("restores the chosen repository, switches operations and opens project-relati
   expect(
     requests.some((request) => request.url.includes("/status?repository=%2Fworkspace%2Ftwo"))
   ).toBe(true);
+});
+
+it("displays commit times in Asia/Shanghai and supports copying commit IDs, time, summary and paths", async () => {
+  vi.mocked(copyTextToClipboard).mockClear();
+  const fullHash = "e09718a1234567890abcdef1234567890abcdef1";
+  const parentHash = "a1b2c3d9876543210fedcba9876543210fedcba9";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = new URL(input, "http://localhost");
+      let data: unknown;
+      if (url.pathname.endsWith("/repositories")) {
+        data = { repositories: [{ path: "/workspace", relativePath: ".", name: "workspace" }], truncated: false };
+      } else if (url.pathname.endsWith("/status")) {
+        data = { isRepository: true, branch: "master", files: [] };
+      } else if (url.pathname.endsWith("/operations")) {
+        data = [];
+      } else if (url.pathname.endsWith("/log")) {
+        data = {
+          commits: [
+            {
+              hash: fullHash,
+              shortHash: "e09718a",
+              author: "kaibush",
+              date: "2026-12-16T04:50:27Z",
+              subject: "新增轻量虚拟桌面功能"
+            }
+          ],
+          hasMore: false
+        };
+      } else if (url.pathname.endsWith(`/commit/${fullHash}`)) {
+        data = {
+          hash: fullHash,
+          shortHash: "e09718a",
+          author: "kaibush",
+          date: "2026-12-16T04:50:27Z",
+          subject: "新增轻量虚拟桌面功能",
+          body: "支持 iOS 竖屏适配",
+          parents: [parentHash],
+          files: [{ status: "M", path: "apps/web/src/features/workspace/GitPanel.tsx" }]
+        };
+      } else {
+        throw new Error(`Unexpected request: ${url}`);
+      }
+      return new Response(JSON.stringify(data), {
+        headers: { "content-type": "application/json" }
+      });
+    })
+  );
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  root.render(
+    <GitPanel
+      project={{
+        id: "project",
+        name: "workspace",
+        realPath: "/workspace",
+        displayPath: "/workspace",
+        providerId: null,
+        createdAt: 0,
+        updatedAt: 0
+      }}
+    />
+  );
+
+  const historyTab = await vi.waitFor(() => {
+    const btn = Array.from(container.querySelectorAll('[role="tab"]')).find((el) =>
+      el.textContent?.includes("历史")
+    );
+    expect(btn).toBeTruthy();
+    return btn as HTMLButtonElement;
+  });
+  historyTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  historyTab.click();
+
+  await vi.waitFor(() => expect(container.textContent).toContain("12-16 12:50"));
+  const commitRowBtn = Array.from(container.querySelectorAll("button")).find((el) =>
+    el.textContent?.includes("新增轻量虚拟桌面功能")
+  ) as HTMLButtonElement;
+  commitRowBtn.click();
+  await vi.waitFor(() => expect(container.textContent).toContain("2026-12-16 12:50:27 (上海)"));
+
+  (container.querySelector('[aria-label="复制提交 e09718a ID"]') as HTMLButtonElement).click();
+  (container.querySelector(`[title="点击复制完整记录 ID：${fullHash}"]`) as HTMLButtonElement).click();
+  (container.querySelector('[title="点击复制短 ID：e09718a"]') as HTMLButtonElement).click();
+  (container.querySelector('[title*="点击复制上海时间"]') as HTMLButtonElement).click();
+  (container.querySelector('[aria-label="复制父提交 a1b2c3d ID"]') as HTMLButtonElement).click();
+  (
+    container.querySelector(
+      '[aria-label="复制路径 apps/web/src/features/workspace/GitPanel.tsx"]'
+    ) as HTMLButtonElement
+  ).click();
+  (container.querySelector('[title="复制完整记录摘要"]') as HTMLButtonElement).click();
+
+  await vi.waitFor(() => expect(copyTextToClipboard).toHaveBeenCalledTimes(7));
+  expect(vi.mocked(copyTextToClipboard).mock.calls.map((c) => c[0])).toEqual([
+    fullHash,
+    fullHash,
+    "e09718a",
+    "2026-12-16 12:50:27",
+    parentHash,
+    "apps/web/src/features/workspace/GitPanel.tsx",
+    `commit ${fullHash}\nAuthor: kaibush\nDate: 2026-12-16 12:50:27 (Asia/Shanghai)\n\n新增轻量虚拟桌面功能\n\n支持 iOS 竖屏适配`
+  ]);
 });

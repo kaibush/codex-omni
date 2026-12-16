@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   FileCode2,
   GitBranch,
@@ -20,7 +21,8 @@ import {
   Trash2
 } from "lucide-react";
 import { api as baseApi } from "@/lib/api";
-import { formatDateTime } from "@/lib/utils";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { formatShanghaiCompactDateTime, formatShanghaiDateTime } from "@/lib/utils";
 import type { OperationEvent, Project } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -210,6 +212,28 @@ export function GitPanel({
   const [historyDiff, setHistoryDiff] = useState("");
   const [historyDiffs, setHistoryDiffs] = useState<Record<string, string>>({});
   const [mobileHistoryPane, setMobileHistoryPane] = useState<"list" | "detail">("list");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyResetTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+    };
+  }, []);
+
+  const copyField = async (key: string, text: string, label: string) => {
+    const copied = await copyTextToClipboard(text);
+    if (!copied) {
+      toast.error(`复制${label}失败，请手动复制`);
+      return;
+    }
+    setCopiedKey(key);
+    if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
+    copyResetTimer.current = window.setTimeout(() => {
+      setCopiedKey((current) => (current === key ? null : current));
+    }, 1500);
+    toast.success(`已复制${label}`);
+  };
 
   const refresh = async () => {
     setLoading(true);
@@ -929,20 +953,51 @@ export function GitPanel({
                 {historyLoading ? "加载中" : `${commits.length}${historyHasMore ? "+" : ""} 条`}
               </span>
             </div>
-            {commits.map((commitItem) => (
-              <button
-                key={commitItem.hash}
-                type="button"
-                className={`git-file-row w-full text-left ${detail?.hash === commitItem.hash ? "is-active" : ""}`}
-                onClick={() => void openCommit(commitItem.hash)}
-                title={`${commitItem.author} · ${commitItem.date}`}
-              >
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  {commitItem.shortHash}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-xs">{commitItem.subject}</span>
-              </button>
-            ))}
+            {commits.map((commitItem) => {
+              const commitShanghaiTime = formatShanghaiDateTime(commitItem.date);
+              const commitCompactTime = formatShanghaiCompactDateTime(commitItem.date);
+              const rowCopyKey = `commit-list:${commitItem.hash}`;
+              return (
+                <div
+                  key={commitItem.hash}
+                  className={`git-file-row group w-full ${detail?.hash === commitItem.hash ? "is-active" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-0.5 text-left"
+                    onClick={() => void openCommit(commitItem.hash)}
+                    title={`${commitItem.author} · ${commitShanghaiTime} (上海 UTC+8) · ${commitItem.hash}`}
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-1.5">
+                      <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
+                        {commitItem.shortHash}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                        {commitItem.subject}
+                      </span>
+                    </span>
+                    <span className="flex w-full min-w-0 items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+                      <span className="truncate">{commitItem.author}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="shrink-0 tabular-nums">{commitCompactTime}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-85 transition-colors hover:bg-background hover:text-foreground sm:opacity-60 sm:group-hover:opacity-100"
+                    aria-label={`复制提交 ${commitItem.shortHash} ID`}
+                    title={`复制记录 ID (${commitItem.hash})`}
+                    onClick={() => void copyField(rowCopyKey, commitItem.hash, "提交 ID")}
+                  >
+                    {copiedKey === rowCopyKey ? (
+                      <Check className="size-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="size-3.5" />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
             {historyHasMore ? (
               <button
                 type="button"
@@ -972,48 +1027,207 @@ export function GitPanel({
                     <ChevronLeft className="size-3.5" />
                     提交列表
                   </button>
-                  <p className="font-semibold">{detail.subject}</p>
-                  <p className="mt-1 text-muted-foreground">
-                    {detail.author} · {detail.date}
-                  </p>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="min-w-0 flex-1 text-[13px] font-semibold leading-snug">
+                      {detail.subject}
+                    </p>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-background px-2 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                        onClick={() =>
+                          void copyField(
+                            `detail-msg:${detail.hash}`,
+                            detail.body ? `${detail.subject}\n\n${detail.body}` : detail.subject,
+                            "提交说明"
+                          )
+                        }
+                        title="复制提交标题与正文"
+                      >
+                        {copiedKey === `detail-msg:${detail.hash}` ? (
+                          <Check className="size-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="size-3" />
+                        )}
+                        复制说明
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-background px-2 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                        onClick={() => {
+                          const shanghai = formatShanghaiDateTime(detail.date);
+                          const summary = [
+                            `commit ${detail.hash}`,
+                            `Author: ${detail.author}`,
+                            `Date: ${shanghai} (Asia/Shanghai)`,
+                            "",
+                            detail.subject,
+                            ...(detail.body ? ["", detail.body] : [])
+                          ].join("\n");
+                          void copyField(`detail-full:${detail.hash}`, summary, "完整提交记录");
+                        }}
+                        title="复制完整记录摘要"
+                      >
+                        {copiedKey === `detail-full:${detail.hash}` ? (
+                          <Check className="size-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="size-3" />
+                        )}
+                        复制记录
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <button
+                      type="button"
+                      className="inline-flex h-6 max-w-full items-center gap-1 rounded-md border border-border/80 bg-muted/45 px-2 font-mono text-[11px] text-foreground transition-colors hover:bg-muted"
+                      title={`点击复制完整记录 ID：${detail.hash}`}
+                      onClick={() =>
+                        void copyField(`detail-hash:${detail.hash}`, detail.hash, "完整记录 ID")
+                      }
+                    >
+                      <span className="text-muted-foreground">ID</span>
+                      <span className="sm:hidden">{detail.shortHash}</span>
+                      <span className="hidden truncate sm:inline">{detail.hash}</span>
+                      {copiedKey === `detail-hash:${detail.hash}` ? (
+                        <Check className="size-3 shrink-0 text-emerald-500" />
+                      ) : (
+                        <Copy className="size-3 shrink-0 text-muted-foreground" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-muted/45 px-2 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      title={`点击复制短 ID：${detail.shortHash}`}
+                      onClick={() =>
+                        void copyField(
+                          `detail-short:${detail.hash}`,
+                          detail.shortHash,
+                          "短提交 ID"
+                        )
+                      }
+                    >
+                      <span>{detail.shortHash}</span>
+                      {copiedKey === `detail-short:${detail.hash}` ? (
+                        <Check className="size-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="size-3" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-muted/45 px-2 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      title={`点击复制上海时间（原始 Git 时间：${detail.date}）`}
+                      onClick={() =>
+                        void copyField(
+                          `detail-date:${detail.hash}`,
+                          formatShanghaiDateTime(detail.date),
+                          "提交时间"
+                        )
+                      }
+                    >
+                      <span>{formatShanghaiDateTime(detail.date)} (上海)</span>
+                      {copiedKey === `detail-date:${detail.hash}` ? (
+                        <Check className="size-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="size-3" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-muted/45 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                      title={`点击复制作者：${detail.author}`}
+                      onClick={() =>
+                        void copyField(`detail-author:${detail.hash}`, detail.author, "作者")
+                      }
+                    >
+                      <span>{detail.author}</span>
+                      {copiedKey === `detail-author:${detail.hash}` ? (
+                        <Check className="size-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="size-3" />
+                      )}
+                    </button>
+                  </div>
                   {detail.body ? (
                     <pre className="git-history-commit-body mt-2 whitespace-pre-wrap text-muted-foreground">
                       {detail.body}
                     </pre>
                   ) : null}
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {detail.parents.map((parent) => (
-                      <button
-                        key={parent}
-                        className="text-[11px] text-primary"
-                        onClick={() => void openCommit(parent)}
-                      >
-                        父提交 {parent.slice(0, 7)}
-                      </button>
-                    ))}
-                  </div>
+                  {detail.parents.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {detail.parents.map((parent) => (
+                        <span
+                          key={parent}
+                          className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background px-1.5 py-0.5 text-[11px]"
+                        >
+                          <button
+                            type="button"
+                            className="font-mono text-primary hover:underline"
+                            onClick={() => void openCommit(parent)}
+                            title={`查看父提交 ${parent}`}
+                          >
+                            父提交 {parent.slice(0, 7)}
+                          </button>
+                          <button
+                            type="button"
+                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={`复制父提交 ${parent.slice(0, 7)} ID`}
+                            title={`复制父提交 ID (${parent})`}
+                            onClick={() =>
+                              void copyField(`parent:${parent}`, parent, "父提交 ID")
+                            }
+                          >
+                            {copiedKey === `parent:${parent}` ? (
+                              <Check className="size-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="size-3" />
+                            )}
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="git-history-body min-h-0 flex-1">
                   <div className="git-history-files">
                     {detail.files.map((file) => {
                       const filePath = commitDiffPath(file.path);
+                      const fileCopyKey = `history-file:${detail.hash}:${filePath}`;
                       return (
-                        <button
+                        <div
                           key={`${file.status}:${file.path}`}
-                          type="button"
-                          className={`git-file-row w-full text-left ${historyFile === filePath ? "is-active" : ""}`}
-                          onClick={() => void openCommitFile(detail.hash, file)}
-                          title={commitDiffLabel(file)}
+                          className={`git-file-row group w-full ${historyFile === filePath ? "is-active" : ""}`}
                         >
-                          <span
-                            className={`git-status-badge git-status-${(file.status[0] ?? "m").toLowerCase()}`}
+                          <button
+                            type="button"
+                            className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                            onClick={() => void openCommitFile(detail.hash, file)}
+                            title={commitDiffLabel(file)}
                           >
-                            {file.status[0] ?? "M"}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-xs">
-                            {commitDiffLabel(file)}
-                          </span>
-                        </button>
+                            <span
+                              className={`git-status-badge git-status-${(file.status[0] ?? "m").toLowerCase()}`}
+                            >
+                              {file.status[0] ?? "M"}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-xs">
+                              {commitDiffLabel(file)}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground opacity-75 transition-colors hover:bg-background hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100"
+                            aria-label={`复制路径 ${filePath}`}
+                            title={`复制文件路径 (${filePath})`}
+                            onClick={() => void copyField(fileCopyKey, filePath, "文件路径")}
+                          >
+                            {copiedKey === fileCopyKey ? (
+                              <Check className="size-3 text-emerald-500" />
+                            ) : (
+                              <Copy className="size-3" />
+                            )}
+                          </button>
+                        </div>
                       );
                     })}
                     {detail.files.length === 0 ? (
@@ -1057,7 +1271,7 @@ export function GitPanel({
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium">{item.title}</p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {item.kind} · {formatDateTime(item.createdAt)}
+                    {item.kind} · {formatShanghaiDateTime(item.createdAt)} (上海)
                   </p>
                 </div>
                 {item.undoable ? (
