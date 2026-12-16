@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Moon, Palette, Sun } from "lucide-react";
+import { Moon, Palette, Puzzle, SlidersHorizontal, Sun } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,39 +14,47 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
+import { HeaderCustomizerPanel } from "@/themes/HeaderCustomizerDialog";
 import { ThemeGallery } from "@/themes/ThemeGallery";
+import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
 import { getUiThemeMeta } from "@/themes/registry";
+
+export type AppearanceStudioTab = "themes" | "header" | "plugins";
 
 const OPEN_STUDIO_EVENT = "omni:open-theme-studio";
 
 /**
- * Programmatically opens the full 30+ Theme & Third-Party Plugin Studio Dialog
- * from anywhere (e.g. mobile overflow menu or command palette).
+ * Programmatically opens the unified Appearance Studio Dialog
+ * (Themes / Top-Bar Customizer / Third-Party Plugins) from anywhere.
  */
-export function requestOpenThemeStudio(openPluginCreator = false): void {
+export function requestOpenThemeStudio(tab: AppearanceStudioTab = "themes"): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(
-    new CustomEvent(OPEN_STUDIO_EVENT, { detail: { openPluginCreator } })
-  );
+  window.dispatchEvent(new CustomEvent(OPEN_STUDIO_EVENT, { detail: { tab } }));
 }
 
 export function ThemeSwitch() {
   const { resolvedTheme, uiTheme, allUiThemes } = useTheme();
   const [open, setOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
-  const [initialPluginCreator, setInitialPluginCreator] = useState(false);
+  const [studioTab, setStudioTab] = useState<AppearanceStudioTab>("themes");
   const currentMeta = getUiThemeMeta(uiTheme);
 
   useEffect(() => {
     const handler = (event: Event) => {
-      const detail = (event as CustomEvent<{ openPluginCreator?: boolean }>).detail;
+      const detail = (event as CustomEvent<{ tab?: AppearanceStudioTab }>).detail;
       setOpen(false);
-      setInitialPluginCreator(Boolean(detail?.openPluginCreator));
+      setStudioTab(detail?.tab ?? "themes");
       setStudioOpen(true);
     };
     window.addEventListener(OPEN_STUDIO_EVENT, handler);
     return () => window.removeEventListener(OPEN_STUDIO_EVENT, handler);
   }, []);
+
+  const openStudioTo = (tab: AppearanceStudioTab) => {
+    setOpen(false);
+    setStudioTab(tab);
+    setStudioOpen(true);
+  };
 
   return (
     <>
@@ -56,7 +64,7 @@ export function ThemeSwitch() {
             variant="ghost"
             size="icon"
             className="relative scale-95 rounded-full"
-            title={`主题风格：${currentMeta.name}（${resolvedTheme === "dark" ? "深色" : "浅色"}）`}
+            title={`外观与顶栏：${currentMeta.name}（${resolvedTheme === "dark" ? "深色" : "浅色"}）`}
             aria-label="切换主题"
           >
             {uiTheme === "studio" ? (
@@ -84,33 +92,67 @@ export function ThemeSwitch() {
         >
           <ThemeGallery
             compact
-            onOpenStudio={(openPlugin) => {
-              setOpen(false);
-              setInitialPluginCreator(Boolean(openPlugin));
-              setStudioOpen(true);
-            }}
+            onOpenStudio={(tab) => openStudioTo(tab ?? "themes")}
           />
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog
-        open={studioOpen}
-        onOpenChange={(next) => {
-          setStudioOpen(next);
-          if (!next) setInitialPluginCreator(false);
-        }}
-      >
+      <Dialog open={studioOpen} onOpenChange={setStudioOpen}>
         <DialogContent size="wide" className="max-w-5xl rounded-2xl">
-          <DialogHeader>
+          <DialogHeader className="pr-7 text-left">
             <DialogTitle className="flex items-center gap-2 text-base">
-              <Palette className="size-4" style={{ color: "var(--live-accent)" }} />
-              <span>Codex Omni 主题工坊（{allUiThemes.length} 套主题 · 支持第三方插件）</span>
+              <Palette className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
+              <span>外观与顶栏工坊</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              支持 6 种结构布局（左栏 / 零侧栏 Dock / 顶栏 / 右栏镜像 / 无框聚焦 / 指令双栏）、12 种定制首页、6 种对话形态与 17 种 60fps 实时画布，支持导出与导入第三方 JSON 插件。
+              统一管理 30+ 套多布局主题、可插拔顶栏形态与第三方 JSON 插件，实时生效并自动持久化。
             </DialogDescription>
           </DialogHeader>
-          <ThemeGallery defaultPluginStudioOpen={initialPluginCreator} />
+
+          {/* Unified Studio Navigation Tabs: Themes | Top Bar | Plugins */}
+          <div
+            role="tablist"
+            aria-label="外观工坊功能页签"
+            className="flex flex-wrap items-center gap-1.5 border-b border-border/75 pb-3"
+          >
+            {(
+              [
+                { id: "themes", label: `主题风格 (${allUiThemes.length})`, icon: Palette },
+                { id: "header", label: "自定义顶栏", icon: SlidersHorizontal },
+                { id: "plugins", label: "第三方插件", icon: Puzzle }
+              ] as const
+            ).map((tab) => {
+              const active = studioTab === tab.id;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStudioTab(tab.id)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                      : "border-border/75 bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {studioTab === "themes" ? (
+            <ThemeGallery />
+          ) : studioTab === "header" ? (
+            <HeaderCustomizerPanel onDone={() => setStudioOpen(false)} />
+          ) : (
+            <div className="space-y-4">
+              <ThemePluginStudioPanel />
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </>

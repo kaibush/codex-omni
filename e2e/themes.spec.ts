@@ -58,7 +58,7 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
 
     // Open 30-Theme Studio dialog and verify all 30 built-in themes + plugin creator
     await page.getByRole("button", { name: "切换主题" }).click();
-    await page.getByRole("button", { name: /展开 30 套主题工坊/ }).click();
+    await page.getByRole("button", { name: /展开 30 套工坊/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("[data-theme-card]")).toHaveCount(30);
@@ -301,11 +301,12 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
       "page"
     );
 
-    // Open Header Customizer from mobile ··· menu and switch to "minimal" preset
+    // Open unified Appearance & Top-Bar Studio directly on the "自定义顶栏" tab!
     await page.getByRole("button", { name: "Session 更多操作" }).click();
-    await page.getByRole("menuitem", { name: "自定义顶栏组件" }).click();
+    await page.getByRole("menuitem", { name: "自定义顶栏与组件" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("实时顶栏预览")).toBeVisible();
     await maybeShot(page, "ios-header-customizer.png");
     await dialog.locator('[data-header-preset="minimal"]').click();
     await dialog.getByRole("button", { name: "完成" }).click();

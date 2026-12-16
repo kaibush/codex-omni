@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, type Dispatch, type SetStateAction } from "react";
 import {
   Activity,
   Archive,
@@ -23,7 +23,6 @@ import {
   Pencil,
   Pin,
   PinOff,
-  Puzzle,
   RefreshCw,
   SlidersHorizontal,
   Sun,
@@ -46,7 +45,6 @@ import { requestOpenThemeStudio, ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
 import { getUiThemeMeta } from "@/themes/registry";
 import { useResolvedHeaderConfig } from "@/themes/header-config";
-import { HeaderCustomizerDialog } from "@/themes/HeaderCustomizerDialog";
 import { HostResourceStatus } from "./HostResourceStatus";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { TerminalProcessesButton } from "./TerminalProcessesDialog";
@@ -166,7 +164,6 @@ export function WorkspaceHeader({
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
   const { resolvedTheme, setTheme, uiTheme } = useTheme();
-  const [headerCustomizerOpen, setHeaderCustomizerOpen] = useState(false);
   const headerConfig = useResolvedHeaderConfig(uiTheme);
   const runningTerminalCount = terminalProcessesSummary?.running ?? 0;
   const liveTotalCount =
@@ -515,17 +512,6 @@ export function WorkspaceHeader({
         <span className={showThemeStudioWidget ? "hidden sm:inline-flex" : "hidden"}>
           <ThemeSwitch />
         </span>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="hidden size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground sm:inline-flex"
-          aria-label="自定义顶栏组件"
-          title="自定义顶栏形态与插槽组件"
-          onClick={() => setHeaderCustomizerOpen(true)}
-        >
-          <SlidersHorizontal className="size-3.5" />
-        </Button>
         {activeSession ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -583,18 +569,12 @@ export function WorkspaceHeader({
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="sm:hidden"
-                onSelect={() => requestOpenThemeStudio(false)}
+                onSelect={() => requestOpenThemeStudio("themes")}
               >
-                <Palette /> 主题工坊（{getUiThemeMeta(uiTheme).name}）
+                <Palette /> 外观与主题工坊（{getUiThemeMeta(uiTheme).name}）
               </DropdownMenuItem>
-              <DropdownMenuItem
-                className="sm:hidden"
-                onSelect={() => requestOpenThemeStudio(true)}
-              >
-                <Puzzle /> 第三方主题插件
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setHeaderCustomizerOpen(true)}>
-                <SlidersHorizontal /> 自定义顶栏组件
+              <DropdownMenuItem onSelect={() => requestOpenThemeStudio("header")}>
+                <SlidersHorizontal /> 自定义顶栏与组件
               </DropdownMenuItem>
               <DropdownMenuSeparator className="sm:hidden" />
               <DropdownMenuItem onSelect={() => beginRenameSession(activeSession)}>
@@ -697,18 +677,8 @@ export function WorkspaceHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <span className="inline-flex items-center gap-0.5 sm:hidden">
+          <span className="inline-flex sm:hidden">
             {showThemeStudioWidget ? <ThemeSwitch /> : null}
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-8 shrink-0 rounded-full"
-              aria-label="自定义顶栏组件"
-              onClick={() => setHeaderCustomizerOpen(true)}
-            >
-              <SlidersHorizontal className="size-3.5" />
-            </Button>
           </span>
         )}
       </div>
@@ -781,11 +751,6 @@ export function WorkspaceHeader({
           </span>
         </div>
       ) : null}
-
-      <HeaderCustomizerDialog
-        open={headerCustomizerOpen}
-        onOpenChange={setHeaderCustomizerOpen}
-      />
     </header>
   );
 }

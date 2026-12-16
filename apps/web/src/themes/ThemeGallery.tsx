@@ -7,6 +7,7 @@ import {
   Puzzle,
   Search,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
@@ -511,7 +512,7 @@ export function ThemeGallery({
   compact?: boolean;
   defaultPluginStudioOpen?: boolean;
   onSelectComplete?: () => void;
-  onOpenStudio?: (openPluginCreator?: boolean) => void;
+  onOpenStudio?: (tab?: "themes" | "header" | "plugins") => void;
 }) {
   const { theme, setTheme, uiTheme, setUiTheme, allUiThemes } = useTheme();
   const [category, setCategory] = useState<UiThemeCategory>("all");
@@ -761,20 +762,29 @@ export function ThemeGallery({
         </div>
       )}
 
-      {/* Compact Popover Footer: Open Full 30-Theme + Plugin Studio */}
+      {/* Compact Popover Footer: Open Unified Studio (Themes / Top Bar / Plugins) */}
       {compact && onOpenStudio ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5">
           <button
             type="button"
-            onClick={() => onOpenStudio(false)}
+            onClick={() => onOpenStudio("themes")}
             className="flex items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-muted/45 px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
             <Maximize2 className="size-3.5 shrink-0" style={{ color: "var(--live-accent)" }} />
-            <span className="truncate">展开 {allUiThemes.length} 套主题工坊</span>
+            <span className="truncate">展开 {allUiThemes.length} 套工坊</span>
           </button>
           <button
             type="button"
-            onClick={() => onOpenStudio(true)}
+            onClick={() => onOpenStudio("header")}
+            title="自定义顶栏形态与组件"
+            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
+          >
+            <SlidersHorizontal className="size-3.5" style={{ color: "var(--live-accent)" }} />
+            <span>顶栏</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenStudio("plugins")}
             title="创作或导入第三方主题插件"
             className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
