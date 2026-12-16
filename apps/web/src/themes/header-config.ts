@@ -1,0 +1,339 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { getUiThemeMeta, type UiThemeId } from "./registry";
+
+export type HeaderWidgetId =
+  | "view-switcher"
+  | "live-pulse"
+  | "recent-sessions"
+  | "terminal-processes"
+  | "agent-team"
+  | "host-metrics"
+  | "theme-studio";
+
+export type ConcreteHeaderPresetId = "strip" | "adaptive" | "minimal" | "telemetry";
+export type HeaderPresetId = "theme-auto" | ConcreteHeaderPresetId;
+export type MobileViewSwitchMode = "auto" | "strip" | "dropdown";
+export type LivePulseDisplayMode = "auto" | "active-only" | "always" | "off";
+
+export type HeaderPreferences = {
+  preset: HeaderPresetId;
+  mobileViewMode: MobileViewSwitchMode;
+  livePulseMode: LivePulseDisplayMode;
+  widgets: Partial<Record<HeaderWidgetId, boolean>>;
+  customWidgetVisibility: Record<string, boolean>;
+};
+
+export type CustomHeaderWidget = {
+  id: string;
+  label: string;
+  description?: string | undefined;
+  position?: "right" | "strip" | undefined;
+  defaultEnabled?: boolean | undefined;
+  render: (context: { uiTheme: UiThemeId; activeRunsCount: number }) => ReactNode;
+};
+
+export type HeaderPresetMeta = {
+  id: HeaderPresetId;
+  name: string;
+  badge: string;
+  description: string;
+};
+
+export const HEADER_PRESETS: readonly HeaderPresetMeta[] = [
+  {
+    id: "theme-auto",
+    name: "跟随主题推荐",
+    badge: "智能",
+    description: "按当前主题风格自动匹配顶栏形态（极客主题偏监控、禅意主题偏极简）"
+  },
+  {
+    id: "strip",
+    name: "高效直达",
+    badge: "推荐",
+    description: "移动端直接平铺视图胶囊（对话/终端/文件/Git/桌面一步切换）+ 运行态常驻"
+  },
+  {
+    id: "adaptive",
+    name: "经典自适应",
+    badge: "均衡",
+    description: "桌面展开常用项，手机端紧凑单行，有运行任务时自动点亮灵动脉冲"
+  },
+  {
+    id: "minimal",
+    name: "极简聚焦",
+    badge: "纯净",
+    description: "隐藏静态硬件指标与多余按钮，仅在有后台任务运行时浮现脉冲提示"
+  },
+  {
+    id: "telemetry",
+    name: "极客监控",
+    badge: "全量",
+    description: "常驻展示运行态脉冲、终端进程数、子代理工作台与宿主机 CPU/内存/磁盘"
+  }
+];
+
+export const BUILTIN_HEADER_WIDGETS: ReadonlyArray<{
+  id: HeaderWidgetId;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: "view-switcher",
+    label: "工作区视图切换",
+    description: "对话 / 终端对话 / 文件 / Git / 虚拟桌面快速切换"
+  },
+  {
+    id: "live-pulse",
+    label: "灵动运行态脉冲",
+    description: "聚合显示活跃 AI 会话、子代理与后台终端进程，一键直达运行中心"
+  },
+  {
+    id: "recent-sessions",
+    label: "最近对话速切",
+    description: "顶栏常驻最近对话图标，手机端也不再藏进更多菜单"
+  },
+  {
+    id: "terminal-processes",
+    label: "终端进程管理",
+    description: "显示宿主机存活终端进程数量并可一键管理"
+  },
+  {
+    id: "agent-team",
+    label: "子代理与实时工作台",
+    description: "查看当前会话派生的多智能体协作状态"
+  },
+  {
+    id: "host-metrics",
+    label: "宿主机资源状态",
+    description: "实时显示宿主机 CPU / 内存 / 磁盘使用率"
+  },
+  {
+    id: "theme-studio",
+    label: "主题工坊与插件入口",
+    description: "一键呼出 30+ 主题画廊与第三方 JSON 插件创作面板"
+  }
+];
+
+type PresetDefaults = {
+  mobileViewMode: Exclude<MobileViewSwitchMode, "auto">;
+  livePulseMode: Exclude<LivePulseDisplayMode, "auto">;
+  widgets: Record<HeaderWidgetId, boolean>;
+};
+
+const PRESET_DEFAULTS: Record<ConcreteHeaderPresetId, PresetDefaults> = {
+  strip: {
+    mobileViewMode: "strip",
+    livePulseMode: "always",
+    widgets: {
+      "view-switcher": true,
+      "live-pulse": true,
+      "recent-sessions": true,
+      "terminal-processes": true,
+      "agent-team": true,
+      "host-metrics": true,
+      "theme-studio": true
+    }
+  },
+  adaptive: {
+    mobileViewMode: "dropdown",
+    livePulseMode: "active-only",
+    widgets: {
+      "view-switcher": true,
+      "live-pulse": true,
+      "recent-sessions": true,
+      "terminal-processes": true,
+      "agent-team": true,
+      "host-metrics": true,
+      "theme-studio": true
+    }
+  },
+  minimal: {
+    mobileViewMode: "dropdown",
+    livePulseMode: "active-only",
+    widgets: {
+      "view-switcher": true,
+      "live-pulse": true,
+      "recent-sessions": false,
+      "terminal-processes": false,
+      "agent-team": false,
+      "host-metrics": false,
+      "theme-studio": true
+    }
+  },
+  telemetry: {
+    mobileViewMode: "strip",
+    livePulseMode: "always",
+    widgets: {
+      "view-switcher": true,
+      "live-pulse": true,
+      "recent-sessions": true,
+      "terminal-processes": true,
+      "agent-team": true,
+      "host-metrics": true,
+      "theme-studio": true
+    }
+  }
+};
+
+export const HEADER_CONFIG_STORAGE_KEY = "codex-omni-header-config-v1";
+
+export const DEFAULT_HEADER_PREFERENCES: HeaderPreferences = {
+  preset: "theme-auto",
+  mobileViewMode: "auto",
+  livePulseMode: "auto",
+  widgets: {},
+  customWidgetVisibility: {}
+};
+
+const CUSTOM_HEADER_WIDGETS = new Map<string, CustomHeaderWidget>();
+const LISTENERS = new Set<() => void>();
+
+function notifyListeners(): void {
+  LISTENERS.forEach((fn) => fn());
+}
+
+export function subscribeHeaderConfig(listener: () => void): () => void {
+  LISTENERS.add(listener);
+  return () => LISTENERS.delete(listener);
+}
+
+/**
+ * Plugin API: Allows third-party plugins to register custom header widgets cleanly.
+ */
+export function registerHeaderWidget(widget: CustomHeaderWidget): () => void {
+  CUSTOM_HEADER_WIDGETS.set(widget.id, widget);
+  notifyListeners();
+  return () => {
+    CUSTOM_HEADER_WIDGETS.delete(widget.id);
+    notifyListeners();
+  };
+}
+
+export function getRegisteredHeaderWidgets(): CustomHeaderWidget[] {
+  return Array.from(CUSTOM_HEADER_WIDGETS.values());
+}
+
+export function clearRegisteredHeaderWidgets(): void {
+  if (CUSTOM_HEADER_WIDGETS.size > 0) {
+    CUSTOM_HEADER_WIDGETS.clear();
+    notifyListeners();
+  }
+}
+
+export function resolveThemeDefaultHeaderPreset(uiTheme: UiThemeId): ConcreteHeaderPresetId {
+  const meta = getUiThemeMeta(uiTheme);
+  if (meta.headerPreset) return meta.headerPreset;
+  if (meta.layoutMode === "zen-focus") return "minimal";
+  if (meta.layoutMode === "command-split" || meta.chatStyle === "terminal" || meta.chatStyle === "cyber-hud") {
+    return "telemetry";
+  }
+  return "strip";
+}
+
+export function loadHeaderPreferences(): HeaderPreferences {
+  if (typeof window === "undefined") return { ...DEFAULT_HEADER_PREFERENCES };
+  try {
+    const raw = window.localStorage.getItem(HEADER_CONFIG_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_HEADER_PREFERENCES };
+    const parsed = JSON.parse(raw) as Partial<HeaderPreferences>;
+    return {
+      preset:
+        parsed.preset &&
+        ["theme-auto", "strip", "adaptive", "minimal", "telemetry"].includes(parsed.preset)
+          ? parsed.preset
+          : "theme-auto",
+      mobileViewMode:
+        parsed.mobileViewMode && ["auto", "strip", "dropdown"].includes(parsed.mobileViewMode)
+          ? parsed.mobileViewMode
+          : "auto",
+      livePulseMode:
+        parsed.livePulseMode &&
+        ["auto", "active-only", "always", "off"].includes(parsed.livePulseMode)
+          ? parsed.livePulseMode
+          : "auto",
+      widgets:
+        parsed.widgets && typeof parsed.widgets === "object" ? { ...parsed.widgets } : {},
+      customWidgetVisibility:
+        parsed.customWidgetVisibility && typeof parsed.customWidgetVisibility === "object"
+          ? { ...parsed.customWidgetVisibility }
+          : {}
+    };
+  } catch {
+    return { ...DEFAULT_HEADER_PREFERENCES };
+  }
+}
+
+export function saveHeaderPreferences(next: HeaderPreferences): void {
+  try {
+    window.localStorage.setItem(HEADER_CONFIG_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  notifyListeners();
+}
+
+export function resetHeaderPreferences(): void {
+  saveHeaderPreferences({ ...DEFAULT_HEADER_PREFERENCES, widgets: {}, customWidgetVisibility: {} });
+}
+
+export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => subscribeHeaderConfig(() => setVersion((v) => v + 1)), []);
+
+  const prefs = useMemo(() => {
+    void version;
+    return loadHeaderPreferences();
+  }, [version]);
+
+  const customWidgets = useMemo(() => {
+    void version;
+    return getRegisteredHeaderWidgets();
+  }, [version]);
+
+  const effectivePreset: ConcreteHeaderPresetId =
+    prefs.preset === "theme-auto" ? resolveThemeDefaultHeaderPreset(uiTheme) : prefs.preset;
+
+  const defaults = PRESET_DEFAULTS[effectivePreset];
+
+  const resolvedMobileViewMode: Exclude<MobileViewSwitchMode, "auto"> =
+    prefs.mobileViewMode === "auto" ? defaults.mobileViewMode : prefs.mobileViewMode;
+
+  const resolvedLivePulseMode: Exclude<LivePulseDisplayMode, "auto"> =
+    prefs.livePulseMode === "auto" ? defaults.livePulseMode : prefs.livePulseMode;
+
+  const isWidgetVisible = useCallback(
+    (id: HeaderWidgetId): boolean => {
+      if (typeof prefs.widgets[id] === "boolean") return prefs.widgets[id];
+      return defaults.widgets[id];
+    },
+    [defaults.widgets, prefs.widgets]
+  );
+
+  const isCustomWidgetVisible = useCallback(
+    (widget: CustomHeaderWidget): boolean => {
+      if (typeof prefs.customWidgetVisibility[widget.id] === "boolean") {
+        return prefs.customWidgetVisibility[widget.id]!;
+      }
+      return widget.defaultEnabled ?? true;
+    },
+    [prefs.customWidgetVisibility]
+  );
+
+  const updatePrefs = useCallback((updater: (curr: HeaderPreferences) => HeaderPreferences) => {
+    const next = updater(loadHeaderPreferences());
+    saveHeaderPreferences(next);
+  }, []);
+
+  return {
+    prefs,
+    effectivePreset,
+    mobileViewMode: resolvedMobileViewMode,
+    livePulseMode: resolvedLivePulseMode,
+    isWidgetVisible,
+    isCustomWidgetVisible,
+    customWidgets,
+    updatePrefs,
+    resetToThemeAuto: resetHeaderPreferences
+  };
+}

@@ -110,6 +110,7 @@ export type UiThemeMeta = {
   homeStyle: UiHomeStyle;
   chatStyle: UiChatStyle;
   scene: UiSceneKind;
+  headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
   description: string;
   layoutHint: string;
   liveFxLabel?: string | undefined;
@@ -143,6 +144,7 @@ export type ThemePluginManifest = {
   homeStyle: UiHomeStyle;
   chatStyle: UiChatStyle;
   scene?: UiSceneKind | undefined;
+  headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
   description: string;
   layoutHint?: string | undefined;
   liveFxLabel?: string | undefined;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Moon, Palette, Sun } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import { Button } from "@/components/ui/button";
@@ -17,11 +17,36 @@ import {
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { getUiThemeMeta } from "@/themes/registry";
 
+const OPEN_STUDIO_EVENT = "omni:open-theme-studio";
+
+/**
+ * Programmatically opens the full 30+ Theme & Third-Party Plugin Studio Dialog
+ * from anywhere (e.g. mobile overflow menu or command palette).
+ */
+export function requestOpenThemeStudio(openPluginCreator = false): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(OPEN_STUDIO_EVENT, { detail: { openPluginCreator } })
+  );
+}
+
 export function ThemeSwitch() {
   const { resolvedTheme, uiTheme, allUiThemes } = useTheme();
   const [open, setOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [initialPluginCreator, setInitialPluginCreator] = useState(false);
   const currentMeta = getUiThemeMeta(uiTheme);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ openPluginCreator?: boolean }>).detail;
+      setOpen(false);
+      setInitialPluginCreator(Boolean(detail?.openPluginCreator));
+      setStudioOpen(true);
+    };
+    window.addEventListener(OPEN_STUDIO_EVENT, handler);
+    return () => window.removeEventListener(OPEN_STUDIO_EVENT, handler);
+  }, []);
 
   return (
     <>
@@ -59,15 +84,22 @@ export function ThemeSwitch() {
         >
           <ThemeGallery
             compact
-            onOpenStudio={() => {
+            onOpenStudio={(openPlugin) => {
               setOpen(false);
+              setInitialPluginCreator(Boolean(openPlugin));
               setStudioOpen(true);
             }}
           />
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={studioOpen} onOpenChange={setStudioOpen}>
+      <Dialog
+        open={studioOpen}
+        onOpenChange={(next) => {
+          setStudioOpen(next);
+          if (!next) setInitialPluginCreator(false);
+        }}
+      >
         <DialogContent size="wide" className="max-w-5xl rounded-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
@@ -78,7 +110,7 @@ export function ThemeSwitch() {
               支持 6 种结构布局（左栏 / 零侧栏 Dock / 顶栏 / 右栏镜像 / 无框聚焦 / 指令双栏）、12 种定制首页、6 种对话形态与 17 种 60fps 实时画布，支持导出与导入第三方 JSON 插件。
             </DialogDescription>
           </DialogHeader>
-          <ThemeGallery />
+          <ThemeGallery defaultPluginStudioOpen={initialPluginCreator} />
         </DialogContent>
       </Dialog>
     </>

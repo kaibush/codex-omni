@@ -161,6 +161,15 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
       ? previewRaw.accent.trim()
       : darkTokens["--live-accent"] ?? lightTokens["--live-accent"] ?? "#38bdf8";
 
+  const headerPresetRaw = input.headerPreset;
+  const headerPreset =
+    headerPresetRaw === "strip" ||
+    headerPresetRaw === "adaptive" ||
+    headerPresetRaw === "minimal" ||
+    headerPresetRaw === "telemetry"
+      ? headerPresetRaw
+      : undefined;
+
   const manifest: ThemePluginManifest = {
     schemaVersion: 1,
     id,
@@ -174,6 +183,7 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
     homeStyle,
     chatStyle,
     scene,
+    headerPreset,
     description:
       typeof input.description === "string" && input.description.trim()
         ? input.description.trim()
@@ -283,6 +293,7 @@ function manifestToMeta(manifest: ThemePluginManifest): UiThemeMeta {
     homeStyle: manifest.homeStyle,
     chatStyle: manifest.chatStyle,
     scene: manifest.scene ?? "none",
+    headerPreset: manifest.headerPreset,
     description: manifest.description,
     layoutHint: manifest.layoutHint ?? `${manifest.layoutMode} · ${manifest.chatStyle}`,
     liveFxLabel: manifest.liveFxLabel,
@@ -385,6 +396,7 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
     homeStyle: meta.homeStyle,
     chatStyle: meta.chatStyle,
     scene: meta.scene,
+    headerPreset: meta.headerPreset,
     description: `基于「${meta.name}」二次创作的个性化主题插件，可自由调整布局、对话形态、60fps 画布与 CSS 变量。`,
     layoutHint: meta.layoutHint,
     liveFxLabel: meta.liveFxLabel,

@@ -255,4 +255,72 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
     await context.close();
     expect(errors).toEqual([]);
   });
+
+  test("pluggable top bar customizer & iOS 1-tap mobile view strip work with zero overflow", async ({
+    browser
+  }) => {
+    test.setTimeout(90_000);
+    const context = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 2
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.goto("/");
+    const setup = page.getByRole("heading", { name: "创建管理员" });
+    const login = page.getByRole("heading", { name: "进入工作台" });
+    await expect(setup.or(login)).toBeVisible();
+    if (await setup.isVisible()) {
+      await page.getByLabel("账户").fill("admin");
+      await page.getByLabel("密码", { exact: true }).fill("password12");
+      await page.getByLabel("确认密码").fill("password12");
+      await page.getByRole("button", { name: "创建并登录" }).click();
+    } else {
+      await page.getByLabel("账户").fill("admin");
+      await page.getByLabel("密码", { exact: true }).fill("password12");
+      await page.getByRole("button", { name: "登录" }).click();
+    }
+    await expect(page.locator(".workspace-shell")).toBeVisible();
+    const { project, session } = await createChatSession(page);
+    await page.goto(`/projects/${project.id}/sessions/${session.id}`);
+
+    // Default "strip" header preset shows 1-tap horizontal view strip + live pulse on iOS!
+    const viewStrip = page.getByRole("navigation", { name: "快捷工作区视图切换" });
+    await expect(viewStrip).toBeVisible();
+    await expect(page.getByRole("button", { name: /运行中心|个运行中任务/ })).toBeVisible();
+    await maybeShot(page, "ios-header-strip-mode.png");
+
+    // 1-tap switch straight to Git view
+    await viewStrip.getByRole("button", { name: /^Git/ }).click();
+    await expect(viewStrip.getByRole("button", { name: /^Git/ })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    // Open Header Customizer from mobile ··· menu and switch to "minimal" preset
+    await page.getByRole("button", { name: "Session 更多操作" }).click();
+    await page.getByRole("menuitem", { name: "自定义顶栏组件" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await maybeShot(page, "ios-header-customizer.png");
+    await dialog.locator('[data-header-preset="minimal"]').click();
+    await dialog.getByRole("button", { name: "完成" }).click();
+
+    // Minimal preset collapses mobile view bar back to compact dropdown!
+    await expect(page.getByRole("navigation", { name: "快捷工作区视图切换" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "切换工作区视图" })).toBeVisible();
+
+    // Verify ZERO horizontal overflow on iOS inside active session
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await context.close();
+    expect(errors).toEqual([]);
+  });
 });

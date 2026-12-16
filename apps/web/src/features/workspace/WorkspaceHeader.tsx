@@ -1,5 +1,6 @@
-import { useRef, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
+  Activity,
   Archive,
   ArchiveRestore,
   Ban,
@@ -22,7 +23,9 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Puzzle,
   RefreshCw,
+  SlidersHorizontal,
   Sun,
   TerminalSquare,
   Trash2
@@ -39,9 +42,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
-import { ThemeSwitch } from "@/components/theme-switch";
+import { requestOpenThemeStudio, ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
-import { getUiThemeMeta, UI_THEMES } from "@/themes/registry";
+import { getUiThemeMeta } from "@/themes/registry";
+import { useResolvedHeaderConfig } from "@/themes/header-config";
+import { HeaderCustomizerDialog } from "@/themes/HeaderCustomizerDialog";
 import { HostResourceStatus } from "./HostResourceStatus";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { TerminalProcessesButton } from "./TerminalProcessesDialog";
@@ -100,7 +105,9 @@ export function WorkspaceHeader({
   onToggleRecent,
   terminalProcessesSummary,
   onOpenTerminalProcesses,
-  onOpenMobileWorkbench
+  onOpenMobileWorkbench,
+  activeRunsCount = 0,
+  onOpenRunningCenter
 }: {
   agentTeam?: React.ReactNode;
   host?: HostInfo | undefined;
@@ -154,9 +161,32 @@ export function WorkspaceHeader({
   terminalProcessesSummary?: TerminalProcessOverview["summary"] | undefined;
   onOpenTerminalProcesses?: (() => void) | undefined;
   onOpenMobileWorkbench?: (() => void) | undefined;
+  activeRunsCount?: number | undefined;
+  onOpenRunningCenter?: (() => void) | undefined;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
-  const { resolvedTheme, setTheme, uiTheme, setUiTheme } = useTheme();
+  const { resolvedTheme, setTheme, uiTheme } = useTheme();
+  const [headerCustomizerOpen, setHeaderCustomizerOpen] = useState(false);
+  const headerConfig = useResolvedHeaderConfig(uiTheme);
+  const runningTerminalCount = terminalProcessesSummary?.running ?? 0;
+  const liveTotalCount =
+    Math.max(activeRunsCount, runState?.status === "running" ? 1 : 0) + runningTerminalCount;
+  const showLivePulse =
+    headerConfig.isWidgetVisible("live-pulse") &&
+    headerConfig.livePulseMode !== "off" &&
+    (headerConfig.livePulseMode === "always" || liveTotalCount > 0);
+  const showViewSwitcher = headerConfig.isWidgetVisible("view-switcher");
+  const showRecentWidget = headerConfig.isWidgetVisible("recent-sessions");
+  const showTerminalWidget = headerConfig.isWidgetVisible("terminal-processes");
+  const showAgentTeamWidget = headerConfig.isWidgetVisible("agent-team");
+  const showHostMetricsWidget = headerConfig.isWidgetVisible("host-metrics");
+  const showThemeStudioWidget = headerConfig.isWidgetVisible("theme-studio");
+  const visibleRightCustomWidgets = headerConfig.customWidgets.filter(
+    (w) => (w.position ?? "right") === "right" && headerConfig.isCustomWidgetVisible(w)
+  );
+  const visibleStripCustomWidgets = headerConfig.customWidgets.filter(
+    (w) => w.position === "strip" && headerConfig.isCustomWidgetVisible(w)
+  );
   const currentViewLabel =
     workspaceView === "terminal-chat"
       ? "终端"
@@ -326,45 +356,48 @@ export function WorkspaceHeader({
         </div>
       </div>
 
-      {/* Mobile Compact View Switcher Capsule (< 640px) */}
-      <div className="order-2 flex shrink-0 items-center sm:hidden">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="切换工作区视图"
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
-            >
-              <CurrentViewIcon className="size-3.5" />
-              <span>{currentViewLabel}</span>
-              <ChevronDown className="size-3 opacity-55" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44 rounded-xl">
-            <DropdownMenuItem onSelect={() => changeWorkspaceView("chat")}>
-              <MessageSquareText /> 对话
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal-chat")}>
-              <BotMessageSquare /> 终端对话
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => changeWorkspaceView("files")}>
-              <Files /> {dirtyCount ? `文件 (${dirtyCount})` : "文件"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
-              <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => changeWorkspaceView("desktop")}>
-              <Monitor /> 虚拟桌面
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
-              <TerminalSquare /> 打开终端
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      {/* Mobile Compact View Switcher Dropdown (< 640px, shown only when mode === "dropdown") */}
+      {showViewSwitcher && headerConfig.mobileViewMode === "dropdown" ? (
+        <div className="order-2 flex shrink-0 items-center sm:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="切换工作区视图"
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
+              >
+                <CurrentViewIcon className="size-3.5" />
+                <span>{currentViewLabel}</span>
+                <ChevronDown className="size-3 opacity-55" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44 rounded-xl">
+              <DropdownMenuItem onSelect={() => changeWorkspaceView("chat")}>
+                <MessageSquareText /> 对话
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal-chat")}>
+                <BotMessageSquare /> 终端对话
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => changeWorkspaceView("files")}>
+                <Files /> {dirtyCount ? `文件 (${dirtyCount})` : "文件"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
+                <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => changeWorkspaceView("desktop")}>
+                <Monitor /> 虚拟桌面
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
+                <TerminalSquare /> 打开终端
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : null}
 
       {/* Desktop Centered Floating Glass Capsule View Switcher (>= 640px) */}
+      {showViewSwitcher ? (
       <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex @min-[84rem]:absolute @min-[84rem]:left-1/2 @min-[84rem]:-translate-x-1/2">
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
@@ -422,17 +455,46 @@ export function WorkspaceHeader({
           </span>
         ) : null}
       </div>
+      ) : null}
 
-      {/* Right Utility Actions */}
+      {/* Right Utility Actions (Pluggable Slot System) */}
       <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
-        {workspaceView === "chat" && agentTeam ? (
+        {/* Live Activity Running Pulse Pill (Always-visible across Desktop & iOS when enabled) */}
+        {showLivePulse && onOpenRunningCenter ? (
+          <button
+            type="button"
+            onClick={onOpenRunningCenter}
+            aria-label={liveTotalCount > 0 ? `${liveTotalCount} 个运行中任务` : "运行中心"}
+            title="运行中心（查看所有运行中的会话、子代理与进程）"
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2 font-mono text-[11px] font-medium transition-colors ${
+              liveTotalCount > 0
+                ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
+                : "border-border/70 bg-muted/45 text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`size-1.5 rounded-full ${
+                liveTotalCount > 0 ? "omni-pulse-dot bg-emerald-500 text-emerald-500" : "bg-muted-foreground/50"
+              }`}
+            />
+            <Activity className="hidden size-3 sm:inline" />
+            <span className="tabular-nums">
+              {liveTotalCount > 0 ? `${liveTotalCount} 运行` : "0"}
+            </span>
+          </button>
+        ) : null}
+
+        {showAgentTeamWidget && workspaceView === "chat" && agentTeam ? (
           <span className="hidden sm:inline-flex">{agentTeam}</span>
         ) : null}
-        <HostResourceStatus
-          host={host}
-          className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
-        />
-        {onOpenTerminalProcesses ? (
+        {showHostMetricsWidget ? (
+          <HostResourceStatus
+            host={host}
+            className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
+          />
+        ) : null}
+        {showTerminalWidget && onOpenTerminalProcesses ? (
           <span className="hidden sm:inline-flex">
             <TerminalProcessesButton
               summary={terminalProcessesSummary}
@@ -440,12 +502,30 @@ export function WorkspaceHeader({
             />
           </span>
         ) : null}
-        <span className={activeSession ? "hidden sm:inline-flex" : "inline-flex"}>
-          <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
-        </span>
-        <span className="hidden sm:inline-flex">
+        {showRecentWidget ? (
+          <span className="inline-flex">
+            <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
+          </span>
+        ) : null}
+        {visibleRightCustomWidgets.map((widget) => (
+          <span key={widget.id} className="inline-flex shrink-0 items-center">
+            {widget.render({ uiTheme, activeRunsCount })}
+          </span>
+        ))}
+        <span className={showThemeStudioWidget ? "hidden sm:inline-flex" : "hidden"}>
           <ThemeSwitch />
         </span>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="hidden size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground sm:inline-flex"
+          aria-label="自定义顶栏组件"
+          title="自定义顶栏形态与插槽组件"
+          onClick={() => setHeaderCustomizerOpen(true)}
+        >
+          <SlidersHorizontal className="size-3.5" />
+        </Button>
         {activeSession ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -503,13 +583,18 @@ export function WorkspaceHeader({
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="sm:hidden"
-                onSelect={() => {
-                  const idx = UI_THEMES.findIndex((t) => t.id === uiTheme);
-                  const next = UI_THEMES[(idx + 1) % UI_THEMES.length]!;
-                  setUiTheme(next.id);
-                }}
+                onSelect={() => requestOpenThemeStudio(false)}
               >
-                <Palette /> 切换界面风格（{getUiThemeMeta(uiTheme).name}）
+                <Palette /> 主题工坊（{getUiThemeMeta(uiTheme).name}）
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="sm:hidden"
+                onSelect={() => requestOpenThemeStudio(true)}
+              >
+                <Puzzle /> 第三方主题插件
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setHeaderCustomizerOpen(true)}>
+                <SlidersHorizontal /> 自定义顶栏组件
               </DropdownMenuItem>
               <DropdownMenuSeparator className="sm:hidden" />
               <DropdownMenuItem onSelect={() => beginRenameSession(activeSession)}>
@@ -612,15 +697,73 @@ export function WorkspaceHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <span className="inline-flex sm:hidden">
-            <ThemeSwitch />
+          <span className="inline-flex items-center gap-0.5 sm:hidden">
+            {showThemeStudioWidget ? <ThemeSwitch /> : null}
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-8 shrink-0 rounded-full"
+              aria-label="自定义顶栏组件"
+              onClick={() => setHeaderCustomizerOpen(true)}
+            >
+              <SlidersHorizontal className="size-3.5" />
+            </Button>
           </span>
         )}
       </div>
       </div>
 
-      {/* Live Host Telemetry Micro-Strip (< 768px — always-visible real-time CPU / MEM / DISK) */}
-      {host ? (
+      {/* Mobile 1-Tap Horizontal View Switcher Strip (< 640px when mobileViewMode === "strip") */}
+      {showViewSwitcher && headerConfig.mobileViewMode === "strip" ? (
+        <nav
+          aria-label="快捷工作区视图切换"
+          className="no-scrollbar flex w-full max-w-full items-center gap-1 overflow-x-auto border-t border-border/45 bg-muted/20 px-2.5 py-1 sm:hidden"
+        >
+          {(
+            [
+              { id: "chat", label: "对话", icon: MessageSquareText, badge: 0 },
+              { id: "terminal-chat", label: "终端对话", icon: BotMessageSquare, badge: 0 },
+              { id: "files", label: "文件", icon: Files, badge: dirtyCount },
+              { id: "git", label: "Git", icon: GitCompare, badge: gitCount },
+              { id: "desktop", label: "桌面", icon: Monitor, badge: 0 },
+              { id: "terminal", label: "终端", icon: TerminalSquare, badge: 0 }
+            ] as const
+          ).map((item) => {
+            const active = workspaceView === item.id;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => changeWorkspaceView(item.id)}
+                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                  active
+                    ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                    : "border-transparent bg-card/65 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="size-3 shrink-0" />
+                <span>{item.label}</span>
+                {item.badge > 0 ? (
+                  <span className="rounded-full bg-foreground/10 px-1 font-mono text-[9.5px] tabular-nums">
+                    {item.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+          {visibleStripCustomWidgets.map((widget) => (
+            <span key={widget.id} className="inline-flex shrink-0 items-center">
+              {widget.render({ uiTheme, activeRunsCount })}
+            </span>
+          ))}
+        </nav>
+      ) : null}
+
+      {/* Live Host Telemetry Micro-Strip (< 768px — optional via host-metrics widget toggle) */}
+      {showHostMetricsWidget && host ? (
         <div className="flex h-6 items-center justify-between gap-2 border-t border-border/45 bg-muted/25 px-3 font-mono text-[10px] text-muted-foreground tabular-nums md:hidden">
           <HostResourceStatus
             host={host}
@@ -638,6 +781,11 @@ export function WorkspaceHeader({
           </span>
         </div>
       ) : null}
+
+      <HeaderCustomizerDialog
+        open={headerCustomizerOpen}
+        onOpenChange={setHeaderCustomizerOpen}
+      />
     </header>
   );
 }

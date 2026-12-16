@@ -3445,6 +3445,8 @@ export function Workspace() {
               }}
               terminalProcessesSummary={terminalProcesses.data?.summary}
               onOpenTerminalProcesses={() => setTerminalProcessesOpen(true)}
+              activeRunsCount={activeRuns.data?.length ?? 0}
+              onOpenRunningCenter={() => setRunningCenterOpen(true)}
               onOpenMobileWorkbench={
                 sessionId ? () => setWorkbenchOverlayOpen(true) : undefined
               }
