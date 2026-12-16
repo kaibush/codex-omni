@@ -22,6 +22,8 @@ export const terminalWsUrl = () =>
   `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/terminal/ws`;
 export const terminalChatWsUrl = () =>
   `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/terminal-chat/ws`;
+export const desktopWsUrl = () =>
+  `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/desktop/ws`;
 
 export async function apiUpload<T>(url: string, body: BodyInit): Promise<T> {
   const headers = new Headers();

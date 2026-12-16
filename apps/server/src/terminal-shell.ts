@@ -144,6 +144,7 @@ export function buildTerminalEnv(input: {
   terminalId: string;
   home?: string;
   username?: string;
+  display?: string | null;
 }): Record<string, string> {
   const env = input.env ?? process.env;
   const next: Record<string, string> = {};
@@ -159,5 +160,6 @@ export function buildTerminalEnv(input: {
   next.COLORTERM = "truecolor";
   next.LANG = firstNonEmpty(env.LANG, env.LC_ALL, "C.UTF-8");
   next.CODEX_OMNI_TERMINAL_ID = input.terminalId;
+  if (input.display) next.DISPLAY = input.display;
   return next;
 }

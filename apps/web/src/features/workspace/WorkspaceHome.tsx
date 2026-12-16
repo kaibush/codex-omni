@@ -13,6 +13,7 @@ import {
   LoaderCircle,
   MemoryStick,
   MessageSquareText,
+  Monitor,
   Search,
   Settings,
   Star,
@@ -28,7 +29,7 @@ import {
 } from "@/components/ui/motion-primitives";
 import { api } from "@/lib/api";
 import { formatCompactDateTime, formatDateTime } from "@/lib/utils";
-import type { HostInfo, Project, RecentRun } from "@/types";
+import type { DesktopStatus, HostInfo, Project, RecentRun } from "@/types";
 import { recentRunStatusLabel } from "./RecentSessionsSwitcher";
 
 type SessionFilter = "all" | "running" | "codex" | "claude-code";
@@ -60,6 +61,7 @@ export function WorkspaceHome({
   onOpenPalette,
   onOpenRunningCenter,
   onOpenProviders,
+  onOpenDesktop,
   onOpenSettings,
   onOpenProject,
   onOpenSession,
@@ -73,6 +75,7 @@ export function WorkspaceHome({
   onOpenPalette?: () => void;
   onOpenRunningCenter?: () => void;
   onOpenProviders?: () => void;
+  onOpenDesktop?: () => void;
   onOpenSettings?: () => void;
   onOpenProject: (id: string) => void;
   onOpenSession: (session: RecentRun) => void;
@@ -84,6 +87,11 @@ export function WorkspaceHome({
     queryKey: ["recent-run-sessions"],
     queryFn: () => api<RecentRun[]>("/api/runs/recent-sessions"),
     refetchInterval: 10_000
+  });
+  const desktopStatus = useQuery({
+    queryKey: ["desktop-status"],
+    queryFn: () => api<DesktopStatus>("/api/desktop/status"),
+    refetchInterval: 15_000
   });
   const sessions = recent.data ?? [];
   const runningSessions = useMemo(
@@ -360,7 +368,7 @@ export function WorkspaceHome({
             )}
 
             {/* Quick Studio Telemetry & Utility Bento Tiles */}
-            <div className="mt-1 grid grid-cols-3 gap-2">
+            <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
               <button
                 type="button"
                 onClick={onOpenRunningCenter}
@@ -386,6 +394,28 @@ export function WorkspaceHome({
                   </span>
                 </span>
                 <span className="text-xs font-medium text-foreground">供应商</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDesktop}
+                className="group flex flex-col items-start gap-2 rounded-2xl border border-border/75 bg-card/75 p-3 text-left transition-all hover:border-foreground/25 hover:bg-card"
+              >
+                <span className="flex w-full items-center justify-between text-muted-foreground group-hover:text-foreground">
+                  <Monitor className="size-4" />
+                  <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground">
+                    {desktopStatus.data?.status === "running" ? (
+                      <>
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          {desktopStatus.data.display}
+                        </span>
+                      </>
+                    ) : (
+                      "按需"
+                    )}
+                  </span>
+                </span>
+                <span className="text-xs font-medium text-foreground">虚拟桌面</span>
               </button>
               <button
                 type="button"

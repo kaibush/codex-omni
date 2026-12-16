@@ -3,13 +3,14 @@ import { isPlaceholderSessionTitle } from "./session-title";
 
 export const DEFAULT_DOCUMENT_TITLE = "Codex Omni";
 
-export type DocumentTitleView = "chat" | "files" | "git" | "terminal" | "terminal-chat";
+export type DocumentTitleView = "chat" | "files" | "git" | "terminal" | "terminal-chat" | "desktop";
 
 const VIEW_LABEL: Partial<Record<DocumentTitleView, string>> = {
   files: "文件",
   git: "Git",
   terminal: "终端",
-  "terminal-chat": "终端对话"
+  "terminal-chat": "终端对话",
+  desktop: "虚拟桌面"
 };
 
 const PART_MAX_LENGTH = 48;
@@ -49,7 +50,7 @@ export function workspaceDocumentTitle(input: {
   const view = input.view ?? "chat";
 
   let detail = "";
-  if (view === "files" || view === "git" || view === "terminal") {
+  if (view === "files" || view === "git" || view === "terminal" || view === "desktop") {
     detail = VIEW_LABEL[view] ?? "";
   } else if (view === "terminal-chat") {
     detail = namedSession || VIEW_LABEL[view] || "";

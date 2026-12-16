@@ -9,6 +9,10 @@ export function settingsPath(section = "system-info") {
   return `/settings/${encodeURIComponent(section)}`;
 }
 
+export function desktopPath() {
+  return "/desktop";
+}
+
 export function defaultWorkspaceView(_sessionId?: string | null): "chat" | "files" {
   return "chat";
 }

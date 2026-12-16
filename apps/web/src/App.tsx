@@ -6,6 +6,7 @@ import { useBrandIcon } from "@/lib/branding";
 import { syncVisoraUser } from "@/lib/visora";
 import { Login } from "@/features/auth/Login";
 import { Workspace } from "@/features/workspace/Workspace";
+import { DesktopPage } from "@/features/workspace/DesktopPage";
 import { SystemSettingsPage } from "@/features/workspace/SystemSettingsPage";
 import { SystemUpdateDialog } from "@/features/workspace/SystemUpdateDialog";
 function isAuthenticationError(error: unknown) {
@@ -63,6 +64,7 @@ export function App() {
     <>
       <Routes>
         <Route path="/" element={<Workspace />} />
+        <Route path="/desktop" element={<DesktopPage />} />
         <Route path="/projects/:projectId" element={<Workspace />} />
         <Route path="/projects/:projectId/sessions/:sessionId" element={<Workspace />} />
         <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />

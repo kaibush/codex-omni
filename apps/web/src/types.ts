@@ -485,3 +485,37 @@ export type RuntimeInfo = {
   host: HostInfo;
   codex?: CodexRuntimeInfo;
 };
+
+export type DesktopRunStatus = "stopped" | "starting" | "running" | "stopping" | "error";
+
+export type DesktopBinaries = {
+  xvfb: string | null;
+  openbox: string | null;
+  x11vnc: string | null;
+  xdpyinfo: string | null;
+  browser: string | null;
+  terminal: string | null;
+};
+
+export type DesktopStatus = {
+  supported: boolean;
+  unsupportedReason: string | null;
+  available: boolean;
+  missingBinaries: string[];
+  binaries: DesktopBinaries;
+  status: DesktopRunStatus;
+  display: string | null;
+  width: number;
+  height: number;
+  resolution: string;
+  vncPort: number | null;
+  startedAt: number | null;
+  activeViewers: number;
+  lastError: string | null;
+  pids: {
+    xvfb: number | null;
+    openbox: number | null;
+    x11vnc: number | null;
+  };
+  logs: string[];
+};

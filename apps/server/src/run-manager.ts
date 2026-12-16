@@ -255,10 +255,21 @@ export class RunManager {
     private turnTimeoutMs = Math.max(
       60_000,
       Number(process.env.CODEX_OMNI_TURN_TIMEOUT_MS ?? 2 * 60 * 60 * 1000)
-    )
+    ),
+    private getDesktopDisplay?: () => string | null
   ) {
     this.runtimeMonitor = setInterval(() => this.refreshRuntimeRecords(), 3000);
     this.runtimeMonitor.unref();
+  }
+
+  private buildMessageEnvVars(envJson?: string | null): Record<string, string> | undefined {
+    const parsed = parseJson<Record<string, string>>(envJson, {});
+    const desktopDisplay = this.getDesktopDisplay?.();
+    const merged = {
+      ...(desktopDisplay ? { DISPLAY: desktopDisplay } : {}),
+      ...parsed
+    };
+    return Object.keys(merged).length ? merged : undefined;
   }
 
   private forkContextMessages(sessionId: string) {
@@ -412,7 +423,10 @@ export class RunManager {
               : {}),
             ...(provider.configToml ? { configToml: provider.configToml } : {}),
             ...(provider.authJson ? { authJson: provider.authJson } : {}),
-            ...(provider.envJson ? { messageEnvVars: JSON.parse(provider.envJson) } : {}),
+            ...(() => {
+              const envVars = this.buildMessageEnvVars(provider.envJson);
+              return envVars ? { messageEnvVars: envVars } : {};
+            })(),
             message: "",
             sandbox: "read-only",
             approvalPolicy: "never",
@@ -511,7 +525,10 @@ export class RunManager {
               : {}),
             ...(provider!.configToml ? { configToml: provider!.configToml } : {}),
             ...(provider!.authJson ? { authJson: provider!.authJson } : {}),
-            ...(provider!.envJson ? { messageEnvVars: JSON.parse(provider!.envJson) } : {}),
+            ...(() => {
+              const envVars = this.buildMessageEnvVars(provider!.envJson);
+              return envVars ? { messageEnvVars: envVars } : {};
+            })(),
             message: "",
             sandbox: "read-only",
             approvalPolicy: "never",
@@ -1950,7 +1967,10 @@ export class RunManager {
               : {}),
             ...(provider.configToml ? { configToml: provider.configToml } : {}),
             ...(provider.authJson ? { authJson: provider.authJson } : {}),
-            ...(provider.envJson ? { messageEnvVars: JSON.parse(provider.envJson) } : {}),
+            ...(() => {
+              const envVars = this.buildMessageEnvVars(provider.envJson);
+              return envVars ? { messageEnvVars: envVars } : {};
+            })(),
             ...(attachments.length ? { attachments } : {}),
             sandbox: turnOptions.sandbox,
             approvalPolicy: turnOptions.approvalPolicy,

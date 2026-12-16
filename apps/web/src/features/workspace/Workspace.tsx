@@ -64,7 +64,7 @@ import { useTheme } from "@/context/theme-provider";
 import { api, apiText, apiUpload, wsUrl } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useDocumentTitle, workspaceDocumentTitle } from "@/lib/document-title";
-import { defaultWorkspaceView, settingsPath, workspacePath } from "@/lib/routes";
+import { defaultWorkspaceView, desktopPath, settingsPath, workspacePath } from "@/lib/routes";
 import { FirstTurnModelDialog } from "@/features/workspace/FirstTurnModelDialog";
 import {
   firstTurnPromptKind,
@@ -233,6 +233,11 @@ const TerminalPanel = lazy(() =>
 const TerminalChatPanel = lazy(() =>
   import("@/features/workspace/TerminalChatPanel").then((module) => ({
     default: module.TerminalChatPanel
+  }))
+);
+const DesktopPanel = lazy(() =>
+  import("@/features/workspace/DesktopPanel").then((module) => ({
+    default: module.DesktopPanel
   }))
 );
 
@@ -3694,6 +3699,24 @@ export function Workspace() {
                   </Suspense>
                 </div>
               )}
+              {activeProject && workspaceView === "desktop" && (
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <Suspense
+                    fallback={
+                      <div className="grid h-full place-items-center text-sm text-muted-foreground">
+                        <span className="flex items-center gap-2">
+                          <LoaderCircle className="size-4 animate-spin" /> 正在加载虚拟桌面
+                        </span>
+                      </div>
+                    }
+                  >
+                    <DesktopPanel
+                      projectId={activeProject.id}
+                      defaultResolution={workspaceSettings.desktopResolution}
+                    />
+                  </Suspense>
+                </div>
+              )}
               {activeProject && terminalChatVisited ? (
                 <div
                   className={terminalKeepaliveClassName(workspaceView === "terminal-chat")}
@@ -3791,6 +3814,7 @@ export function Workspace() {
                 onOpenPalette={() => setPaletteOpen(true)}
                 onOpenRunningCenter={() => setRunningCenterOpen(true)}
                 onOpenProviders={() => setProviderManager(true)}
+                onOpenDesktop={() => navigate(desktopPath())}
                 onOpenSettings={() => navigate(settingsPath())}
                 onNewProject={() => setNewProject(true)}
                 onOpenProject={(id) => {

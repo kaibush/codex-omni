@@ -10,7 +10,7 @@ import { compareTimelineItems, compareTimelineVersions } from "@/lib/timeline-or
 export type ConnectionState = "connecting" | "connected" | "reconnecting" | "disconnected";
 export type RunState = TaskState;
 export type QueuedCommand = { id: string; sessionId: string; data: string; message: string };
-export type WorkspaceView = "chat" | "files" | "git" | "terminal" | "terminal-chat";
+export type WorkspaceView = "chat" | "files" | "git" | "terminal" | "terminal-chat" | "desktop";
 export type ReplayCursor = { requestId: string; lastSeq: number };
 
 export const SESSION_PAGE_SIZE = 50;

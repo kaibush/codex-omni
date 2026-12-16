@@ -181,7 +181,7 @@ export function WorkspaceTimeline({
   onJumpOutline,
   offloadLiveStream = false
 }: {
-  workspaceView: "chat" | "files" | "git" | "terminal" | "terminal-chat";
+  workspaceView: "chat" | "files" | "git" | "terminal" | "terminal-chat" | "desktop";
   messageHits: Array<{ projectId: string; sessionId: string; messageId: string }>;
   highlightMessageId: string;
   jumpMessageHit: (offset: number) => void;

@@ -12,6 +12,7 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Monitor,
   Pencil,
   Plus,
   RotateCcw,
@@ -39,14 +40,22 @@ import { useTheme } from "@/context/theme-provider";
 import { api } from "@/lib/api";
 import { syncVisoraUser } from "@/lib/visora";
 import { joinDocumentTitle, useDocumentTitle } from "@/lib/document-title";
-import { workspacePath } from "@/lib/routes";
+import { desktopPath, workspacePath } from "@/lib/routes";
 import {
   readSessionListSort,
   writeSessionListSort,
   type SessionListSort
 } from "@/lib/session-title";
 import { formatDataSize, formatUptime } from "@/lib/utils";
-import type { Project, PromptTemplate, Provider, ProviderHomeMode, RuntimeInfo } from "@/types";
+import type {
+  DesktopStatus,
+  Project,
+  PromptTemplate,
+  Provider,
+  ProviderHomeMode,
+  RuntimeInfo
+} from "@/types";
+import { DESKTOP_RESOLUTION_OPTIONS } from "./desktop-panel";
 import { ApprovalAuditDialog } from "./ApprovalAuditDialog";
 import { RecentSessionsOverlay, RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { ProjectKnowledgeDialog } from "./ProjectKnowledgeDialog";
@@ -127,6 +136,11 @@ export function SystemSettingsPage() {
     queryKey: ["runtime"],
     queryFn: () => api<RuntimeInfo>("/api/runtime"),
     refetchInterval: 5_000
+  });
+  const desktopQuery = useQuery({
+    queryKey: ["desktop-status"],
+    queryFn: () => api<DesktopStatus>("/api/desktop/status"),
+    refetchInterval: 10_000
   });
   const projectsQuery = useQuery({
     queryKey: ["projects"],
@@ -454,7 +468,33 @@ export function SystemSettingsPage() {
                         label="客户端目录"
                         value={runtimeQuery.data?.clientsRoot || "未读取"}
                       />
+                      <SettingsInfoRow
+                        icon={Monitor}
+                        label="轻量虚拟桌面"
+                        value={
+                          desktopQuery.data?.status === "running"
+                            ? `运行中 (${desktopQuery.data.display} · ${desktopQuery.data.resolution})`
+                            : desktopQuery.data?.supported === false
+                              ? "当前系统不支持"
+                              : desktopQuery.data?.available
+                                ? "已就绪（按需启动）"
+                                : desktopQuery.data?.missingBinaries.length
+                                  ? `缺少依赖：${desktopQuery.data.missingBinaries.join("、")}`
+                                  : "检测中"
+                        }
+                      />
                     </SettingsFormGrid>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate(desktopPath())}
+                      >
+                        <Monitor className="size-4" />
+                        打开虚拟桌面
+                      </Button>
+                    </div>
                   </SettingsCard>
                   <SettingsCard title="当前运行策略" description="这些值可在「运行与权限」中修改。">
                     <SettingsFormGrid>
@@ -544,30 +584,57 @@ export function SystemSettingsPage() {
               ) : null}
 
               {active.id === "runtime" ? (
-                <SettingsCard
-                  title="运行与权限"
-                  description="按客户端设置工具权限与能力，发送和重试策略由两种客户端共用。"
-                >
-                  <Tabs
-                    value={runtimeClient}
-                    onValueChange={(value) => setRuntimeClient(clientType(value))}
-                    className="mb-3"
+                <>
+                  <SettingsCard
+                    title="运行与权限"
+                    description="按客户端设置工具权限与能力，发送和重试策略由两种客户端共用。"
                   >
-                    <TabsList className="h-8 rounded-lg">
-                      <TabsTrigger value="codex">
-                        <ClientIcon client="codex" /> Codex
-                      </TabsTrigger>
-                      <TabsTrigger value="claude-code">
-                        <ClientIcon client="claude-code" /> Claude Code
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  <RuntimeSettingsTabs
-                    settings={draft}
-                    onChange={setDraft}
-                    clientType={runtimeClient}
-                  />
-                </SettingsCard>
+                    <Tabs
+                      value={runtimeClient}
+                      onValueChange={(value) => setRuntimeClient(clientType(value))}
+                      className="mb-3"
+                    >
+                      <TabsList className="h-8 rounded-lg">
+                        <TabsTrigger value="codex">
+                          <ClientIcon client="codex" /> Codex
+                        </TabsTrigger>
+                        <TabsTrigger value="claude-code">
+                          <ClientIcon client="claude-code" /> Claude Code
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                    <RuntimeSettingsTabs
+                      settings={draft}
+                      onChange={setDraft}
+                      clientType={runtimeClient}
+                    />
+                  </SettingsCard>
+                  <SettingsCard
+                    title="轻量虚拟桌面"
+                    description="桌面默认按需启动，切走页面不会停止后台进程；仅手动停止或服务退出时回收。"
+                  >
+                    <SettingsFormGrid>
+                      <SettingsSwitchField
+                        label="服务启动时自动开启虚拟桌面"
+                        description="关闭时仅在点击「启动桌面」后拉起；开启后随 codex-omni 自启。"
+                        checked={Boolean(draft.desktopAutoStart)}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, desktopAutoStart: checked })
+                        }
+                      />
+                      <SettingsSelect
+                        label="默认分辨率"
+                        hint="在 iPhone 竖屏访问时推荐选择 900 × 1440，也可在桌面工具栏随时切换。"
+                        value={draft.desktopResolution || "1440x900"}
+                        onValueChange={(value) => setDraft({ ...draft, desktopResolution: value })}
+                        options={DESKTOP_RESOLUTION_OPTIONS.map((item) => ({
+                          value: item.value,
+                          label: item.label
+                        }))}
+                      />
+                    </SettingsFormGrid>
+                  </SettingsCard>
+                </>
               ) : null}
 
               {active.id === "appearance" ? (

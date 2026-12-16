@@ -34,6 +34,8 @@ export type WorkspaceSettings = FailureRetrySettings & {
   showProviderLabels: boolean;
   executionMode: "plan" | "execute";
   uiFontSize: 13 | 14 | 15 | 16 | 18;
+  desktopAutoStart?: boolean;
+  desktopResolution?: string;
   providerConfigTemplate: string;
   providerAuthTemplate: string;
 };
@@ -58,6 +60,8 @@ export const defaultWorkspaceSettings: WorkspaceSettings = {
   showProviderLabels: true,
   executionMode: "execute",
   uiFontSize: 14,
+  desktopAutoStart: false,
+  desktopResolution: "1440x900",
   providerConfigTemplate: defaultProviderTemplates.configToml,
   providerAuthTemplate: defaultProviderTemplates.authJson
 };

@@ -134,6 +134,8 @@ import {
 } from "./project-file.js";
 import { analyzeProjectDocument } from "./project-language.js";
 import { resolveProjectDirectory } from "./project-path.js";
+import { DEFAULT_DESKTOP_RESOLUTION, DesktopManager } from "./desktop-manager.js";
+import { bridgeVncWebSocket } from "./desktop-bridge.js";
 const root = path.resolve(process.cwd());
 const execFileAsync = promisify(execFile);
 const dataPath = resolveDatabasePath(root);
@@ -199,8 +201,9 @@ const sessionThreadGoal = async (session: {
     return null;
   }
 };
-const runs = new RunManager(store, runtimeRoot);
-const terminals = new TerminalManager();
+const desktop = new DesktopManager({ dataDir: path.dirname(dataPath) });
+const runs = new RunManager(store, runtimeRoot, undefined, () => desktop.activeDisplay());
+const terminals = new TerminalManager(() => desktop.activeDisplay());
 const terminalChats = new TerminalChatManager(store);
 const updateCheck = new UpdateCheckService();
 const hostMetrics = createHostMetricsMonitor(path.dirname(dataPath));
@@ -407,6 +410,8 @@ const defaultSettings = {
   showProviderLabels: true,
   executionMode: "execute" as const,
   uiFontSize: 14,
+  desktopAutoStart: false,
+  desktopResolution: DEFAULT_DESKTOP_RESOLUTION,
   providerConfigTemplate: DEFAULT_PROVIDER_CONFIG_TEMPLATE,
   providerAuthTemplate: DEFAULT_PROVIDER_AUTH_TEMPLATE
 };
@@ -748,6 +753,8 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
       uiFontSize: z
         .union([z.literal(13), z.literal(14), z.literal(15), z.literal(16), z.literal(18)])
         .optional(),
+      desktopAutoStart: z.boolean().optional(),
+      desktopResolution: z.string().trim().min(3).max(24).optional(),
       providerConfigTemplate: z.string().min(1).max(20_000).optional(),
       providerAuthTemplate: z.string().min(1).max(20_000).optional()
     })
@@ -2630,10 +2637,81 @@ app.get("/api/terminal-chat/ws", { websocket: true, preValidation: auth }, (sock
   });
   socket.on("close", () => terminalChats.unsubscribeSocket(socket));
 });
+const desktopResizeBodySchema = z
+  .object({
+    width: z.number().int().min(640).max(3840).optional(),
+    height: z.number().int().min(480).max(2160).optional(),
+    resolution: z.string().trim().min(3).max(24).optional()
+  })
+  .optional();
+app.get("/api/desktop/status", { preHandler: auth }, async () => {
+  return await desktop.getStatus(true);
+});
+app.post("/api/desktop/start", { preHandler: auth }, async (req) => {
+  const body = desktopResizeBodySchema.parse(req.body);
+  const currentSettings = store.getSettings(defaultSettings);
+  try {
+    return await desktop.start({
+      resolution: body?.resolution ?? (!body?.width && !body?.height ? currentSettings.desktopResolution : undefined),
+      ...(body?.width ? { width: body.width } : {}),
+      ...(body?.height ? { height: body.height } : {})
+    });
+  } catch (error) {
+    throw httpError(400, error instanceof Error ? error.message : String(error));
+  }
+});
+app.post("/api/desktop/stop", { preHandler: auth }, async () => {
+  return await desktop.stop();
+});
+app.post("/api/desktop/restart", { preHandler: auth }, async (req) => {
+  const body = desktopResizeBodySchema.parse(req.body);
+  try {
+    return await desktop.restart(body);
+  } catch (error) {
+    throw httpError(400, error instanceof Error ? error.message : String(error));
+  }
+});
+app.post("/api/desktop/browser", { preHandler: auth }, async (req) => {
+  const body = z.object({ url: z.string().trim().max(2000).optional() }).optional().parse(req.body);
+  try {
+    return await desktop.launchBrowser(body?.url);
+  } catch (error) {
+    throw httpError(400, error instanceof Error ? error.message : String(error));
+  }
+});
+app.post("/api/desktop/terminal", { preHandler: auth }, async (req) => {
+  const body = z.object({ projectId: z.string().min(1).optional() }).optional().parse(req.body);
+  let cwd: string | undefined;
+  if (body?.projectId) {
+    try {
+      cwd = (await getProjectRoot(body.projectId)).rootPath;
+    } catch {
+      cwd = undefined;
+    }
+  }
+  try {
+    return await desktop.launchTerminal(cwd);
+  } catch (error) {
+    throw httpError(400, error instanceof Error ? error.message : String(error));
+  }
+});
+app.get("/api/desktop/ws", { websocket: true, preValidation: auth }, (socket) => {
+  const target = desktop.getVncTarget();
+  if (!target) {
+    socket.close(1013, "Virtual desktop is not running");
+    return;
+  }
+  const releaseViewer = desktop.registerViewer();
+  bridgeVncWebSocket(socket, target.port, {
+    onClose: releaseViewer,
+    onError: (error) => app.log.warn({ err: error }, "desktop VNC bridge error")
+  });
+});
 app.addHook("onClose", async () => {
   stopScheduledJobs();
   hostMetrics.stop();
   await updateCheck.stop();
+  await desktop.shutdown();
   runs.shutdown();
   terminals.shutdown();
   terminalChats.shutdown();
@@ -2659,6 +2737,21 @@ const port = Number(process.env.CODEX_OMNI_PORT ?? 8790);
 await app.listen({ host, port });
 hostMetrics.start();
 updateCheck.start();
+let shuttingDown = false;
+const shutdownOnSignal = (signal: NodeJS.Signals) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  app.log.info({ signal }, "shutting down codex-omni");
+  void app.close().finally(() => process.exit(0));
+};
+process.once("SIGINT", shutdownOnSignal);
+process.once("SIGTERM", shutdownOnSignal);
+const bootSettings = store.getSettings(defaultSettings);
+if (bootSettings.desktopAutoStart || process.env.CODEX_OMNI_DESKTOP_AUTOSTART === "1") {
+  void desktop
+    .start({ resolution: bootSettings.desktopResolution })
+    .catch((error) => app.log.warn({ err: error }, "virtual desktop auto-start skipped"));
+}
 app.log.info(
   {
     url: `http://${host}:${port}`,

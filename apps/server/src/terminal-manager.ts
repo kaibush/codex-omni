@@ -46,6 +46,8 @@ export class TerminalManager {
   private terminals = new Map<string, ManagedTerminal>();
   private subscribers = new Map<string, Set<WebSocket>>();
 
+  constructor(private getDesktopDisplay?: () => string | null) {}
+
   private publicTerminal(terminal: ManagedTerminal): PublicTerminal {
     return {
       id: terminal.id,
@@ -123,7 +125,8 @@ export class TerminalManager {
         shell,
         terminalId: id,
         home: runtime.home,
-        username: runtime.username
+        username: runtime.username,
+        display: this.getDesktopDisplay?.() ?? null
       })
     });
     const now = Date.now();

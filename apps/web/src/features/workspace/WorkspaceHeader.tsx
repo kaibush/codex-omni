@@ -14,6 +14,7 @@ import {
   History,
   Menu,
   MessageSquareText,
+  Monitor,
   Moon,
   MoreHorizontal,
   PanelRight,
@@ -165,9 +166,11 @@ export function WorkspaceHeader({
           ? gitCount
             ? `Git ${gitCount}`
             : "Git"
-          : workspaceView === "terminal"
-            ? "终端"
-            : "对话";
+          : workspaceView === "desktop"
+            ? "桌面"
+            : workspaceView === "terminal"
+              ? "终端"
+              : "对话";
   const CurrentViewIcon =
     workspaceView === "terminal-chat"
       ? BotMessageSquare
@@ -175,9 +178,11 @@ export function WorkspaceHeader({
         ? Files
         : workspaceView === "git"
           ? GitCompare
-          : workspaceView === "terminal"
-            ? TerminalSquare
-            : MessageSquareText;
+          : workspaceView === "desktop"
+            ? Monitor
+            : workspaceView === "terminal"
+              ? TerminalSquare
+              : MessageSquareText;
 
   const titleTooltip = activeSession
     ? [
@@ -346,6 +351,9 @@ export function WorkspaceHeader({
             <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
               <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => changeWorkspaceView("desktop")}>
+              <Monitor /> 虚拟桌面
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
               <TerminalSquare /> 打开终端
@@ -392,6 +400,13 @@ export function WorkspaceHeader({
               icon: <GitCompare className="size-3.5" />,
               title: "Git",
               badge: gitCount || null
+            },
+            {
+              value: "desktop",
+              label: "桌面",
+              shortLabel: "桌面",
+              icon: <Monitor className="size-3.5" />,
+              title: "虚拟桌面"
             }
           ]}
         />

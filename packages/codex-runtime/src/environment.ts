@@ -8,6 +8,7 @@ export function workerEnvironment(request: BridgeRequest) {
     "SHELL",
     "LANG",
     "LC_ALL",
+    "DISPLAY",
     "TMPDIR",
     "TEMP",
     "TMP",

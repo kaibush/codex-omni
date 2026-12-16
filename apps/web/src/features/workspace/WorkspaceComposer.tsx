@@ -132,7 +132,7 @@ export function WorkspaceComposer({
 }: {
   clientType?: ClientType;
   onClientChange?: (client: ClientType) => void;
-  workspaceView: "chat" | "files" | "git" | "terminal" | "terminal-chat";
+  workspaceView: "chat" | "files" | "git" | "terminal" | "terminal-chat" | "desktop";
   activeSession: { id: string } | undefined;
   dragActive: boolean;
   setDragActive: Dispatch<SetStateAction<boolean>>;
