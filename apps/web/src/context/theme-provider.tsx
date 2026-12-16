@@ -52,6 +52,31 @@ function resolveThemeColorMeta(uiTheme: UiThemeId, resolved: ResolvedTheme): str
   return resolved === "dark" ? meta.themeColorDark : meta.themeColorLight;
 }
 
+/**
+ * Forces iOS Safari / Standalone PWA to repaint the top status-bar area cleanly:
+ * 1. Removes all existing `<meta name="theme-color">` tags (including static
+ *    `media="(prefers-color-scheme: ...)"` tags from index.html that otherwise
+ *    conflict or stay cached in WebKit).
+ * 2. Inserts a fresh unconditional `<meta name="theme-color">`.
+ * 3. Syncs `html`/`body` background-color & `color-scheme` so WebKit's top-edge
+ *    color sampler never falls back to a previous theme's tint.
+ */
+function syncDocumentThemeColor(color: string, resolved: ResolvedTheme): void {
+  const root = window.document.documentElement;
+  root.style.colorScheme = resolved;
+  root.style.backgroundColor = color;
+  if (window.document.body) {
+    window.document.body.style.backgroundColor = color;
+  }
+  const head = window.document.head;
+  if (!head) return;
+  head.querySelectorAll("meta[name='theme-color']").forEach((node) => node.remove());
+  const meta = window.document.createElement("meta");
+  meta.name = "theme-color";
+  meta.content = color;
+  head.append(meta);
+}
+
 function readStoredUiTheme(key: string, fallback: UiThemeId): UiThemeId {
   const fromCookie = getCookie(key);
   if (isValidUiTheme(fromCookie)) return fromCookie;
@@ -102,10 +127,14 @@ export function ThemeProvider({
     root.classList.add(resolvedTheme);
     root.dataset.uiTheme = uiTheme;
     root.dataset.uiLayout = getUiThemeMeta(uiTheme).layoutMode;
-    const metaThemeColor = document.querySelector("meta[name='theme-color']");
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute("content", resolveThemeColorMeta(uiTheme, resolvedTheme));
-    }
+    const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
+    syncDocumentThemeColor(themeColor, resolvedTheme);
+    // Re-sync once after the 520ms View Transition animation finishes so iOS
+    // WebKit's status-bar chrome always repaints cleanly.
+    const resyncTimer = window.setTimeout(() => {
+      syncDocumentThemeColor(themeColor, resolvedTheme);
+    }, 560);
+    return () => window.clearTimeout(resyncTimer);
   }, [resolvedTheme, uiTheme]);
 
   const setTheme = useCallback(

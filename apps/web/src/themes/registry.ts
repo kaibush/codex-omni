@@ -202,7 +202,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     homeStyle: "cyber",
     description: "战术网格、雷达扫描微光、等宽指令流与 LED 仪表面板",
     layoutHint: "硬核 HUD 框 · 遥测总控台",
-    themeColorLight: "#eef4f7",
+    themeColorLight: "#ebf4f5",
     themeColorDark: "#070b0f",
     preview: {
       canvas: "#080c10",

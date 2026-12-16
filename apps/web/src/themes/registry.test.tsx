@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { removeCookie } from "@/lib/cookies";
 import { ThemeProvider } from "@/context/theme-provider";
 import { ThemeGallery } from "./ThemeGallery";
 import {
@@ -9,6 +10,7 @@ import {
   isValidUiTheme,
   pickRandomUiTheme,
   UI_THEME_CATEGORIES,
+  UI_THEME_COOKIE_NAME,
   UI_THEMES
 } from "./registry";
 
@@ -17,9 +19,15 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = "";
+  document.body.style.backgroundColor = "";
+  document.head.querySelectorAll("meta[name='theme-color']").forEach((n) => n.remove());
   document.documentElement.className = "";
+  document.documentElement.style.backgroundColor = "";
+  document.documentElement.style.colorScheme = "";
   delete document.documentElement.dataset.uiTheme;
   delete document.documentElement.dataset.uiLayout;
+  removeCookie("vite-ui-theme");
+  removeCookie(UI_THEME_COOKIE_NAME);
   localStorage.clear();
 });
 
@@ -128,5 +136,46 @@ describe("multi-theme registry & ThemeGallery", () => {
     });
     expect(document.documentElement.dataset.uiTheme).toBe("obsidian-gold");
     expect(document.documentElement.dataset.uiLayout).toBe("right-rail");
+  });
+
+  it("replaces conflicting media theme-color meta tags cleanly when switching themes", () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const lightMeta = document.createElement("meta");
+    lightMeta.name = "theme-color";
+    lightMeta.content = "#ffffff";
+    lightMeta.media = "(prefers-color-scheme: light)";
+    const darkMeta = document.createElement("meta");
+    darkMeta.name = "theme-color";
+    darkMeta.content = "#0b0b0d";
+    darkMeta.media = "(prefers-color-scheme: dark)";
+    document.head.append(lightMeta, darkMeta);
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    act(() => {
+      root!.render(
+        <ThemeProvider defaultTheme="light" defaultUiTheme="brutalist">
+          <ThemeGallery />
+        </ThemeProvider>
+      );
+    });
+
+    const metasAfterBrutalist = document.head.querySelectorAll("meta[name='theme-color']");
+    expect(metasAfterBrutalist).toHaveLength(1);
+    expect(metasAfterBrutalist[0]?.getAttribute("content")).toBe("#fff8d6");
+    expect(metasAfterBrutalist[0]?.hasAttribute("media")).toBe(false);
+
+    // Switch from brutalist (yellow) to cyber (cool mint)
+    const cyberCard = host.querySelector('[data-theme-card="cyber"]') as HTMLButtonElement;
+    act(() => {
+      cyberCard.click();
+    });
+
+    const metasAfterCyber = document.head.querySelectorAll("meta[name='theme-color']");
+    expect(metasAfterCyber).toHaveLength(1);
+    expect(metasAfterCyber[0]?.getAttribute("content")).toBe("#ebf4f5");
+    expect(document.documentElement.style.colorScheme).toBe("light");
   });
 });
