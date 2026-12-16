@@ -50,7 +50,7 @@ export function TopNavShellBar({
   return (
     <header
       aria-label="顶部全局工作台导航"
-      className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/80 bg-card/90 px-3 backdrop-blur-xl sm:px-5"
+      className="relative z-20 flex h-12 w-full max-w-full shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-border/80 bg-card/90 px-3 backdrop-blur-xl sm:gap-3 sm:px-5"
     >
       {/* Left: Brand + Horizontal Project Tabs */}
       <div className="flex min-w-0 flex-1 items-center gap-2">

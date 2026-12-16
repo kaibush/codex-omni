@@ -70,14 +70,14 @@ export function AuroraHome({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+    <div className="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-8 sm:py-9">
+      <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-5">
         {/* Floating Spatial Hero Capsule */}
         <motion.section
           initial={{ opacity: 0, y: 14, scale: 0.99 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.48, ease: KOKONUT_EASE }}
-          className="relative overflow-hidden rounded-3xl border border-border/80 bg-card/75 p-6 shadow-[0_24px_60px_-28px_rgba(14,165,233,0.32)] backdrop-blur-2xl sm:p-8"
+          className="relative min-w-0 max-w-full overflow-hidden rounded-3xl border border-border/80 bg-card/75 p-5 shadow-[0_24px_60px_-28px_rgba(14,165,233,0.32)] backdrop-blur-2xl sm:p-8"
         >
           <div
             aria-hidden="true"
@@ -134,8 +134,8 @@ export function AuroraHome({
           </div>
 
           {/* Glass Search + Quick Launch Dock */}
-          <div className="relative mt-6 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-            <label className="flex h-11 items-center gap-2.5 rounded-2xl border border-border/80 bg-background/60 px-3.5 backdrop-blur-md transition-all focus-within:border-sky-400/70 focus-within:ring-2 focus-within:ring-sky-400/20">
+          <div className="relative mt-6 grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+            <label className="flex h-11 min-w-0 items-center gap-2.5 rounded-2xl border border-border/80 bg-background/60 px-3.5 backdrop-blur-md transition-all focus-within:border-sky-400/70 focus-within:ring-2 focus-within:ring-sky-400/20">
               <Search className="size-4 shrink-0 text-muted-foreground" />
               <input
                 value={query}
@@ -155,7 +155,7 @@ export function AuroraHome({
               ) : null}
             </label>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid min-w-0 grid-cols-4 gap-2">
               {[
                 {
                   label: "运行中心",
@@ -187,8 +187,9 @@ export function AuroraHome({
                   <button
                     key={tile.label}
                     type="button"
+                    aria-label={tile.label}
                     onClick={tile.onClick}
-                    className="group flex h-11 items-center gap-2 rounded-2xl border border-border/75 bg-background/55 px-3 text-left backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-sky-400/50 hover:bg-background/80 hover:shadow-md"
+                    className="group flex h-11 min-w-0 items-center justify-center gap-2 rounded-2xl border border-border/75 bg-background/55 px-2 text-left backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-sky-400/50 hover:bg-background/80 hover:shadow-md xl:justify-start xl:px-3"
                   >
                     <Icon className="size-4 shrink-0 text-sky-600 transition-transform group-hover:scale-110 dark:text-sky-400" />
                     <span className="hidden min-w-0 flex-col xl:flex">
@@ -207,13 +208,13 @@ export function AuroraHome({
         </motion.section>
 
         {/* Two-Column Floating Glass Bento Deck */}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           {/* Left: Recent Conversations Glass Deck */}
           <motion.section
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.08, ease: KOKONUT_EASE }}
-            className="flex flex-col gap-3 rounded-3xl border border-border/75 bg-card/70 p-5 backdrop-blur-2xl"
+            className="flex min-w-0 max-w-full flex-col gap-3 rounded-3xl border border-border/75 bg-card/70 p-4 backdrop-blur-2xl sm:p-5"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -276,7 +277,7 @@ export function AuroraHome({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.14, ease: KOKONUT_EASE }}
-            className="flex flex-col gap-4 rounded-3xl border border-border/75 bg-card/70 p-5 backdrop-blur-2xl"
+            className="flex min-w-0 max-w-full flex-col gap-4 rounded-3xl border border-border/75 bg-card/70 p-4 backdrop-blur-2xl sm:p-5"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -326,21 +327,21 @@ export function AuroraHome({
 
             {/* Ambient Host Telemetry Strip */}
             {host ? (
-              <div className="mt-auto grid grid-cols-3 gap-2 rounded-2xl border border-border/70 bg-background/50 p-2.5 font-mono text-[11px] backdrop-blur-md">
-                <div className="flex items-center gap-1.5">
-                  <Cpu className="size-3.5 text-sky-500" />
-                  <span className="text-muted-foreground">CPU</span>
-                  <span className="ml-auto font-semibold">{Math.round(host.cpu.usage)}%</span>
+              <div className="mt-auto grid min-w-0 grid-cols-3 gap-1.5 rounded-2xl border border-border/70 bg-background/50 p-2.5 font-mono text-[11px] backdrop-blur-md">
+                <div className="flex min-w-0 items-center gap-1">
+                  <Cpu className="size-3.5 shrink-0 text-sky-500" />
+                  <span className="truncate text-muted-foreground">CPU</span>
+                  <span className="ml-auto shrink-0 font-semibold">{Math.round(host.cpu.usage)}%</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <MemoryStick className="size-3.5 text-indigo-500" />
-                  <span className="text-muted-foreground">MEM</span>
-                  <span className="ml-auto font-semibold">{Math.round(host.memory.usage)}%</span>
+                <div className="flex min-w-0 items-center gap-1">
+                  <MemoryStick className="size-3.5 shrink-0 text-indigo-500" />
+                  <span className="truncate text-muted-foreground">MEM</span>
+                  <span className="ml-auto shrink-0 font-semibold">{Math.round(host.memory.usage)}%</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <HardDrive className="size-3.5 text-teal-500" />
-                  <span className="text-muted-foreground">DSK</span>
-                  <span className="ml-auto font-semibold">{Math.round(host.storage.usage)}%</span>
+                <div className="flex min-w-0 items-center gap-1">
+                  <HardDrive className="size-3.5 shrink-0 text-teal-500" />
+                  <span className="truncate text-muted-foreground">DSK</span>
+                  <span className="ml-auto shrink-0 font-semibold">{Math.round(host.storage.usage)}%</span>
                 </div>
               </div>
             ) : null}

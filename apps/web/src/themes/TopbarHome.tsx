@@ -47,11 +47,11 @@ export function TopbarHome({
   const recentSessions = useMemo(() => sessions.slice(0, 7), [sessions]);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+    <div className="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-6">
         {/* Executive Title + Quick Actions */}
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border/75 pb-5">
-          <div>
+        <div className="flex min-w-0 flex-wrap items-end justify-between gap-4 border-b border-border/75 pb-5">
+          <div className="min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
               OVERVIEW // WORKSPACE COMMAND
             </p>
@@ -59,9 +59,9 @@ export function TopbarHome({
               {greeting}
             </h1>
           </div>
-          <div className="flex items-center gap-2">
-            <label className="flex h-9 w-56 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs focus-within:border-[var(--live-accent)]">
-              <Search className="size-3.5 text-muted-foreground" />
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs focus-within:border-[var(--live-accent)] sm:w-56 sm:flex-none">
+              <Search className="size-3.5 shrink-0 text-muted-foreground" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -69,7 +69,7 @@ export function TopbarHome({
                 className="min-w-0 flex-1 bg-transparent text-base outline-none sm:text-xs"
               />
             </label>
-            <Button type="button" size="sm" className="h-9 rounded-lg px-3.5 text-xs" onClick={onNewProject}>
+            <Button type="button" size="sm" className="h-9 shrink-0 rounded-lg px-3.5 text-xs" onClick={onNewProject}>
               <FolderPlus className="size-3.5" />
               新建工程
             </Button>
@@ -81,7 +81,7 @@ export function TopbarHome({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: KOKONUT_EASE }}
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
           {[
             {
@@ -135,8 +135,8 @@ export function TopbarHome({
         </motion.div>
 
         {/* Full-Width Split: Structured Project Directory + Live Activity Stream */}
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <section className="overflow-hidden rounded-xl border border-border/80 bg-card">
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <section className="min-w-0 overflow-hidden rounded-xl border border-border/80 bg-card">
             <div className="flex items-center justify-between border-b border-border/75 bg-muted/35 px-4 py-2.5 text-xs font-medium text-muted-foreground">
               <span>工程列表</span>
               <span className="font-mono text-[11px]">{filteredProjects.length} 项</span>
@@ -178,7 +178,7 @@ export function TopbarHome({
             )}
           </section>
 
-          <section className="overflow-hidden rounded-xl border border-border/80 bg-card">
+          <section className="min-w-0 overflow-hidden rounded-xl border border-border/80 bg-card">
             <div className="flex items-center justify-between border-b border-border/75 bg-muted/35 px-4 py-2.5 text-xs font-medium text-muted-foreground">
               <span>最近会话动态</span>
               <span className="font-mono text-[11px]">{recentSessions.length} 条</span>

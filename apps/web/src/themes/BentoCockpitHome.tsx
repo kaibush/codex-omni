@@ -90,14 +90,14 @@ export function BentoCockpitHome({
   const heroSession = runningSessions[0] ?? sessions[0];
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
-      <div className="mx-auto grid w-full max-w-5xl gap-4 lg:grid-cols-12">
+    <div className="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto grid w-full min-w-0 max-w-5xl grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Featured Hero Session Card with Animated BorderBeam (col-span-7) */}
         <motion.section
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: KOKONUT_EASE }}
-          className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card p-6 lg:col-span-7"
+          className="relative flex min-w-0 max-w-full flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card p-5 sm:p-6 lg:col-span-7"
         >
           <BorderBeam duration={8} />
           <div className="space-y-2.5">
@@ -119,11 +119,11 @@ export function BentoCockpitHome({
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--live-accent-soft)] text-[var(--live-accent)]">
                   <SessionIcon session={heroSession} className="size-4" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-semibold text-foreground">
                     {heroSession.sessionTitle || "最近对话"}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                     {heroSession.projectName} · {clientName(heroSession.clientType)} ·{" "}
                     {formatCompactDateTime(heroSession.endedAt ?? heroSession.startedAt)}
                   </div>
@@ -154,15 +154,15 @@ export function BentoCockpitHome({
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.08, ease: KOKONUT_EASE }}
-          className="flex flex-col justify-between gap-4 rounded-2xl border border-border/80 bg-card p-5 lg:col-span-5"
+          className="flex min-w-0 max-w-full flex-col justify-between gap-4 rounded-2xl border border-border/80 bg-card p-5 lg:col-span-5"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">宿主机实时环表</span>
-            <span className="font-mono text-[10px] text-muted-foreground">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="shrink-0 text-xs font-semibold text-muted-foreground">宿主机实时环表</span>
+            <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">
               {host?.hostname ?? "LOCALHOST"}
             </span>
           </div>
-          <div className="flex items-center justify-around py-2">
+          <div className="flex items-center justify-around gap-2 py-2">
             <RingGauge label="CPU" percent={host?.cpu.usage ?? 0} color="var(--live-accent)" />
             <RingGauge label="MEM" percent={host?.memory.usage ?? 0} color="#38bdf8" />
             <RingGauge
@@ -203,7 +203,7 @@ export function BentoCockpitHome({
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, delay: 0.14, ease: KOKONUT_EASE }}
-          className="rounded-2xl border border-border/80 bg-card p-5 lg:col-span-12"
+          className="min-w-0 max-w-full rounded-2xl border border-border/80 bg-card p-5 lg:col-span-12"
         >
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-xs font-semibold text-muted-foreground">
@@ -219,11 +219,11 @@ export function BentoCockpitHome({
               添加工程
             </button>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {projects.slice(0, 9).map((project) => (
               <SpotlightCard
                 key={project.id}
-                className="rounded-xl border border-border/75 bg-background/60 transition-all hover:-translate-y-0.5 hover:border-[var(--live-accent-border)]"
+                className="min-w-0 rounded-xl border border-border/75 bg-background/60 transition-all hover:-translate-y-0.5 hover:border-[var(--live-accent-border)]"
               >
                 <button
                   type="button"

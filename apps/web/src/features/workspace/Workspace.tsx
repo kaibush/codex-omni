@@ -248,9 +248,10 @@ export function Workspace() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { resolvedTheme, setTheme, uiTheme } = useTheme();
+  const activeLayoutMode = getUiThemeMeta(uiTheme).layoutMode;
   const drawerMode: "left" | "right" | false =
-    uiTheme === "dock" ? "left" : uiTheme === "topbar" ? "right" : false;
-  const prevUiThemeRef = useRef(uiTheme);
+    activeLayoutMode === "dock" ? "left" : activeLayoutMode === "topbar" ? "right" : false;
+  const prevLayoutModeRef = useRef(activeLayoutMode);
   const params = useParams<{ projectId?: string; sessionId?: string; section?: string }>();
   const projectId = params.projectId ?? "";
   const sessionId = params.sessionId ?? "";
@@ -3256,23 +3257,23 @@ export function Workspace() {
     }
   };
   useEffect(() => {
-    const prev = prevUiThemeRef.current;
-    prevUiThemeRef.current = uiTheme;
-    const isOverlayNow = uiTheme === "dock" || uiTheme === "topbar";
+    const prev = prevLayoutModeRef.current;
+    prevLayoutModeRef.current = activeLayoutMode;
+    const isOverlayNow = activeLayoutMode === "dock" || activeLayoutMode === "topbar";
     const wasOverlay = prev === "dock" || prev === "topbar";
     if (isOverlayNow) {
       setSidebar(false);
     } else if (wasOverlay && !isMobile) {
       setSidebar(true);
     }
-  }, [isMobile, uiTheme]);
+  }, [activeLayoutMode, isMobile]);
 
   return (
     <div
       className={`workspace-shell flex min-h-0 flex-1 overflow-hidden bg-background text-foreground${isMobile && sidebar ? " is-sidebar-open" : ""}`}
       style={{ ["--ui-font-size" as string]: `${workspaceSettings.uiFontSize}px` }}
     >
-      {uiTheme === "topbar" ? (
+      {activeLayoutMode === "topbar" ? (
         <TopNavShellBar
           projects={projectList}
           activeProjectId={projectId}
@@ -3821,7 +3822,7 @@ export function Workspace() {
           </>
         ) : (
           <>
-            {uiTheme !== "topbar" ? (
+            {activeLayoutMode !== "topbar" ? (
               <header className="workspace-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/55 px-3 sm:px-6">
                 <div className="flex min-w-0 items-center gap-2">
                   {(!sidebar || isMobile) && (
@@ -3835,14 +3836,14 @@ export function Workspace() {
                       <Menu className="size-4" />
                     </Button>
                   )}
-                  <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
                     <span
-                      className="size-1.5 rounded-full"
+                      className="size-1.5 shrink-0 rounded-full"
                       style={{ backgroundColor: "var(--live-accent)" }}
                       aria-hidden="true"
                     />
-                    CODEX OMNI
-                    <span className="hidden text-muted-foreground/60 sm:inline">
+                    <span className="truncate whitespace-nowrap">OMNI</span>
+                    <span className="hidden whitespace-nowrap text-muted-foreground/60 sm:inline">
                       / {getUiThemeMeta(uiTheme).enName.toUpperCase()}
                     </span>
                   </span>
@@ -3898,7 +3899,7 @@ export function Workspace() {
           </>
         )}
       </main>
-      {uiTheme === "dock" ? (
+      {activeLayoutMode === "dock" ? (
         <FloatingOsDock
           hasActiveProject={Boolean(activeProject)}
           sidebarOpen={sidebar}

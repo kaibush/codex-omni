@@ -88,18 +88,18 @@ export function CyberHudHome({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-5 font-mono sm:px-6 sm:py-6">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+    <div className="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-4 py-5 font-mono sm:px-6 sm:py-6">
+      <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
         {/* Top Mission Control Header */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: KOKONUT_EASE }}
-          className="hud-bracket-card flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card/90 px-4 py-3"
+          className="hud-bracket-card flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card/90 px-4 py-3"
         >
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <span
-              className="grid size-8 place-items-center rounded-sm border text-xs font-bold"
+              className="grid size-8 shrink-0 place-items-center rounded-sm border text-xs font-bold"
               style={{
                 borderColor: "var(--live-accent-border)",
                 backgroundColor: "var(--live-accent-soft)",
@@ -108,8 +108,8 @@ export function CyberHudHome({
             >
               <TerminalSquare className="size-4" />
             </span>
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-foreground">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-widest text-foreground">
                 <span>OMNI // TACTICAL DECK</span>
                 <span
                   className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[10px]"
@@ -177,11 +177,11 @@ export function CyberHudHome({
         </motion.div>
 
         {/* Telemetry Bar + Command Filter */}
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <SegmentedGauge label="HOST // CPU" percent={host?.cpu.usage ?? 0} />
           <SegmentedGauge label="HOST // MEM" percent={host?.memory.usage ?? 0} />
           <SegmentedGauge label="HOST // DISK" percent={host?.storage.usage ?? 0} />
-          <label className="flex items-center gap-2 rounded-md border border-border/80 bg-card/85 px-3 py-2 focus-within:border-[var(--live-accent)]">
+          <label className="flex min-w-0 items-center gap-2 rounded-md border border-border/80 bg-card/85 px-3 py-2 focus-within:border-[var(--live-accent)]">
             <Search className="size-3.5 shrink-0 text-muted-foreground" />
             <input
               value={query}
@@ -193,12 +193,12 @@ export function CyberHudHome({
         </div>
 
         {/* Main Split: Live Operations Feed + Project Matrix */}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <motion.section
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.06, ease: KOKONUT_EASE }}
-            className="hud-bracket-card flex flex-col rounded-md border border-border bg-card/85"
+            className="hud-bracket-card flex min-w-0 max-w-full flex-col overflow-hidden rounded-md border border-border bg-card/85"
           >
             <div className="flex items-center justify-between border-b border-border/75 px-3.5 py-2 text-[11px] uppercase tracking-wider text-muted-foreground">
               <span>OPERATIONS // FEED</span>
@@ -253,7 +253,7 @@ export function CyberHudHome({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.12, ease: KOKONUT_EASE }}
-            className="flex flex-col gap-2.5"
+            className="flex min-w-0 max-w-full flex-col gap-2.5"
           >
             <div className="flex items-center justify-between px-1 text-[11px] uppercase tracking-wider text-muted-foreground">
               <span>WORKSPACES // MATRIX</span>

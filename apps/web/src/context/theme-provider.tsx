@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { getCookie, removeCookie, setCookie } from "@/lib/cookies";
 import {
   DEFAULT_UI_THEME,
+  getUiThemeMeta,
   isValidUiTheme,
   runThemeTransition,
   UI_THEME_COOKIE_NAME,
@@ -47,13 +48,8 @@ const initialState: ThemeProviderState = {
 const ThemeContext = createContext<ThemeProviderState>(initialState);
 
 function resolveThemeColorMeta(uiTheme: UiThemeId, resolved: ResolvedTheme): string {
-  if (uiTheme === "cyber") return resolved === "dark" ? "#070b0f" : "#eef4f7";
-  if (uiTheme === "aurora") return resolved === "dark" ? "#0b1120" : "#eef4ff";
-  if (uiTheme === "zen") return resolved === "dark" ? "#151210" : "#f7f3eb";
-  if (uiTheme === "dock") return resolved === "dark" ? "#120c24" : "#f6effa";
-  if (uiTheme === "topbar") return resolved === "dark" ? "#0b0e17" : "#f4f6fb";
-  if (uiTheme === "bento") return resolved === "dark" ? "#0e0a1a" : "#f5f3ff";
-  return resolved === "dark" ? "#161618" : "#ffffff";
+  const meta = getUiThemeMeta(uiTheme);
+  return resolved === "dark" ? meta.themeColorDark : meta.themeColorLight;
 }
 
 function readStoredUiTheme(key: string, fallback: UiThemeId): UiThemeId {
@@ -105,6 +101,7 @@ export function ThemeProvider({
     root.classList.remove("light", "dark");
     root.classList.add(resolvedTheme);
     root.dataset.uiTheme = uiTheme;
+    root.dataset.uiLayout = getUiThemeMeta(uiTheme).layoutMode;
     const metaThemeColor = document.querySelector("meta[name='theme-color']");
     if (metaThemeColor) {
       metaThemeColor.setAttribute("content", resolveThemeColorMeta(uiTheme, resolvedTheme));

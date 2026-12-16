@@ -53,16 +53,16 @@ export function ZenPaperHome({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-10 sm:px-10 sm:py-14">
-      <div className="mx-auto flex w-full max-w-[44rem] flex-col gap-10">
+    <div className="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-5 py-10 sm:px-10 sm:py-14">
+      <div className="mx-auto flex w-full min-w-0 max-w-[44rem] flex-col gap-10">
         {/* Editorial Serif Header */}
         <motion.header
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55, ease: KOKONUT_EASE }}
-          className="space-y-4"
+          className="min-w-0 space-y-4"
         >
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
               <BookOpen className="size-3.5" style={{ color: "var(--live-accent)" }} />
               <span>静谧纸墨 · 专注工作台</span>

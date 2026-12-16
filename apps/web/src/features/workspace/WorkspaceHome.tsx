@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { clientName } from "@codex-omni/protocol";
 import { motion } from "motion/react";
 import { useTheme } from "@/context/theme-provider";
+import { getUiThemeMeta } from "@/themes/registry";
 import type { ThemeHomeViewProps } from "@/themes/home-types";
 
 const AuroraHome = lazy(() =>
@@ -22,6 +23,12 @@ const TopbarHome = lazy(() =>
 );
 const BentoCockpitHome = lazy(() =>
   import("@/themes/BentoCockpitHome").then((m) => ({ default: m.BentoCockpitHome }))
+);
+const BrutalistPosterHome = lazy(() =>
+  import("@/themes/BrutalistPosterHome").then((m) => ({ default: m.BrutalistPosterHome }))
+);
+const CosmosCommandHome = lazy(() =>
+  import("@/themes/CosmosCommandHome").then((m) => ({ default: m.CosmosCommandHome }))
 );
 import {
   Activity,
@@ -154,7 +161,8 @@ export function WorkspaceHome({
 
   const liveTotal = Math.max(activeRunsCount, runningSessions.length);
 
-  if (uiTheme !== "studio") {
+  const homeStyle = getUiThemeMeta(uiTheme).homeStyle;
+  if (homeStyle !== "studio") {
     const themeProps: ThemeHomeViewProps = {
       greeting: editorialGreeting(),
       projects,
@@ -176,17 +184,21 @@ export function WorkspaceHome({
       onNewProject
     };
     const ThemedHome =
-      uiTheme === "aurora"
+      homeStyle === "aurora"
         ? AuroraHome
-        : uiTheme === "cyber"
+        : homeStyle === "cyber"
           ? CyberHudHome
-          : uiTheme === "zen"
+          : homeStyle === "zen"
             ? ZenPaperHome
-            : uiTheme === "dock"
+            : homeStyle === "dock"
               ? DockOsHome
-              : uiTheme === "topbar"
+              : homeStyle === "topbar"
                 ? TopbarHome
-                : BentoCockpitHome;
+                : homeStyle === "bento"
+                  ? BentoCockpitHome
+                  : homeStyle === "brutalist"
+                    ? BrutalistPosterHome
+                    : CosmosCommandHome;
     return (
       <Suspense fallback={<div className="flex min-h-0 flex-1" />}>
         <ThemedHome {...themeProps} />
@@ -196,7 +208,7 @@ export function WorkspaceHome({
 
   return (
     <section
-      className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-12 pt-6 sm:px-8 sm:pt-10"
+      className="relative min-h-0 min-w-0 w-full max-w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-x-none overscroll-y-contain px-4 pb-12 pt-6 sm:px-8 sm:pt-10"
       aria-labelledby="workspace-home-title"
     >
       <AuroraGridBackdrop tone="subtle" />

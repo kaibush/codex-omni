@@ -81,16 +81,16 @@ export function DockOsHome({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-28 pt-8 sm:px-8 sm:pt-12">
-      <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-7">
+    <div className="relative flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-4 pb-28 pt-8 sm:px-8 sm:pt-12">
+      <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col items-center gap-7">
         {/* Live OS Clock & Status Hero */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: KOKONUT_EASE }}
-          className="flex flex-col items-center text-center"
+          className="flex max-w-full flex-col items-center text-center"
         >
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-card/60 px-3 py-1 font-mono text-[11px] text-muted-foreground shadow-sm backdrop-blur-xl">
+          <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-white/20 bg-card/60 px-3 py-1 font-mono text-[11px] text-muted-foreground shadow-sm backdrop-blur-xl">
             <Sparkles className="size-3" style={{ color: "var(--live-accent)" }} />
             <span>{date}</span>
             {host ? (
@@ -210,13 +210,13 @@ export function DockOsHome({
             className="w-full space-y-2"
           >
             <div className="px-1 text-xs font-medium text-muted-foreground">最近会话卡片</div>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
               {filteredSessions.map((item) => (
                 <button
                   key={item.sessionId}
                   type="button"
                   onClick={() => onOpenSession(item)}
-                  className="group flex items-center gap-3 rounded-2xl border border-white/20 bg-card/70 p-3 text-left shadow-md backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-[var(--live-accent-border)]"
+                  className="group flex min-w-0 w-full items-center gap-3 rounded-2xl border border-white/20 bg-card/70 p-3 text-left shadow-md backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-[var(--live-accent-border)]"
                 >
                   <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-background/60">
                     <SessionIcon session={item} className="size-4" />
