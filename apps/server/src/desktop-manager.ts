@@ -559,6 +559,13 @@ export class DesktopManager {
       });
 
       const env = { ...process.env, DISPLAY: displayStr };
+      const xsetroot = await findExecutable(["xsetroot"]);
+      if (xsetroot) {
+        await execFileAsync(xsetroot, ["-display", displayStr, "-solid", "#181a1f"], {
+          env,
+          timeout: 1500
+        }).catch(() => undefined);
+      }
       const openbox = spawn(status.binaries.openbox!, [], {
         env,
         stdio: ["ignore", "pipe", "pipe"]

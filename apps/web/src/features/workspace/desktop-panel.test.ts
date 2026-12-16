@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   charToX11Keysym,
   DESKTOP_VIRTUAL_KEYS,
+  isResolutionAspectMismatch,
+  measureFitResolution,
   normalizeBrowserUrl,
   rfbViewportOptions,
   sendKeySequence,
@@ -64,5 +66,18 @@ describe("desktop-panel helpers", () => {
     );
     expect(count).toBe(2);
     expect(sent).toEqual([0x68, 0x69, 0xff0d]);
+  });
+
+  it("computes even viewport-matched resolutions and detects aspect mismatch", () => {
+    const wide = measureFitResolution(1681, 861, false);
+    expect(wide).toBe("1680x860");
+    const mobile = measureFitResolution(390, 740, true);
+    const [mw, mh] = mobile.split("x").map(Number);
+    expect(mw! % 2).toBe(0);
+    expect(mh! % 2).toBe(0);
+    expect(mh!).toBeGreaterThan(mw!);
+
+    expect(isResolutionAspectMismatch(1440, 900, 1920, 860)).toBe(true);
+    expect(isResolutionAspectMismatch(1680, 860, 1680, 860)).toBe(false);
   });
 });

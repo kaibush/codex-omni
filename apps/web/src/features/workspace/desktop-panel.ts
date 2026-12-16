@@ -14,25 +14,72 @@ const KeyTable = {
   XK_Alt_L: 0xffe9
 } as const;
 
+export const DESKTOP_AUTO_RESOLUTION = "auto";
+
 export type DesktopResolutionOption = {
   value: string;
   label: string;
   shortLabel: string;
+  ratio?: string;
   mobileRecommended?: boolean;
 };
 
 export const DESKTOP_RESOLUTION_OPTIONS: readonly DesktopResolutionOption[] = [
-  { value: "1440x900", label: "1440 × 900（默认宽屏）", shortLabel: "1440×900" },
-  { value: "1920x1080", label: "1920 × 1080（全高清）", shortLabel: "1920×1080" },
-  { value: "1280x800", label: "1280 × 800（轻量省流）", shortLabel: "1280×800" },
+  { value: "1920x1080", label: "1920 × 1080（16:9 全高清）", shortLabel: "1920×1080", ratio: "16:9" },
+  { value: "1440x900", label: "1440 × 900（16:10 宽屏）", shortLabel: "1440×900", ratio: "16:10" },
+  { value: "1280x800", label: "1280 × 800（轻量省流）", shortLabel: "1280×800", ratio: "16:10" },
   {
     value: "900x1440",
     label: "900 × 1440（iPhone 竖屏）",
-    shortLabel: "900×1440 竖屏",
+    shortLabel: "900×1440",
+    ratio: "竖屏",
     mobileRecommended: true
   },
-  { value: "2560x1440", label: "2560 × 1440（2K 高分）", shortLabel: "2560×1440" }
+  { value: "2560x1440", label: "2560 × 1440（2K 高分）", shortLabel: "2560×1440", ratio: "16:9" }
 ];
+
+function clampEven(value: number, min: number, max: number): number {
+  const clamped = Math.min(max, Math.max(min, Math.round(value)));
+  return clamped % 2 === 0 ? clamped : clamped - 1;
+}
+
+/**
+ * Compute an even Xvfb resolution matching the visible stage aspect ratio so the
+ * virtual desktop fills the viewport without left/right pillarbox black bars.
+ */
+export function measureFitResolution(
+  stageWidth: number,
+  stageHeight: number,
+  isMobile = false
+): string {
+  if (!Number.isFinite(stageWidth) || !Number.isFinite(stageHeight) || stageWidth < 200 || stageHeight < 200) {
+    return isMobile ? "900x1440" : "1920x1080";
+  }
+  const aspect = stageWidth / stageHeight;
+  if (isMobile) {
+    const targetWidth = Math.max(840, Math.min(1080, Math.round(stageWidth * 2.2)));
+    const width = clampEven(targetWidth, 640, 1440);
+    const height = clampEven(width / aspect, 640, 2160);
+    return `${width}x${height}`;
+  }
+  const targetWidth = stageWidth < 1100 ? Math.round(stageWidth * 1.25) : Math.round(stageWidth);
+  const width = clampEven(targetWidth, 960, 2560);
+  const height = clampEven(width / aspect, 540, 1440);
+  return `${width}x${height}`;
+}
+
+export function isResolutionAspectMismatch(
+  desktopWidth: number,
+  desktopHeight: number,
+  stageWidth: number,
+  stageHeight: number
+): boolean {
+  if (desktopWidth <= 0 || desktopHeight <= 0 || stageWidth < 240 || stageHeight < 240) return false;
+  const desktopRatio = desktopWidth / desktopHeight;
+  const stageRatio = stageWidth / stageHeight;
+  const diff = Math.abs(desktopRatio - stageRatio) / Math.max(desktopRatio, stageRatio);
+  return diff > 0.14;
+}
 
 export const DESKTOP_INSTALL_COMMAND = "sudo apt update && sudo apt install -y xvfb openbox x11vnc";
 
