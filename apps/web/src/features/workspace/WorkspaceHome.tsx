@@ -1,7 +1,19 @@
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { clientName } from "@codex-omni/protocol";
 import { motion } from "motion/react";
+import { useTheme } from "@/context/theme-provider";
+import type { ThemeHomeViewProps } from "@/themes/home-types";
+
+const AuroraHome = lazy(() =>
+  import("@/themes/AuroraHome").then((m) => ({ default: m.AuroraHome }))
+);
+const CyberHudHome = lazy(() =>
+  import("@/themes/CyberHudHome").then((m) => ({ default: m.CyberHudHome }))
+);
+const ZenPaperHome = lazy(() =>
+  import("@/themes/ZenPaperHome").then((m) => ({ default: m.ZenPaperHome }))
+);
 import {
   Activity,
   ArrowUpRight,
@@ -81,6 +93,7 @@ export function WorkspaceHome({
   onOpenSession: (session: RecentRun) => void;
   onNewProject: () => void;
 }) {
+  const { uiTheme } = useTheme();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<SessionFilter>("all");
   const recent = useQuery({
@@ -131,6 +144,36 @@ export function WorkspaceHome({
   }, [filter, query, sessions]);
 
   const liveTotal = Math.max(activeRunsCount, runningSessions.length);
+
+  if (uiTheme !== "studio") {
+    const themeProps: ThemeHomeViewProps = {
+      greeting: editorialGreeting(),
+      projects,
+      projectsPending,
+      sessions,
+      runningSessions,
+      sessionsPending: recent.isPending,
+      host,
+      desktopStatus: desktopStatus.data,
+      activeRunsCount: liveTotal,
+      providersCount,
+      onOpenPalette,
+      onOpenRunningCenter,
+      onOpenProviders,
+      onOpenDesktop,
+      onOpenSettings,
+      onOpenProject,
+      onOpenSession,
+      onNewProject
+    };
+    const ThemedHome =
+      uiTheme === "aurora" ? AuroraHome : uiTheme === "cyber" ? CyberHudHome : ZenPaperHome;
+    return (
+      <Suspense fallback={<div className="flex min-h-0 flex-1" />}>
+        <ThemedHome {...themeProps} />
+      </Suspense>
+    );
+  }
 
   return (
     <section

@@ -17,6 +17,7 @@ import {
   Monitor,
   Moon,
   MoreHorizontal,
+  Palette,
   PanelRight,
   Pencil,
   Pin,
@@ -40,6 +41,7 @@ import { Input } from "@/components/ui/input";
 import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
+import { getUiThemeMeta, UI_THEMES } from "@/themes/registry";
 import { HostResourceStatus } from "./HostResourceStatus";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { TerminalProcessesButton } from "./TerminalProcessesDialog";
@@ -154,7 +156,7 @@ export function WorkspaceHeader({
   onOpenMobileWorkbench?: (() => void) | undefined;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme, uiTheme, setUiTheme } = useTheme();
   const currentViewLabel =
     workspaceView === "terminal-chat"
       ? "终端"
@@ -498,6 +500,16 @@ export function WorkspaceHeader({
               >
                 {resolvedTheme === "dark" ? <Sun /> : <Moon />}
                 {resolvedTheme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="sm:hidden"
+                onSelect={() => {
+                  const idx = UI_THEMES.findIndex((t) => t.id === uiTheme);
+                  const next = UI_THEMES[(idx + 1) % UI_THEMES.length]!;
+                  setUiTheme(next.id);
+                }}
+              >
+                <Palette /> 切换界面风格（{getUiThemeMeta(uiTheme).name}）
               </DropdownMenuItem>
               <DropdownMenuSeparator className="sm:hidden" />
               <DropdownMenuItem onSelect={() => beginRenameSession(activeSession)}>

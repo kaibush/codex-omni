@@ -56,6 +56,8 @@ import type {
   RuntimeInfo
 } from "@/types";
 import { DESKTOP_RESOLUTION_OPTIONS } from "./desktop-panel";
+import { ThemeGallery } from "@/themes/ThemeGallery";
+import { getUiThemeMeta } from "@/themes/registry";
 import { ApprovalAuditDialog } from "./ApprovalAuditDialog";
 import { RecentSessionsOverlay, RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { ProjectKnowledgeDialog } from "./ProjectKnowledgeDialog";
@@ -105,7 +107,7 @@ export function SystemSettingsPage() {
   const navigate = useNavigate();
   useDocumentTitle(joinDocumentTitle([active.title]));
   const queryClient = useQueryClient();
-  const { theme } = useTheme();
+  const { theme, uiTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
   const [runtimeClient, setRuntimeClient] = useState<ClientType>("codex");
@@ -638,7 +640,14 @@ export function SystemSettingsPage() {
               ) : null}
 
               {active.id === "appearance" ? (
-                <SettingsCard title="界面与对话" description="只影响当前浏览器中的工作台显示。">
+                <>
+                  <SettingsCard
+                    title="主题风格与布局"
+                    description="自由切换不同的界面风格、布局结构与交互动效；所有后端与会话功能完全保持一致。"
+                  >
+                    <ThemeGallery />
+                  </SettingsCard>
+                  <SettingsCard title="界面与对话" description="只影响当前浏览器中的工作台显示。">
                   <SettingsFormGrid>
                     <SettingsSelect
                       label="工作区字号"
@@ -659,8 +668,8 @@ export function SystemSettingsPage() {
                       ]}
                     />
                     <SettingsInfoRow
-                      label="主题"
-                      value={theme === "system" ? "跟随系统" : theme === "dark" ? "深色" : "浅色"}
+                      label="当前主题"
+                      value={`${getUiThemeMeta(uiTheme).name} · ${theme === "system" ? "跟随系统" : theme === "dark" ? "深色" : "浅色"}`}
                     />
                     <SettingsSelect
                       label="时间线"
@@ -711,6 +720,7 @@ export function SystemSettingsPage() {
                     />
                   </SettingsFormGrid>
                 </SettingsCard>
+                </>
               ) : null}
 
               {active.id === "updates" ? <SettingsUpdatesSection /> : null}

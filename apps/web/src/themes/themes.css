@@ -1,0 +1,469 @@
+/* ==========================================================================
+   Codex Omni — Multi-Theme Shell & Visual Effects Engine
+   Each theme transforms color tokens, geometry, typography, layout structure,
+   surface materials, and GPU ambient micro-effects while preserving 100% of
+   backend & interactive functionality.
+   ========================================================================== */
+
+/* Circular View Transition reveal when switching themes / color mode */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* ==========================================================================
+   1. SPATIAL GLASS (data-ui-theme="aurora")
+   Floating translucent frosted glass islands over drifting mesh aurora orbs
+   ========================================================================== */
+html[data-ui-theme="aurora"] {
+  --radius: 1.05rem;
+  --background: oklch(0.955 0.018 250);
+  --foreground: oklch(0.16 0.025 258);
+  --card: oklch(0.99 0.008 245 / 76%);
+  --card-foreground: oklch(0.16 0.025 258);
+  --popover: oklch(0.99 0.008 245 / 92%);
+  --popover-foreground: oklch(0.16 0.025 258);
+  --primary: oklch(0.52 0.19 245);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.02 250 / 72%);
+  --secondary-foreground: oklch(0.22 0.03 255);
+  --muted: oklch(0.93 0.02 250 / 68%);
+  --muted-foreground: oklch(0.45 0.028 255);
+  --accent: oklch(0.92 0.035 235 / 78%);
+  --accent-foreground: oklch(0.16 0.03 255);
+  --border: oklch(0.74 0.035 250 / 32%);
+  --input: oklch(0.74 0.035 250 / 38%);
+  --ring: oklch(0.58 0.18 240);
+  --sidebar: oklch(0.985 0.01 250 / 64%);
+  --sidebar-border: oklch(0.75 0.04 250 / 28%);
+  --studio-canvas: transparent;
+  --studio-surface: oklch(0.99 0.008 250 / 62%);
+  --studio-user-bg: oklch(0.99 0.015 240 / 78%);
+  --studio-user-border: oklch(0.65 0.14 240 / 26%);
+  --live-accent: #0284c7;
+  --live-accent-soft: rgba(2, 132, 199, 0.11);
+  --live-accent-border: rgba(2, 132, 199, 0.28);
+}
+
+html.dark[data-ui-theme="aurora"] {
+  --background: oklch(0.14 0.028 262);
+  --foreground: oklch(0.96 0.01 240);
+  --card: oklch(0.2 0.03 260 / 62%);
+  --card-foreground: oklch(0.96 0.01 240);
+  --popover: oklch(0.19 0.03 260 / 90%);
+  --popover-foreground: oklch(0.96 0.01 240);
+  --primary: oklch(0.74 0.16 225);
+  --primary-foreground: oklch(0.12 0.025 260);
+  --secondary: oklch(0.24 0.032 258 / 68%);
+  --secondary-foreground: oklch(0.93 0.015 240);
+  --muted: oklch(0.23 0.03 258 / 62%);
+  --muted-foreground: oklch(0.72 0.025 248);
+  --accent: oklch(0.28 0.05 245 / 68%);
+  --accent-foreground: oklch(0.98 0.008 235);
+  --border: oklch(0.86 0.04 240 / 16%);
+  --input: oklch(0.86 0.04 240 / 20%);
+  --ring: oklch(0.74 0.16 225);
+  --sidebar: oklch(0.18 0.03 260 / 56%);
+  --sidebar-border: oklch(0.88 0.04 240 / 15%);
+  --studio-canvas: transparent;
+  --studio-surface: oklch(0.18 0.03 260 / 52%);
+  --studio-user-bg: oklch(0.26 0.055 245 / 62%);
+  --studio-user-border: oklch(0.76 0.14 225 / 30%);
+  --live-accent: #38bdf8;
+  --live-accent-soft: rgba(56, 189, 248, 0.14);
+  --live-accent-border: rgba(56, 189, 248, 0.34);
+}
+
+html[data-ui-theme="aurora"] .workspace-shell,
+html[data-ui-theme="cyber"] .workspace-shell,
+html[data-ui-theme="zen"] .workspace-shell {
+  position: relative;
+}
+
+html[data-ui-theme="aurora"] .workspace-main,
+html[data-ui-theme="cyber"] .workspace-main,
+html[data-ui-theme="zen"] .workspace-main {
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 640px) {
+  html[data-ui-theme="aurora"] .workspace-sidebar,
+  html[data-ui-theme="cyber"] .workspace-sidebar,
+  html[data-ui-theme="zen"] .workspace-sidebar {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+html[data-ui-theme="aurora"] .workspace-shell {
+  background: transparent !important;
+}
+
+@media (min-width: 640px) {
+  html[data-ui-theme="aurora"] .workspace-shell {
+    padding: 0.6rem;
+    gap: 0.6rem;
+  }
+
+  html[data-ui-theme="aurora"] .workspace-sidebar {
+    border-radius: 1.25rem;
+    border: 1px solid var(--border);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
+      0 18px 44px -24px rgba(15, 23, 42, 0.32);
+  }
+
+  html[data-ui-theme="aurora"] .workspace-main {
+    border-radius: 1.25rem;
+    border: 1px solid var(--border);
+    background: var(--studio-surface);
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
+      0 22px 54px -26px rgba(15, 23, 42, 0.36);
+  }
+}
+
+html[data-ui-theme="aurora"] .workspace-header {
+  background: color-mix(in oklab, var(--card) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+
+html[data-ui-theme="aurora"] .composer-shell {
+  background: color-mix(in oklab, var(--card) 84%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid color-mix(in oklab, var(--live-accent) 24%, var(--border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 42%, transparent),
+    0 18px 44px -18px rgba(14, 165, 233, 0.24);
+  transition: box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 260ms ease, transform 260ms ease;
+}
+
+html[data-ui-theme="aurora"] .composer-shell:focus-within {
+  border-color: color-mix(in oklab, var(--live-accent) 62%, var(--border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 50%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--live-accent) 16%, transparent),
+    0 22px 52px -18px rgba(56, 189, 248, 0.38);
+}
+
+html[data-ui-theme="aurora"] .event-card-user {
+  backdrop-filter: blur(16px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 36%, transparent),
+    0 10px 28px -18px rgba(14, 165, 233, 0.32);
+}
+
+/* ==========================================================================
+   2. TACTICAL HUD (data-ui-theme="cyber")
+   Precision engineering cockpit: crisp 1px frames, micro-corners, laser rail,
+   tactical monospace accents, subtle animated scanlines
+   ========================================================================== */
+html[data-ui-theme="cyber"] {
+  --radius: 0.375rem;
+  --background: oklch(0.955 0.012 205);
+  --foreground: oklch(0.17 0.025 215);
+  --card: oklch(0.985 0.008 205);
+  --card-foreground: oklch(0.17 0.025 215);
+  --popover: oklch(0.99 0.006 205);
+  --popover-foreground: oklch(0.17 0.025 215);
+  --primary: oklch(0.5 0.14 175);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.925 0.016 200);
+  --secondary-foreground: oklch(0.2 0.03 210);
+  --muted: oklch(0.925 0.016 200);
+  --muted-foreground: oklch(0.45 0.025 210);
+  --accent: oklch(0.91 0.03 185);
+  --accent-foreground: oklch(0.15 0.03 200);
+  --border: oklch(0.55 0.07 195 / 24%);
+  --input: oklch(0.55 0.07 195 / 32%);
+  --ring: oklch(0.55 0.15 175);
+  --sidebar: oklch(0.935 0.014 205);
+  --sidebar-border: oklch(0.55 0.07 195 / 24%);
+  --studio-canvas: oklch(0.94 0.014 205);
+  --studio-surface: oklch(0.97 0.008 205);
+  --studio-user-bg: oklch(0.93 0.025 188);
+  --studio-user-border: oklch(0.54 0.13 176 / 38%);
+  --live-accent: #0d9488;
+  --live-accent-soft: rgba(13, 148, 136, 0.1);
+  --live-accent-border: rgba(13, 148, 136, 0.34);
+}
+
+html.dark[data-ui-theme="cyber"] {
+  --background: oklch(0.115 0.018 220);
+  --foreground: oklch(0.94 0.018 180);
+  --card: oklch(0.148 0.022 218);
+  --card-foreground: oklch(0.94 0.018 180);
+  --popover: oklch(0.16 0.024 218);
+  --popover-foreground: oklch(0.94 0.018 180);
+  --primary: oklch(0.74 0.17 165);
+  --primary-foreground: oklch(0.1 0.02 215);
+  --secondary: oklch(0.19 0.025 215);
+  --secondary-foreground: oklch(0.92 0.02 180);
+  --muted: oklch(0.18 0.022 218);
+  --muted-foreground: oklch(0.68 0.03 195);
+  --accent: oklch(0.22 0.045 182);
+  --accent-foreground: oklch(0.96 0.02 175);
+  --border: oklch(0.72 0.15 170 / 20%);
+  --input: oklch(0.72 0.15 170 / 28%);
+  --ring: oklch(0.74 0.17 165);
+  --sidebar: oklch(0.1 0.018 222);
+  --sidebar-border: oklch(0.72 0.15 170 / 18%);
+  --studio-canvas: oklch(0.095 0.016 222);
+  --studio-surface: oklch(0.12 0.018 220 / 88%);
+  --studio-user-bg: oklch(0.175 0.032 192 / 86%);
+  --studio-user-border: oklch(0.72 0.16 168 / 38%);
+  --live-accent: #10b981;
+  --live-accent-soft: rgba(16, 185, 129, 0.14);
+  --live-accent-border: rgba(16, 185, 129, 0.38);
+}
+
+html[data-ui-theme="cyber"] .workspace-shell {
+  position: relative;
+}
+
+html[data-ui-theme="cyber"] .workspace-header {
+  border-bottom: 1px solid var(--live-accent-border);
+  box-shadow: 0 1px 0 0 color-mix(in oklab, var(--live-accent) 18%, transparent);
+}
+
+html[data-ui-theme="cyber"] .workspace-sidebar {
+  border-right: 1px solid var(--live-accent-border);
+}
+
+html[data-ui-theme="cyber"] .composer-shell {
+  position: relative;
+  border-radius: 0.45rem !important;
+  border: 1px solid var(--live-accent-border);
+  background: color-mix(in oklab, var(--card) 94%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--live-accent) 10%, transparent);
+}
+
+html[data-ui-theme="cyber"] .composer-shell:focus-within {
+  border-color: var(--live-accent);
+  box-shadow:
+    0 0 0 1px var(--live-accent),
+    0 0 24px -6px color-mix(in oklab, var(--live-accent) 45%, transparent);
+}
+
+html[data-ui-theme="cyber"] .event-card-user {
+  border-radius: 0.4rem !important;
+  border-left: 3px solid var(--live-accent) !important;
+  box-shadow: 0 0 18px -12px color-mix(in oklab, var(--live-accent) 45%, transparent);
+}
+
+html[data-ui-theme="cyber"] .markdown-code-block {
+  border-radius: 0.4rem !important;
+  border-color: var(--live-accent-border);
+}
+
+/* ==========================================================================
+   3. ZEN PAPER (data-ui-theme="zen")
+   Warm archival linen paper & roasted espresso ink, classic editorial serif
+   display headings, wide-breathing book measure, bookmark-style user quotes
+   ========================================================================== */
+html[data-ui-theme="zen"] {
+  --radius: 0.75rem;
+  --font-display: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+  --background: oklch(0.962 0.014 82);
+  --foreground: oklch(0.21 0.02 58);
+  --card: oklch(0.982 0.011 82);
+  --card-foreground: oklch(0.21 0.02 58);
+  --popover: oklch(0.986 0.01 82);
+  --popover-foreground: oklch(0.21 0.02 58);
+  --primary: oklch(0.52 0.13 52);
+  --primary-foreground: oklch(0.985 0.008 82);
+  --secondary: oklch(0.935 0.018 80);
+  --secondary-foreground: oklch(0.26 0.024 58);
+  --muted: oklch(0.935 0.018 80);
+  --muted-foreground: oklch(0.49 0.022 62);
+  --accent: oklch(0.92 0.026 76);
+  --accent-foreground: oklch(0.2 0.022 55);
+  --border: oklch(0.55 0.032 68 / 20%);
+  --input: oklch(0.55 0.032 68 / 25%);
+  --ring: oklch(0.55 0.12 52);
+  --sidebar: oklch(0.946 0.016 80);
+  --sidebar-border: oklch(0.55 0.032 68 / 17%);
+  --studio-canvas: oklch(0.954 0.015 82);
+  --studio-surface: oklch(0.968 0.013 82);
+  --studio-user-bg: oklch(0.942 0.02 76);
+  --studio-user-border: oklch(0.58 0.11 52 / 24%);
+  --live-accent: #b45309;
+  --live-accent-soft: rgba(180, 83, 9, 0.09);
+  --live-accent-border: rgba(180, 83, 9, 0.25);
+}
+
+html.dark[data-ui-theme="zen"] {
+  --background: oklch(0.145 0.012 58);
+  --foreground: oklch(0.92 0.018 78);
+  --card: oklch(0.178 0.014 58);
+  --card-foreground: oklch(0.92 0.018 78);
+  --popover: oklch(0.195 0.015 58);
+  --popover-foreground: oklch(0.92 0.018 78);
+  --primary: oklch(0.74 0.12 62);
+  --primary-foreground: oklch(0.14 0.012 58);
+  --secondary: oklch(0.22 0.016 58);
+  --secondary-foreground: oklch(0.9 0.018 76);
+  --muted: oklch(0.21 0.016 58);
+  --muted-foreground: oklch(0.68 0.022 72);
+  --accent: oklch(0.24 0.024 60);
+  --accent-foreground: oklch(0.95 0.016 78);
+  --border: oklch(0.84 0.03 72 / 14%);
+  --input: oklch(0.84 0.03 72 / 18%);
+  --ring: oklch(0.74 0.12 62);
+  --sidebar: oklch(0.125 0.012 58);
+  --sidebar-border: oklch(0.84 0.03 72 / 12%);
+  --studio-canvas: oklch(0.13 0.012 58);
+  --studio-surface: oklch(0.148 0.012 58);
+  --studio-user-bg: oklch(0.195 0.018 60);
+  --studio-user-border: oklch(0.74 0.12 62 / 26%);
+  --live-accent: #e09145;
+  --live-accent-soft: rgba(224, 145, 69, 0.12);
+  --live-accent-border: rgba(224, 145, 69, 0.32);
+}
+
+html[data-ui-theme="zen"] .studio-display,
+html[data-ui-theme="zen"] .event-card-assistant .markdown h1,
+html[data-ui-theme="zen"] .event-card-assistant .markdown h2,
+html[data-ui-theme="zen"] .event-card-assistant .markdown h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+html[data-ui-theme="zen"] .chat-content-width {
+  max-width: 44rem;
+}
+
+html[data-ui-theme="zen"] .event-card-user {
+  border-radius: 0.35rem 0.9rem 0.9rem 0.35rem !important;
+  border: none !important;
+  border-left: 3px solid var(--live-accent) !important;
+  background: color-mix(in oklab, var(--live-accent) 7%, var(--card)) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-theme="zen"] .composer-shell {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 34px -22px rgba(68, 42, 18, 0.25);
+}
+
+html[data-ui-theme="zen"] .composer-shell:focus-within {
+  border-color: color-mix(in oklab, var(--live-accent) 55%, var(--border));
+  box-shadow:
+    0 0 0 3px color-mix(in oklab, var(--live-accent) 12%, transparent),
+    0 16px 36px -22px rgba(180, 83, 9, 0.28);
+}
+
+/* ==========================================================================
+   GPU Ambient Layer Animations (Aurora Orbs, Cyber Scanline, Zen Paper Glow)
+   ========================================================================== */
+@keyframes omni-aurora-float-a {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 6%, 0) scale(1.1);
+  }
+}
+
+@keyframes omni-aurora-float-b {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-6%, -5%, 0) scale(0.95);
+  }
+}
+
+@keyframes omni-cyber-sweep {
+  0% {
+    transform: translate3d(0, -120%, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  85% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(0, 120vh, 0);
+    opacity: 0;
+  }
+}
+
+.omni-aurora-orb-a {
+  animation: omni-aurora-float-a 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.omni-aurora-orb-b {
+  animation: omni-aurora-float-b 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.omni-cyber-sweep {
+  animation: omni-cyber-sweep 9s linear infinite;
+  will-change: transform;
+}
+
+/* Tactical HUD Corner Brackets utility */
+.hud-bracket-card {
+  position: relative;
+}
+
+.hud-bracket-card::before,
+.hud-bracket-card::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  width: 10px;
+  height: 10px;
+  border-color: color-mix(in oklab, var(--live-accent) 65%, transparent);
+  transition: width 200ms ease, height 200ms ease, border-color 200ms ease;
+}
+
+.hud-bracket-card::before {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+}
+
+.hud-bracket-card::after {
+  right: -1px;
+  bottom: -1px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+}
+
+.hud-bracket-card:hover::before,
+.hud-bracket-card:hover::after {
+  width: 16px;
+  height: 16px;
+  border-color: var(--live-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omni-aurora-orb-a,
+  .omni-aurora-orb-b,
+  .omni-cyber-sweep {
+    animation: none !important;
+  }
+}

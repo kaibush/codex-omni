@@ -1,8 +1,16 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getCookie, removeCookie, setCookie } from "@/lib/cookies";
+import {
+  DEFAULT_UI_THEME,
+  isValidUiTheme,
+  runThemeTransition,
+  UI_THEME_COOKIE_NAME,
+  type ThemeTransitionOrigin,
+  type UiThemeId
+} from "@/themes/registry";
 
-type Theme = "dark" | "light" | "system";
-type ResolvedTheme = Exclude<Theme, "system">;
+export type Theme = "dark" | "light" | "system";
+export type ResolvedTheme = Exclude<Theme, "system">;
 
 const DEFAULT_THEME: Theme = "system";
 const THEME_COOKIE_NAME = "vite-ui-theme";
@@ -11,15 +19,19 @@ const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 type ThemeProviderProps = {
   children: React.ReactNode;
   defaultTheme?: Theme;
+  defaultUiTheme?: UiThemeId;
   storageKey?: string;
+  uiStorageKey?: string;
 };
 
 type ThemeProviderState = {
   defaultTheme: Theme;
   resolvedTheme: ResolvedTheme;
   theme: Theme;
-  setTheme: (theme: Theme) => void;
+  setTheme: (theme: Theme, origin?: ThemeTransitionOrigin) => void;
   resetTheme: () => void;
+  uiTheme: UiThemeId;
+  setUiTheme: (uiTheme: UiThemeId, origin?: ThemeTransitionOrigin) => void;
 };
 
 const initialState: ThemeProviderState = {
@@ -27,51 +39,107 @@ const initialState: ThemeProviderState = {
   resolvedTheme: "light",
   theme: DEFAULT_THEME,
   setTheme: () => null,
-  resetTheme: () => null
+  resetTheme: () => null,
+  uiTheme: DEFAULT_UI_THEME,
+  setUiTheme: () => null
 };
 
 const ThemeContext = createContext<ThemeProviderState>(initialState);
 
+function resolveThemeColorMeta(uiTheme: UiThemeId, resolved: ResolvedTheme): string {
+  if (uiTheme === "cyber") return resolved === "dark" ? "#070b0f" : "#eef4f7";
+  if (uiTheme === "aurora") return resolved === "dark" ? "#0b1120" : "#eef4ff";
+  if (uiTheme === "zen") return resolved === "dark" ? "#151210" : "#f7f3eb";
+  return resolved === "dark" ? "#161618" : "#ffffff";
+}
+
+function readStoredUiTheme(key: string, fallback: UiThemeId): UiThemeId {
+  const fromCookie = getCookie(key);
+  if (isValidUiTheme(fromCookie)) return fromCookie;
+  try {
+    const fromLocal = window.localStorage.getItem(key);
+    if (isValidUiTheme(fromLocal)) return fromLocal;
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = DEFAULT_THEME,
-  storageKey = THEME_COOKIE_NAME
+  defaultUiTheme = DEFAULT_UI_THEME,
+  storageKey = THEME_COOKIE_NAME,
+  uiStorageKey = UI_THEME_COOKIE_NAME
 }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<Theme>(
     () => (getCookie(storageKey) as Theme | undefined) || defaultTheme
   );
+  const [uiTheme, setUiThemeState] = useState<UiThemeId>(() =>
+    readStoredUiTheme(uiStorageKey, defaultUiTheme)
+  );
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => setSystemDark(mediaQuery.matches);
+    mediaQuery.addEventListener("change", handleChange);
+    return () => mediaQuery.removeEventListener("change", handleChange);
+  }, []);
 
   const resolvedTheme = useMemo((): ResolvedTheme => {
-    if (theme === "system") {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    }
+    if (theme === "system") return systemDark ? "dark" : "light";
     return theme;
-  }, [theme]);
+  }, [systemDark, theme]);
 
   useEffect(() => {
     const root = window.document.documentElement;
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const applyTheme = (current: ResolvedTheme) => {
-      root.classList.remove("light", "dark");
-      root.classList.add(current);
-    };
-    const handleChange = () => {
-      if (theme === "system") applyTheme(mediaQuery.matches ? "dark" : "light");
-    };
-    applyTheme(resolvedTheme);
-    mediaQuery.addEventListener("change", handleChange);
-    return () => mediaQuery.removeEventListener("change", handleChange);
-  }, [theme, resolvedTheme]);
+    root.classList.remove("light", "dark");
+    root.classList.add(resolvedTheme);
+    root.dataset.uiTheme = uiTheme;
+    const metaThemeColor = document.querySelector("meta[name='theme-color']");
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute("content", resolveThemeColorMeta(uiTheme, resolvedTheme));
+    }
+  }, [resolvedTheme, uiTheme]);
 
-  const setTheme = (next: Theme) => {
-    setCookie(storageKey, next, THEME_COOKIE_MAX_AGE);
-    setThemeState(next);
-  };
+  const setTheme = useCallback(
+    (next: Theme, origin?: ThemeTransitionOrigin) => {
+      setCookie(storageKey, next, THEME_COOKIE_MAX_AGE);
+      runThemeTransition(() => setThemeState(next), origin);
+    },
+    [storageKey]
+  );
 
-  const resetTheme = () => {
+  const setUiTheme = useCallback(
+    (next: UiThemeId, origin?: ThemeTransitionOrigin) => {
+      setCookie(uiStorageKey, next, THEME_COOKIE_MAX_AGE);
+      try {
+        window.localStorage.setItem(uiStorageKey, next);
+      } catch {
+        // ignore storage errors
+      }
+      runThemeTransition(() => setUiThemeState(next), origin);
+    },
+    [uiStorageKey]
+  );
+
+  const resetTheme = useCallback(() => {
     removeCookie(storageKey);
+    removeCookie(uiStorageKey);
+    try {
+      window.localStorage.removeItem(uiStorageKey);
+    } catch {
+      // ignore
+    }
     setThemeState(DEFAULT_THEME);
-  };
+    setUiThemeState(DEFAULT_UI_THEME);
+  }, [storageKey, uiStorageKey]);
 
   return (
     <ThemeContext
@@ -80,7 +148,9 @@ export function ThemeProvider({
         resolvedTheme,
         resetTheme,
         theme,
-        setTheme
+        setTheme,
+        uiTheme,
+        setUiTheme
       }}
     >
       {children}
