@@ -15,10 +15,10 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { ThemeGallery } from "@/themes/ThemeGallery";
-import { getUiThemeMeta, UI_THEMES } from "@/themes/registry";
+import { getUiThemeMeta } from "@/themes/registry";
 
 export function ThemeSwitch() {
-  const { resolvedTheme, uiTheme } = useTheme();
+  const { resolvedTheme, uiTheme, allUiThemes } = useTheme();
   const [open, setOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const currentMeta = getUiThemeMeta(uiTheme);
@@ -72,10 +72,10 @@ export function ThemeSwitch() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <Palette className="size-4" style={{ color: "var(--live-accent)" }} />
-              <span>Codex Omni 主题工坊（{UI_THEMES.length} 套全栈视觉与布局皮肤）</span>
+              <span>Codex Omni 主题工坊（{allUiThemes.length} 套主题 · 支持第三方插件）</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              支持 4 种结构布局（经典左栏 / 零侧栏底部 Dock / 顶部工程栏 / 右栏镜像反转）与 9 种定制首页，切换后实时生效并自动持久化。
+              支持 6 种结构布局（左栏 / 零侧栏 Dock / 顶栏 / 右栏镜像 / 无框聚焦 / 指令双栏）、12 种定制首页、6 种对话形态与 17 种 60fps 实时画布，支持导出与导入第三方 JSON 插件。
             </DialogDescription>
           </DialogHeader>
           <ThemeGallery />

@@ -64,6 +64,7 @@ import { useTheme } from "@/context/theme-provider";
 import { getUiThemeMeta } from "@/themes/registry";
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
+import { CommandStatusBar } from "@/themes/CommandStatusBar";
 import { api, apiText, apiUpload, wsUrl } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useDocumentTitle, workspaceDocumentTitle } from "@/lib/document-title";
@@ -250,7 +251,11 @@ export function Workspace() {
   const { resolvedTheme, setTheme, uiTheme } = useTheme();
   const activeLayoutMode = getUiThemeMeta(uiTheme).layoutMode;
   const drawerMode: "left" | "right" | false =
-    activeLayoutMode === "dock" ? "left" : activeLayoutMode === "topbar" ? "right" : false;
+    activeLayoutMode === "dock" || activeLayoutMode === "zen-focus"
+      ? "left"
+      : activeLayoutMode === "topbar"
+        ? "right"
+        : false;
   const prevLayoutModeRef = useRef(activeLayoutMode);
   const params = useParams<{ projectId?: string; sessionId?: string; section?: string }>();
   const projectId = params.projectId ?? "";
@@ -3259,8 +3264,11 @@ export function Workspace() {
   useEffect(() => {
     const prev = prevLayoutModeRef.current;
     prevLayoutModeRef.current = activeLayoutMode;
-    const isOverlayNow = activeLayoutMode === "dock" || activeLayoutMode === "topbar";
-    const wasOverlay = prev === "dock" || prev === "topbar";
+    const isOverlayNow =
+      activeLayoutMode === "dock" ||
+      activeLayoutMode === "topbar" ||
+      activeLayoutMode === "zen-focus";
+    const wasOverlay = prev === "dock" || prev === "topbar" || prev === "zen-focus";
     if (isOverlayNow) {
       setSidebar(false);
     } else if (wasOverlay && !isMobile) {
@@ -3898,6 +3906,18 @@ export function Workspace() {
             )}
           </>
         )}
+        {activeLayoutMode === "command-split" ? (
+          <CommandStatusBar
+            host={runtime.data?.host}
+            activeRunsCount={activeRuns.data?.length ?? 0}
+            projectName={activeProject?.name}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenRunningCenter={() => setRunningCenterOpen(true)}
+            onOpenDesktop={() => navigate(desktopPath())}
+            onNewProject={() => setNewProject(true)}
+            onOpenSettings={() => navigate(settingsPath())}
+          />
+        ) : null}
       </main>
       {activeLayoutMode === "dock" ? (
         <FloatingOsDock

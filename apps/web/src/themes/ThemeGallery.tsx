@@ -4,19 +4,22 @@ import {
   Maximize2,
   Monitor,
   Moon,
+  Puzzle,
   Search,
   Shuffle,
   Sparkles,
   Sun,
+  Trash2,
   X
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
+import { removeCustomThemePlugin } from "@/themes/plugin-sdk";
+import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
 import {
   extractClickOrigin,
   pickRandomUiTheme,
   UI_THEME_CATEGORIES,
-  UI_THEMES,
   type UiThemeCategory,
   type UiThemeId,
   type UiThemeMeta
@@ -25,8 +28,88 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
+  // Interactive Terminal OS / Matrix / Arcade wireframe
+  if (homeStyle === "terminal-os") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-md border p-1.5"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <div className="flex items-center justify-between">
+          <span className="h-1.5 w-12 rounded-[1px]" style={{ background: preview.accent }} />
+          <span className="h-1.5 w-4 rounded-[1px]" style={{ background: preview.accentSoft }} />
+        </div>
+        <div className="space-y-1">
+          <span className="block h-1 w-4/5 rounded-[1px]" style={{ background: preview.accent, opacity: 0.78 }} />
+          <span className="block h-1 w-3/5 rounded-[1px]" style={{ background: preview.text, opacity: 0.4 }} />
+        </div>
+        {/* Bottom IDE Command Status Bar */}
+        <div
+          className="flex h-2.5 w-full items-center justify-between rounded-[2px] border px-1"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        >
+          <span className="h-1 w-5 rounded-[1px]" style={{ background: preview.accent }} />
+          <span className="h-1 w-6 rounded-[1px]" style={{ background: preview.text, opacity: 0.45 }} />
+        </div>
+      </div>
+    );
+  }
+
+  // Spatial Computing Window Canvas wireframe (VisionOS / Nordic Frost / Rainy Lo-Fi)
+  if (homeStyle === "canvas-spatial") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col items-center justify-between overflow-hidden rounded-xl border p-1.5"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <span
+          className="h-2.5 w-4/5 rounded-full border"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        />
+        <div className="grid w-full flex-1 grid-cols-5 gap-1 pt-1">
+          <div
+            className="col-span-3 rounded-lg border p-1"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          >
+            <span className="block h-1 w-6 rounded-full" style={{ background: preview.accent }} />
+          </div>
+          <div
+            className="col-span-2 rounded-lg border p-1"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          >
+            <span className="block size-2 rounded-full" style={{ background: preview.accent }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Editorial Luxury Gallery Magazine wireframe (Vogue / Ink Wash / Dune)
+  if (homeStyle === "gallery-magazine") {
+    return (
+      <div
+        className="flex h-16 w-full flex-col justify-between overflow-hidden rounded-sm border p-1.5"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <div className="border-y py-1" style={{ borderColor: preview.border }}>
+          <span className="block h-2 w-3/4" style={{ background: preview.text, opacity: 0.82 }} />
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          <span
+            className="col-span-2 h-6 border p-1"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          />
+          <span
+            className="h-6 border"
+            style={{ background: preview.accentSoft, borderColor: preview.accent }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Neo-Brutalist & Swiss Print poster wireframes
-  if (id === "brutalist" || id === "swiss-print") {
+  if (id === "brutalist" || id === "swiss-print" || homeStyle === "brutalist") {
     const isBrutal = id === "brutalist";
     return (
       <div
@@ -71,13 +154,12 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   }
 
   // Synthwave 84 Vaporwave horizon wireframe
-  if (id === "vaporwave") {
+  if (id === "vaporwave" || meta.scene === "vaporwave") {
     return (
       <div
         className="relative flex h-16 w-full flex-col items-center justify-between overflow-hidden rounded-lg border p-1.5"
         style={{ background: preview.canvas, borderColor: preview.border }}
       >
-        {/* Horizon Sun */}
         <span
           className="pointer-events-none absolute top-2 size-7 rounded-full"
           style={{
@@ -85,7 +167,6 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
             opacity: 0.85
           }}
         />
-        {/* Retro Grid Floor */}
         <div
           className="pointer-events-none absolute inset-x-0 bottom-0 h-7"
           style={{
@@ -95,7 +176,6 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
           }}
         />
         <span className="relative z-[1] h-1.5 w-10 rounded-full bg-white/85" />
-        {/* Bottom Floating Dock */}
         <div
           className="relative z-[1] flex h-3.5 items-center gap-1 rounded-full border px-2"
           style={{ background: preview.surface, borderColor: preview.border }}
@@ -166,7 +246,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
     );
   }
 
-  // Midnight Cosmos & Abyssal Ocean orbital wireframe
+  // Cosmos / Ocean / Hyperdrive orbital wireframe
   if (homeStyle === "cosmos") {
     const isRightRail = layoutMode === "right-rail";
     return (
@@ -184,7 +264,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
             <circle cx="30" cy="30" r="13" fill="none" stroke={preview.accent} strokeWidth="0.9" opacity="0.65" />
             <circle cx="30" cy="8" r="2.2" fill={preview.accent} />
           </svg>
-          <span className="self-start h-1.5 w-10 rounded-full bg-white/80" />
+          <span className="h-1.5 w-10 self-start rounded-full bg-white/80" />
           {!isRightRail ? (
             <div
               className="flex h-3 items-center gap-1 rounded-full border px-2"
@@ -222,10 +302,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
         style={{ background: preview.canvas, borderColor: preview.border }}
       >
         <div className="flex flex-col items-center gap-0.5 pt-0.5">
-          <span
-            className="h-2 w-10 rounded-full"
-            style={{ background: preview.text, opacity: 0.75 }}
-          />
+          <span className="h-2 w-10 rounded-full" style={{ background: preview.text, opacity: 0.75 }} />
           <div className="mt-1 flex gap-1">
             <span className="size-3 rounded-[4px]" style={{ background: preview.accent }} />
             <span className="size-3 rounded-[4px] bg-sky-400/80" />
@@ -259,30 +336,18 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
         >
           <span className="size-2 rounded-sm" style={{ background: preview.accent }} />
           <span className="h-1.5 w-6 rounded-sm" style={{ background: preview.accentSoft }} />
-          <span
-            className="h-1.5 w-5 rounded-sm"
-            style={{ background: preview.text, opacity: 0.25 }}
-          />
-          <span
-            className="ml-auto h-1.5 w-4 rounded-sm"
-            style={{ background: preview.text, opacity: 0.25 }}
-          />
+          <span className="h-1.5 w-5 rounded-sm" style={{ background: preview.text, opacity: 0.25 }} />
+          <span className="ml-auto h-1.5 w-4 rounded-sm" style={{ background: preview.text, opacity: 0.25 }} />
         </div>
         <div className="grid flex-1 grid-cols-3 gap-1 p-1.5">
-          <span
-            className="col-span-2 rounded border"
-            style={{ background: preview.surface, borderColor: preview.border }}
-          />
-          <span
-            className="rounded border"
-            style={{ background: preview.surface, borderColor: preview.border }}
-          />
+          <span className="col-span-2 rounded border" style={{ background: preview.surface, borderColor: preview.border }} />
+          <span className="rounded border" style={{ background: preview.surface, borderColor: preview.border }} />
         </div>
       </div>
     );
   }
 
-  // Right-Rail Cockpit, Obsidian Gold & Solar Flare mirrored layout wireframe
+  // Right-Rail mirrored layout wireframe
   if (layoutMode === "right-rail") {
     return (
       <div
@@ -291,25 +356,13 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
       >
         <div className="flex flex-1 flex-col justify-between p-1.5">
           <div className="flex items-center gap-1.5">
-            <span
-              className="size-4 rounded-full border-2"
-              style={{ borderColor: preview.accent }}
-            />
+            <span className="size-4 rounded-full border-2" style={{ borderColor: preview.accent }} />
             <div className="space-y-1">
-              <span
-                className="block h-1.5 w-12 rounded-full"
-                style={{ background: preview.text, opacity: 0.65 }}
-              />
-              <span
-                className="block h-1 w-8 rounded-full"
-                style={{ background: preview.text, opacity: 0.3 }}
-              />
+              <span className="block h-1.5 w-12 rounded-full" style={{ background: preview.text, opacity: 0.65 }} />
+              <span className="block h-1 w-8 rounded-full" style={{ background: preview.text, opacity: 0.3 }} />
             </div>
           </div>
-          <span
-            className="block h-3 w-full rounded border"
-            style={{ background: preview.surface, borderColor: preview.border }}
-          />
+          <span className="block h-3 w-full rounded border" style={{ background: preview.surface, borderColor: preview.border }} />
         </div>
         <div
           className="flex h-full w-6 shrink-0 flex-col gap-1 border-l p-1"
@@ -323,7 +376,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
     );
   }
 
-  // Spatial Glass & Liquid Prism floating islands wireframe
+  // Spatial Glass / Liquid Prism floating islands wireframe
   if (homeStyle === "aurora") {
     return (
       <div
@@ -348,10 +401,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
           </div>
           <div className="space-y-1">
             <span className="block h-1.5 w-3/4 rounded-full bg-white/35" />
-            <span
-              className="block h-2.5 w-full rounded-md border"
-              style={{ background: preview.accentSoft, borderColor: preview.border }}
-            />
+            <span className="block h-2.5 w-full rounded-md border" style={{ background: preview.accentSoft, borderColor: preview.border }} />
           </div>
         </div>
       </div>
@@ -380,17 +430,11 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
           </div>
         </div>
         <div className="grid grid-cols-2 gap-1">
-          <div
-            className="h-7 rounded-[2px] border p-1"
-            style={{ background: preview.surface, borderColor: preview.border }}
-          >
+          <div className="h-7 rounded-[2px] border p-1" style={{ background: preview.surface, borderColor: preview.border }}>
             <span className="block h-1 w-3/4 rounded-[1px]" style={{ background: preview.accent }} />
             <span className="mt-1 block h-1 w-1/2 rounded-[1px] bg-white/25" />
           </div>
-          <div
-            className="h-7 rounded-[2px] border p-1"
-            style={{ background: preview.surface, borderColor: preview.border }}
-          >
+          <div className="h-7 rounded-[2px] border p-1" style={{ background: preview.surface, borderColor: preview.border }}>
             <span className="block h-1 w-2/3 rounded-[1px] bg-white/40" />
             <span className="mt-1 block h-1 w-1/2 rounded-[1px] bg-white/20" />
           </div>
@@ -399,7 +443,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
     );
   }
 
-  // Zen Paper & Matcha Wabi-Sabi editorial wireframe
+  // Zen Paper / Matcha editorial wireframe
   if (homeStyle === "zen") {
     return (
       <div
@@ -432,18 +476,12 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
         <span className="h-1 w-3/4 rounded-sm bg-black/15" />
         <span className="h-1 w-3/4 rounded-sm bg-black/10" />
       </div>
-      <div
-        className="flex flex-1 flex-col justify-between p-1.5"
-        style={{ background: preview.surface }}
-      >
+      <div className="flex flex-1 flex-col justify-between p-1.5" style={{ background: preview.surface }}>
         <div className="space-y-1">
           <span className="block h-1.5 w-2/3 rounded-full bg-black/75" />
           <span className="block h-1 w-4/5 rounded-full bg-black/20" />
         </div>
-        <span
-          className="block h-2.5 w-full rounded-md border"
-          style={{ background: preview.canvas, borderColor: preview.border }}
-        />
+        <span className="block h-2.5 w-full rounded-md border" style={{ background: preview.canvas, borderColor: preview.border }} />
       </div>
     </div>
   );
@@ -459,21 +497,9 @@ const LAYOUT_BADGE_LABEL: Record<UiThemeMeta["layoutMode"], string> = {
   "left-rail": "左栏",
   dock: "底部 Dock",
   topbar: "顶栏",
-  "right-rail": "右栏反转"
-};
-
-const LIVE_FX_LABEL: Partial<Record<UiThemeId, string>> = {
-  cosmos: "✦ 实时星海流星",
-  vaporwave: "✦ 3D 霓虹网格",
-  sakura: "✦ 实时落樱",
-  cyber: "✦ 数字光雨",
-  "neon-tokyo": "✦ 涩谷霓虹雨",
-  ocean: "✦ 深海光柱",
-  solar: "✦ 熔岩余烬",
-  aurora: "✦ 流动极光",
-  "liquid-prism": "✦ 旋转虹彩光环",
-  dock: "✦ 暮光流丝",
-  "obsidian-gold": "✦ 浮金流光"
+  "right-rail": "右栏反转",
+  "zen-focus": "无框聚焦",
+  "command-split": "指令双栏"
 };
 
 export function ThemeGallery({
@@ -485,20 +511,21 @@ export function ThemeGallery({
   onSelectComplete?: () => void;
   onOpenStudio?: () => void;
 }) {
-  const { theme, setTheme, uiTheme, setUiTheme } = useTheme();
+  const { theme, setTheme, uiTheme, setUiTheme, allUiThemes } = useTheme();
   const [category, setCategory] = useState<UiThemeCategory>("all");
   const [search, setSearch] = useState("");
+  const [showPluginStudio, setShowPluginStudio] = useState(false);
 
   const filteredThemes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return UI_THEMES.filter((meta) => {
+    return allUiThemes.filter((meta) => {
       if (category !== "all" && meta.category !== category) return false;
       if (!q) return true;
-      return `${meta.name} ${meta.enName} ${meta.badge} ${meta.description} ${meta.layoutHint}`
+      return `${meta.name} ${meta.enName} ${meta.badge} ${meta.description} ${meta.layoutHint} ${meta.author ?? ""}`
         .toLowerCase()
         .includes(q);
     });
-  }, [category, search]);
+  }, [allUiThemes, category, search]);
 
   const handleSelectColor = (next: Theme, event: React.MouseEvent<HTMLButtonElement>) => {
     setTheme(next, extractClickOrigin(event));
@@ -516,16 +543,31 @@ export function ThemeGallery({
 
   return (
     <div className={compact ? "space-y-2.5 p-1" : "space-y-4"}>
-      {/* Header: Color Mode Segmented Control + Random Shuffle */}
+      {/* Header: Color Mode Segmented Control + Random Shuffle + Plugin Creator Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Sparkles className="size-3.5 shrink-0" style={{ color: "var(--live-accent)" }} />
           <span className="text-xs font-medium text-muted-foreground">
-            {compact ? `主题 (${UI_THEMES.length})` : `外观与主题工坊 · 共 ${UI_THEMES.length} 套`}
+            {compact ? `主题 (${allUiThemes.length})` : `外观与主题工坊 · 共 ${allUiThemes.length} 套`}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!compact ? (
+            <button
+              type="button"
+              onClick={() => setShowPluginStudio((v) => !v)}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                showPluginStudio
+                  ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                  : "border-border/80 bg-card text-foreground hover:border-[var(--live-accent-border)] hover:bg-accent/55"
+              }`}
+            >
+              <Puzzle className="size-3" />
+              <span>{showPluginStudio ? "收起插件创作" : "创作/导入插件"}</span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={handleShuffle}
@@ -571,6 +613,9 @@ export function ThemeGallery({
         </div>
       </div>
 
+      {/* Third-Party Theme Plugin Creator / Importer Panel */}
+      {!compact && showPluginStudio ? <ThemePluginStudioPanel /> : null}
+
       {/* Category Filter Pills + Full-Mode Search */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div
@@ -579,11 +624,12 @@ export function ThemeGallery({
           className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5"
         >
           {UI_THEME_CATEGORIES.map((cat) => {
-            const active = category === cat.id;
             const count =
               cat.id === "all"
-                ? UI_THEMES.length
-                : UI_THEMES.filter((item) => item.category === cat.id).length;
+                ? allUiThemes.length
+                : allUiThemes.filter((item) => item.category === cat.id).length;
+            if (cat.id === "custom" && count === 0 && compact) return null;
+            const active = category === cat.id;
             return (
               <button
                 key={cat.id}
@@ -630,7 +676,9 @@ export function ThemeGallery({
       {/* Multi-Theme Visual Cards */}
       {filteredThemes.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border/80 py-8 text-center text-xs text-muted-foreground">
-          没有找到匹配的主题风格
+          {category === "custom"
+            ? "还没有安装第三方主题插件，点击右上角「创作/导入插件」即可一键生成模板或导入 JSON"
+            : "没有找到匹配的主题风格"}
         </div>
       ) : (
         <div
@@ -643,62 +691,75 @@ export function ThemeGallery({
           {filteredThemes.map((meta) => {
             const active = uiTheme === meta.id;
             return (
-              <button
-                key={meta.id}
-                type="button"
-                aria-pressed={active}
-                data-theme-card={meta.id}
-                onClick={(event) => handleSelectUiTheme(meta.id, event)}
-                className={`group relative flex min-w-0 flex-col gap-2 rounded-xl border p-2 text-left transition-all duration-200 hover:-translate-y-0.5 ${
-                  active
-                    ? "border-[var(--live-accent)] bg-accent/40 ring-1 ring-[var(--live-accent-border)] shadow-sm"
-                    : "border-border/75 bg-card/70 hover:border-foreground/25 hover:bg-accent/25"
-                }`}
-              >
-                <div className="relative w-full">
-                  <MiniThemeWireframe meta={meta} />
-                  {active ? (
-                    <span
-                      className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full text-white shadow-sm"
-                      style={{ backgroundColor: "var(--live-accent)" }}
-                    >
-                      <Check className="size-3 stroke-[2.5]" />
-                    </span>
-                  ) : null}
-                  {!compact ? (
-                    <span className="absolute bottom-1 left-1.5 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] text-white backdrop-blur-xs">
-                      {LAYOUT_BADGE_LABEL[meta.layoutMode]}
-                    </span>
-                  ) : null}
-                  {LIVE_FX_LABEL[meta.id] ? (
-                    <span
-                      className="absolute bottom-1 right-1.5 rounded px-1.5 py-0.5 font-mono text-[8.5px] font-medium text-white backdrop-blur-xs"
-                      style={{ background: "rgba(0,0,0,0.58)" }}
-                    >
-                      {LIVE_FX_LABEL[meta.id]}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="min-w-0 space-y-0.5 px-0.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-xs font-semibold text-foreground">
-                      {meta.name}
-                    </span>
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
-                      {meta.badge}
-                    </span>
+              <div key={meta.id} className="group relative min-w-0">
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  data-theme-card={meta.id}
+                  onClick={(event) => handleSelectUiTheme(meta.id, event)}
+                  className={`relative flex w-full min-w-0 flex-col gap-2 rounded-xl border p-2 text-left transition-all duration-200 hover:-translate-y-0.5 ${
+                    active
+                      ? "border-[var(--live-accent)] bg-accent/40 ring-1 ring-[var(--live-accent-border)] shadow-sm"
+                      : "border-border/75 bg-card/70 hover:border-foreground/25 hover:bg-accent/25"
+                  }`}
+                >
+                  <div className="relative w-full">
+                    <MiniThemeWireframe meta={meta} />
+                    {active ? (
+                      <span
+                        className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full text-white shadow-sm"
+                        style={{ backgroundColor: "var(--live-accent)" }}
+                      >
+                        <Check className="size-3 stroke-[2.5]" />
+                      </span>
+                    ) : null}
+                    {!compact ? (
+                      <span className="absolute bottom-1 left-1.5 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] text-white backdrop-blur-xs">
+                        {LAYOUT_BADGE_LABEL[meta.layoutMode]}
+                      </span>
+                    ) : null}
+                    {meta.liveFxLabel ? (
+                      <span
+                        className="absolute bottom-1 right-1.5 rounded px-1.5 py-0.5 font-mono text-[8.5px] font-medium text-white backdrop-blur-xs"
+                        style={{ background: "rgba(0,0,0,0.58)" }}
+                      >
+                        {meta.liveFxLabel}
+                      </span>
+                    ) : null}
                   </div>
-                  <p className="line-clamp-1 text-[10.5px] text-muted-foreground">
-                    {compact ? meta.layoutHint : meta.description}
-                  </p>
-                </div>
-              </button>
+                  <div className="min-w-0 space-y-0.5 px-0.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-xs font-semibold text-foreground">
+                        {meta.name}
+                      </span>
+                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground">
+                        {meta.badge}
+                      </span>
+                    </div>
+                    <p className="line-clamp-1 text-[10.5px] text-muted-foreground">
+                      {compact ? meta.layoutHint : meta.description}
+                    </p>
+                  </div>
+                </button>
+
+                {meta.isCustom ? (
+                  <button
+                    type="button"
+                    aria-label={`卸载主题插件 ${meta.name}`}
+                    title="卸载自定义主题插件"
+                    onClick={() => removeCustomThemePlugin(meta.id)}
+                    className="absolute left-3 top-3 grid size-6 place-items-center rounded-full bg-black/65 text-white opacity-90 transition-colors hover:bg-destructive"
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                ) : null}
+              </div>
             );
           })}
         </div>
       )}
 
-      {/* Compact Popover Footer: Open Full 20-Theme Studio */}
+      {/* Compact Popover Footer: Open Full 30-Theme + Plugin Studio */}
       {compact && onOpenStudio ? (
         <button
           type="button"
@@ -706,7 +767,7 @@ export function ThemeGallery({
           className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-muted/45 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
         >
           <Maximize2 className="size-3.5" style={{ color: "var(--live-accent)" }} />
-          <span>展开 {UI_THEMES.length} 套主题工坊</span>
+          <span>展开 {allUiThemes.length} 套主题工坊与插件创作</span>
         </button>
       ) : null}
     </div>

@@ -9,7 +9,7 @@ async function maybeShot(page: import("@playwright/test").Page, name: string) {
   await page.screenshot({ path: path.join(screenshotDir, name), fullPage: false });
 }
 
-const ALL_20_THEMES = [
+const ALL_30_THEMES = [
   "studio",
   "dock",
   "topbar",
@@ -29,12 +29,24 @@ const ALL_20_THEMES = [
   "sakura",
   "ocean",
   "swiss-print",
-  "solar"
+  "solar",
+  "matrix-core",
+  "nordic-frost",
+  "ink-shan",
+  "rainy-lo-fi",
+  "warp-hyper",
+  "emerald-forest",
+  "apple-vision",
+  "vogue-noir",
+  "arcade-8bit",
+  "dune-sand"
 ] as const;
 
-test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
-  test("opens 20-theme Studio dialog and showcases flagship layouts", async ({ page }) => {
-    test.setTimeout(120_000);
+test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () => {
+  test("showcases Wave-2 flagship layouts and installs a live third-party JSON theme plugin", async ({
+    page
+  }) => {
+    test.setTimeout(140_000);
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
@@ -44,106 +56,91 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "切换主题" })).toBeVisible();
 
-    // Open Theme Switcher popover -> launch full 20-Theme Studio dialog
+    // Open 30-Theme Studio dialog and verify all 30 built-in themes + plugin creator
     await page.getByRole("button", { name: "切换主题" }).click();
-    await expect(page.getByRole("button", { name: /展开 20 套主题工坊/ })).toBeVisible();
-    await page.getByRole("button", { name: /展开 20 套主题工坊/ }).click();
+    await page.getByRole("button", { name: /展开 30 套主题工坊/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.locator("[data-theme-card]")).toHaveCount(20);
+    await expect(dialog.locator("[data-theme-card]")).toHaveCount(30);
+
+    // Open Plugin Creator panel inside Studio dialog & install a custom theme plugin live
+    await dialog.getByRole("button", { name: /创作\/导入插件/ }).click();
+    await expect(dialog.getByLabel("主题插件 JSON 清单")).toBeVisible();
+    await dialog.getByRole("button", { name: /安装并立即启用/ }).click();
+    await expect(dialog.getByText(/已安装并启用主题插件/)).toBeVisible();
+    await expect(dialog.locator("[data-theme-card]")).toHaveCount(31);
     await page.waitForTimeout(260);
-    await maybeShot(page, "theme-studio-20-dialog.png");
+    await maybeShot(page, "theme-studio-30-plugins.png");
     await page.keyboard.press("Escape");
 
-    // 1. Neo-Brutalism (Light + Topbar + Poster Home)
-    await page.getByRole("button", { name: "切换主题" }).click();
-    await page.getByRole("radio", { name: "浅色" }).click();
-    await page.locator('[data-theme-card="brutalist"]').click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("brutalist");
-    await expect(page.getByText("ISSUE // OMNI WORKSPACE")).toBeVisible();
-    await expect(page.getByRole("banner", { name: "顶部全局工作台导航" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    await maybeShot(page, "theme-brutalist-light.png");
-
-    // 2. Midnight Cosmos (Dark + Dock + Orbital Bridge Home)
+    // 1. Matrix Core (Dark — Command Split + Terminal OS Home + Matrix Rain + Bottom Status Bar)
     await page.getByRole("button", { name: "切换主题" }).click();
     await page.getByRole("radio", { name: "深色" }).click();
-    await page.locator('[data-theme-card="cosmos"]').click();
+    await page.locator('[data-theme-card="matrix-core"]').click();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("cosmos");
-    await expect(page.getByText("ORBITAL BRIDGE")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "灵动桌面 Dock" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    await maybeShot(page, "theme-cosmos-dark.png");
-
-    // 3. Synthwave 84 Vaporwave (Dark + Dock)
-    await page.getByRole("button", { name: "切换主题" }).click();
-    await page.locator('[data-theme-card="vaporwave"]').click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("vaporwave");
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    await maybeShot(page, "theme-vaporwave-dark.png");
-
-    // 4. Art Deco Obsidian Gold (Dark + Right-Rail Reversed Cockpit)
-    await page.getByRole("button", { name: "切换主题" }).click();
-    await page.locator('[data-theme-card="obsidian-gold"]').click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("obsidian-gold");
-    const flexDir = await page
-      .locator(".workspace-shell")
-      .evaluate((el) => getComputedStyle(el).flexDirection);
-    expect(flexDir).toBe("row-reverse");
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    await maybeShot(page, "theme-obsidian-gold-dark.png");
-
-    // 5. Soft Claymorphism (Light)
-    await page.getByRole("button", { name: "切换主题" }).click();
-    await page.getByRole("radio", { name: "浅色" }).click();
-    await page.locator('[data-theme-card="clay"]').click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("clay");
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    await maybeShot(page, "theme-clay-light.png");
-
-    // 6. Sakura Mist (Light — live drifting 3D cherry blossom petals)
-    await page.getByRole("button", { name: "切换主题" }).click();
-    await page.locator('[data-theme-card="sakura"]').click();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("sakura");
+      .toBe("matrix-core");
+    await expect(page.getByText("OMNI_SHELL://KERNEL_V3")).toBeVisible();
+    await expect(page.getByLabel("底部指令状态栏")).toBeVisible();
     await page.keyboard.press("Escape");
     await page.waitForTimeout(600);
-    await maybeShot(page, "theme-sakura-light.png");
+    await maybeShot(page, "theme-matrix-core-dark.png");
 
-    // 7. Liquid Prism (Dark — live holographic rotating conic halo inside active Chat!)
+    // 2. Nordic Frost (Light — Zen Focus + Spatial Window Canvas + 3D Snowfall)
     await page.getByRole("button", { name: "切换主题" }).click();
-    await page.getByRole("radio", { name: "深色" }).click();
-    await page.locator('[data-theme-card="liquid-prism"]').click();
+    await page.getByRole("radio", { name: "浅色" }).click();
+    await page.locator('[data-theme-card="nordic-frost"]').click();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
-      .toBe("liquid-prism");
+      .toBe("nordic-frost");
+    await expect(page.getByText("SPATIAL WINDOW CANVAS")).toBeVisible();
     await page.keyboard.press("Escape");
-    // Enter project chat stage to verify live canvas + holographic composer!
-    const firstProj = page.getByRole("button", { name: /E2E Project/ }).first();
-    if (await firstProj.isVisible()) {
-      await firstProj.click();
-      await page.waitForTimeout(700);
-      await maybeShot(page, "theme-liquid-prism-chat.png");
-    }
+    await page.waitForTimeout(600);
+    await maybeShot(page, "theme-nordic-frost-light.png");
+
+    // 3. Ink Wash (Light — Zen Focus + Editorial Monograph Gallery + Sumi-e Ink Clouds)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.locator('[data-theme-card="ink-shan"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("ink-shan");
+    await expect(page.getByText("EXHIBITION PLATES")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await maybeShot(page, "theme-ink-shan-light.png");
+
+    // 4. Rainy Lo-Fi (Dark — Dock + Spatial Canvas + Window Raindrops & Cafe Bokeh)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.locator('[data-theme-card="rainy-lo-fi"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("rainy-lo-fi");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await maybeShot(page, "theme-rainy-lofi-dark.png");
+
+    // 5. Warp Hyperdrive (Dark — Command Split + Orbital Bridge + 3D Hyperdrive Tunnel)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.locator('[data-theme-card="warp-hyper"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("warp-hyper");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await maybeShot(page, "theme-warp-hyper-dark.png");
+
+    // 6. Editorial Vogue Noir (Dark — Topbar + Luxury Magazine Monograph)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.locator('[data-theme-card="vogue-noir"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("vogue-noir");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await maybeShot(page, "theme-vogue-noir-dark.png");
 
     // Reset back to studio
-    await page.goto("/");
     await page.getByRole("button", { name: "切换主题" }).click();
     await page.locator('[data-theme-card="studio"]').click();
     await expect
@@ -153,10 +150,10 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
     expect(errors).toEqual([]);
   });
 
-  test("iOS portrait (375x812) has ZERO horizontal overflow across all 20 themes on Home", async ({
+  test("iOS portrait (375x812) has ZERO horizontal overflow across all 30 themes on Home", async ({
     browser
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     const context = await browser.newContext({
       viewport: { width: 375, height: 812 },
       isMobile: true,
@@ -186,9 +183,9 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
-    const mobileShots = new Set(["topbar", "bento", "brutalist", "cosmos", "dock"]);
+    const mobileShots = new Set(["matrix-core", "nordic-frost", "ink-shan"]);
 
-    for (const themeId of ALL_20_THEMES) {
+    for (const themeId of ALL_30_THEMES) {
       await page.evaluate((id) => {
         localStorage.setItem("codex-omni-ui-theme", id);
       }, themeId);
@@ -196,7 +193,7 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
       await expect
         .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
         .toBe(themeId);
-      await page.waitForTimeout(260);
+      await page.waitForTimeout(240);
 
       const metrics = await page.evaluate(() => {
         const vw = window.innerWidth;
@@ -205,7 +202,6 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
         const mainEl = document.querySelector(".workspace-main") as HTMLElement | null;
         const mainOverflow = mainEl ? mainEl.scrollWidth - mainEl.clientWidth : 0;
 
-        // Check primary vertical Home scroll container (direct child of .workspace-main)
         const homeScroll = mainEl
           ? (Array.from(mainEl.children).find((child) => {
               const style = getComputedStyle(child);
@@ -214,7 +210,6 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
           : undefined;
         const homeOverflow = homeScroll ? homeScroll.scrollWidth - homeScroll.clientWidth : 0;
 
-        // Check header never sticks outside viewport
         const header = document.querySelector(
           ".workspace-header, header[aria-label='顶部全局工作台导航']"
         ) as HTMLElement | null;

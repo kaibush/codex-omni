@@ -8,7 +8,9 @@ const LAYOUT_SHORT: Record<UiThemeMeta["layoutMode"], string> = {
   "left-rail": "经典左栏",
   dock: "零侧栏 · Dock",
   topbar: "顶栏工程",
-  "right-rail": "右栏镜像"
+  "right-rail": "右栏镜像",
+  "zen-focus": "无框聚焦",
+  "command-split": "指令双栏"
 };
 
 /**

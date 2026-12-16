@@ -1,13 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getCookie, removeCookie, setCookie } from "@/lib/cookies";
+import { hydrateCustomThemePlugins } from "@/themes/plugin-sdk";
 import {
   DEFAULT_UI_THEME,
+  getAllUiThemes,
   getUiThemeMeta,
   isValidUiTheme,
   runThemeTransition,
+  subscribeThemeRegistry,
   UI_THEME_COOKIE_NAME,
   type ThemeTransitionOrigin,
-  type UiThemeId
+  type UiThemeId,
+  type UiThemeMeta
 } from "@/themes/registry";
 
 export type Theme = "dark" | "light" | "system";
@@ -33,6 +37,7 @@ type ThemeProviderState = {
   resetTheme: () => void;
   uiTheme: UiThemeId;
   setUiTheme: (uiTheme: UiThemeId, origin?: ThemeTransitionOrigin) => void;
+  allUiThemes: UiThemeMeta[];
 };
 
 const initialState: ThemeProviderState = {
@@ -42,7 +47,8 @@ const initialState: ThemeProviderState = {
   setTheme: () => null,
   resetTheme: () => null,
   uiTheme: DEFAULT_UI_THEME,
-  setUiTheme: () => null
+  setUiTheme: () => null,
+  allUiThemes: getAllUiThemes()
 };
 
 const ThemeContext = createContext<ThemeProviderState>(initialState);
@@ -78,6 +84,8 @@ function syncDocumentThemeColor(color: string, resolved: ResolvedTheme): void {
 }
 
 function readStoredUiTheme(key: string, fallback: UiThemeId): UiThemeId {
+  // Ensure third-party custom theme plugins are hydrated before checking stored ID
+  hydrateCustomThemePlugins();
   const fromCookie = getCookie(key);
   if (isValidUiTheme(fromCookie)) return fromCookie;
   try {
@@ -102,11 +110,25 @@ export function ThemeProvider({
   const [uiTheme, setUiThemeState] = useState<UiThemeId>(() =>
     readStoredUiTheme(uiStorageKey, defaultUiTheme)
   );
+  const [registryVersion, setRegistryVersion] = useState(0);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-color-scheme: dark)").matches
       : false
   );
+
+  useEffect(() => {
+    hydrateCustomThemePlugins();
+    return subscribeThemeRegistry(() => {
+      setRegistryVersion((v) => v + 1);
+      setUiThemeState((curr) => (isValidUiTheme(curr) ? curr : DEFAULT_UI_THEME));
+    });
+  }, []);
+
+  const allUiThemes = useMemo(() => {
+    void registryVersion;
+    return getAllUiThemes();
+  }, [registryVersion]);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -123,10 +145,12 @@ export function ThemeProvider({
 
   useEffect(() => {
     const root = window.document.documentElement;
+    const meta = getUiThemeMeta(uiTheme);
     root.classList.remove("light", "dark");
     root.classList.add(resolvedTheme);
     root.dataset.uiTheme = uiTheme;
-    root.dataset.uiLayout = getUiThemeMeta(uiTheme).layoutMode;
+    root.dataset.uiLayout = meta.layoutMode;
+    root.dataset.uiChat = meta.chatStyle;
     const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
     syncDocumentThemeColor(themeColor, resolvedTheme);
     // Re-sync once after the 520ms View Transition animation finishes so iOS
@@ -135,7 +159,7 @@ export function ThemeProvider({
       syncDocumentThemeColor(themeColor, resolvedTheme);
     }, 560);
     return () => window.clearTimeout(resyncTimer);
-  }, [resolvedTheme, uiTheme]);
+  }, [resolvedTheme, uiTheme, registryVersion]);
 
   const setTheme = useCallback(
     (next: Theme, origin?: ThemeTransitionOrigin) => {
@@ -179,7 +203,8 @@ export function ThemeProvider({
         theme,
         setTheme,
         uiTheme,
-        setUiTheme
+        setUiTheme,
+        allUiThemes
       }}
     >
       {children}

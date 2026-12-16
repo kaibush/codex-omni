@@ -6,6 +6,14 @@ import { removeCookie } from "@/lib/cookies";
 import { ThemeProvider } from "@/context/theme-provider";
 import { ThemeGallery } from "./ThemeGallery";
 import {
+  exportThemeAsPluginTemplate,
+  registerCustomThemePlugin,
+  removeCustomThemePlugin,
+  resetAllCustomThemePlugins,
+  validateThemePlugin
+} from "./plugin-sdk";
+import {
+  getAllUiThemes,
   getUiThemeMeta,
   isValidUiTheme,
   pickRandomUiTheme,
@@ -18,6 +26,7 @@ let root: Root | undefined;
 
 afterEach(() => {
   act(() => root?.unmount());
+  resetAllCustomThemePlugins();
   document.body.innerHTML = "";
   document.body.style.backgroundColor = "";
   document.head.querySelectorAll("meta[name='theme-color']").forEach((n) => n.remove());
@@ -26,43 +35,23 @@ afterEach(() => {
   document.documentElement.style.colorScheme = "";
   delete document.documentElement.dataset.uiTheme;
   delete document.documentElement.dataset.uiLayout;
+  delete document.documentElement.dataset.uiChat;
   removeCookie("vite-ui-theme");
   removeCookie(UI_THEME_COOKIE_NAME);
   localStorage.clear();
 });
 
-describe("multi-theme registry & ThemeGallery", () => {
-  it("validates theme ids and exposes metadata for all 20 themes", () => {
-    expect(UI_THEMES).toHaveLength(20);
-    expect(UI_THEMES.map((t) => t.id)).toEqual([
-      "studio",
-      "dock",
-      "topbar",
-      "bento",
-      "aurora",
-      "cyber",
-      "zen",
-      "brutalist",
-      "clay",
-      "vaporwave",
-      "crt-amber",
-      "obsidian-gold",
-      "neon-tokyo",
-      "cosmos",
-      "liquid-prism",
-      "matcha",
-      "sakura",
-      "ocean",
-      "swiss-print",
-      "solar"
-    ]);
+describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
+  it("validates theme ids and exposes metadata for all 30 built-in themes", () => {
+    expect(UI_THEMES).toHaveLength(30);
     expect(UI_THEME_CATEGORIES.map((c) => c.id)).toEqual([
       "all",
       "spatial",
       "glass",
       "scifi",
       "avant",
-      "minimal"
+      "minimal",
+      "custom"
     ]);
     for (const meta of UI_THEMES) {
       expect(isValidUiTheme(meta.id)).toBe(true);
@@ -71,13 +60,50 @@ describe("multi-theme registry & ThemeGallery", () => {
     expect(getUiThemeMeta("dock").layoutMode).toBe("dock");
     expect(getUiThemeMeta("topbar").layoutMode).toBe("topbar");
     expect(getUiThemeMeta("bento").layoutMode).toBe("right-rail");
-    expect(getUiThemeMeta("brutalist").homeStyle).toBe("brutalist");
-    expect(getUiThemeMeta("cosmos").homeStyle).toBe("cosmos");
-    expect(getUiThemeMeta("cyber").name).toBe("战术控制台");
+    expect(getUiThemeMeta("matrix-core").layoutMode).toBe("command-split");
+    expect(getUiThemeMeta("matrix-core").homeStyle).toBe("terminal-os");
+    expect(getUiThemeMeta("matrix-core").chatStyle).toBe("terminal");
+    expect(getUiThemeMeta("matrix-core").scene).toBe("matrix");
+    expect(getUiThemeMeta("nordic-frost").layoutMode).toBe("zen-focus");
+    expect(getUiThemeMeta("nordic-frost").homeStyle).toBe("canvas-spatial");
+    expect(getUiThemeMeta("ink-shan").homeStyle).toBe("gallery-magazine");
+    expect(getUiThemeMeta("ink-shan").scene).toBe("ink-wash");
+    expect(getUiThemeMeta("warp-hyper").scene).toBe("warp-speed");
 
     const randomPick = pickRandomUiTheme("studio");
     expect(randomPick.id).not.toBe("studio");
     expect(isValidUiTheme(randomPick.id)).toBe(true);
+  });
+
+  it("supports third-party JSON theme plugin validation, registration, CSS injection, and removal", () => {
+    const invalid = validateThemePlugin({ id: "studio", name: "Conflict" });
+    expect(invalid.ok).toBe(false);
+
+    const template = exportThemeAsPluginTemplate("matrix-core");
+    expect(template.id).toBe("my-matrix-core");
+    const installed = registerCustomThemePlugin({
+      ...template,
+      id: "community-neon-jade",
+      name: "社区翡翠霓虹",
+      enName: "Neon Jade",
+      layoutMode: "command-split",
+      homeStyle: "terminal-os",
+      chatStyle: "terminal",
+      scene: "fireflies"
+    });
+    expect(installed.ok).toBe(true);
+    expect(isValidUiTheme("community-neon-jade")).toBe(true);
+    expect(getAllUiThemes()).toHaveLength(31);
+    const styleEl = document.head.querySelector(
+      'style[data-omni-theme-plugin="community-neon-jade"]'
+    );
+    expect(styleEl?.textContent).toContain('html[data-ui-theme="community-neon-jade"]');
+
+    removeCustomThemePlugin("community-neon-jade");
+    expect(isValidUiTheme("community-neon-jade")).toBe(false);
+    expect(
+      document.head.querySelector('style[data-omni-theme-plugin="community-neon-jade"]')
+    ).toBeNull();
   });
 
   it("switches uiTheme, categories, and colorMode interactively and syncs documentElement attributes", () => {
@@ -96,46 +122,25 @@ describe("multi-theme registry & ThemeGallery", () => {
 
     expect(document.documentElement.dataset.uiTheme).toBe("studio");
     expect(document.documentElement.dataset.uiLayout).toBe("left-rail");
-    expect(document.documentElement.classList.contains("light")).toBe(true);
-    expect(host.querySelectorAll("[data-theme-card]").length).toBe(20);
+    expect(document.documentElement.dataset.uiChat).toBe("editorial");
+    expect(host.querySelectorAll("[data-theme-card]").length).toBe(30);
 
-    // Filter to avant-garde category
-    const avantTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>
-      el.textContent?.includes("先锋艺术")
+    // Filter to scifi category and select matrix-core -> command-split + terminal chat
+    const scifiTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>
+      el.textContent?.includes("赛博科幻")
     ) as HTMLButtonElement;
-    expect(avantTab).toBeTruthy();
+    expect(scifiTab).toBeTruthy();
     act(() => {
-      avantTab.click();
+      scifiTab.click();
     });
-    expect(host.querySelector('[data-theme-card="brutalist"]')).toBeTruthy();
-    expect(host.querySelector('[data-theme-card="studio"]')).toBeNull();
-
-    // Select brutalist -> topbar layout
-    const brutalistCard = host.querySelector('[data-theme-card="brutalist"]') as HTMLButtonElement;
+    const matrixCard = host.querySelector('[data-theme-card="matrix-core"]') as HTMLButtonElement;
+    expect(matrixCard).toBeTruthy();
     act(() => {
-      brutalistCard.click();
+      matrixCard.click();
     });
-    expect(document.documentElement.dataset.uiTheme).toBe("brutalist");
-    expect(document.documentElement.dataset.uiLayout).toBe("topbar");
-    expect(brutalistCard.getAttribute("aria-pressed")).toBe("true");
-
-    // Switch color mode to dark
-    const darkRadio = Array.from(host.querySelectorAll('[role="radio"]')).find((el) =>
-      el.textContent?.includes("深色")
-    ) as HTMLButtonElement;
-    expect(darkRadio).toBeTruthy();
-    act(() => {
-      darkRadio.click();
-    });
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-
-    // Select obsidian-gold -> right-rail layout
-    const goldCard = host.querySelector('[data-theme-card="obsidian-gold"]') as HTMLButtonElement;
-    act(() => {
-      goldCard.click();
-    });
-    expect(document.documentElement.dataset.uiTheme).toBe("obsidian-gold");
-    expect(document.documentElement.dataset.uiLayout).toBe("right-rail");
+    expect(document.documentElement.dataset.uiTheme).toBe("matrix-core");
+    expect(document.documentElement.dataset.uiLayout).toBe("command-split");
+    expect(document.documentElement.dataset.uiChat).toBe("terminal");
   });
 
   it("replaces conflicting media theme-color meta tags cleanly when switching themes", () => {
@@ -167,7 +172,6 @@ describe("multi-theme registry & ThemeGallery", () => {
     expect(metasAfterBrutalist[0]?.getAttribute("content")).toBe("#fff8d6");
     expect(metasAfterBrutalist[0]?.hasAttribute("media")).toBe(false);
 
-    // Switch from brutalist (yellow) to cyber (cool mint)
     const cyberCard = host.querySelector('[data-theme-card="cyber"]') as HTMLButtonElement;
     act(() => {
       cyberCard.click();

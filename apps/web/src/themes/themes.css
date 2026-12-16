@@ -1962,3 +1962,722 @@ html[data-ui-theme="brutalist"] .markdown-code-block {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   UNIVERSAL LAYOUT MODES: zen-focus & command-split
+   ========================================================================== */
+html[data-ui-layout="zen-focus"] .workspace-header {
+  border-bottom-color: transparent !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+html[data-ui-layout="command-split"] .workspace-sidebar {
+  border-right: 1px solid var(--live-accent-border);
+}
+
+/* ==========================================================================
+   UNIVERSAL DEEP CHAT-STAGE MORPHOLOGIES (driven by data-ui-chat)
+   Transforms the active conversation timeline & composer for all 30 themes
+   and any third-party theme plugin!
+   ========================================================================== */
+html[data-ui-chat="terminal"] .event-card-user {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  border-radius: 0.25rem !important;
+  border: 1px solid var(--live-accent-border) !important;
+  border-left: 3px solid var(--live-accent) !important;
+  background: color-mix(in oklab, var(--card) 86%, transparent) !important;
+}
+
+html[data-ui-chat="terminal"] .composer-shell {
+  border-radius: 0.35rem !important;
+  border: 1.5px solid var(--live-accent-border) !important;
+  background: color-mix(in oklab, var(--card) 88%, transparent) !important;
+}
+
+html[data-ui-chat="messenger"] .event-card-user {
+  border-radius: 1.35rem 1.35rem 0.35rem 1.35rem !important;
+  background: color-mix(in oklab, var(--studio-user-bg) 82%, transparent) !important;
+  border: 1px solid color-mix(in oklab, var(--live-accent) 34%, var(--border)) !important;
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 12px 30px -16px color-mix(in oklab, var(--live-accent) 38%, rgba(0, 0, 0, 0.28));
+}
+
+html[data-ui-chat="messenger"] .composer-shell {
+  border-radius: 1.45rem !important;
+  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid color-mix(in oklab, var(--live-accent) 32%, var(--border)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 20px 48px -20px rgba(0, 0, 0, 0.32);
+}
+
+html[data-ui-chat="magazine"] .studio-display,
+html[data-ui-chat="magazine"] .event-card-assistant .markdown h1,
+html[data-ui-chat="magazine"] .event-card-assistant .markdown h2,
+html[data-ui-chat="magazine"] .event-card-assistant .markdown h3 {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
+}
+
+html[data-ui-chat="magazine"] .chat-content-width {
+  max-width: 45rem;
+}
+
+html[data-ui-chat="magazine"] .event-card-user {
+  border-radius: 0.2rem !important;
+  border: none !important;
+  border-left: 3px solid var(--live-accent) !important;
+  background: color-mix(in oklab, var(--card) 80%, transparent) !important;
+  backdrop-filter: blur(12px);
+}
+
+html[data-ui-chat="brutal-zine"] .composer-shell,
+html[data-ui-chat="brutal-zine"] .event-card-user,
+html[data-ui-chat="brutal-zine"] .markdown-code-block {
+  border: 2px solid var(--border) !important;
+  border-radius: 0.3rem !important;
+  box-shadow: 4px 4px 0 0 var(--border) !important;
+}
+
+html[data-ui-chat="cyber-hud"] .event-card-user {
+  border-radius: 0.35rem !important;
+  border: 1px solid var(--live-accent-border) !important;
+  border-left: 3px solid var(--live-accent) !important;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 22px -12px color-mix(in oklab, var(--live-accent) 55%, transparent);
+}
+
+/* ==========================================================================
+   21. MATRIX CORE (data-ui-theme="matrix-core")
+   ========================================================================== */
+html[data-ui-theme="matrix-core"] {
+  --radius: 0.25rem;
+  --background: #ecf8f0;
+  --foreground: #052e16;
+  --card: rgba(246, 254, 249, 0.88);
+  --card-foreground: #052e16;
+  --popover: #f6fef9;
+  --popover-foreground: #052e16;
+  --primary: #15803d;
+  --primary-foreground: #f0fdf4;
+  --secondary: #dcfce7;
+  --secondary-foreground: #14532d;
+  --muted: #dcfce7;
+  --muted-foreground: #166534;
+  --accent: #bbf7d0;
+  --accent-foreground: #052e16;
+  --border: rgba(22, 163, 74, 0.32);
+  --input: rgba(22, 163, 74, 0.42);
+  --ring: #16a34a;
+  --sidebar: rgba(236, 253, 245, 0.86);
+  --sidebar-border: rgba(22, 163, 74, 0.28);
+  --studio-user-bg: rgba(187, 247, 208, 0.72);
+  --studio-user-border: rgba(22, 163, 74, 0.45);
+  --live-accent: #16a34a;
+  --live-accent-soft: rgba(22, 163, 74, 0.14);
+  --live-accent-border: rgba(22, 163, 74, 0.44);
+}
+
+html.dark[data-ui-theme="matrix-core"] {
+  --background: #020a04;
+  --foreground: #dcfce7;
+  --card: rgba(4, 18, 8, 0.82);
+  --card-foreground: #dcfce7;
+  --popover: #061b0b;
+  --popover-foreground: #dcfce7;
+  --primary: #22c55e;
+  --primary-foreground: #021206;
+  --secondary: #082711;
+  --secondary-foreground: #bbf7d0;
+  --muted: #07200e;
+  --muted-foreground: #86efac;
+  --accent: #0d3618;
+  --accent-foreground: #f0fdf4;
+  --border: rgba(34, 197, 94, 0.28);
+  --input: rgba(34, 197, 94, 0.38);
+  --ring: #22c55e;
+  --sidebar: rgba(3, 14, 6, 0.84);
+  --sidebar-border: rgba(34, 197, 94, 0.28);
+  --studio-user-bg: rgba(6, 36, 15, 0.84);
+  --studio-user-border: rgba(34, 197, 94, 0.5);
+  --live-accent: #22c55e;
+  --live-accent-soft: rgba(34, 197, 94, 0.18);
+  --live-accent-border: rgba(34, 197, 94, 0.48);
+}
+
+html.dark[data-ui-theme="matrix-core"] .studio-display,
+html.dark[data-ui-theme="matrix-core"] .workspace-header {
+  text-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
+}
+
+/* ==========================================================================
+   22. NORDIC FROST (data-ui-theme="nordic-frost")
+   ========================================================================== */
+html[data-ui-theme="nordic-frost"] {
+  --radius: 1.25rem;
+  --background: #eef6fc;
+  --foreground: #0c2d48;
+  --card: rgba(255, 255, 255, 0.72);
+  --card-foreground: #0c2d48;
+  --popover: rgba(255, 255, 255, 0.94);
+  --popover-foreground: #0c2d48;
+  --primary: #0284c7;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(224, 242, 254, 0.76);
+  --secondary-foreground: #0c4a6e;
+  --muted: rgba(224, 242, 254, 0.65);
+  --muted-foreground: #476c8a;
+  --accent: rgba(186, 230, 253, 0.72);
+  --accent-foreground: #0c2d48;
+  --border: rgba(14, 165, 233, 0.24);
+  --input: rgba(14, 165, 233, 0.3);
+  --ring: #0ea5e9;
+  --sidebar: rgba(240, 249, 255, 0.8);
+  --sidebar-border: rgba(14, 165, 233, 0.22);
+  --studio-user-bg: rgba(224, 242, 254, 0.8);
+  --studio-user-border: rgba(14, 165, 233, 0.36);
+  --live-accent: #0284c7;
+  --live-accent-soft: rgba(2, 132, 199, 0.13);
+  --live-accent-border: rgba(2, 132, 199, 0.34);
+}
+
+html.dark[data-ui-theme="nordic-frost"] {
+  --background: #0a1520;
+  --foreground: #f0f9ff;
+  --card: rgba(16, 32, 48, 0.68);
+  --card-foreground: #f0f9ff;
+  --popover: rgba(14, 29, 44, 0.94);
+  --popover-foreground: #f0f9ff;
+  --primary: #38bdf8;
+  --primary-foreground: #082032;
+  --secondary: rgba(24, 48, 72, 0.72);
+  --secondary-foreground: #e0f2fe;
+  --muted: rgba(20, 40, 62, 0.66);
+  --muted-foreground: #94b8d3;
+  --accent: rgba(30, 62, 92, 0.74);
+  --accent-foreground: #ffffff;
+  --border: rgba(186, 230, 253, 0.2);
+  --input: rgba(186, 230, 253, 0.26);
+  --ring: #38bdf8;
+  --sidebar: rgba(12, 25, 38, 0.8);
+  --sidebar-border: rgba(186, 230, 253, 0.18);
+  --studio-user-bg: rgba(26, 56, 84, 0.74);
+  --studio-user-border: rgba(56, 189, 248, 0.38);
+  --live-accent: #7dd3fc;
+  --live-accent-soft: rgba(125, 211, 252, 0.16);
+  --live-accent-border: rgba(125, 211, 252, 0.36);
+}
+
+/* ==========================================================================
+   23. INK WASH (data-ui-theme="ink-shan")
+   ========================================================================== */
+html[data-ui-theme="ink-shan"] {
+  --radius: 0.35rem;
+  --background: #f5f2ea;
+  --foreground: #1c1917;
+  --card: rgba(250, 248, 242, 0.84);
+  --card-foreground: #1c1917;
+  --popover: #faf8f2;
+  --popover-foreground: #1c1917;
+  --primary: #1c1917;
+  --primary-foreground: #faf8f2;
+  --secondary: #ebe6da;
+  --secondary-foreground: #292524;
+  --muted: #ebe6da;
+  --muted-foreground: #57534e;
+  --accent: #e5dfd1;
+  --accent-foreground: #1c1917;
+  --border: rgba(28, 25, 23, 0.18);
+  --input: rgba(28, 25, 23, 0.24);
+  --ring: #b91c1c;
+  --sidebar: rgba(240, 236, 226, 0.86);
+  --sidebar-border: rgba(28, 25, 23, 0.15);
+  --studio-user-bg: rgba(235, 230, 218, 0.8);
+  --studio-user-border: rgba(185, 28, 28, 0.42);
+  --live-accent: #b91c1c;
+  --live-accent-soft: rgba(185, 28, 28, 0.1);
+  --live-accent-border: rgba(185, 28, 28, 0.32);
+}
+
+html.dark[data-ui-theme="ink-shan"] {
+  --background: #121314;
+  --foreground: #f2efe9;
+  --card: rgba(24, 25, 27, 0.82);
+  --card-foreground: #f2efe9;
+  --popover: #1b1c1e;
+  --popover-foreground: #f2efe9;
+  --primary: #ef4444;
+  --primary-foreground: #faf8f2;
+  --secondary: #222326;
+  --secondary-foreground: #e7e5e4;
+  --muted: #1f2023;
+  --muted-foreground: #a8a29e;
+  --accent: #292a2e;
+  --accent-foreground: #fafaf9;
+  --border: rgba(231, 229, 228, 0.14);
+  --input: rgba(231, 229, 228, 0.2);
+  --ring: #ef4444;
+  --sidebar: rgba(18, 19, 21, 0.86);
+  --sidebar-border: rgba(231, 229, 228, 0.12);
+  --studio-user-bg: rgba(34, 35, 38, 0.82);
+  --studio-user-border: rgba(239, 68, 68, 0.42);
+  --live-accent: #ef4444;
+  --live-accent-soft: rgba(239, 68, 68, 0.15);
+  --live-accent-border: rgba(239, 68, 68, 0.38);
+}
+
+/* ==========================================================================
+   24. RAINY LO-FI (data-ui-theme="rainy-lo-fi")
+   ========================================================================== */
+html[data-ui-theme="rainy-lo-fi"] {
+  --radius: 1.15rem;
+  --background: #f5efe6;
+  --foreground: #29201a;
+  --card: rgba(255, 251, 245, 0.78);
+  --card-foreground: #29201a;
+  --popover: rgba(255, 251, 245, 0.94);
+  --popover-foreground: #29201a;
+  --primary: #d97706;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(243, 232, 216, 0.78);
+  --secondary-foreground: #443123;
+  --muted: rgba(240, 230, 216, 0.7);
+  --muted-foreground: #786252;
+  --accent: rgba(254, 243, 199, 0.8);
+  --accent-foreground: #29201a;
+  --border: rgba(180, 120, 60, 0.22);
+  --input: rgba(180, 120, 60, 0.28);
+  --ring: #d97706;
+  --sidebar: rgba(248, 241, 231, 0.84);
+  --sidebar-border: rgba(180, 120, 60, 0.2);
+  --studio-user-bg: rgba(254, 243, 199, 0.76);
+  --studio-user-border: rgba(217, 119, 6, 0.34);
+  --live-accent: #d97706;
+  --live-accent-soft: rgba(217, 119, 6, 0.13);
+  --live-accent-border: rgba(217, 119, 6, 0.32);
+}
+
+html.dark[data-ui-theme="rainy-lo-fi"] {
+  --background: #0e1118;
+  --foreground: #fef3c7;
+  --card: rgba(24, 26, 38, 0.72);
+  --card-foreground: #fef3c7;
+  --popover: rgba(22, 24, 35, 0.94);
+  --popover-foreground: #fef3c7;
+  --primary: #f59e0b;
+  --primary-foreground: #140f08;
+  --secondary: rgba(36, 38, 54, 0.75);
+  --secondary-foreground: #fde68a;
+  --muted: rgba(30, 32, 46, 0.7);
+  --muted-foreground: #b8a894;
+  --accent: rgba(54, 44, 34, 0.76);
+  --accent-foreground: #fffbeb;
+  --border: rgba(251, 191, 36, 0.2);
+  --input: rgba(251, 191, 36, 0.28);
+  --ring: #f59e0b;
+  --sidebar: rgba(18, 20, 30, 0.82);
+  --sidebar-border: rgba(251, 191, 36, 0.18);
+  --studio-user-bg: rgba(58, 44, 28, 0.76);
+  --studio-user-border: rgba(245, 158, 11, 0.38);
+  --live-accent: #f59e0b;
+  --live-accent-soft: rgba(245, 158, 11, 0.16);
+  --live-accent-border: rgba(245, 158, 11, 0.38);
+}
+
+/* ==========================================================================
+   25. WARP HYPERDRIVE (data-ui-theme="warp-hyper")
+   ========================================================================== */
+html[data-ui-theme="warp-hyper"] {
+  --radius: 0.5rem;
+  --background: #eef2ff;
+  --foreground: #0f172a;
+  --card: rgba(255, 255, 255, 0.82);
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #e0e7ff;
+  --secondary-foreground: #1e3a8a;
+  --muted: #e0e7ff;
+  --muted-foreground: #475569;
+  --accent: #dbeafe;
+  --accent-foreground: #0f172a;
+  --border: rgba(59, 130, 246, 0.28);
+  --input: rgba(59, 130, 246, 0.36);
+  --ring: #3b82f6;
+  --sidebar: rgba(238, 242, 255, 0.84);
+  --sidebar-border: rgba(59, 130, 246, 0.24);
+  --studio-user-bg: rgba(219, 234, 254, 0.82);
+  --studio-user-border: rgba(37, 99, 235, 0.4);
+  --live-accent: #2563eb;
+  --live-accent-soft: rgba(37, 99, 235, 0.13);
+  --live-accent-border: rgba(37, 99, 235, 0.38);
+}
+
+html.dark[data-ui-theme="warp-hyper"] {
+  --background: #040614;
+  --foreground: #e0f2fe;
+  --card: rgba(11, 16, 44, 0.76);
+  --card-foreground: #e0f2fe;
+  --popover: #0b102c;
+  --popover-foreground: #e0f2fe;
+  --primary: #38bdf8;
+  --primary-foreground: #04081a;
+  --secondary: rgba(24, 32, 78, 0.76);
+  --secondary-foreground: #bae6fd;
+  --muted: rgba(18, 25, 62, 0.72);
+  --muted-foreground: #93b5e1;
+  --accent: rgba(38, 48, 112, 0.76);
+  --accent-foreground: #f0f9ff;
+  --border: rgba(56, 189, 248, 0.28);
+  --input: rgba(56, 189, 248, 0.36);
+  --ring: #38bdf8;
+  --sidebar: rgba(8, 12, 34, 0.84);
+  --sidebar-border: rgba(56, 189, 248, 0.26);
+  --studio-user-bg: rgba(22, 36, 86, 0.78);
+  --studio-user-border: rgba(56, 189, 248, 0.46);
+  --live-accent: #38bdf8;
+  --live-accent-soft: rgba(56, 189, 248, 0.18);
+  --live-accent-border: rgba(56, 189, 248, 0.44);
+}
+
+html.dark[data-ui-theme="warp-hyper"] .studio-display {
+  background: linear-gradient(95deg, #e0f2fe 0%, #38bdf8 48%, #818cf8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ==========================================================================
+   26. EMERALD FOREST (data-ui-theme="emerald-forest")
+   ========================================================================== */
+html[data-ui-theme="emerald-forest"] {
+  --radius: 1.1rem;
+  --background: #edf7f1;
+  --foreground: #062c1c;
+  --card: rgba(250, 255, 252, 0.8);
+  --card-foreground: #062c1c;
+  --popover: #fafffc;
+  --popover-foreground: #062c1c;
+  --primary: #059669;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(209, 250, 229, 0.76);
+  --secondary-foreground: #065f46;
+  --muted: rgba(209, 250, 229, 0.65);
+  --muted-foreground: #3f765d;
+  --accent: rgba(167, 243, 208, 0.74);
+  --accent-foreground: #062c1c;
+  --border: rgba(5, 150, 105, 0.22);
+  --input: rgba(5, 150, 105, 0.3);
+  --ring: #10b981;
+  --sidebar: rgba(236, 253, 245, 0.82);
+  --sidebar-border: rgba(5, 150, 105, 0.2);
+  --studio-user-bg: rgba(209, 250, 229, 0.78);
+  --studio-user-border: rgba(5, 150, 105, 0.34);
+  --live-accent: #059669;
+  --live-accent-soft: rgba(5, 150, 105, 0.13);
+  --live-accent-border: rgba(5, 150, 105, 0.32);
+}
+
+html.dark[data-ui-theme="emerald-forest"] {
+  --background: #06140e;
+  --foreground: #ecfdf5;
+  --card: rgba(12, 34, 24, 0.72);
+  --card-foreground: #ecfdf5;
+  --popover: rgba(10, 28, 20, 0.94);
+  --popover-foreground: #ecfdf5;
+  --primary: #34d399;
+  --primary-foreground: #041c12;
+  --secondary: rgba(18, 48, 34, 0.74);
+  --secondary-foreground: #d1fae5;
+  --muted: rgba(14, 38, 27, 0.7);
+  --muted-foreground: #86bfa4;
+  --accent: rgba(24, 62, 44, 0.76);
+  --accent-foreground: #f0fdf4;
+  --border: rgba(52, 211, 153, 0.22);
+  --input: rgba(52, 211, 153, 0.3);
+  --ring: #34d399;
+  --sidebar: rgba(9, 25, 18, 0.8);
+  --sidebar-border: rgba(52, 211, 153, 0.2);
+  --studio-user-bg: rgba(20, 56, 39, 0.76);
+  --studio-user-border: rgba(52, 211, 153, 0.38);
+  --live-accent: #34d399;
+  --live-accent-soft: rgba(52, 211, 153, 0.16);
+  --live-accent-border: rgba(52, 211, 153, 0.38);
+}
+
+/* ==========================================================================
+   27. APPLE VISION / SPATIAL VISION (data-ui-theme="apple-vision")
+   ========================================================================== */
+html[data-ui-theme="apple-vision"] {
+  --radius: 1.5rem;
+  --background: #eef2f8;
+  --foreground: #111827;
+  --card: rgba(255, 255, 255, 0.68);
+  --card-foreground: #111827;
+  --popover: rgba(255, 255, 255, 0.92);
+  --popover-foreground: #111827;
+  --primary: #111827;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(243, 244, 246, 0.72);
+  --secondary-foreground: #1f2937;
+  --muted: rgba(243, 244, 246, 0.65);
+  --muted-foreground: #4b5563;
+  --accent: rgba(255, 255, 255, 0.85);
+  --accent-foreground: #111827;
+  --border: rgba(255, 255, 255, 0.65);
+  --input: rgba(255, 255, 255, 0.72);
+  --ring: #38bdf8;
+  --sidebar: rgba(255, 255, 255, 0.72);
+  --sidebar-border: rgba(255, 255, 255, 0.6);
+  --studio-user-bg: rgba(255, 255, 255, 0.82);
+  --studio-user-border: rgba(255, 255, 255, 0.85);
+  --live-accent: #2563eb;
+  --live-accent-soft: rgba(37, 99, 235, 0.12);
+  --live-accent-border: rgba(255, 255, 255, 0.75);
+}
+
+html.dark[data-ui-theme="apple-vision"] {
+  --background: #10131a;
+  --foreground: #ffffff;
+  --card: rgba(255, 255, 255, 0.11);
+  --card-foreground: #ffffff;
+  --popover: rgba(26, 30, 42, 0.92);
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #0f172a;
+  --secondary: rgba(255, 255, 255, 0.14);
+  --secondary-foreground: #f8fafc;
+  --muted: rgba(255, 255, 255, 0.1);
+  --muted-foreground: rgba(255, 255, 255, 0.7);
+  --accent: rgba(255, 255, 255, 0.2);
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.26);
+  --input: rgba(255, 255, 255, 0.3);
+  --ring: #ffffff;
+  --sidebar: rgba(255, 255, 255, 0.1);
+  --sidebar-border: rgba(255, 255, 255, 0.24);
+  --studio-user-bg: rgba(255, 255, 255, 0.17);
+  --studio-user-border: rgba(255, 255, 255, 0.38);
+  --live-accent: #e2e8f0;
+  --live-accent-soft: rgba(255, 255, 255, 0.16);
+  --live-accent-border: rgba(255, 255, 255, 0.42);
+}
+
+html[data-ui-theme="apple-vision"] .composer-shell,
+html[data-ui-theme="apple-vision"] .workspace-header {
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    0 24px 54px -22px rgba(0, 0, 0, 0.42) !important;
+}
+
+/* ==========================================================================
+   28. EDITORIAL VOGUE NOIR (data-ui-theme="vogue-noir")
+   ========================================================================== */
+html[data-ui-theme="vogue-noir"] {
+  --radius: 0rem;
+  --background: #faf9f6;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f1ed;
+  --secondary-foreground: #171717;
+  --muted: #f2f1ed;
+  --muted-foreground: #525252;
+  --accent: #e8e6df;
+  --accent-foreground: #0a0a0a;
+  --border: rgba(10, 10, 10, 0.22);
+  --input: rgba(10, 10, 10, 0.28);
+  --ring: #0a0a0a;
+  --sidebar: #f5f4f0;
+  --sidebar-border: rgba(10, 10, 10, 0.18);
+  --studio-user-bg: #f4f2ec;
+  --studio-user-border: #0a0a0a;
+  --live-accent: #a16207;
+  --live-accent-soft: rgba(161, 98, 7, 0.1);
+  --live-accent-border: rgba(161, 98, 7, 0.35);
+}
+
+html.dark[data-ui-theme="vogue-noir"] {
+  --background: #090909;
+  --foreground: #fafafa;
+  --card: rgba(20, 20, 20, 0.86);
+  --card-foreground: #fafafa;
+  --popover: #141414;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #090909;
+  --secondary: #1c1c1c;
+  --secondary-foreground: #e5e5e5;
+  --muted: #181818;
+  --muted-foreground: #a3a3a3;
+  --accent: #262626;
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.2);
+  --input: rgba(255, 255, 255, 0.28);
+  --ring: #d4af37;
+  --sidebar: rgba(14, 14, 14, 0.88);
+  --sidebar-border: rgba(255, 255, 255, 0.16);
+  --studio-user-bg: rgba(28, 28, 28, 0.86);
+  --studio-user-border: rgba(212, 175, 55, 0.45);
+  --live-accent: #d4af37;
+  --live-accent-soft: rgba(212, 175, 55, 0.16);
+  --live-accent-border: rgba(212, 175, 55, 0.42);
+}
+
+/* ==========================================================================
+   29. RETRO ARCADE 8-BIT (data-ui-theme="arcade-8bit")
+   ========================================================================== */
+html[data-ui-theme="arcade-8bit"] {
+  --radius: 0.15rem;
+  --background: #f5f0ff;
+  --foreground: #1e1038;
+  --card: #ffffff;
+  --card-foreground: #1e1038;
+  --popover: #ffffff;
+  --popover-foreground: #1e1038;
+  --primary: #db2777;
+  --primary-foreground: #ffffff;
+  --secondary: #ede9fe;
+  --secondary-foreground: #3b0764;
+  --muted: #ede9fe;
+  --muted-foreground: #5b21b6;
+  --accent: #fef08a;
+  --accent-foreground: #1e1038;
+  --border: #4c1d95;
+  --input: #4c1d95;
+  --ring: #db2777;
+  --sidebar: #efe8ff;
+  --sidebar-border: #4c1d95;
+  --studio-user-bg: #fef08a;
+  --studio-user-border: #4c1d95;
+  --live-accent: #db2777;
+  --live-accent-soft: rgba(219, 39, 119, 0.15);
+  --live-accent-border: #4c1d95;
+}
+
+html.dark[data-ui-theme="arcade-8bit"] {
+  --background: #0c061c;
+  --foreground: #fef9c3;
+  --card: rgba(25, 12, 56, 0.86);
+  --card-foreground: #fef9c3;
+  --popover: #190c38;
+  --popover-foreground: #fef9c3;
+  --primary: #facc15;
+  --primary-foreground: #13082c;
+  --secondary: #281354;
+  --secondary-foreground: #fde047;
+  --muted: #211046;
+  --muted-foreground: #c4b5fd;
+  --accent: #3b176e;
+  --accent-foreground: #fef08a;
+  --border: #ec4899;
+  --input: #06b6d4;
+  --ring: #facc15;
+  --sidebar: rgba(18, 8, 42, 0.88);
+  --sidebar-border: #ec4899;
+  --studio-user-bg: rgba(45, 16, 84, 0.88);
+  --studio-user-border: #06b6d4;
+  --live-accent: #facc15;
+  --live-accent-soft: rgba(250, 204, 21, 0.2);
+  --live-accent-border: #ec4899;
+}
+
+/* ==========================================================================
+   30. DUNE ARRAKIS (data-ui-theme="dune-sand")
+   ========================================================================== */
+html[data-ui-theme="dune-sand"] {
+  --radius: 0.35rem;
+  --background: #f6ede0;
+  --foreground: #2b1a0e;
+  --card: rgba(252, 246, 236, 0.82);
+  --card-foreground: #2b1a0e;
+  --popover: #fcf6ec;
+  --popover-foreground: #2b1a0e;
+  --primary: #b45309;
+  --primary-foreground: #fffbeb;
+  --secondary: #ecdcc4;
+  --secondary-foreground: #452814;
+  --muted: #ede0cc;
+  --muted-foreground: #78553a;
+  --accent: #e6d1b1;
+  --accent-foreground: #2b1a0e;
+  --border: rgba(146, 94, 48, 0.26);
+  --input: rgba(146, 94, 48, 0.34);
+  --ring: #b45309;
+  --sidebar: rgba(242, 230, 211, 0.86);
+  --sidebar-border: rgba(146, 94, 48, 0.22);
+  --studio-user-bg: rgba(236, 220, 196, 0.82);
+  --studio-user-border: rgba(180, 83, 9, 0.38);
+  --live-accent: #b45309;
+  --live-accent-soft: rgba(180, 83, 9, 0.13);
+  --live-accent-border: rgba(180, 83, 9, 0.36);
+}
+
+html.dark[data-ui-theme="dune-sand"] {
+  --background: #150e08;
+  --foreground: #fde68a;
+  --card: rgba(34, 21, 12, 0.78);
+  --card-foreground: #fde68a;
+  --popover: #22150c;
+  --popover-foreground: #fde68a;
+  --primary: #d97706;
+  --primary-foreground: #140c06;
+  --secondary: #2e1d10;
+  --secondary-foreground: #fcd34d;
+  --muted: #26180d;
+  --muted-foreground: #c49b6c;
+  --accent: #3a2414;
+  --accent-foreground: #fef3c7;
+  --border: rgba(217, 119, 6, 0.26);
+  --input: rgba(217, 119, 6, 0.34);
+  --ring: #f59e0b;
+  --sidebar: rgba(26, 16, 9, 0.84);
+  --sidebar-border: rgba(217, 119, 6, 0.22);
+  --studio-user-bg: rgba(46, 28, 15, 0.82);
+  --studio-user-border: rgba(217, 119, 6, 0.44);
+  --live-accent: #f59e0b;
+  --live-accent-soft: rgba(245, 158, 11, 0.16);
+  --live-accent-border: rgba(245, 158, 11, 0.42);
+}
+
+/* Ensure Wave-2 frosted glass headers & sidebars stay translucent over live canvas */
+html[data-ui-theme="matrix-core"] .workspace-header,
+html[data-ui-theme="nordic-frost"] .workspace-header,
+html[data-ui-theme="ink-shan"] .workspace-header,
+html[data-ui-theme="rainy-lo-fi"] .workspace-header,
+html[data-ui-theme="warp-hyper"] .workspace-header,
+html[data-ui-theme="emerald-forest"] .workspace-header,
+html[data-ui-theme="apple-vision"] .workspace-header,
+html[data-ui-theme="vogue-noir"] .workspace-header,
+html[data-ui-theme="arcade-8bit"] .workspace-header,
+html[data-ui-theme="dune-sand"] .workspace-header {
+  background: color-mix(in oklab, var(--card) 74%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+}
+
+html[data-ui-theme="matrix-core"] .workspace-sidebar,
+html[data-ui-theme="nordic-frost"] .workspace-sidebar,
+html[data-ui-theme="ink-shan"] .workspace-sidebar,
+html[data-ui-theme="rainy-lo-fi"] .workspace-sidebar,
+html[data-ui-theme="warp-hyper"] .workspace-sidebar,
+html[data-ui-theme="emerald-forest"] .workspace-sidebar,
+html[data-ui-theme="apple-vision"] .workspace-sidebar,
+html[data-ui-theme="vogue-noir"] .workspace-sidebar,
+html[data-ui-theme="arcade-8bit"] .workspace-sidebar,
+html[data-ui-theme="dune-sand"] .workspace-sidebar {
+  background: color-mix(in oklab, var(--sidebar) 78%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}

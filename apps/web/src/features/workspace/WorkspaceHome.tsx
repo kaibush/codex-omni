@@ -30,6 +30,15 @@ const BrutalistPosterHome = lazy(() =>
 const CosmosCommandHome = lazy(() =>
   import("@/themes/CosmosCommandHome").then((m) => ({ default: m.CosmosCommandHome }))
 );
+const TerminalOsHome = lazy(() =>
+  import("@/themes/TerminalOsHome").then((m) => ({ default: m.TerminalOsHome }))
+);
+const SpatialCanvasHome = lazy(() =>
+  import("@/themes/SpatialCanvasHome").then((m) => ({ default: m.SpatialCanvasHome }))
+);
+const GalleryMagazineHome = lazy(() =>
+  import("@/themes/GalleryMagazineHome").then((m) => ({ default: m.GalleryMagazineHome }))
+);
 import {
   Activity,
   ArrowUpRight,
@@ -198,7 +207,13 @@ export function WorkspaceHome({
                   ? BentoCockpitHome
                   : homeStyle === "brutalist"
                     ? BrutalistPosterHome
-                    : CosmosCommandHome;
+                    : homeStyle === "terminal-os"
+                      ? TerminalOsHome
+                      : homeStyle === "canvas-spatial"
+                        ? SpatialCanvasHome
+                        : homeStyle === "gallery-magazine"
+                          ? GalleryMagazineHome
+                          : CosmosCommandHome;
     return (
       <Suspense fallback={<div className="flex min-h-0 flex-1" />}>
         <ThemedHome {...themeProps} />
