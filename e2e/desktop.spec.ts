@@ -76,23 +76,29 @@ test.describe("lightweight virtual desktop", () => {
           timeout: 15_000
         });
         await expect(iosPage.getByRole("button", { name: "点按缩放" })).toBeVisible();
-        await expect(iosPage.getByRole("button", { name: "键盘输入" })).toBeVisible();
+        await expect(iosPage.getByRole("button", { name: "显示输入框" })).toBeVisible();
         await maybeScreenshot(iosPage, "ios-desktop-running.png");
 
-        // Open mobile keyboard/IME text input bar and verify >=16px font size (prevents iOS auto-zoom).
-        await iosPage.getByRole("button", { name: "键盘输入" }).click();
-        const imeInput = iosPage.getByPlaceholder("输入中文/英文或命令（支持 iOS 输入法）…");
+        // Open unified TerminalChat-style composer & shortcut pad, verify >=16px font size (prevents iOS auto-zoom).
+        await iosPage.getByRole("button", { name: "显示输入框" }).click();
+        const imeInput = iosPage.getByRole("textbox", { name: "发送到桌面" });
         await expect(imeInput).toBeVisible();
         const fontSize = await imeInput.evaluate((el) =>
           Number.parseFloat(getComputedStyle(el).fontSize)
         );
         expect(fontSize).toBeGreaterThanOrEqual(16);
 
+        await iosPage.getByRole("button", { name: "桌面快捷键" }).click();
+        await expect(iosPage.getByRole("button", { name: "Ctrl", exact: true })).toBeVisible();
+
         const overflow = await iosPage.evaluate(
           () => document.documentElement.scrollWidth > window.innerWidth
         );
         expect(overflow).toBe(false);
         await maybeScreenshot(iosPage, "ios-desktop-keyboard.png");
+
+        // Hide composer so portrait desktop fills the entire screen cleanly.
+        await iosPage.getByRole("button", { name: "隐藏输入框" }).click();
 
         // Switch to 900x1440 iPhone portrait resolution and verify reconnect with vertical browser.
         const iosPageErrors: string[] = [];

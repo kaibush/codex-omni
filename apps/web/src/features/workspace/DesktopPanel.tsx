@@ -6,7 +6,9 @@ import {
   Camera,
   Check,
   Clipboard,
+  Command,
   Copy,
+  CornerDownLeft,
   Eye,
   FileText,
   Globe,
@@ -18,13 +20,13 @@ import {
   Monitor,
   MoreHorizontal,
   MousePointerClick,
+  PanelBottomClose,
   Play,
   Power,
   RefreshCw,
   RotateCw,
   Scan,
   Send,
-  SlidersHorizontal,
   Smartphone,
   SquareTerminal,
   X
@@ -53,23 +55,35 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { api, desktopWsUrl } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatUptime } from "@/lib/utils";
 import type { DesktopStatus } from "@/types";
 import {
+  COMPOSER_DOCK_CLASS,
+  COMPOSER_ICON_BUTTON_CLASS,
+  COMPOSER_SHELL_CLASS,
+  COMPOSER_TEXTAREA_CLASS,
+  COMPOSER_WIDTH_CLASS
+} from "./composer-layout";
+import {
   DESKTOP_AUTO_RESOLUTION,
   DESKTOP_INSTALL_COMMAND,
+  DESKTOP_KEYSYM,
   DESKTOP_RESOLUTION_OPTIONS,
-  DESKTOP_VIRTUAL_KEYS,
   isResolutionAspectMismatch,
   measureFitResolution,
   normalizeBrowserUrl,
   rfbViewportOptions,
-  sendKeySequence,
+  sendModifiedKey,
   sendTextKeystrokes,
-  type DesktopTouchMode
+  type DesktopModifierState,
+  type DesktopTouchMode,
+  type KeyStep
 } from "./desktop-panel";
+import { RemoteShortcutPad, type ShortcutModifierKey } from "./RemoteShortcutPad";
+import { insertComposerNewline, shouldSubmitTerminalKeyboard } from "./terminal-chrome";
 
 type VncConnectionState = "idle" | "connecting" | "connected" | "disconnected";
 
@@ -125,8 +139,11 @@ export function DesktopPanel({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const vncMountRef = useRef<HTMLDivElement | null>(null);
   const rfbRef = useRef<RFB | null>(null);
-  const textInputRef = useRef<HTMLInputElement | null>(null);
+  const lineRef = useRef<HTMLTextAreaElement | null>(null);
+  const lineComposing = useRef(false);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const shortcutPanelRef = useRef<HTMLDivElement | null>(null);
+  const shortcutButtonRef = useRef<HTMLSpanElement | null>(null);
 
   const [isMobileLayout, setIsMobileLayout] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth < 640 : false
@@ -136,7 +153,11 @@ export function DesktopPanel({
     height: typeof window !== "undefined" ? Math.max(480, window.innerHeight - 96) : 900
   }));
   const [selectedResolution, setSelectedResolution] = useState<string>(() => {
-    if (defaultResolution && defaultResolution !== "1440x900" && defaultResolution !== DESKTOP_AUTO_RESOLUTION) {
+    if (
+      defaultResolution &&
+      defaultResolution !== "1440x900" &&
+      defaultResolution !== DESKTOP_AUTO_RESOLUTION
+    ) {
       return defaultResolution;
     }
     return DESKTOP_AUTO_RESOLUTION;
@@ -147,9 +168,19 @@ export function DesktopPanel({
   const [vncNotice, setVncNotice] = useState<string | null>(null);
   const [reconnectTick, setReconnectTick] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [keysBarOpen, setKeysBarOpen] = useState(false);
-  const [textComposerOpen, setTextComposerOpen] = useState(false);
-  const [textDraft, setTextDraft] = useState("");
+
+  // Unified composer & shortcut pad state (mirrors TerminalChatPanel)
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [autoEnter, setAutoEnter] = useState(true);
+  const [typeByKey, setTypeByKey] = useState(false);
+  const [shortcutOpen, setShortcutOpen] = useState(false);
+  const [modifiers, setModifiers] = useState<Required<DesktopModifierState>>({
+    ctrl: false,
+    alt: false,
+    shift: false
+  });
+
   const [browserBarOpen, setBrowserBarOpen] = useState(false);
   const [browserUrl, setBrowserUrl] = useState("http://localhost:5173");
   const [remoteClipboard, setRemoteClipboard] = useState("");
@@ -181,7 +212,7 @@ export function DesktopPanel({
     const observer = new ResizeObserver(update);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [active]);
+  }, [active, composerOpen]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -190,6 +221,22 @@ export function DesktopPanel({
     document.addEventListener("fullscreenchange", onFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
   }, []);
+
+  useEffect(() => {
+    if (!shortcutOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        shortcutPanelRef.current?.contains(target) ||
+        shortcutButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setShortcutOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [shortcutOpen]);
 
   const fitResolution = useMemo(
     () => measureFitResolution(stageSize.width, stageSize.height, isMobileLayout),
@@ -241,8 +288,8 @@ export function DesktopPanel({
     onSuccess: (next) => {
       queryClient.setQueryData(["desktop-status"], next);
       setBrowserBarOpen(false);
-      setTextComposerOpen(false);
-      setKeysBarOpen(false);
+      setComposerOpen(false);
+      setShortcutOpen(false);
       toast.success("虚拟桌面已停止");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "停止虚拟桌面失败")
@@ -404,30 +451,113 @@ export function DesktopPanel({
     }
   };
 
-  const handleSendTextPaste = (pressEnterAfter: boolean) => {
-    const rfb = rfbRef.current;
-    if (!rfb || !textDraft) return;
-    rfb.clipboardPasteFrom(textDraft);
-    const ctrlV = DESKTOP_VIRTUAL_KEYS.find((item) => item.id === "ctrl-v")!;
-    window.setTimeout(() => {
-      if (!rfbRef.current) return;
-      sendKeySequence(rfbRef.current, ctrlV.sequence);
-      if (pressEnterAfter) {
-        const enterKey = DESKTOP_VIRTUAL_KEYS.find((item) => item.id === "enter")!;
-        window.setTimeout(() => {
-          if (rfbRef.current) sendKeySequence(rfbRef.current, enterKey.sequence);
-        }, 40);
-      }
-    }, 60);
-    setTextDraft("");
-    toast.success("已粘贴发送到桌面");
+  const clearModifiers = () => {
+    setModifiers({ ctrl: false, alt: false, shift: false });
   };
 
-  const handleSendTextKeys = (pressEnterAfter: boolean) => {
+  const toggleModifier = (mod: ShortcutModifierKey) => {
+    setModifiers((prev) => ({ ...prev, [mod]: !prev[mod] }));
+  };
+
+  const sendShortcutKey = (step: KeyStep, extraMods?: DesktopModifierState) => {
     const rfb = rfbRef.current;
-    if (!rfb || !textDraft) return;
-    sendTextKeystrokes(rfb, textDraft, pressEnterAfter);
-    setTextDraft("");
+    if (!rfb) return;
+    const merged: DesktopModifierState = {
+      ctrl: Boolean(extraMods?.ctrl || modifiers.ctrl),
+      alt: Boolean(extraMods?.alt || modifiers.alt),
+      shift: Boolean(extraMods?.shift || modifiers.shift)
+    };
+    sendModifiedKey(rfb, step, merged);
+    if (modifiers.ctrl || modifiers.alt || modifiers.shift) clearModifiers();
+  };
+
+  const sendShortcutChar = (char: string) => {
+    const rfb = rfbRef.current;
+    if (!rfb || !char) return;
+    sendModifiedKey(rfb, char, modifiers);
+    if (modifiers.ctrl || modifiers.alt || modifiers.shift) clearModifiers();
+  };
+
+  const pasteTextToDesktop = (text: string, pressEnterAfter: boolean) => {
+    const rfb = rfbRef.current;
+    if (!rfb || !text) return;
+    rfb.clipboardPasteFrom(text);
+    window.setTimeout(() => {
+      if (!rfbRef.current) return;
+      sendModifiedKey(rfbRef.current, { keysym: 0x0076, code: "KeyV" }, { ctrl: true });
+      if (pressEnterAfter) {
+        window.setTimeout(() => {
+          if (rfbRef.current) {
+            sendModifiedKey(rfbRef.current, { keysym: DESKTOP_KEYSYM.XK_Return, code: "Enter" });
+          }
+        }, 45);
+      }
+    }, 60);
+  };
+
+  const submitLine = () => {
+    const rfb = rfbRef.current;
+    if (!rfb || !draft) return;
+    if (typeByKey) {
+      sendTextKeystrokes(rfb, draft, autoEnter);
+    } else {
+      pasteTextToDesktop(draft, autoEnter);
+    }
+    setDraft("");
+    setShortcutOpen(false);
+  };
+
+  const insertNewline = () => {
+    const node = lineRef.current;
+    const next = insertComposerNewline(
+      draft,
+      node?.selectionStart ?? draft.length,
+      node?.selectionEnd ?? draft.length
+    );
+    setDraft(next.value);
+    window.requestAnimationFrame(() => {
+      if (!lineRef.current) return;
+      lineRef.current.focus();
+      lineRef.current.setSelectionRange(next.cursor, next.cursor);
+    });
+  };
+
+  const toggleComposerOpen = () => {
+    setComposerOpen((open) => {
+      const next = !open;
+      if (next) {
+        setBrowserBarOpen(false);
+        window.setTimeout(() => lineRef.current?.focus(), 0);
+      } else {
+        setShortcutOpen(false);
+      }
+      return next;
+    });
+  };
+
+  const copyRemoteClipboard = () => {
+    if (!remoteClipboard) {
+      toast.info("远程剪贴板暂无内容");
+      return;
+    }
+    void copyTextToClipboard(remoteClipboard).then((ok) =>
+      toast[ok ? "success" : "error"](ok ? "已复制远程剪贴板" : "复制失败，请手动复制")
+    );
+  };
+
+  const pasteFromLocalClipboard = async () => {
+    try {
+      const text = await navigator.clipboard?.readText?.();
+      if (!text) {
+        toast.info("本机剪贴板为空，可在输入框直接粘贴后发送");
+        return;
+      }
+      pasteTextToDesktop(text, false);
+      toast.success("已粘贴本机剪贴板到桌面");
+    } catch {
+      toast.info("浏览器拒绝读取剪贴板，请长按输入框直接粘贴后发送");
+      lineRef.current?.focus();
+    }
   };
 
   const handleScreenshot = () => {
@@ -507,6 +637,8 @@ export function DesktopPanel({
       ? `匹配窗口 · ${fitResolution.replace("x", "×")}`
       : selectedResolution.replace("x", "×");
 
+  const anyModifierActive = modifiers.ctrl || modifiers.alt || modifiers.shift;
+
   return (
     <div
       ref={rootRef}
@@ -569,12 +701,31 @@ export function DesktopPanel({
         <div className="flex shrink-0 items-center gap-1">
           {running ? (
             <>
+              {isMobileLayout ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant={touchMode === "pan" ? "secondary" : "ghost"}
+                  className="size-7 rounded-md text-muted-foreground hover:text-foreground"
+                  aria-label={touchMode === "pan" ? "1:1 平移" : "点按缩放"}
+                  title={touchMode === "pan" ? "当前 1:1 平移，点按切回自适应" : "当前自适应缩放，点按切 1:1 平移"}
+                  onClick={() => setTouchMode((m) => (m === "tap" ? "pan" : "tap"))}
+                >
+                  {touchMode === "pan" ? (
+                    <Hand className="size-3.5" />
+                  ) : (
+                    <MousePointerClick className="size-3.5" />
+                  )}
+                </Button>
+              ) : null}
+
               <Button
                 type="button"
                 size="sm"
                 variant={browserBarOpen ? "secondary" : "ghost"}
-                className="hidden h-7 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground sm:inline-flex"
+                className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
                 disabled={!desktop?.binaries.browser || launchBrowser.isPending}
+                aria-label="浏览器"
                 onClick={() => {
                   setBrowserBarOpen((open) => !open);
                   window.setTimeout(() => urlInputRef.current?.focus(), 0);
@@ -586,7 +737,7 @@ export function DesktopPanel({
                 }
               >
                 <Globe className="size-3.5" />
-                浏览器
+                <span className="hidden sm:inline">浏览器</span>
               </Button>
 
               {desktop?.binaries.terminal ? (
@@ -656,22 +807,10 @@ export function DesktopPanel({
                     </DropdownMenuItem>
                   ) : null}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      setTextComposerOpen((open) => !open);
-                      if (!textComposerOpen) {
-                        window.setTimeout(() => textInputRef.current?.focus(), 0);
-                      }
-                    }}
-                  >
+                  <DropdownMenuItem onSelect={toggleComposerOpen}>
                     <Keyboard />
-                    <span className="flex-1">辅助输入与剪贴板</span>
-                    {textComposerOpen ? <Check className="size-3.5 text-emerald-500" /> : null}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setKeysBarOpen((open) => !open)}>
-                    <SlidersHorizontal />
-                    <span className="flex-1">快捷键栏</span>
-                    {keysBarOpen ? <Check className="size-3.5 text-emerald-500" /> : null}
+                    <span className="flex-1">输入与快捷键</span>
+                    {composerOpen ? <Check className="size-3.5 text-emerald-500" /> : null}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={() => setTouchMode((mode) => (mode === "tap" ? "pan" : "tap"))}
@@ -706,7 +845,7 @@ export function DesktopPanel({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="hidden size-7 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:inline-flex"
+                className="size-7 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 disabled={busy}
                 aria-label="停止桌面"
                 title="停止桌面并释放进程"
@@ -859,132 +998,21 @@ export function DesktopPanel({
             </form>
           ) : null}
 
-          {/* Floating Desktop Overlays (only shown on demand, never cluttering default desktop view) */}
-          {running && !isMobileLayout && (textComposerOpen || keysBarOpen) ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-3">
-              {textComposerOpen ? (
-                <div className="pointer-events-auto w-full max-w-xl space-y-1.5 rounded-xl border border-border/80 bg-card/95 p-2 shadow-xl backdrop-blur-md">
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      handleSendTextPaste(true);
-                    }}
-                    className="flex items-center gap-1.5"
-                  >
-                    <Input
-                      ref={textInputRef}
-                      value={textDraft}
-                      onChange={(event) => setTextDraft(event.target.value)}
-                      placeholder="输入中文/英文或命令（支持 iOS 输入法）…"
-                      className="h-8 min-w-0 flex-1 rounded-lg text-xs"
-                      enterKeyHint="send"
-                    />
-                    <Button
-                      type="submit"
-                      size="sm"
-                      className="h-8 rounded-lg px-2.5 text-xs"
-                      disabled={!textDraft}
-                    >
-                      <Send className="size-3" />
-                      粘贴+回车
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 rounded-lg px-2 text-xs"
-                      disabled={!textDraft}
-                      onClick={() => handleSendTextPaste(false)}
-                    >
-                      仅粘贴
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 rounded-lg px-2 text-xs"
-                      disabled={!textDraft}
-                      onClick={() => handleSendTextKeys(false)}
-                      title="逐键发送（适合无粘贴输入框或密码提示）"
-                    >
-                      逐键
-                    </Button>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="size-8 rounded-lg text-muted-foreground"
-                      aria-label="收起输入框"
-                      onClick={() => setTextComposerOpen(false)}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  </form>
-                  {remoteClipboard ? (
-                    <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/50 px-2.5 py-1 text-xs">
-                      <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
-                        <Clipboard className="size-3 shrink-0" />
-                        <span className="truncate font-mono text-[11px]">{remoteClipboard}</span>
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        className="h-6 shrink-0 px-2 text-[11px]"
-                        onClick={() =>
-                          void copyTextToClipboard(remoteClipboard).then((ok) =>
-                            toast[ok ? "success" : "error"](
-                              ok ? "已复制远程剪贴板" : "复制失败，请手动复制"
-                            )
-                          )
-                        }
-                      >
-                        <Copy className="size-3" />
-                        复制
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {keysBarOpen ? (
-                <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border/80 bg-card/95 px-2 py-1.5 shadow-xl backdrop-blur-md no-scrollbar">
-                  {DESKTOP_VIRTUAL_KEYS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      title={preset.title}
-                      onClick={() => {
-                        if (rfbRef.current) sendKeySequence(rfbRef.current, preset.sequence);
-                      }}
-                      className="inline-flex h-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background px-2 font-mono text-[11px] font-medium text-foreground transition-colors hover:bg-muted active:scale-95"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    title="发送 Ctrl+Alt+Del"
-                    onClick={() => rfbRef.current?.sendCtrlAltDel()}
-                    className="inline-flex h-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-background px-2 font-mono text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted active:scale-95"
-                  >
-                    Ctrl+Alt+Del
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="关闭快捷键栏"
-                    onClick={() => setKeysBarOpen(false)}
-                    className="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              ) : null}
-            </div>
+          {/* Unified Floating Keyboard Trigger (same pattern as TerminalChatPanel) */}
+          {running && !composerOpen ? (
+            <button
+              type="button"
+              className="absolute bottom-3 right-3 z-20 grid size-9 place-items-center rounded-lg border border-sky-400/40 bg-card/95 text-sky-700 shadow-lg transition-colors hover:bg-card dark:border-sky-400/40 dark:bg-slate-900/90 dark:text-sky-300"
+              aria-label="显示输入框"
+              title="显示输入框与快捷键，发送文本给桌面"
+              onClick={toggleComposerOpen}
+            >
+              <Keyboard className="size-4" />
+            </button>
           ) : null}
         </div>
 
-        {/* Clean, Refined Launch State (matches OMNI KINETIC STUDIO light & dark themes) */}
+        {/* Clean, Refined Launch State */}
         {!running ? (
           <div
             key="stage-stopped"
@@ -1020,7 +1048,6 @@ export function DesktopPanel({
                 </div>
               ) : (
                 <>
-                  {/* Compact inline dependency bar */}
                   <div className="mt-4 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-border/55 bg-muted/30 px-3 py-2 font-mono text-[11px] text-muted-foreground">
                     {[
                       { name: "Xvfb", ok: Boolean(desktop?.binaries.xvfb) },
@@ -1083,7 +1110,6 @@ export function DesktopPanel({
                         </span>
                       </div>
 
-                      {/* Primary Auto-fit option (eliminates black bars) */}
                       <button
                         type="button"
                         onClick={() => setSelectedResolution(DESKTOP_AUTO_RESOLUTION)}
@@ -1114,7 +1140,6 @@ export function DesktopPanel({
                         </div>
                       </button>
 
-                      {/* Compact preset row */}
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                         {LAUNCH_PRESETS.map((option) => {
                           const selected = selectedResolution === option.value;
@@ -1172,192 +1197,184 @@ export function DesktopPanel({
         ) : null}
       </div>
 
-      {/* Mobile-only Compact Bottom Touch Dock & On-Demand Drawers (< 640px / iOS) */}
-      {running && isMobileLayout ? (
-        <div className="shrink-0 border-t border-border/70 bg-card/95 backdrop-blur-md">
-          {textComposerOpen ? (
-            <div className="space-y-2 border-b border-border/60 px-3 py-2.5">
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  handleSendTextPaste(true);
-                }}
-                className="flex flex-col gap-2"
-              >
-                <Input
-                  ref={textInputRef}
-                  value={textDraft}
-                  onChange={(event) => setTextDraft(event.target.value)}
-                  placeholder="输入中文/英文或命令（支持 iOS 输入法）…"
-                  className="h-11 w-full rounded-xl text-base"
+      {/* Unified Bottom Composer & Shortcut Pad (reuses TerminalChatPanel's exact dock/shell/pad) */}
+      {running && composerOpen ? (
+        <footer className={COMPOSER_DOCK_CLASS}>
+          <div className={COMPOSER_WIDTH_CLASS}>
+            <div className={COMPOSER_SHELL_CLASS}>
+              <div className="relative">
+                {shortcutOpen ? (
+                  <div
+                    ref={shortcutPanelRef}
+                    className="absolute bottom-full left-0 z-30 mb-2 rounded-xl border border-border bg-card shadow-xl dark:border-white/15 dark:bg-slate-900"
+                  >
+                    <RemoteShortcutPad
+                      modifiers={modifiers}
+                      onToggleModifier={toggleModifier}
+                      onSendKey={sendShortcutKey}
+                      onSendChar={sendShortcutChar}
+                      onInsertNewline={insertNewline}
+                      onSendCtrlAltDel={() => rfbRef.current?.sendCtrlAltDel()}
+                      onCopyClipboard={copyRemoteClipboard}
+                      onPasteClipboard={() => void pasteFromLocalClipboard()}
+                      hasRemoteClipboard={Boolean(remoteClipboard)}
+                    />
+                  </div>
+                ) : null}
+
+                <Textarea
+                  ref={lineRef}
+                  rows={2}
+                  value={draft}
+                  placeholder={
+                    autoEnter
+                      ? "发送到桌面并回车。换行用快捷键或 Shift+Enter。"
+                      : "发送到桌面，不自动回车。换行用快捷键或 Shift+Enter。"
+                  }
+                  aria-label="发送到桌面"
+                  inputMode="text"
                   enterKeyHint="send"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  lang="zh-CN"
+                  className={`${COMPOSER_TEXTAREA_CLASS} font-mono`}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onCompositionStart={() => {
+                    lineComposing.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    lineComposing.current = false;
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      (modifiers.ctrl || modifiers.alt) &&
+                      !event.metaKey &&
+                      !lineComposing.current &&
+                      !event.nativeEvent.isComposing &&
+                      event.key.length === 1
+                    ) {
+                      event.preventDefault();
+                      sendShortcutChar(event.key);
+                      return;
+                    }
+                    if (
+                      !shouldSubmitTerminalKeyboard({
+                        key: event.key,
+                        shiftKey: event.shiftKey,
+                        isComposing: event.nativeEvent.isComposing || lineComposing.current,
+                        keyCode: event.nativeEvent.keyCode
+                      })
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    submitLine();
+                  }}
                 />
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    className="h-10 flex-1 rounded-xl text-xs"
-                    disabled={!textDraft}
-                  >
-                    <Send className="size-3.5" />
-                    粘贴+回车
-                  </Button>
+              </div>
+
+              <div className="composer-toolbar terminal-composer-toolbar">
+                <div className="composer-context">
                   <Button
                     type="button"
-                    size="sm"
+                    size="icon"
                     variant="outline"
-                    className="h-10 rounded-xl px-3 text-xs"
-                    disabled={!textDraft}
-                    onClick={() => handleSendTextPaste(false)}
+                    className={COMPOSER_ICON_BUTTON_CLASS}
+                    aria-label="隐藏输入框"
+                    title="隐藏输入框，桌面仍可直通操作"
+                    onClick={toggleComposerOpen}
                   >
-                    仅粘贴
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-10 rounded-xl px-3 text-xs"
-                    disabled={!textDraft}
-                    onClick={() => handleSendTextKeys(false)}
-                  >
-                    逐键
+                    <PanelBottomClose className="size-4" />
                   </Button>
                   <Button
                     type="button"
                     size="icon"
-                    variant="ghost"
-                    className="size-10 rounded-xl"
-                    aria-label="收起输入框"
-                    onClick={() => setTextComposerOpen(false)}
+                    variant={autoEnter ? "secondary" : "outline"}
+                    className={COMPOSER_ICON_BUTTON_CLASS}
+                    aria-label={autoEnter ? "发送时自动回车" : "发送时不回车"}
+                    aria-pressed={autoEnter}
+                    title={
+                      autoEnter
+                        ? "发送时自动回车，点击改为不回车"
+                        : "发送时不回车，点击改为自动回车"
+                    }
+                    onClick={() => setAutoEnter((value) => !value)}
                   >
-                    <X className="size-4" />
+                    <CornerDownLeft className="size-4" />
                   </Button>
-                </div>
-              </form>
-              {remoteClipboard ? (
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/45 px-2.5 py-1.5 text-xs">
-                  <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
-                    <Clipboard className="size-3.5 shrink-0" />
-                    <span className="truncate font-mono text-[11px]">{remoteClipboard}</span>
+                  <span ref={shortcutButtonRef} className="inline-flex shrink-0">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant={shortcutOpen || anyModifierActive ? "secondary" : "outline"}
+                      className={COMPOSER_ICON_BUTTON_CLASS}
+                      aria-label="桌面快捷键"
+                      aria-haspopup="dialog"
+                      aria-expanded={shortcutOpen}
+                      title="桌面快捷键"
+                      onClick={() => setShortcutOpen((open) => !open)}
+                    >
+                      <Command className="size-4" />
+                    </Button>
                   </span>
+                  {remoteClipboard ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 max-w-[11rem] gap-1.5 rounded-lg px-2 text-xs text-muted-foreground"
+                      title={`点击复制远程剪贴板：${remoteClipboard}`}
+                      onClick={copyRemoteClipboard}
+                    >
+                      <Clipboard className="size-3.5 shrink-0" />
+                      <span className="truncate font-mono text-[11px]">{remoteClipboard}</span>
+                    </Button>
+                  ) : null}
+                </div>
+
+                <div className="composer-actions">
                   <Button
                     type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 shrink-0 px-2 text-xs"
-                    onClick={() =>
-                      void copyTextToClipboard(remoteClipboard).then((ok) =>
-                        toast[ok ? "success" : "error"](
-                          ok ? "已复制远程剪贴板" : "复制失败，请手动复制"
-                        )
-                      )
+                    variant={typeByKey ? "secondary" : "outline"}
+                    className="h-8 shrink-0 rounded-lg px-2 text-xs"
+                    aria-pressed={typeByKey}
+                    title={
+                      typeByKey
+                        ? "当前为逐键输入（适合密码框），点击切回剪贴板粘贴（支持中文）"
+                        : "当前为剪贴板粘贴（支持中文），点击切为逐键输入"
                     }
+                    onClick={() => setTypeByKey((v) => !v)}
                   >
-                    <Copy className="size-3" />
-                    复制
+                    {typeByKey ? "逐键" : "粘贴"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 shrink-0 rounded-lg px-2 text-xs"
+                    aria-label="换行"
+                    title="在输入框换行，不立即发送。相当于 Shift+Enter"
+                    onClick={insertNewline}
+                  >
+                    换行
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    className={COMPOSER_ICON_BUTTON_CLASS}
+                    aria-label="发送到桌面"
+                    title="发送到桌面"
+                    onClick={submitLine}
+                    disabled={!draft}
+                  >
+                    <Send className="size-4" />
                   </Button>
                 </div>
-              ) : null}
+              </div>
             </div>
-          ) : null}
-
-          {keysBarOpen ? (
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-border/60 px-2.5 py-2">
-              {DESKTOP_VIRTUAL_KEYS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  title={preset.title}
-                  onClick={() => {
-                    if (rfbRef.current) sendKeySequence(rfbRef.current, preset.sequence);
-                  }}
-                  className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg border border-border/80 bg-background px-3 font-mono text-xs font-medium text-foreground active:scale-95 active:bg-muted"
-                >
-                  {preset.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                title="发送 Ctrl+Alt+Del"
-                onClick={() => rfbRef.current?.sendCtrlAltDel()}
-                className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-lg border border-border/80 bg-background px-3 font-mono text-xs font-medium text-muted-foreground active:scale-95 active:bg-muted"
-              >
-                Ctrl+Alt+Del
-              </button>
-            </div>
-          ) : null}
-
-          <div className="flex items-center gap-1.5 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-            <Button
-              type="button"
-              size="sm"
-              variant={touchMode === "pan" ? "secondary" : "outline"}
-              className="h-11 flex-1 rounded-xl text-xs"
-              onClick={() => setTouchMode((m) => (m === "tap" ? "pan" : "tap"))}
-            >
-              {touchMode === "pan" ? (
-                <>
-                  <Hand className="size-4" /> 1:1 平移
-                </>
-              ) : (
-                <>
-                  <MousePointerClick className="size-4" /> 点按缩放
-                </>
-              )}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={textComposerOpen ? "secondary" : "outline"}
-              className="h-11 flex-1 rounded-xl text-xs"
-              onClick={() => {
-                setTextComposerOpen((open) => !open);
-                setBrowserBarOpen(false);
-                if (!textComposerOpen) {
-                  window.setTimeout(() => textInputRef.current?.focus(), 0);
-                }
-              }}
-            >
-              <Keyboard className="size-4" /> 键盘输入
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant={keysBarOpen ? "secondary" : "outline"}
-              className="size-11 shrink-0 rounded-xl"
-              aria-label="快捷键栏"
-              onClick={() => setKeysBarOpen((open) => !open)}
-            >
-              <SlidersHorizontal className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant={browserBarOpen ? "secondary" : "outline"}
-              className="size-11 shrink-0 rounded-xl"
-              aria-label="浏览器"
-              disabled={!desktop?.binaries.browser}
-              onClick={() => {
-                setBrowserBarOpen((open) => !open);
-                setTextComposerOpen(false);
-                window.setTimeout(() => urlInputRef.current?.focus(), 0);
-              }}
-            >
-              <Globe className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              className="size-11 shrink-0 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
-              disabled={busy}
-              onClick={() => stopDesktop.mutate()}
-              aria-label="停止桌面"
-            >
-              <Power className="size-4" />
-            </Button>
           </div>
-        </div>
+        </footer>
       ) : null}
 
       {/* Diagnostic Logs Dialog */}

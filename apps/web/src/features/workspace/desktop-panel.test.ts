@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   charToX11Keysym,
+  DESKTOP_KEYSYM,
   DESKTOP_VIRTUAL_KEYS,
   isResolutionAspectMismatch,
   measureFitResolution,
   normalizeBrowserUrl,
   rfbViewportOptions,
   sendKeySequence,
+  sendModifiedKey,
   sendTextKeystrokes
 } from "./desktop-panel";
 
@@ -79,5 +81,25 @@ describe("desktop-panel helpers", () => {
 
     expect(isResolutionAspectMismatch(1440, 900, 1920, 860)).toBe(true);
     expect(isResolutionAspectMismatch(1680, 860, 1680, 860)).toBe(false);
+  });
+
+  it("sends modified character chords using X11 modifier keysyms", () => {
+    const events: Array<{ keysym: number; code: string | null; down: boolean | undefined }> = [];
+    const ok = sendModifiedKey(
+      {
+        sendKey(keysym, code, down) {
+          events.push({ keysym, code, down });
+        }
+      },
+      "A",
+      { ctrl: true }
+    );
+    expect(ok).toBe(true);
+    expect(events).toEqual([
+      { keysym: DESKTOP_KEYSYM.XK_Control_L, code: "ControlLeft", down: true },
+      { keysym: 0x0061, code: "KeyA", down: true },
+      { keysym: 0x0061, code: "KeyA", down: false },
+      { keysym: DESKTOP_KEYSYM.XK_Control_L, code: "ControlLeft", down: false }
+    ]);
   });
 });

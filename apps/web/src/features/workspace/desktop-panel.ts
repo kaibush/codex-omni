@@ -1,18 +1,22 @@
 // Standard X11 KeySym constants (matching X11/keysymdef.h & noVNC core/input/keysym.js).
-const KeyTable = {
+export const DESKTOP_KEYSYM = {
   XK_BackSpace: 0xff08,
   XK_Tab: 0xff09,
   XK_Return: 0xff0d,
   XK_Escape: 0xff1b,
+  XK_Home: 0xff50,
   XK_Left: 0xff51,
   XK_Up: 0xff52,
   XK_Right: 0xff53,
   XK_Down: 0xff54,
   XK_Page_Up: 0xff55,
   XK_Page_Down: 0xff56,
+  XK_End: 0xff57,
+  XK_Shift_L: 0xffe1,
   XK_Control_L: 0xffe3,
   XK_Alt_L: 0xffe9
 } as const;
+const KeyTable = DESKTOP_KEYSYM;
 
 export const DESKTOP_AUTO_RESOLUTION = "auto";
 
@@ -217,6 +221,44 @@ export function sendKeySequence(sender: KeySender, sequence: readonly KeyStep[])
     const mod = sequence[i]!;
     sender.sendKey(mod.keysym, mod.code, false);
   }
+}
+
+export type DesktopModifierState = {
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+};
+
+export function sendModifiedKey(
+  sender: KeySender,
+  target: KeyStep | string,
+  mods: DesktopModifierState = {}
+): boolean {
+  const step: KeyStep | null =
+    typeof target === "string"
+      ? (() => {
+          const normalized =
+            (mods.ctrl || mods.alt) && !mods.shift && target.length === 1
+              ? target.toLowerCase()
+              : target;
+          const keysym = charToX11Keysym(normalized);
+          if (keysym === null) return null;
+          const code =
+            normalized.length === 1 && /^[a-z]$/i.test(normalized)
+              ? `Key${normalized.toUpperCase()}`
+              : null;
+          return { keysym, code };
+        })()
+      : target;
+  if (!step) return false;
+
+  const sequence: KeyStep[] = [];
+  if (mods.ctrl) sequence.push({ keysym: KeyTable.XK_Control_L, code: "ControlLeft" });
+  if (mods.alt) sequence.push({ keysym: KeyTable.XK_Alt_L, code: "AltLeft" });
+  if (mods.shift) sequence.push({ keysym: KeyTable.XK_Shift_L, code: "ShiftLeft" });
+  sequence.push(step);
+  sendKeySequence(sender, sequence);
+  return true;
 }
 
 export function charToX11Keysym(char: string): number | null {
