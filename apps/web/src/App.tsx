@@ -11,6 +11,7 @@ import { SystemSettingsPage } from "@/features/workspace/SystemSettingsPage";
 import { SystemUpdateDialog } from "@/features/workspace/SystemUpdateDialog";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
+import { ThemeSwitchBanner } from "@/themes/ThemeSwitchBanner";
 function isAuthenticationError(error: unknown) {
   return (
     error instanceof Error &&
@@ -65,6 +66,7 @@ export function App() {
   return (
     <>
       <WorkspaceAmbientBackdrop />
+      <ThemeSwitchBanner />
       <RouteErrorBoundary>
         <Routes>
           <Route path="/" element={<Workspace />} />

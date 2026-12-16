@@ -116,7 +116,34 @@ test.describe("20-theme studio switching & iOS mobile overflow gate", () => {
     await page.waitForTimeout(500);
     await maybeShot(page, "theme-clay-light.png");
 
+    // 6. Sakura Mist (Light — live drifting 3D cherry blossom petals)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.locator('[data-theme-card="sakura"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("sakura");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await maybeShot(page, "theme-sakura-light.png");
+
+    // 7. Liquid Prism (Dark — live holographic rotating conic halo inside active Chat!)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.locator('[data-theme-card="liquid-prism"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("liquid-prism");
+    await page.keyboard.press("Escape");
+    // Enter project chat stage to verify live canvas + holographic composer!
+    const firstProj = page.getByRole("button", { name: /E2E Project/ }).first();
+    if (await firstProj.isVisible()) {
+      await firstProj.click();
+      await page.waitForTimeout(700);
+      await maybeShot(page, "theme-liquid-prism-chat.png");
+    }
+
     // Reset back to studio
+    await page.goto("/");
     await page.getByRole("button", { name: "切换主题" }).click();
     await page.locator('[data-theme-card="studio"]').click();
     await expect

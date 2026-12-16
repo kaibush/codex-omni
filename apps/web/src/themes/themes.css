@@ -1698,3 +1698,267 @@ html.dark[data-ui-theme="solar"] {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   CINEMATIC STAGE & LIVE MATERIAL ENGINE (All 20 Themes — Home + Active Chat)
+   Lets live 60fps generative canvas worlds shine cleanly through both Home and
+   Chat Workspace while keeping crisp foreground readability and distinct tactile
+   materials per theme.
+   ========================================================================== */
+
+@property --omni-prism-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes omni-prism-spin {
+  to {
+    --omni-prism-angle: 360deg;
+  }
+}
+
+@keyframes omni-gold-sheen {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* 1. Reveal live generative canvas & atmospheric textures behind Workspace Shell & Main */
+html[data-ui-theme]:not([data-ui-theme="studio"]) .workspace-shell,
+html[data-ui-theme]:not([data-ui-theme="studio"]) .workspace-main {
+  background: transparent !important;
+}
+
+html[data-ui-theme]:not([data-ui-theme="studio"]) .composer-dock {
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--background) 52%, transparent) 30%,
+    transparent 100%
+  ) !important;
+}
+
+/* Crisp frosted translucent header & sidebar so live canvas glides beneath without hurting contrast */
+html[data-ui-theme="cosmos"] .workspace-header,
+html[data-ui-theme="vaporwave"] .workspace-header,
+html[data-ui-theme="sakura"] .workspace-header,
+html[data-ui-theme="ocean"] .workspace-header,
+html[data-ui-theme="solar"] .workspace-header,
+html[data-ui-theme="liquid-prism"] .workspace-header,
+html[data-ui-theme="neon-tokyo"] .workspace-header,
+html[data-ui-theme="obsidian-gold"] .workspace-header,
+html[data-ui-theme="cyber"] .workspace-header,
+html[data-ui-theme="crt-amber"] .workspace-header {
+  background: color-mix(in oklab, var(--card) 74%, transparent) !important;
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+}
+
+html[data-ui-theme="cosmos"] .workspace-sidebar,
+html[data-ui-theme="vaporwave"] .workspace-sidebar,
+html[data-ui-theme="sakura"] .workspace-sidebar,
+html[data-ui-theme="ocean"] .workspace-sidebar,
+html[data-ui-theme="solar"] .workspace-sidebar,
+html[data-ui-theme="liquid-prism"] .workspace-sidebar,
+html[data-ui-theme="neon-tokyo"] .workspace-sidebar,
+html[data-ui-theme="obsidian-gold"] .workspace-sidebar {
+  background: color-mix(in oklab, var(--sidebar) 76%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+}
+
+/* 2. LIQUID PRISM — Rotating Apple-Intelligence-style Holographic Conic Halo */
+html[data-ui-theme="liquid-prism"] .composer-shell {
+  position: relative;
+  background:
+    linear-gradient(color-mix(in oklab, var(--card) 86%, transparent), color-mix(in oklab, var(--card) 86%, transparent)) padding-box,
+    conic-gradient(from var(--omni-prism-angle), #e879f9, #38bdf8, #34d399, #fbbf24, #f472b6, #e879f9) border-box !important;
+  border: 1.5px solid transparent !important;
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  animation: omni-prism-spin 7s linear infinite;
+  box-shadow:
+    0 18px 46px -18px rgba(192, 132, 252, 0.36),
+    0 0 28px -10px rgba(56, 189, 248, 0.28);
+}
+
+html[data-ui-theme="liquid-prism"] .event-card-user {
+  background:
+    linear-gradient(color-mix(in oklab, var(--studio-user-bg) 82%, transparent), color-mix(in oklab, var(--studio-user-bg) 82%, transparent)) padding-box,
+    linear-gradient(135deg, rgba(232, 121, 249, 0.65), rgba(34, 211, 238, 0.65)) border-box !important;
+  border: 1px solid transparent !important;
+  backdrop-filter: blur(16px);
+}
+
+html[data-ui-theme="liquid-prism"] .studio-display {
+  background: linear-gradient(115deg, #c084fc 0%, #38bdf8 48%, #f472b6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 3. VAPORWAVE & NEON TOKYO — True Multi-Layer Neon Tube Glow & Cyber-Glass */
+html.dark[data-ui-theme="vaporwave"] .studio-display {
+  background: linear-gradient(100deg, #fde047 0%, #ff2e93 52%, #00f0ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(255, 46, 147, 0.35));
+}
+
+html.dark[data-ui-theme="neon-tokyo"] .studio-display {
+  background: linear-gradient(105deg, #06b6d4 0%, #f472b6 55%, #a855f7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 14px rgba(6, 182, 212, 0.32));
+}
+
+html[data-ui-theme="vaporwave"] .composer-shell,
+html[data-ui-theme="neon-tokyo"] .composer-shell {
+  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1.5px solid color-mix(in oklab, var(--live-accent) 62%, transparent) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--live-accent) 22%, transparent),
+    0 0 30px -8px color-mix(in oklab, var(--live-accent) 55%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+html[data-ui-theme="vaporwave"] .event-card-user,
+html[data-ui-theme="neon-tokyo"] .event-card-user {
+  backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in oklab, var(--live-accent) 55%, transparent) !important;
+  box-shadow:
+    0 0 22px -10px color-mix(in oklab, var(--live-accent) 58%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* 4. CRT AMBER — Authentic Glowing Phosphor Oscilloscope Terminal */
+html.dark[data-ui-theme="crt-amber"] .studio-display,
+html.dark[data-ui-theme="crt-amber"] .workspace-header {
+  text-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+}
+
+html[data-ui-theme="crt-amber"] .composer-shell {
+  border-radius: 0.3rem !important;
+  border: 1.5px solid color-mix(in oklab, var(--live-accent) 68%, transparent) !important;
+  background: color-mix(in oklab, var(--card) 88%, transparent) !important;
+  box-shadow:
+    0 0 26px -10px rgba(245, 158, 11, 0.45),
+    inset 0 0 18px -12px rgba(245, 158, 11, 0.35);
+}
+
+html[data-ui-theme="crt-amber"] .event-card-user {
+  border-radius: 0.25rem !important;
+  border: 1px solid color-mix(in oklab, var(--live-accent) 50%, transparent) !important;
+  border-left: 3px solid var(--live-accent) !important;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  box-shadow: 0 0 18px -12px rgba(245, 158, 11, 0.45);
+}
+
+/* 5. OBSIDIAN GOLD — Shimmering Brushed Champagne-Gold Luxury Art Deco */
+html.dark[data-ui-theme="obsidian-gold"] .studio-display {
+  background: linear-gradient(110deg, #b88a28 0%, #f6e29c 32%, #d4af37 58%, #fff1be 82%, #b88a28 100%);
+  background-size: 220% 220%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: omni-gold-sheen 8s ease-in-out infinite;
+}
+
+html[data-ui-theme="obsidian-gold"] .composer-shell {
+  background: color-mix(in oklab, var(--card) 84%, transparent) !important;
+  backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in oklab, var(--live-accent) 52%, transparent) !important;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--live-accent) 18%, transparent),
+    0 20px 44px -22px rgba(212, 175, 55, 0.35);
+}
+
+html[data-ui-theme="obsidian-gold"] .event-card-user {
+  border: 1px solid color-mix(in oklab, var(--live-accent) 44%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #fff4cc 20%, transparent),
+    0 12px 28px -18px rgba(212, 175, 55, 0.32);
+}
+
+/* 6. COSMOS / OCEAN / SAKURA / SOLAR — Translucent Glass Chat Cards Over Live Canvas */
+html[data-ui-theme="cosmos"] .composer-shell,
+html[data-ui-theme="ocean"] .composer-shell,
+html[data-ui-theme="sakura"] .composer-shell,
+html[data-ui-theme="solar"] .composer-shell {
+  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(175%);
+  -webkit-backdrop-filter: blur(22px) saturate(175%);
+  border: 1px solid color-mix(in oklab, var(--live-accent) 36%, var(--border)) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 28%, transparent),
+    0 18px 44px -18px color-mix(in oklab, var(--live-accent) 36%, transparent);
+}
+
+html[data-ui-theme="cosmos"] .event-card-user,
+html[data-ui-theme="ocean"] .event-card-user,
+html[data-ui-theme="sakura"] .event-card-user,
+html[data-ui-theme="solar"] .event-card-user {
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 24%, transparent),
+    0 10px 26px -16px color-mix(in oklab, var(--live-accent) 34%, transparent);
+}
+
+/* 7. SOFT CLAY — Plump Extruded 3D Pillowy Chat Stage & Composer */
+html[data-ui-theme="clay"] .composer-shell,
+html[data-ui-theme="clay"] .event-card-user {
+  border-radius: 1.5rem !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  box-shadow:
+    inset 3px 3px 6px rgba(255, 255, 255, 0.72),
+    inset -3px -3px 7px rgba(109, 40, 217, 0.1),
+    0 14px 28px -12px rgba(109, 40, 217, 0.24) !important;
+}
+
+html.dark[data-ui-theme="clay"] .composer-shell,
+html.dark[data-ui-theme="clay"] .event-card-user {
+  border-color: rgba(196, 181, 253, 0.2) !important;
+  box-shadow:
+    inset 2px 2px 5px rgba(255, 255, 255, 0.12),
+    inset -3px -3px 7px rgba(0, 0, 0, 0.45),
+    0 16px 32px -12px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* 8. SWISS PRINT — Museum-Grade Bauhaus Sharp Architectural Lines */
+html[data-ui-theme="swiss-print"] .composer-shell,
+html[data-ui-theme="swiss-print"] .markdown-code-block {
+  border-radius: 0 !important;
+  border: 1.5px solid var(--border) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-theme="swiss-print"] .event-card-user {
+  border-radius: 0 !important;
+  border: 1px solid var(--border) !important;
+  border-left: 4px solid var(--live-accent) !important;
+  box-shadow: none !important;
+}
+
+/* 9. NEO-BRUTALISM — Chunky Comic-Zine Code Blocks & Buttons */
+html[data-ui-theme="brutalist"] .markdown-code-block {
+  border: 2px solid var(--border) !important;
+  border-radius: 0.35rem !important;
+  box-shadow: 4px 4px 0 0 var(--border) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-theme="liquid-prism"] .composer-shell,
+  html.dark[data-ui-theme="obsidian-gold"] .studio-display {
+    animation: none !important;
+  }
+}

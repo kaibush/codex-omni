@@ -462,6 +462,20 @@ const LAYOUT_BADGE_LABEL: Record<UiThemeMeta["layoutMode"], string> = {
   "right-rail": "右栏反转"
 };
 
+const LIVE_FX_LABEL: Partial<Record<UiThemeId, string>> = {
+  cosmos: "✦ 实时星海流星",
+  vaporwave: "✦ 3D 霓虹网格",
+  sakura: "✦ 实时落樱",
+  cyber: "✦ 数字光雨",
+  "neon-tokyo": "✦ 涩谷霓虹雨",
+  ocean: "✦ 深海光柱",
+  solar: "✦ 熔岩余烬",
+  aurora: "✦ 流动极光",
+  "liquid-prism": "✦ 旋转虹彩光环",
+  dock: "✦ 暮光流丝",
+  "obsidian-gold": "✦ 浮金流光"
+};
+
 export function ThemeGallery({
   compact = false,
   onSelectComplete,
@@ -654,6 +668,14 @@ export function ThemeGallery({
                   {!compact ? (
                     <span className="absolute bottom-1 left-1.5 rounded bg-black/55 px-1.5 py-0.5 font-mono text-[9px] text-white backdrop-blur-xs">
                       {LAYOUT_BADGE_LABEL[meta.layoutMode]}
+                    </span>
+                  ) : null}
+                  {LIVE_FX_LABEL[meta.id] ? (
+                    <span
+                      className="absolute bottom-1 right-1.5 rounded px-1.5 py-0.5 font-mono text-[8.5px] font-medium text-white backdrop-blur-xs"
+                      style={{ background: "rgba(0,0,0,0.58)" }}
+                    >
+                      {LIVE_FX_LABEL[meta.id]}
                     </span>
                   ) : null}
                 </div>
