@@ -74,15 +74,22 @@ export function Login({ onLogin }: { onLogin: () => void }) {
 
   if (mode === "loading") {
     return (
-      <main className="grid min-h-svh place-items-center bg-background text-sm text-muted-foreground">
+      <main className="grid h-full min-h-0 w-full flex-1 place-items-center bg-background text-sm text-muted-foreground lg:min-h-svh">
         <Loader2 className="size-5 animate-spin" />
       </main>
     );
   }
 
+  const handleMobileInputFocus = (event: React.FocusEvent<HTMLInputElement>) => {
+    const target = event.currentTarget;
+    window.setTimeout(() => {
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 120);
+  };
+
   const isSetup = mode === "setup";
   return (
-    <main className="grid min-h-svh bg-background lg:grid-cols-[1.08fr_0.92fr]">
+    <main className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-background lg:grid lg:min-h-svh lg:grid-cols-[1.08fr_0.92fr]">
       <section className="relative hidden flex-col justify-between overflow-hidden border-r border-white/10 bg-[#0a0a0c] p-12 text-zinc-100 lg:flex xl:p-16">
         <div
           aria-hidden="true"
@@ -146,12 +153,12 @@ export function Login({ onLogin }: { onLogin: () => void }) {
         </div>
       </section>
 
-      <section className="relative flex items-center justify-center bg-background px-6 py-10 sm:px-10">
-        <div className="absolute right-5 top-5">
+      <section className="relative flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [touch-action:pan-y] bg-background px-6 pb-8 pt-6 sm:px-10 lg:py-10">
+        <div className="absolute right-4 top-4 z-10 sm:right-5 sm:top-5">
           <ThemeSwitch />
         </div>
-        <div className="w-full max-w-[23rem]">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
+        <div className="mx-auto my-auto w-full max-w-[23rem] py-2">
+          <div className="mb-5 flex items-center gap-3 sm:mb-8 lg:hidden">
             <BrandMark className="size-9 rounded-lg" iconClassName="size-4" />
             <div>
               <div className="studio-display text-sm font-semibold">Codex Omni</div>
@@ -161,16 +168,16 @@ export function Login({ onLogin }: { onLogin: () => void }) {
           <p className="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">
             {isSetup ? "FIRST-TIME SETUP" : "SIGN IN"}
           </p>
-          <h2 className="studio-display mt-2 text-3xl font-semibold tracking-tight text-foreground">
+          <h2 className="studio-display mt-1.5 text-2xl font-semibold tracking-tight text-foreground sm:mt-2 sm:text-3xl">
             {isSetup ? "创建管理员" : "进入工作台"}
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-1.5 text-xs text-muted-foreground sm:mt-2 sm:text-sm">
             {isSetup
               ? "设置初始管理员账户后，即可通过本机或公网地址访问。"
               : "使用已创建的账户登录远程工程工作台。"}
           </p>
 
-          <form className="mt-8 flex flex-col gap-4" method="post" onSubmit={submit}>
+          <form className="mt-5 flex flex-col gap-3.5 sm:mt-8 sm:gap-4" method="post" onSubmit={submit}>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="username" className="text-xs font-medium text-muted-foreground">
                 账户
@@ -180,10 +187,10 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                 name="username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                autoFocus
+                onFocus={handleMobileInputFocus}
                 autoComplete="username"
                 placeholder={isSetup ? "admin" : ""}
-                className="h-10 rounded-xl bg-muted/40 px-3.5 text-sm"
+                className="h-11 rounded-xl bg-muted/40 px-3.5 text-base sm:h-10 sm:text-sm"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -196,9 +203,10 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                 name="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
+                onFocus={handleMobileInputFocus}
                 autoComplete={isSetup ? "new-password" : "current-password"}
                 placeholder={isSetup ? "至少 8 位" : ""}
-                className="h-10 rounded-xl bg-muted/40 px-3.5 text-sm"
+                className="h-11 rounded-xl bg-muted/40 px-3.5 text-base sm:h-10 sm:text-sm"
               />
             </div>
             {isSetup && (
@@ -215,14 +223,15 @@ export function Login({ onLogin }: { onLogin: () => void }) {
                   name="confirmPassword"
                   value={confirmPassword}
                   onChange={(event) => setConfirmPassword(event.target.value)}
+                  onFocus={handleMobileInputFocus}
                   autoComplete="new-password"
-                  className="h-10 rounded-xl bg-muted/40 px-3.5 text-sm"
+                  className="h-11 rounded-xl bg-muted/40 px-3.5 text-base sm:h-10 sm:text-sm"
                 />
               </div>
             )}
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <Button
-              className="mt-2 h-10 w-full rounded-xl bg-foreground text-background hover:bg-foreground/90"
+              className="mt-2 h-11 w-full rounded-xl bg-foreground text-background hover:bg-foreground/90 sm:h-10"
               disabled={busy}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}

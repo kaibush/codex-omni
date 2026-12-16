@@ -53,7 +53,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 flex max-h-[calc(100dvh-1rem)] min-h-0 translate-x-[-50%] translate-y-[-50%] [touch-action:pan-y] flex-col gap-4 overflow-y-auto overscroll-contain rounded-xl border bg-background p-4 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-h-[calc(100dvh-2rem)] sm:p-6",
+          "fixed top-[calc(var(--app-viewport-offset-top,0px)+var(--app-viewport-height,100dvh)/2)] left-[50%] z-50 flex max-h-[calc(var(--app-viewport-height,100dvh)-1rem)] min-h-0 translate-x-[-50%] translate-y-[-50%] [touch-action:pan-y] flex-col gap-4 overflow-y-auto overscroll-contain rounded-xl border bg-background p-4 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:top-[50%] sm:max-h-[calc(100dvh-2rem)] sm:p-6",
           size === "wide"
             ? "w-[clamp(20rem,92vw,96rem)] max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-2rem)]"
             : "w-[clamp(20rem,88vw,52rem)] max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-2rem)]",
