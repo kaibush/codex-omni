@@ -206,8 +206,10 @@ export function WorkspaceSidebar({
   setProviderManager,
   setSettingsOpen,
   providersCount,
-  host
+  host,
+  drawerMode = false
 }: {
+  drawerMode?: "left" | "right" | false;
   sidebar: boolean;
   isMobile: boolean;
   sidebarCollapsed: boolean;
@@ -376,7 +378,7 @@ export function WorkspaceSidebar({
   const openProject = (id: string) => {
     expandProject(id);
     openWorkspace(id, "", false, "chat");
-    if (isMobile) setSidebar(false);
+    if (isMobile || drawerMode) setSidebar(false);
   };
   const toggleProjectExpanded = (id: string) => {
     setExpandedProjectIds((current) => {
@@ -447,9 +449,11 @@ export function WorkspaceSidebar({
 
   const isCollapsedRail = sidebarCollapsed && !isMobile;
 
+  const isOverlayDrawer = Boolean(drawerMode);
+
   return (
     <>
-      {isMobile && sidebar && (
+      {(isMobile || isOverlayDrawer) && sidebar && (
         <button
           type="button"
           aria-label="关闭项目侧栏"
@@ -459,14 +463,20 @@ export function WorkspaceSidebar({
       )}
       {sidebar && (
         <aside
-          className={`workspace-sidebar fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col shadow-2xl md:relative md:z-auto md:shadow-none ${
-            isCollapsedRail
-              ? "is-collapsed w-[3.25rem]"
-              : isMobile
-                ? "w-[min(86vw,21rem)] rounded-r-[22px]"
-                : ""
+          className={`workspace-sidebar fixed z-40 flex shrink-0 flex-col shadow-2xl ${
+            isOverlayDrawer
+              ? drawerMode === "right"
+                ? "inset-y-3 right-3 w-[min(86vw,21rem)] rounded-2xl border border-border/80 backdrop-blur-2xl"
+                : "inset-y-3 left-3 w-[min(86vw,21rem)] rounded-2xl border border-border/80 backdrop-blur-2xl"
+              : `inset-y-0 left-0 md:relative md:z-auto md:shadow-none ${
+                  isCollapsedRail
+                    ? "is-collapsed w-[3.25rem]"
+                    : isMobile
+                      ? "w-[min(86vw,21rem)] rounded-r-[22px]"
+                      : ""
+                }`
           }`}
-          style={sidebarCollapsed || isMobile ? undefined : { width: sidebarWidth }}
+          style={sidebarCollapsed || isMobile || isOverlayDrawer ? undefined : { width: sidebarWidth }}
         >
           {/* Minimal Studio Brand Bar */}
           <div

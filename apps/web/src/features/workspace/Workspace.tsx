@@ -61,6 +61,9 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
+import { getUiThemeMeta } from "@/themes/registry";
+import { FloatingOsDock } from "@/themes/FloatingOsDock";
+import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { api, apiText, apiUpload, wsUrl } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useDocumentTitle, workspaceDocumentTitle } from "@/lib/document-title";
@@ -244,7 +247,10 @@ const DesktopPanel = lazy(() =>
 export function Workspace() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme, uiTheme } = useTheme();
+  const drawerMode: "left" | "right" | false =
+    uiTheme === "dock" ? "left" : uiTheme === "topbar" ? "right" : false;
+  const prevUiThemeRef = useRef(uiTheme);
   const params = useParams<{ projectId?: string; sessionId?: string; section?: string }>();
   const projectId = params.projectId ?? "";
   const sessionId = params.sessionId ?? "";
@@ -3249,12 +3255,48 @@ export function Workspace() {
       setSendNotice("连接恢复后再停止任务");
     }
   };
+  useEffect(() => {
+    const prev = prevUiThemeRef.current;
+    prevUiThemeRef.current = uiTheme;
+    const isOverlayNow = uiTheme === "dock" || uiTheme === "topbar";
+    const wasOverlay = prev === "dock" || prev === "topbar";
+    if (isOverlayNow) {
+      setSidebar(false);
+    } else if (wasOverlay && !isMobile) {
+      setSidebar(true);
+    }
+  }, [isMobile, uiTheme]);
+
   return (
     <div
       className={`workspace-shell flex min-h-0 flex-1 overflow-hidden bg-background text-foreground${isMobile && sidebar ? " is-sidebar-open" : ""}`}
       style={{ ["--ui-font-size" as string]: `${workspaceSettings.uiFontSize}px` }}
     >
+      {uiTheme === "topbar" ? (
+        <TopNavShellBar
+          projects={projectList}
+          activeProjectId={projectId}
+          drawerOpen={sidebar}
+          activeRunsCount={activeRuns.data?.length ?? 0}
+          onGoHome={() => {
+            setSidebar(false);
+            navigate(workspacePath());
+          }}
+          onSelectProject={(id) => {
+            openWorkspace(id, "", false, "chat");
+            setSidebar(false);
+          }}
+          onNewProject={() => setNewProject(true)}
+          onToggleDrawer={() => setSidebar((open) => !open)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenRunningCenter={() => setRunningCenterOpen(true)}
+          onOpenDesktop={() => navigate(desktopPath())}
+          onOpenProviders={() => setProviderManager(true)}
+          onOpenSettings={() => navigate(settingsPath())}
+        />
+      ) : null}
       <WorkspaceSidebar
+        drawerMode={drawerMode}
         sidebar={sidebar}
         isMobile={isMobile}
         sidebarCollapsed={sidebarCollapsed}
@@ -3779,37 +3821,45 @@ export function Workspace() {
           </>
         ) : (
           <>
-            <header className="workspace-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/55 px-3 sm:px-6">
-              <div className="flex min-w-0 items-center gap-2">
-                {(!sidebar || isMobile) && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="size-8 shrink-0 rounded-full"
-                    aria-label="打开项目侧栏"
-                    onClick={() => setSidebar(true)}
-                  >
-                    <Menu className="size-4" />
-                  </Button>
-                )}
-                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
-                  <span className="size-1.5 rounded-full bg-foreground/75" aria-hidden="true" />
-                  CODEX OMNI
-                  <span className="hidden text-muted-foreground/50 sm:inline">/ STUDIO</span>
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <HostResourceStatus
-                  host={runtime.data?.host}
-                  className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
-                />
-                <TerminalProcessesButton
-                  summary={terminalProcesses.data?.summary}
-                  onClick={() => setTerminalProcessesOpen(true)}
-                />
-                <ThemeSwitch />
-              </div>
-            </header>
+            {uiTheme !== "topbar" ? (
+              <header className="workspace-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/55 px-3 sm:px-6">
+                <div className="flex min-w-0 items-center gap-2">
+                  {(!sidebar || isMobile) && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-8 shrink-0 rounded-full"
+                      aria-label="打开项目侧栏"
+                      onClick={() => setSidebar(true)}
+                    >
+                      <Menu className="size-4" />
+                    </Button>
+                  )}
+                  <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: "var(--live-accent)" }}
+                      aria-hidden="true"
+                    />
+                    CODEX OMNI
+                    <span className="hidden text-muted-foreground/60 sm:inline">
+                      / {getUiThemeMeta(uiTheme).enName.toUpperCase()}
+                    </span>
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <HostResourceStatus
+                    host={runtime.data?.host}
+                    className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
+                  />
+                  <TerminalProcessesButton
+                    summary={terminalProcesses.data?.summary}
+                    onClick={() => setTerminalProcessesOpen(true)}
+                  />
+                  <ThemeSwitch />
+                </div>
+              </header>
+            ) : null}
             {projectId && projects.isPending ? (
               <div
                 className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
@@ -3848,6 +3898,24 @@ export function Workspace() {
           </>
         )}
       </main>
+      {uiTheme === "dock" ? (
+        <FloatingOsDock
+          hasActiveProject={Boolean(activeProject)}
+          sidebarOpen={sidebar}
+          activeRunsCount={activeRuns.data?.length ?? 0}
+          onGoHome={() => {
+            setSidebar(false);
+            navigate(workspacePath());
+          }}
+          onToggleDrawer={() => setSidebar((open) => !open)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onNewProject={() => setNewProject(true)}
+          onOpenRunningCenter={() => setRunningCenterOpen(true)}
+          onOpenDesktop={() => navigate(desktopPath())}
+          onOpenProviders={() => setProviderManager(true)}
+          onOpenSettings={() => navigate(settingsPath())}
+        />
+      ) : null}
       {sessionDeletion ? (
         <DeleteSessionsDialog
           sessions={sessionDeletion.sessions}

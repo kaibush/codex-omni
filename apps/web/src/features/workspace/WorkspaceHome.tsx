@@ -14,6 +14,15 @@ const CyberHudHome = lazy(() =>
 const ZenPaperHome = lazy(() =>
   import("@/themes/ZenPaperHome").then((m) => ({ default: m.ZenPaperHome }))
 );
+const DockOsHome = lazy(() =>
+  import("@/themes/DockOsHome").then((m) => ({ default: m.DockOsHome }))
+);
+const TopbarHome = lazy(() =>
+  import("@/themes/TopbarHome").then((m) => ({ default: m.TopbarHome }))
+);
+const BentoCockpitHome = lazy(() =>
+  import("@/themes/BentoCockpitHome").then((m) => ({ default: m.BentoCockpitHome }))
+);
 import {
   Activity,
   ArrowUpRight,
@@ -167,7 +176,17 @@ export function WorkspaceHome({
       onNewProject
     };
     const ThemedHome =
-      uiTheme === "aurora" ? AuroraHome : uiTheme === "cyber" ? CyberHudHome : ZenPaperHome;
+      uiTheme === "aurora"
+        ? AuroraHome
+        : uiTheme === "cyber"
+          ? CyberHudHome
+          : uiTheme === "zen"
+            ? ZenPaperHome
+            : uiTheme === "dock"
+              ? DockOsHome
+              : uiTheme === "topbar"
+                ? TopbarHome
+                : BentoCockpitHome;
     return (
       <Suspense fallback={<div className="flex min-h-0 flex-1" />}>
         <ThemedHome {...themeProps} />

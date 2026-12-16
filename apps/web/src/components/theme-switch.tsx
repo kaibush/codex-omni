@@ -46,7 +46,7 @@ export function ThemeSwitch() {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="w-[21.5rem] rounded-2xl border-border/85 bg-popover p-2.5 shadow-2xl"
+        className="max-h-[82vh] w-[23rem] overflow-y-auto rounded-2xl border-border/85 bg-popover p-2.5 shadow-2xl"
       >
         <ThemeGallery compact />
       </DropdownMenuContent>

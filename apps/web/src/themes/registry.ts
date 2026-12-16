@@ -1,6 +1,15 @@
 import { flushSync } from "react-dom";
 
-export type UiThemeId = "studio" | "aurora" | "cyber" | "zen";
+export type UiThemeId =
+  | "studio"
+  | "aurora"
+  | "cyber"
+  | "zen"
+  | "dock"
+  | "topbar"
+  | "bento";
+
+export type UiLayoutMode = "left-rail" | "dock" | "topbar" | "right-rail";
 
 export type ThemeTransitionOrigin = {
   x: number;
@@ -12,9 +21,9 @@ export type UiThemeMeta = {
   name: string;
   enName: string;
   badge: string;
+  layoutMode: UiLayoutMode;
   description: string;
   layoutHint: string;
-  /** Preview swatch tokens used in miniature live wireframe cards */
   preview: {
     canvas: string;
     surface: string;
@@ -36,8 +45,9 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     name: "极简工作室",
     enName: "Swiss Studio",
     badge: "默认",
+    layoutMode: "left-rail",
     description: "瑞士单色秩序、去框排版与克制微动效",
-    layoutHint: "经典侧栏 · 沉浸对话流",
+    layoutHint: "经典左侧栏 · 沉浸对话",
     preview: {
       canvas: "#f7f7f8",
       surface: "#ffffff",
@@ -49,12 +59,69 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     }
   },
   {
+    id: "dock",
+    name: "浮岛桌面 OS",
+    enName: "Floating Dock OS",
+    badge: "底部灵动坞",
+    layoutMode: "dock",
+    description: "彻底隐藏左侧栏，全幅视口 + 底部磁吸放大玻璃 Dock 与 Spotlight 桌面",
+    layoutHint: "零侧栏 · 底部磁吸 Dock",
+    preview: {
+      canvas: "linear-gradient(135deg, #1b1138 0%, #311548 52%, #132a46 100%)",
+      surface: "rgba(255,255,255,0.14)",
+      sidebar: "rgba(255,255,255,0.12)",
+      accent: "#f472b6",
+      accentSoft: "rgba(244,114,182,0.24)",
+      text: "#fdf4ff",
+      border: "rgba(255,255,255,0.26)",
+      isDarkBias: true
+    }
+  },
+  {
+    id: "topbar",
+    name: "顶栏工作台",
+    enName: "Top-Nav Shell",
+    badge: "顶部双层栏",
+    layoutMode: "topbar",
+    description: "零左侧栏全宽视图，顶部直接横向切工程，右侧滑出式会话抽屉",
+    layoutHint: "顶部工程栏 · 右滑抽屉",
+    preview: {
+      canvas: "#f4f6fb",
+      surface: "#ffffff",
+      sidebar: "#eef2ff",
+      accent: "#4f46e5",
+      accentSoft: "rgba(79,70,229,0.14)",
+      text: "#0f172a",
+      border: "rgba(79,70,229,0.2)"
+    }
+  },
+  {
+    id: "bento",
+    name: "右栏驾驶舱",
+    enName: "Right-Rail Cockpit",
+    badge: "右侧反转栏",
+    layoutMode: "right-rail",
+    description: "左右完全镜像反转，左全幅主舞台 + 右侧控制塔 + 极光紫流光环表",
+    layoutHint: "左主舞台 · 右侧控制塔",
+    preview: {
+      canvas: "#0e0a1a",
+      surface: "#17112b",
+      sidebar: "#130e24",
+      accent: "#a78bfa",
+      accentSoft: "rgba(167,139,250,0.22)",
+      text: "#f3e8ff",
+      border: "rgba(167,139,250,0.3)",
+      isDarkBias: true
+    }
+  },
+  {
     id: "aurora",
     name: "空间流光",
     enName: "Spatial Glass",
     badge: "悬浮玻璃",
+    layoutMode: "left-rail",
     description: "流动极光底幕、磨砂悬浮孤岛与折射高光",
-    layoutHint: "悬浮岛布局 · Bento 首页",
+    layoutHint: "悬浮孤岛 · Bento 首页",
     preview: {
       canvas: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 48%, #0f2942 100%)",
       surface: "rgba(255,255,255,0.14)",
@@ -71,6 +138,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     name: "战术控制台",
     enName: "Tactical HUD",
     badge: "赛博仪表",
+    layoutMode: "left-rail",
     description: "战术网格、扫描微光、等宽指令流与仪表面板",
     layoutHint: "硬核 HUD 框 · 遥测总控台",
     preview: {
@@ -89,6 +157,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     name: "静谧纸墨",
     enName: "Zen Paper",
     badge: "书卷专注",
+    layoutMode: "left-rail",
     description: "暖纸质感、衬线标题、宽适阅读栏与留白书签",
     layoutHint: "专注单栏 · 极简日志首页",
     preview: {
@@ -104,7 +173,15 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
 ];
 
 export function isValidUiTheme(value: string | null | undefined): value is UiThemeId {
-  return value === "studio" || value === "aurora" || value === "cyber" || value === "zen";
+  return (
+    value === "studio" ||
+    value === "aurora" ||
+    value === "cyber" ||
+    value === "zen" ||
+    value === "dock" ||
+    value === "topbar" ||
+    value === "bento"
+  );
 }
 
 export function getUiThemeMeta(id: UiThemeId): UiThemeMeta {
@@ -126,10 +203,6 @@ type ViewTransitionLike = {
   finished: Promise<void>;
 };
 
-/**
- * Triggers a silky circular View Transition radiating outward from the clicked point
- * when supported and motion is allowed; otherwise applies immediately.
- */
 export function runThemeTransition(
   apply: () => void,
   origin?: ThemeTransitionOrigin

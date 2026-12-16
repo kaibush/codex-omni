@@ -64,7 +64,49 @@ test.describe("multi-theme studio switching", () => {
     await page.waitForTimeout(350);
     await maybeShot(page, "theme-zen-light.png");
 
-    // 4. Switch back to Studio
+    // 4. Switch to Floating Dock OS (Dark — NO left sidebar, bottom macOS Dock!)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.locator('[data-theme-card="dock"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("dock");
+    await expect(page.getByRole("navigation", { name: "灵动桌面 Dock" })).toBeVisible();
+    await expect(page.locator(".workspace-sidebar")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(380);
+    await maybeShot(page, "theme-dock-dark.png");
+
+    // 5. Switch to Top-Nav Command Bar (Light — NO left sidebar, top global horizontal tabs!)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.getByRole("radio", { name: "浅色" }).click();
+    await page.locator('[data-theme-card="topbar"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("topbar");
+    await expect(page.getByRole("banner", { name: "顶部全局工作台导航" })).toBeVisible();
+    await expect(page.locator(".workspace-sidebar")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(620);
+    await maybeShot(page, "theme-topbar-light.png");
+
+    // 6. Switch to Right-Rail Bento Cockpit (Dark — REVERSED right sidebar!)
+    await page.getByRole("button", { name: "切换主题" }).click();
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.locator('[data-theme-card="bento"]').click();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("bento");
+    await expect(page.getByText("RIGHT-RAIL COCKPIT")).toBeVisible();
+    const flexDir = await page
+      .locator(".workspace-shell")
+      .evaluate((el) => getComputedStyle(el).flexDirection);
+    expect(flexDir).toBe("row-reverse");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(380);
+    await maybeShot(page, "theme-bento-dark.png");
+
+    // 7. Switch back to Studio
     await page.getByRole("button", { name: "切换主题" }).click();
     await page.locator('[data-theme-card="studio"]').click();
     await expect

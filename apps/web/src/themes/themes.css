@@ -85,13 +85,19 @@ html.dark[data-ui-theme="aurora"] {
 
 html[data-ui-theme="aurora"] .workspace-shell,
 html[data-ui-theme="cyber"] .workspace-shell,
-html[data-ui-theme="zen"] .workspace-shell {
+html[data-ui-theme="zen"] .workspace-shell,
+html[data-ui-theme="dock"] .workspace-shell,
+html[data-ui-theme="topbar"] .workspace-shell,
+html[data-ui-theme="bento"] .workspace-shell {
   position: relative;
 }
 
 html[data-ui-theme="aurora"] .workspace-main,
 html[data-ui-theme="cyber"] .workspace-main,
-html[data-ui-theme="zen"] .workspace-main {
+html[data-ui-theme="zen"] .workspace-main,
+html[data-ui-theme="dock"] .workspace-main,
+html[data-ui-theme="topbar"] .workspace-main,
+html[data-ui-theme="bento"] .workspace-main {
   position: relative;
   z-index: 1;
 }
@@ -99,7 +105,8 @@ html[data-ui-theme="zen"] .workspace-main {
 @media (min-width: 640px) {
   html[data-ui-theme="aurora"] .workspace-sidebar,
   html[data-ui-theme="cyber"] .workspace-sidebar,
-  html[data-ui-theme="zen"] .workspace-sidebar {
+  html[data-ui-theme="zen"] .workspace-sidebar,
+  html[data-ui-theme="bento"] .workspace-sidebar {
     position: relative;
     z-index: 1;
   }
@@ -466,4 +473,248 @@ html[data-ui-theme="zen"] .composer-shell:focus-within {
   .omni-cyber-sweep {
     animation: none !important;
   }
+}
+
+
+/* ==========================================================================
+   4. FLOATING DOCK OS (data-ui-theme="dock")
+   Zero permanent sidebar! Full-bleed viewport + twilight prism wallpaper +
+   floating frosted drawer + magnetic macOS-style bottom glass dock.
+   ========================================================================== */
+html[data-ui-theme="dock"] {
+  --radius: 1.1rem;
+  --background: oklch(0.96 0.016 320);
+  --foreground: oklch(0.17 0.024 300);
+  --card: oklch(0.99 0.008 320 / 74%);
+  --card-foreground: oklch(0.17 0.024 300);
+  --popover: oklch(0.99 0.006 320 / 94%);
+  --popover-foreground: oklch(0.17 0.024 300);
+  --primary: oklch(0.55 0.21 345);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.022 325 / 72%);
+  --secondary-foreground: oklch(0.24 0.03 310);
+  --muted: oklch(0.94 0.02 320 / 65%);
+  --muted-foreground: oklch(0.47 0.028 310);
+  --accent: oklch(0.93 0.036 335 / 76%);
+  --accent-foreground: oklch(0.17 0.03 310);
+  --border: oklch(0.68 0.06 330 / 28%);
+  --input: oklch(0.68 0.06 330 / 34%);
+  --ring: oklch(0.6 0.2 345);
+  --sidebar: oklch(0.985 0.012 320 / 82%);
+  --sidebar-border: oklch(0.68 0.06 330 / 26%);
+  --studio-canvas: transparent;
+  --studio-surface: oklch(0.99 0.01 320 / 56%);
+  --studio-user-bg: oklch(0.99 0.022 340 / 80%);
+  --studio-user-border: oklch(0.64 0.16 345 / 26%);
+  --live-accent: #db2777;
+  --live-accent-soft: rgba(219, 39, 119, 0.11);
+  --live-accent-border: rgba(219, 39, 119, 0.3);
+}
+
+html.dark[data-ui-theme="dock"] {
+  --background: oklch(0.135 0.032 295);
+  --foreground: oklch(0.97 0.012 320);
+  --card: oklch(0.195 0.036 295 / 62%);
+  --card-foreground: oklch(0.97 0.012 320);
+  --popover: oklch(0.185 0.035 295 / 92%);
+  --popover-foreground: oklch(0.97 0.012 320);
+  --primary: oklch(0.75 0.18 345);
+  --primary-foreground: oklch(0.13 0.03 295);
+  --secondary: oklch(0.24 0.04 295 / 68%);
+  --secondary-foreground: oklch(0.94 0.014 320);
+  --muted: oklch(0.23 0.036 295 / 62%);
+  --muted-foreground: oklch(0.73 0.028 310);
+  --accent: oklch(0.28 0.055 320 / 68%);
+  --accent-foreground: oklch(0.98 0.01 330);
+  --border: oklch(0.86 0.05 330 / 17%);
+  --input: oklch(0.86 0.05 330 / 22%);
+  --ring: oklch(0.75 0.18 345);
+  --sidebar: oklch(0.175 0.034 295 / 80%);
+  --sidebar-border: oklch(0.88 0.05 330 / 18%);
+  --studio-canvas: transparent;
+  --studio-surface: oklch(0.17 0.032 295 / 50%);
+  --studio-user-bg: oklch(0.26 0.065 330 / 58%);
+  --studio-user-border: oklch(0.75 0.17 345 / 32%);
+  --live-accent: #f472b6;
+  --live-accent-soft: rgba(244, 114, 182, 0.15);
+  --live-accent-border: rgba(244, 114, 182, 0.36);
+}
+
+html[data-ui-theme="dock"] .workspace-shell {
+  background: transparent !important;
+}
+
+html[data-ui-theme="dock"] .workspace-main {
+  background: transparent;
+}
+
+html[data-ui-theme="dock"] .workspace-header {
+  margin: 0.5rem 0.75rem 0;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 78%, transparent);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
+    0 12px 32px -18px rgba(15, 23, 42, 0.35);
+}
+
+html[data-ui-theme="dock"] .composer-shell {
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid color-mix(in oklab, var(--live-accent) 26%, var(--border));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 40%, transparent),
+    0 18px 46px -18px color-mix(in oklab, var(--live-accent) 32%, transparent);
+}
+
+/* ==========================================================================
+   5. TOP-NAV COMMAND BAR (data-ui-theme="topbar")
+   Zero left sidebar! Flex-column global top bar with horizontal project tabs,
+   full-width workspace stage, right-side slide-over session drawer.
+   ========================================================================== */
+html[data-ui-theme="topbar"] {
+  --radius: 0.625rem;
+  --background: oklch(0.975 0.008 265);
+  --foreground: oklch(0.155 0.02 265);
+  --card: oklch(1 0.004 265);
+  --card-foreground: oklch(0.155 0.02 265);
+  --popover: oklch(1 0.004 265);
+  --popover-foreground: oklch(0.155 0.02 265);
+  --primary: oklch(0.5 0.21 268);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.014 265);
+  --secondary-foreground: oklch(0.22 0.024 265);
+  --muted: oklch(0.948 0.012 265);
+  --muted-foreground: oklch(0.47 0.02 265);
+  --accent: oklch(0.935 0.026 268);
+  --accent-foreground: oklch(0.17 0.025 268);
+  --border: oklch(0.86 0.018 265 / 65%);
+  --input: oklch(0.84 0.02 265 / 75%);
+  --ring: oklch(0.54 0.21 268);
+  --sidebar: oklch(0.99 0.006 265);
+  --sidebar-border: oklch(0.86 0.018 265 / 65%);
+  --studio-canvas: oklch(0.968 0.009 265);
+  --studio-surface: oklch(0.99 0.005 265);
+  --studio-user-bg: oklch(0.945 0.026 268);
+  --studio-user-border: oklch(0.56 0.18 268 / 28%);
+  --live-accent: #4f46e5;
+  --live-accent-soft: rgba(79, 70, 229, 0.1);
+  --live-accent-border: rgba(79, 70, 229, 0.28);
+}
+
+html.dark[data-ui-theme="topbar"] {
+  --background: oklch(0.12 0.018 265);
+  --foreground: oklch(0.96 0.008 265);
+  --card: oklch(0.158 0.022 265);
+  --card-foreground: oklch(0.96 0.008 265);
+  --popover: oklch(0.175 0.024 265);
+  --popover-foreground: oklch(0.96 0.008 265);
+  --primary: oklch(0.68 0.18 268);
+  --primary-foreground: oklch(0.12 0.02 265);
+  --secondary: oklch(0.21 0.026 265);
+  --secondary-foreground: oklch(0.93 0.01 265);
+  --muted: oklch(0.195 0.022 265);
+  --muted-foreground: oklch(0.68 0.02 265);
+  --accent: oklch(0.24 0.042 268);
+  --accent-foreground: oklch(0.97 0.008 268);
+  --border: oklch(0.82 0.03 265 / 14%);
+  --input: oklch(0.82 0.03 265 / 20%);
+  --ring: oklch(0.68 0.18 268);
+  --sidebar: oklch(0.145 0.02 265);
+  --sidebar-border: oklch(0.82 0.03 265 / 14%);
+  --studio-canvas: oklch(0.105 0.016 265);
+  --studio-surface: oklch(0.13 0.018 265);
+  --studio-user-bg: oklch(0.22 0.048 268 / 80%);
+  --studio-user-border: oklch(0.68 0.18 268 / 34%);
+  --live-accent: #818cf8;
+  --live-accent-soft: rgba(129, 140, 248, 0.14);
+  --live-accent-border: rgba(129, 140, 248, 0.34);
+}
+
+html[data-ui-theme="topbar"] .workspace-shell {
+  flex-direction: column;
+}
+
+/* ==========================================================================
+   6. RIGHT-RAIL BENTO COCKPIT (data-ui-theme="bento")
+   Mirrored horizontal layout! Left full main stage + Right Control Tower,
+   electric violet kinetic beams & radial ring telemetry.
+   ========================================================================== */
+html[data-ui-theme="bento"] {
+  --radius: 0.9rem;
+  --background: oklch(0.968 0.014 290);
+  --foreground: oklch(0.17 0.025 288);
+  --card: oklch(0.994 0.007 290);
+  --card-foreground: oklch(0.17 0.025 288);
+  --popover: oklch(0.996 0.006 290);
+  --popover-foreground: oklch(0.17 0.025 288);
+  --primary: oklch(0.52 0.22 292);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.022 290);
+  --secondary-foreground: oklch(0.23 0.03 290);
+  --muted: oklch(0.942 0.018 290);
+  --muted-foreground: oklch(0.47 0.026 288);
+  --accent: oklch(0.928 0.035 292);
+  --accent-foreground: oklch(0.18 0.03 290);
+  --border: oklch(0.76 0.04 290 / 34%);
+  --input: oklch(0.76 0.04 290 / 42%);
+  --ring: oklch(0.56 0.22 292);
+  --sidebar: oklch(0.954 0.018 290);
+  --sidebar-border: oklch(0.76 0.04 290 / 32%);
+  --studio-canvas: oklch(0.96 0.015 290);
+  --studio-surface: oklch(0.985 0.01 290);
+  --studio-user-bg: oklch(0.94 0.03 292);
+  --studio-user-border: oklch(0.56 0.2 292 / 28%);
+  --live-accent: #7c3aed;
+  --live-accent-soft: rgba(124, 58, 237, 0.11);
+  --live-accent-border: rgba(124, 58, 237, 0.3);
+}
+
+html.dark[data-ui-theme="bento"] {
+  --background: oklch(0.122 0.028 290);
+  --foreground: oklch(0.96 0.014 290);
+  --card: oklch(0.162 0.032 290);
+  --card-foreground: oklch(0.96 0.014 290);
+  --popover: oklch(0.18 0.034 290);
+  --popover-foreground: oklch(0.96 0.014 290);
+  --primary: oklch(0.74 0.19 292);
+  --primary-foreground: oklch(0.12 0.03 290);
+  --secondary: oklch(0.215 0.038 290);
+  --secondary-foreground: oklch(0.93 0.016 290);
+  --muted: oklch(0.2 0.032 290);
+  --muted-foreground: oklch(0.7 0.028 290);
+  --accent: oklch(0.25 0.055 292);
+  --accent-foreground: oklch(0.97 0.012 290);
+  --border: oklch(0.8 0.06 292 / 18%);
+  --input: oklch(0.8 0.06 292 / 24%);
+  --ring: oklch(0.74 0.19 292);
+  --sidebar: oklch(0.14 0.032 290);
+  --sidebar-border: oklch(0.8 0.06 292 / 18%);
+  --studio-canvas: oklch(0.105 0.025 290);
+  --studio-surface: oklch(0.13 0.028 290);
+  --studio-user-bg: oklch(0.23 0.06 292 / 76%);
+  --studio-user-border: oklch(0.74 0.18 292 / 34%);
+  --live-accent: #a78bfa;
+  --live-accent-soft: rgba(167, 139, 250, 0.15);
+  --live-accent-border: rgba(167, 139, 250, 0.36);
+}
+
+@media (min-width: 768px) {
+  html[data-ui-theme="bento"] .workspace-shell {
+    flex-direction: row-reverse;
+  }
+
+  html[data-ui-theme="bento"] .workspace-sidebar {
+    border-right: none;
+    border-left: 1px solid var(--sidebar-border);
+  }
+}
+
+html[data-ui-theme="bento"] .composer-shell:focus-within {
+  border-color: var(--live-accent);
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--live-accent) 22%, transparent),
+    0 18px 44px -18px color-mix(in oklab, var(--live-accent) 36%, transparent);
 }

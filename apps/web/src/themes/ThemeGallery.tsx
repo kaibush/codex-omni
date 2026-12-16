@@ -11,6 +11,101 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id } = meta;
 
+  if (id === "dock") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col items-center justify-between overflow-hidden rounded-lg p-1.5"
+        style={{ background: preview.canvas }}
+      >
+        <div className="flex flex-col items-center gap-0.5 pt-0.5">
+          <span className="h-2 w-10 rounded-full bg-white/80" />
+          <div className="mt-1 flex gap-1">
+            <span className="size-3 rounded-[4px]" style={{ background: preview.accent }} />
+            <span className="size-3 rounded-[4px] bg-sky-400/80" />
+            <span className="size-3 rounded-[4px] bg-amber-400/80" />
+            <span className="size-3 rounded-[4px] bg-emerald-400/80" />
+          </div>
+        </div>
+        {/* Bottom Floating Dock Bar */}
+        <div
+          className="flex h-3.5 items-center gap-1 rounded-full border px-2"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        >
+          <span className="size-1.5 rounded-full bg-white/75" />
+          <span className="size-2 rounded-full" style={{ background: preview.accent }} />
+          <span className="size-1.5 rounded-full bg-white/60" />
+          <span className="size-1.5 rounded-full bg-white/60" />
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "topbar") {
+    return (
+      <div
+        className="flex h-16 w-full flex-col overflow-hidden rounded-lg border"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        {/* Full-Width Top Navigation Bar (NO left sidebar!) */}
+        <div
+          className="flex h-4 w-full items-center gap-1 border-b px-1.5"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        >
+          <span className="size-2 rounded-sm" style={{ background: preview.accent }} />
+          <span className="h-1.5 w-6 rounded-sm" style={{ background: preview.accentSoft }} />
+          <span className="h-1.5 w-5 rounded-sm bg-black/15" />
+          <span className="ml-auto h-1.5 w-4 rounded-sm bg-black/15" />
+        </div>
+        <div className="grid flex-1 grid-cols-3 gap-1 p-1.5">
+          <span
+            className="col-span-2 rounded border"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          />
+          <span
+            className="rounded border"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "bento") {
+    return (
+      <div
+        className="flex h-16 w-full overflow-hidden rounded-lg border"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        {/* Main stage on LEFT */}
+        <div className="flex flex-1 flex-col justify-between p-1.5">
+          <div className="flex items-center gap-1.5">
+            <span
+              className="size-4 rounded-full border-2"
+              style={{ borderColor: preview.accent }}
+            />
+            <div className="space-y-1">
+              <span className="block h-1.5 w-12 rounded-full bg-white/60" />
+              <span className="block h-1 w-8 rounded-full bg-white/25" />
+            </div>
+          </div>
+          <span
+            className="block h-3 w-full rounded border"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          />
+        </div>
+        {/* Reversed Control Tower on RIGHT */}
+        <div
+          className="flex h-full w-6 shrink-0 flex-col gap-1 border-l p-1"
+          style={{ background: preview.sidebar, borderColor: preview.border }}
+        >
+          <span className="h-1.5 w-full rounded-sm" style={{ background: preview.accent }} />
+          <span className="h-1 w-3/4 rounded-sm bg-white/25" />
+          <span className="h-1 w-3/4 rounded-sm bg-white/15" />
+        </div>
+      </div>
+    );
+  }
+
   if (id === "aurora") {
     return (
       <div

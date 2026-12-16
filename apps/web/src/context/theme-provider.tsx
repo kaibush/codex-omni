@@ -50,6 +50,9 @@ function resolveThemeColorMeta(uiTheme: UiThemeId, resolved: ResolvedTheme): str
   if (uiTheme === "cyber") return resolved === "dark" ? "#070b0f" : "#eef4f7";
   if (uiTheme === "aurora") return resolved === "dark" ? "#0b1120" : "#eef4ff";
   if (uiTheme === "zen") return resolved === "dark" ? "#151210" : "#f7f3eb";
+  if (uiTheme === "dock") return resolved === "dark" ? "#120c24" : "#f6effa";
+  if (uiTheme === "topbar") return resolved === "dark" ? "#0b0e17" : "#f4f6fb";
+  if (uiTheme === "bento") return resolved === "dark" ? "#0e0a1a" : "#f5f3ff";
   return resolved === "dark" ? "#161618" : "#ffffff";
 }
 
