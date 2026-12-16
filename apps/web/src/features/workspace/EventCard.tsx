@@ -297,15 +297,28 @@ function MarkdownCodeBlock({
         language={PRISM_LANGUAGE[language.toLowerCase()] ?? "markup"}
       >
         {({ className, style, tokens, getLineProps, getTokenProps }) => (
-          <pre className={className} style={style}>
-            {tokens.map((line, lineIndex) => (
-              <div key={lineIndex} {...getLineProps({ line })}>
-                {line.map((token, tokenIndex) => (
-                  <span key={tokenIndex} {...getTokenProps({ token })} />
-                ))}
+          <div className={collapsed ? "markdown-code-fade" : undefined}>
+            <pre className={className} style={{ ...style, backgroundColor: "transparent" }}>
+              {tokens.map((line, lineIndex) => (
+                <div key={lineIndex} {...getLineProps({ line })}>
+                  {line.map((token, tokenIndex) => (
+                    <span key={tokenIndex} {...getTokenProps({ token })} />
+                  ))}
+                </div>
+              ))}
+            </pre>
+            {collapsed ? (
+              <div className="pointer-events-auto relative z-[1] flex justify-center pb-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setExpanded(true)}
+                  className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-background/95 px-3 font-mono text-[11px] font-medium text-foreground shadow-sm backdrop-blur-sm transition-transform hover:-translate-y-0.5 active:scale-95"
+                >
+                  展开剩余 {lines.length - 24} 行
+                </button>
               </div>
-            ))}
-          </pre>
+            ) : null}
+          </div>
         )}
       </Highlight>
     </div>

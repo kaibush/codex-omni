@@ -4,6 +4,7 @@ import { ClientIcon } from "@/components/ClientIcon";
 import { claudePermissionLabels } from "./ClaudeRuntimeFields";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -128,8 +129,10 @@ export function WorkspaceComposer({
   activeProject,
   enhanceNonce = 0,
   hasConversation = false,
-  continuationOpen = false
+  continuationOpen = false,
+  promptHistory = []
 }: {
+  promptHistory?: string[];
   clientType?: ClientType;
   onClientChange?: (client: ClientType) => void;
   workspaceView: "chat" | "files" | "git" | "terminal" | "terminal-chat" | "desktop";
@@ -200,6 +203,98 @@ export function WorkspaceComposer({
 }) {
   const pendingApprovals = { length: pendingApprovalsCount };
   const [enhanceOpen, setEnhanceOpen] = useState(false);
+  const [completionIndex, setCompletionIndex] = useState(0);
+  const completionListRef = useRef<HTMLDivElement>(null);
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const historyDraftRef = useRef("");
+
+  const slashSuggestions = useMemo(() => {
+    if (!slashOpen) return [];
+    const query = slashQuery(input, inputRef.current?.selectionStart ?? input.length) ?? "/";
+    return sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands]).filter((item) =>
+      item.name.startsWith(query)
+    );
+  }, [extraSlashCommands, input, inputRef, slashOpen]);
+
+  const controllableAgents = useMemo(() => {
+    if (mentionRange?.start !== 0) return [];
+    const q = mentionRange.query.toLowerCase();
+    return agents.filter(
+      (agent) =>
+        agent.controllable && `${agent.name} ${agent.prompt}`.toLowerCase().includes(q)
+    );
+  }, [agents, mentionRange]);
+
+  const completionItems = useMemo(
+    () => [
+      ...slashSuggestions.map((item) => ({
+        kind: "slash" as const,
+        key: `slash:${item.name}`,
+        item
+      })),
+      ...controllableAgents.map((agent) => ({
+        kind: "agent" as const,
+        key: `agent:${agentKey(agent)}`,
+        agent
+      })),
+      ...(mentionRange
+        ? mentionItems.map((item) => ({
+            kind: "file" as const,
+            key: `file:${item.kind}:${item.path}:${item.line ?? 0}`,
+            item
+          }))
+        : [])
+    ],
+    [controllableAgents, mentionItems, mentionRange, slashSuggestions]
+  );
+
+  const completionOpen = Boolean(mentionRange || slashOpen) && completionItems.length > 0;
+  const activeCompletionIndex = completionOpen
+    ? Math.min(completionIndex, completionItems.length - 1)
+    : 0;
+
+  useEffect(() => {
+    setCompletionIndex(0);
+  }, [completionItems.length, mentionRange?.query, slashOpen]);
+
+  useEffect(() => {
+    if (!completionOpen) return;
+    const row = completionListRef.current?.querySelector<HTMLElement>(
+      `[data-completion-index="${activeCompletionIndex}"]`
+    );
+    row?.scrollIntoView?.({ block: "nearest" });
+  }, [activeCompletionIndex, completionOpen]);
+
+  useEffect(() => {
+    if (historyIndex !== null && input !== promptHistory[historyIndex]) {
+      setHistoryIndex(null);
+    }
+  }, [historyIndex, input, promptHistory]);
+
+  function applyCompletion(entry: (typeof completionItems)[number]) {
+    if (entry.kind === "slash") {
+      setInput(`${entry.item.name} `);
+      setSlashOpen(false);
+      inputRef.current?.focus();
+      return;
+    }
+    if (entry.kind === "agent" && mentionRange) {
+      setInput(
+        insertAt(input, 0, mentionRange.query.length + 1, `${agentMention(entry.agent)} `)
+      );
+      setMentionRange(null);
+      setMentionItems([]);
+      inputRef.current?.focus();
+      return;
+    }
+    if (entry.kind === "file" && mentionRange) {
+      const caret = inputRef.current?.selectionStart ?? input.length;
+      setInput(insertAt(input, mentionRange.start, caret, `@${entry.item.path} `));
+      setMentionRange(null);
+      setMentionItems([]);
+      inputRef.current?.focus();
+    }
+  }
   const [enhanceBusy, setEnhanceBusy] = useState(false);
   const preview = useChatPreview();
   const [enhanceOriginal, setEnhanceOriginal] = useState("");
@@ -349,57 +444,49 @@ export function WorkspaceComposer({
             {queuedTurns.length === 0 && runState && runState.status !== "running" && (
               <RunSummary state={runState} />
             )}
-            {(mentionRange || slashOpen) && (
-              <div className="no-scrollbar mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm">
-                {slashOpen &&
-                  sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands])
-                    .filter((item) =>
-                      item.name.startsWith(
-                        slashQuery(input, inputRef.current?.selectionStart ?? input.length) ?? "/"
-                      )
-                    )
-                    .map((item) => (
+            {completionOpen && (
+              <div
+                ref={completionListRef}
+                role="listbox"
+                aria-label="命令与引用补全"
+                className="no-scrollbar mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm"
+              >
+                {completionItems.map((entry, index) => {
+                  const selected = index === activeCompletionIndex;
+                  if (entry.kind === "slash") {
+                    return (
                       <button
-                        key={item.name}
+                        key={entry.key}
                         type="button"
-                        className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left hover:bg-muted"
-                        onClick={() => {
-                          setInput(`${item.name} `);
-                          setSlashOpen(false);
-                          inputRef.current?.focus();
-                        }}
+                        role="option"
+                        aria-selected={selected}
+                        data-completion-index={index}
+                        className={`flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                          selected ? "bg-muted ring-1 ring-border/70" : "hover:bg-muted"
+                        }`}
+                        onMouseEnter={() => setCompletionIndex(index)}
+                        onClick={() => applyCompletion(entry)}
                       >
-                        <span className="font-medium">{item.name}</span>
-                        <span className="text-[10px] text-muted-foreground">{item.title}</span>
+                        <span className="font-medium">{entry.item.name}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          {entry.item.title}
+                        </span>
                       </button>
-                    ))}
-                {mentionRange?.start === 0 &&
-                  agents
-                    .filter(
-                      (agent) =>
-                        agent.controllable &&
-                        `${agent.name} ${agent.prompt}`
-                          .toLowerCase()
-                          .includes(mentionRange.query.toLowerCase())
-                    )
-                    .map((agent) => (
+                    );
+                  }
+                  if (entry.kind === "agent") {
+                    return (
                       <button
-                        key={agentKey(agent)}
+                        key={entry.key}
                         type="button"
-                        className="flex min-h-11 w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left hover:bg-muted"
-                        onClick={() => {
-                          setInput(
-                            insertAt(
-                              input,
-                              0,
-                              mentionRange.query.length + 1,
-                              `${agentMention(agent)} `
-                            )
-                          );
-                          setMentionRange(null);
-                          setMentionItems([]);
-                          inputRef.current?.focus();
-                        }}
+                        role="option"
+                        aria-selected={selected}
+                        data-completion-index={index}
+                        className={`flex min-h-11 w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                          selected ? "bg-muted ring-1 ring-border/70" : "hover:bg-muted"
+                        }`}
+                        onMouseEnter={() => setCompletionIndex(index)}
+                        onClick={() => applyCompletion(entry)}
                       >
                         <span className="flex max-w-full items-center gap-1.5 font-medium">
                           <span
@@ -407,34 +494,35 @@ export function WorkspaceComposer({
                             className="omni-pulse-dot size-1.5 shrink-0 rounded-full bg-emerald-500 text-emerald-500"
                           />
                           <span className="truncate">
-                            代理 · {agent.name} · {agent.id.slice(-8)}
+                            代理 · {entry.agent.name} · {entry.agent.id.slice(-8)}
                           </span>
                         </span>
                         <span className="max-w-full truncate text-[11px] text-muted-foreground">
-                          主代理转发 · {agent.prompt}
+                          主代理转发 · {entry.agent.prompt}
                         </span>
                       </button>
-                    ))}
-                {mentionRange &&
-                  mentionItems.map((item) => (
+                    );
+                  }
+                  return (
                     <button
-                      key={`${item.kind}:${item.path}:${item.line ?? 0}`}
+                      key={entry.key}
                       type="button"
-                      className="flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left hover:bg-muted"
-                      onClick={() => {
-                        const caret = inputRef.current?.selectionStart ?? input.length;
-                        setInput(insertAt(input, mentionRange.start, caret, `@${item.path} `));
-                        setMentionRange(null);
-                        setMentionItems([]);
-                        inputRef.current?.focus();
-                      }}
+                      role="option"
+                      aria-selected={selected}
+                      data-completion-index={index}
+                      className={`flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                        selected ? "bg-muted ring-1 ring-border/70" : "hover:bg-muted"
+                      }`}
+                      onMouseEnter={() => setCompletionIndex(index)}
+                      onClick={() => applyCompletion(entry)}
                     >
-                      <span className="font-medium">{item.path}</span>
+                      <span className="font-medium">{entry.item.path}</span>
                       <span className="text-[10px] text-muted-foreground">
-                        {item.kind === "content" ? `L${item.line}` : "文件"}
+                        {entry.item.kind === "content" ? `L${entry.item.line}` : "文件"}
                       </span>
                     </button>
-                  ))}
+                  );
+                })}
               </div>
             )}
             {dragActive && <div className="composer-drop-hint">松开鼠标即可添加附件</div>}
@@ -522,6 +610,87 @@ export function WorkspaceComposer({
                 void addAttachments(files);
               }}
               onKeyDown={(e) => {
+                if (e.nativeEvent?.isComposing) return;
+                if (completionOpen) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setCompletionIndex((index) => (index + 1) % completionItems.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setCompletionIndex(
+                      (index) => (index - 1 + completionItems.length) % completionItems.length
+                    );
+                    return;
+                  }
+                  if (
+                    e.key === "Tab" ||
+                    (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)
+                  ) {
+                    const active = completionItems[activeCompletionIndex];
+                    if (active) {
+                      e.preventDefault();
+                      applyCompletion(active);
+                      return;
+                    }
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setSlashOpen(false);
+                    setMentionRange(null);
+                    setMentionItems([]);
+                    return;
+                  }
+                }
+                if (
+                  !e.shiftKey &&
+                  !e.ctrlKey &&
+                  !e.metaKey &&
+                  !e.altKey &&
+                  promptHistory.length > 0 &&
+                  !mentionRange &&
+                  !slashOpen
+                ) {
+                  const target = e.currentTarget;
+                  const selectionStart = target.selectionStart ?? input.length;
+                  const selectionEnd = target.selectionEnd ?? input.length;
+                  const recalling = historyIndex !== null && input === promptHistory[historyIndex];
+                  if (e.key === "ArrowUp") {
+                    const onFirstLine =
+                      selectionStart === selectionEnd &&
+                      !input.slice(0, selectionStart).includes("\n");
+                    if (input === "" || (recalling && onFirstLine)) {
+                      const nextIndex = recalling
+                        ? Math.min(historyIndex + 1, promptHistory.length - 1)
+                        : 0;
+                      const nextText = promptHistory[nextIndex];
+                      if (nextText !== undefined) {
+                        e.preventDefault();
+                        if (!recalling) historyDraftRef.current = input;
+                        setHistoryIndex(nextIndex);
+                        setInput(nextText);
+                        return;
+                      }
+                    }
+                  } else if (e.key === "ArrowDown" && recalling) {
+                    const onLastLine =
+                      selectionStart === selectionEnd &&
+                      !input.slice(selectionEnd).includes("\n");
+                    if (onLastLine) {
+                      e.preventDefault();
+                      if (historyIndex === 0) {
+                        setHistoryIndex(null);
+                        setInput(historyDraftRef.current);
+                      } else {
+                        const nextIndex = historyIndex - 1;
+                        setHistoryIndex(nextIndex);
+                        setInput(promptHistory[nextIndex] ?? historyDraftRef.current);
+                      }
+                      return;
+                    }
+                  }
+                }
                 const sendKey = workspaceSettings.sendWithEnter
                   ? e.key === "Enter" && !e.shiftKey
                   : e.key === "Enter" && (e.ctrlKey || e.metaKey);
@@ -668,7 +837,9 @@ export function WorkspaceComposer({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="hidden size-8 rounded-full sm:inline-flex"
+                    className={
+                      input.trim() ? "inline-flex size-8 rounded-full" : "hidden size-8 rounded-full sm:inline-flex"
+                    }
                     aria-label="强化提示词"
                     title="强化提示词，让请求更具体"
                     disabled={!input.trim() || enhanceBusy}

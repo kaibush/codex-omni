@@ -2,7 +2,7 @@ import { Component, useEffect, useMemo, useState, type MouseEvent, type ReactNod
 import { DiffModeEnum, DiffView } from "@git-diff-view/react";
 import "@git-diff-view/react/styles/diff-view-pure.css";
 import { toast } from "sonner";
-import { Columns2, Copy, FileCode2, Rows3 } from "lucide-react";
+import { Columns2, Copy, FileCode2, Rows3, WrapText } from "lucide-react";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useTheme } from "@/context/theme-provider";
 import { cn } from "@/lib/utils";
@@ -73,6 +73,8 @@ export function GitDiffView({
   const [mode, setMode] = useState<"split" | "unified">(() =>
     preferredDiffMode(typeof window === "undefined" ? 1024 : window.innerWidth)
   );
+  const [wrapLines, setWrapLines] = useState<boolean | null>(null);
+  const effectiveWrap = wrapLines ?? isMobile;
   const hunks = hunkCount(diff);
   const viewHunks = useMemo(() => diffViewHunks(diff, path), [diff, path]);
   const canRender = viewHunks.length > 0;
@@ -135,6 +137,15 @@ export function GitDiffView({
         >
           <Rows3 className="size-3" /> 统一
         </button>
+        <button
+          type="button"
+          className={cn("git-diff-tool-btn", effectiveWrap && "is-active")}
+          aria-pressed={effectiveWrap}
+          title={effectiveWrap ? "关闭自动换行" : "开启自动换行"}
+          onClick={() => setWrapLines(!effectiveWrap)}
+        >
+          <WrapText className="size-3" /> 换行
+        </button>
         {onOpenFile ? (
           <button
             type="button"
@@ -188,7 +199,7 @@ export function GitDiffView({
               data={data}
               diffViewTheme={resolvedTheme}
               diffViewHighlight={diff.length < 32_000 && hunks < 80}
-              diffViewWrap={isMobile}
+              diffViewWrap={effectiveWrap}
               diffViewFontSize={isMobile ? 11 : 12}
               diffViewMode={mode === "split" ? DiffModeEnum.SplitGitHub : DiffModeEnum.Unified}
             />

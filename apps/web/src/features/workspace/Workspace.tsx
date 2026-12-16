@@ -1936,6 +1936,18 @@ export function Workspace() {
       ),
     [events]
   );
+  const promptHistory = useMemo(() => {
+    const items: string[] = [];
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const entry = events[index];
+      if (!entry || entry.kind !== "user") continue;
+      const trimmed = (entry.text ?? "").trim();
+      if (!trimmed || items[items.length - 1] === trimmed) continue;
+      items.push(trimmed);
+      if (items.length >= 30) break;
+    }
+    return items;
+  }, [events]);
   const blockReason = sendBlockReason({
     hasSession: Boolean(activeSession) && composerReady,
     hasProvider: Boolean(providerId),
@@ -3556,6 +3568,7 @@ export function Workspace() {
                         enhanceNonce={enhanceNonce}
                         hasConversation={timelineHasConversation(events)}
                         continuationOpen={Boolean(continuation)}
+                        promptHistory={promptHistory}
                       />
                     </div>
                     {sessionId && isWideDesktop ? (

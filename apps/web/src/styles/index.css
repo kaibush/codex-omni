@@ -1687,14 +1687,15 @@ button.user-attachment-path {
   white-space: pre-wrap;
 }
 .markdown-code-block {
+  position: relative;
   display: flow-root;
   max-width: 100%;
   overflow: hidden;
   margin: 0.85rem 0;
-  border: 1px solid color-mix(in oklab, var(--background) 14%, transparent);
+  border: 1px solid var(--border);
   border-radius: 0.75rem;
-  background: var(--foreground);
-  color: var(--background);
+  background: color-mix(in oklab, var(--muted) 58%, var(--card));
+  color: var(--foreground);
 }
 .markdown-code-inline-block {
   display: flex;
@@ -1703,11 +1704,11 @@ button.user-attachment-path {
   align-items: center;
   gap: 0.5rem;
   margin: 0.65rem 0;
-  border: 1px solid color-mix(in oklab, var(--background) 14%, transparent);
+  border: 1px solid var(--border);
   border-radius: 0.65rem;
-  background: var(--foreground);
+  background: color-mix(in oklab, var(--muted) 58%, var(--card));
   padding: 0.25rem 0.35rem 0.25rem 0.7rem;
-  color: var(--background);
+  color: var(--foreground);
 }
 .markdown-code-inline-block code,
 .markdown .markdown-code-inline-block code,
@@ -1747,19 +1748,22 @@ button.user-attachment-path {
 .markdown-code-head {
   display: flex;
   min-height: 2rem;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  border-bottom: 1px solid color-mix(in oklab, var(--background) 16%, transparent);
+  gap: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
   padding: 0.3rem 0.5rem 0.3rem 0.7rem;
 }
 .dark .markdown-code-head {
   border-bottom-color: var(--border);
+  background: transparent;
 }
 .markdown-code-language {
   min-width: 0;
   overflow: hidden;
-  color: color-mix(in oklab, var(--background) 68%, transparent);
+  color: var(--muted-foreground);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   font-size: 0.67rem;
   line-height: 1;
@@ -1770,28 +1774,52 @@ button.user-attachment-path {
   color: var(--muted-foreground);
 }
 .copy-button-code {
-  min-width: 3.25rem;
+  min-width: 3rem;
   height: 1.45rem;
   gap: 0.25rem;
-  border: 1px solid color-mix(in oklab, var(--background) 20%, transparent);
+  border: 1px solid var(--border);
   border-radius: 0.45rem;
-  background: transparent;
+  background: var(--background);
   padding: 0 0.45rem;
-  color: color-mix(in oklab, var(--background) 76%, transparent);
+  color: var(--muted-foreground);
 }
 .copy-button-code:hover,
 .copy-button-code:focus-visible {
-  background: color-mix(in oklab, var(--background) 12%, transparent);
-  color: var(--background);
+  background: var(--muted);
+  color: var(--foreground);
 }
 .dark .copy-button-code {
   border-color: var(--border);
+  background: transparent;
   color: var(--muted-foreground);
 }
 .dark .copy-button-code:hover,
 .dark .copy-button-code:focus-visible {
   background: var(--muted);
   color: var(--foreground);
+}
+.markdown-code-fade {
+  position: relative;
+}
+.markdown-code-fade::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3.5rem;
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--muted) 88%, var(--card)) 18%,
+    transparent
+  );
+}
+.dark .markdown-code-fade::after {
+  background: linear-gradient(
+    to top,
+    color-mix(in oklab, var(--background) 88%, black) 18%,
+    transparent
+  );
 }
 .markdown pre {
   max-width: 100%;
@@ -2407,6 +2435,7 @@ button.user-attachment-path {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  animation: omni-outline-in 170ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 .timeline-outline.timeline-outline-compact {
   max-height: min(17.5rem, 42dvh);
@@ -3049,11 +3078,11 @@ button.user-attachment-path {
   max-height: 22rem;
   overflow: auto;
   margin: 0.65rem 0;
-  border: 1px solid color-mix(in oklab, var(--background) 14%, transparent);
+  border: 1px solid var(--border);
   border-radius: 0.75rem;
-  background: var(--foreground);
+  background: color-mix(in oklab, var(--muted) 58%, var(--card));
   padding: 0.75rem 0.9rem;
-  color: var(--background);
+  color: var(--foreground);
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   font-size: 0.78rem;
   line-height: 1.55;
@@ -3574,6 +3603,17 @@ button.user-attachment-path {
   }
 }
 
+@keyframes omni-outline-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kokonut-ai-wave,
   .reasoning-brain.is-streaming,
@@ -3581,7 +3621,8 @@ button.user-attachment-path {
   .omni-border-beam,
   .omni-split-char,
   .omni-pulse-dot::after,
-  .live-workbench-step-enter {
+  .live-workbench-step-enter,
+  .timeline-outline.is-open {
     animation: none;
   }
   .omni-magnetic,

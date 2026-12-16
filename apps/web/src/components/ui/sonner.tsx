@@ -9,9 +9,11 @@ export function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={theme}
       position="top-center"
-      offset={{ top: "max(0.75rem, env(safe-area-inset-top))" }}
+      visibleToasts={2}
+      gap={8}
+      offset={{ top: "calc(3.75rem + env(safe-area-inset-top))" }}
       mobileOffset={{
-        top: "max(0.75rem, env(safe-area-inset-top))",
+        top: "calc(3.75rem + env(safe-area-inset-top))",
         left: "0.75rem",
         right: "0.75rem"
       }}

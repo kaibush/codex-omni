@@ -24,10 +24,13 @@ import {
   ShieldCheck,
   TestTube2
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   AuroraGridBackdrop,
+  KOKONUT_EASE,
   MagneticPull,
   SplitTextReveal,
   SpotlightCard
@@ -460,26 +463,66 @@ export function WorkspaceTimeline({
           }}
         />
       ) : null}
-      {sessionId && !followingLive ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="omni-glass-surface absolute bottom-4 left-1/2 z-20 h-8 -translate-x-1/2 rounded-full px-3 text-xs font-medium transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
-          onPointerDown={(event) => event.stopPropagation()}
-          onTouchStart={(event) => event.stopPropagation()}
-          onClick={resumeLiveTimeline}
-        >
-          <ArrowDown className="size-3.5 text-primary" />
-          {hasDeferredLiveEvents ? "有新消息" : "返回最新"}
-        </Button>
-      ) : null}
+      <AnimatePresence>
+        {sessionId && !followingLive ? (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: KOKONUT_EASE }}
+            className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2"
+          >
+            <Button
+              type="button"
+              variant="outline"
+              className="omni-glass-surface h-8 rounded-full px-3 text-xs font-medium transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
+              onPointerDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
+              onClick={resumeLiveTimeline}
+            >
+              {hasDeferredLiveEvents ? (
+                <span
+                  aria-hidden="true"
+                  className="omni-pulse-dot size-1.5 rounded-full bg-emerald-500 text-emerald-500"
+                />
+              ) : null}
+              <ArrowDown className="size-3.5 text-primary" />
+              {hasDeferredLiveEvents ? "有新消息" : "返回最新"}
+            </Button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       {sessionLoading && (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-background/80 backdrop-blur-[2px]">
-          <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 shadow-lg">
-            <LoaderCircle className="size-5 animate-spin text-primary" />
-            <div>
-              <p className="text-sm font-medium text-foreground">正在加载对话</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">正在恢复消息和运行记录</p>
+        <div
+          className="absolute inset-0 z-10 overflow-hidden bg-background/88 px-3 py-5 backdrop-blur-[1px] sm:px-5 lg:px-8"
+          role="status"
+          aria-label="正在加载对话"
+        >
+          <div className="chat-content-width mx-auto flex flex-col gap-5">
+            <div className="ml-auto flex w-[78%] max-w-md flex-col gap-2 rounded-2xl border border-border/60 bg-muted/45 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-3.5 w-16" />
+                <Skeleton className="h-3 w-12" />
+              </div>
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-4/5" />
+            </div>
+            <div className="flex flex-col gap-2.5 px-1">
+              <div className="flex items-center gap-2">
+                <Skeleton className="size-5 rounded-md" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+              <div className="ml-2 flex flex-col gap-2 border-l-2 border-border/70 pl-3">
+                <Skeleton className="h-3 w-52" />
+                <Skeleton className="h-3 w-40" />
+              </div>
+              <Skeleton className="h-3.5 w-[92%]" />
+              <Skeleton className="h-3.5 w-[84%]" />
+              <Skeleton className="h-3.5 w-[60%]" />
+            </div>
+            <div className="ml-auto flex w-[62%] max-w-sm flex-col gap-2 rounded-2xl border border-border/60 bg-muted/45 p-4">
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-2/3" />
             </div>
           </div>
         </div>

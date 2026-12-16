@@ -890,4 +890,40 @@ describe("EventCard copy controls", () => {
     expect(html).toContain("assistant-avatar");
     expect(html).toContain("Hello Studio");
   });
+
+  it("shows a bottom fade and expands remaining lines for long code blocks", () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const code = Array.from({ length: 30 }, (_, index) => `const line${index + 1} = ${index + 1};`).join(
+      "\n"
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      act(() => {
+        root.render(
+          <EventCard
+            item={{
+              id: "assistant-long-code",
+              kind: "assistant",
+              text: `\`\`\`ts\n${code}\n\`\`\``
+            }}
+          />
+        );
+      });
+      expect(container.querySelector(".markdown-code-fade")).not.toBeNull();
+      const expandBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+        btn.textContent?.includes("展开剩余 6 行")
+      );
+      expect(expandBtn).toBeTruthy();
+      act(() => {
+        expandBtn!.click();
+      });
+      expect(container.querySelector(".markdown-code-fade")).toBeNull();
+      expect(container.textContent).toContain("line30");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
 });

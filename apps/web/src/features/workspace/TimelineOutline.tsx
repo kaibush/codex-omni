@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ListTree } from "lucide-react";
+import { ArrowDown, ArrowUp, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SessionOutlineItem } from "@/types";
 import {
@@ -91,6 +91,15 @@ export function TimelineOutlinePanel({
 
   if (!open || items.length === 0) return null;
 
+  const activeIndex = activeId ? items.findIndex((item) => item.id === activeId) : -1;
+  const stepJump = (delta: -1 | 1) => {
+    if (!items.length) return;
+    const base = activeIndex >= 0 ? activeIndex : delta < 0 ? items.length - 1 : 0;
+    const targetIndex = Math.max(0, Math.min(items.length - 1, base + (activeIndex >= 0 ? delta : 0)));
+    const target = items[targetIndex];
+    if (target) onJump(target.id);
+  };
+
   return (
     <>
       <button
@@ -102,9 +111,33 @@ export function TimelineOutlinePanel({
       <nav className="timeline-outline timeline-outline-compact is-open" aria-label="对话大纲">
         <div className="timeline-outline-header">
           <p className="timeline-outline-heading">对话大纲</p>
-          <span className="font-mono text-[10px] text-muted-foreground/80 tabular-nums">
-            {items.length}
-          </span>
+          <div className="flex items-center gap-1">
+            {items.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="上一条提问"
+                  title="上一条提问"
+                  onClick={() => stepJump(-1)}
+                  className="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <ArrowUp className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="下一条提问"
+                  title="下一条提问"
+                  onClick={() => stepJump(1)}
+                  className="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <ArrowDown className="size-3" />
+                </button>
+              </>
+            ) : null}
+            <span className="font-mono text-[10px] text-muted-foreground/80 tabular-nums">
+              {items.length}
+            </span>
+          </div>
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <div

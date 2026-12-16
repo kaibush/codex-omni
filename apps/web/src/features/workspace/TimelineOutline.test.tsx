@@ -106,6 +106,45 @@ describe("TimelineOutline", () => {
       host.remove();
     }
   });
+
+  it("jumps to previous and next user prompts from panel header controls", async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    const onJump = vi.fn();
+    try {
+      const items = [
+        { id: "u-1", title: "第一条提问", createdAt: 1 },
+        { id: "u-2", title: "第二条提问", createdAt: 2 },
+        { id: "u-3", title: "第三条提问", createdAt: 3 }
+      ];
+      act(() => {
+        root.render(
+          <TimelineOutlinePanel
+            open={true}
+            items={items}
+            activeId="u-2"
+            onJump={onJump}
+            onClose={() => undefined}
+          />
+        );
+      });
+      const prevBtn = host.querySelector('button[aria-label="上一条提问"]') as HTMLButtonElement;
+      const nextBtn = host.querySelector('button[aria-label="下一条提问"]') as HTMLButtonElement;
+      expect(prevBtn?.disabled).toBe(false);
+      expect(nextBtn?.disabled).toBe(false);
+      await act(async () => {
+        prevBtn.click();
+        nextBtn.click();
+      });
+      expect(onJump).toHaveBeenNthCalledWith(1, "u-1");
+      expect(onJump).toHaveBeenNthCalledWith(2, "u-3");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });
 
 describe("timeline chrome layout", () => {
