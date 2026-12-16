@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  persistServerAppearance,
+  readScopedStorage,
+  writeScopedStorage
+} from "./appearance-sync";
 import { getUiThemeMeta, type UiThemeId } from "./registry";
 
 export type HeaderWidgetId =
@@ -230,50 +235,68 @@ export function resolveThemeDefaultHeaderPreset(uiTheme: UiThemeId): ConcreteHea
   return "strip";
 }
 
+function normalizeHeaderPreferences(parsed: Partial<HeaderPreferences>): HeaderPreferences {
+  return {
+    preset:
+      parsed.preset &&
+      ["theme-auto", "strip", "adaptive", "minimal", "telemetry"].includes(parsed.preset)
+        ? parsed.preset
+        : "theme-auto",
+    mobileViewMode:
+      parsed.mobileViewMode && ["auto", "strip", "dropdown"].includes(parsed.mobileViewMode)
+        ? parsed.mobileViewMode
+        : "auto",
+    livePulseMode:
+      parsed.livePulseMode &&
+      ["auto", "active-only", "always", "off"].includes(parsed.livePulseMode)
+        ? parsed.livePulseMode
+        : "auto",
+    widgets:
+      parsed.widgets && typeof parsed.widgets === "object" ? { ...parsed.widgets } : {},
+    customWidgetVisibility:
+      parsed.customWidgetVisibility && typeof parsed.customWidgetVisibility === "object"
+        ? { ...parsed.customWidgetVisibility }
+        : {}
+  };
+}
+
 export function loadHeaderPreferences(): HeaderPreferences {
   if (typeof window === "undefined") return { ...DEFAULT_HEADER_PREFERENCES };
   try {
-    const raw = window.localStorage.getItem(HEADER_CONFIG_STORAGE_KEY);
+    const raw = readScopedStorage(HEADER_CONFIG_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_HEADER_PREFERENCES };
-    const parsed = JSON.parse(raw) as Partial<HeaderPreferences>;
-    return {
-      preset:
-        parsed.preset &&
-        ["theme-auto", "strip", "adaptive", "minimal", "telemetry"].includes(parsed.preset)
-          ? parsed.preset
-          : "theme-auto",
-      mobileViewMode:
-        parsed.mobileViewMode && ["auto", "strip", "dropdown"].includes(parsed.mobileViewMode)
-          ? parsed.mobileViewMode
-          : "auto",
-      livePulseMode:
-        parsed.livePulseMode &&
-        ["auto", "active-only", "always", "off"].includes(parsed.livePulseMode)
-          ? parsed.livePulseMode
-          : "auto",
-      widgets:
-        parsed.widgets && typeof parsed.widgets === "object" ? { ...parsed.widgets } : {},
-      customWidgetVisibility:
-        parsed.customWidgetVisibility && typeof parsed.customWidgetVisibility === "object"
-          ? { ...parsed.customWidgetVisibility }
-          : {}
-    };
+    return normalizeHeaderPreferences(JSON.parse(raw) as Partial<HeaderPreferences>);
   } catch {
     return { ...DEFAULT_HEADER_PREFERENCES };
   }
 }
 
-export function saveHeaderPreferences(next: HeaderPreferences): void {
-  try {
-    window.localStorage.setItem(HEADER_CONFIG_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore storage errors
+export function saveHeaderPreferences(next: HeaderPreferences, syncServer = true): void {
+  const normalized = normalizeHeaderPreferences(next);
+  writeScopedStorage(HEADER_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+  if (syncServer) {
+    void persistServerAppearance({
+      headerConfig: {
+        preset: normalized.preset,
+        mobileViewMode: normalized.mobileViewMode,
+        livePulseMode: normalized.livePulseMode,
+        widgets: normalized.widgets as Record<string, boolean>,
+        customWidgetVisibility: normalized.customWidgetVisibility
+      }
+    });
   }
   notifyListeners();
 }
 
-export function resetHeaderPreferences(): void {
-  saveHeaderPreferences({ ...DEFAULT_HEADER_PREFERENCES, widgets: {}, customWidgetVisibility: {} });
+export function applyServerHeaderPreferences(raw: Partial<HeaderPreferences>): void {
+  saveHeaderPreferences(normalizeHeaderPreferences(raw), false);
+}
+
+export function resetHeaderPreferences(syncServer = true): void {
+  saveHeaderPreferences(
+    { ...DEFAULT_HEADER_PREFERENCES, widgets: {}, customWidgetVisibility: {} },
+    syncServer
+  );
 }
 
 export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
@@ -325,6 +348,10 @@ export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
     saveHeaderPreferences(next);
   }, []);
 
+  const resetToThemeAuto = useCallback(() => {
+    resetHeaderPreferences(true);
+  }, []);
+
   return {
     prefs,
     effectivePreset,
@@ -334,6 +361,6 @@ export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
     isCustomWidgetVisible,
     customWidgets,
     updatePrefs,
-    resetToThemeAuto: resetHeaderPreferences
+    resetToThemeAuto
   };
 }

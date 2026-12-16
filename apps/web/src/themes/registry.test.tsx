@@ -1,10 +1,13 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
-import { removeCookie } from "@/lib/cookies";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/context/theme-provider";
 import { ThemeGallery } from "./ThemeGallery";
+import {
+  resolveAppearanceScope,
+  scopedAppearanceStorageKey
+} from "./appearance-sync";
 import {
   exportThemeAsPluginTemplate,
   registerCustomThemePlugin,
@@ -18,7 +21,6 @@ import {
   isValidUiTheme,
   pickRandomUiTheme,
   UI_THEME_CATEGORIES,
-  UI_THEME_COOKIE_NAME,
   UI_THEMES
 } from "./registry";
 
@@ -26,7 +28,8 @@ let root: Root | undefined;
 
 afterEach(() => {
   act(() => root?.unmount());
-  resetAllCustomThemePlugins();
+  vi.restoreAllMocks();
+  resetAllCustomThemePlugins(false);
   document.body.innerHTML = "";
   document.body.style.backgroundColor = "";
   document.head.querySelectorAll("meta[name='theme-color']").forEach((n) => n.remove());
@@ -36,8 +39,6 @@ afterEach(() => {
   delete document.documentElement.dataset.uiTheme;
   delete document.documentElement.dataset.uiLayout;
   delete document.documentElement.dataset.uiChat;
-  removeCookie("vite-ui-theme");
-  removeCookie(UI_THEME_COOKIE_NAME);
   localStorage.clear();
 });
 
@@ -181,5 +182,71 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(metasAfterCyber).toHaveLength(1);
     expect(metasAfterCyber[0]?.getAttribute("content")).toBe("#ebf4f5");
     expect(document.documentElement.style.colorScheme).toBe("light");
+  });
+
+  it("isolates sub-path storage keys (/ca vs /us) and syncs appearance with /api/appearance", async () => {
+    expect(resolveAppearanceScope("/ca")).toBe("ca");
+    expect(resolveAppearanceScope("/ca/projects/abc")).toBe("ca");
+    expect(resolveAppearanceScope("/us/settings")).toBe("us");
+    expect(resolveAppearanceScope("/")).toBe("root");
+    expect(resolveAppearanceScope("/projects/abc")).toBe("root");
+    expect(scopedAppearanceStorageKey("codex-omni-ui-theme", "/ca")).not.toBe(
+      scopedAppearanceStorageKey("codex-omni-ui-theme", "/us")
+    );
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/appearance" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            themeMode: "dark",
+            uiTheme: "warp-hyper",
+            headerConfig: {
+              preset: "telemetry",
+              mobileViewMode: "strip",
+              livePulseMode: "always",
+              widgets: {},
+              customWidgetVisibility: {}
+            },
+            customThemePlugins: []
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    });
+
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    await act(async () => {
+      root!.render(
+        <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
+          <ThemeGallery />
+        </ThemeProvider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(document.documentElement.dataset.uiTheme).toBe("warp-hyper");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    const matrixCard = host.querySelector('[data-theme-card="matrix-core"]') as HTMLButtonElement;
+    await act(async () => {
+      matrixCard.click();
+      await Promise.resolve();
+    });
+
+    const putCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === "/api/appearance" && init?.method === "PUT"
+    );
+    expect(putCall).toBeTruthy();
+    expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ uiTheme: "matrix-core" });
   });
 });

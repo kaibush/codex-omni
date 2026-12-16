@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { createChatSession, ensureWorkspace } from "./helpers";
+import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 
 const screenshotDir = process.env.THEME_SCREENSHOT_DIR?.trim() || "";
 
@@ -85,6 +85,14 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
     await page.keyboard.press("Escape");
     await page.waitForTimeout(600);
     await maybeShot(page, "theme-matrix-core-dark.png");
+
+    // Verify SQLite DB persistence survives clearing browser localStorage & full reload!
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
+      .toBe("matrix-core");
+    await expect(page.getByText("OMNI_SHELL://KERNEL_V3")).toBeVisible();
 
     // 2. Nordic Frost (Light — Zen Focus + Spatial Window Canvas + 3D Snowfall)
     await page.getByRole("button", { name: "切换主题" }).click();
@@ -179,16 +187,18 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
       await page.getByRole("button", { name: "登录" }).click();
     }
     await expect(page.locator(".workspace-shell")).toBeVisible();
-    await createChatSession(page);
+    const { csrf } = await createChatSession(page);
     await page.goto("/");
     await expect(page.locator(".workspace-shell")).toBeVisible();
 
     const mobileShots = new Set(["matrix-core", "nordic-frost", "ink-shan"]);
 
     for (const themeId of ALL_30_THEMES) {
-      await page.evaluate((id) => {
-        localStorage.setItem("codex-omni-ui-theme", id);
-      }, themeId);
+      await apiJson(page.request, "/api/appearance", {
+        method: "PUT",
+        csrf,
+        data: { uiTheme: themeId }
+      });
       await page.reload({ waitUntil: "domcontentloaded" });
       await expect
         .poll(() => page.evaluate(() => document.documentElement.dataset.uiTheme))
@@ -252,6 +262,12 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
       }
     }
 
+    await apiJson(page.request, "/api/appearance", {
+      method: "PUT",
+      csrf,
+      data: { themeMode: "light", uiTheme: "studio" }
+    });
+
     await context.close();
     expect(errors).toEqual([]);
   });
@@ -285,7 +301,22 @@ test.describe("30-theme studio, third-party plugin SDK & iOS overflow gate", () 
       await page.getByRole("button", { name: "登录" }).click();
     }
     await expect(page.locator(".workspace-shell")).toBeVisible();
-    const { project, session } = await createChatSession(page);
+    const { csrf, project, session } = await createChatSession(page);
+    await apiJson(page.request, "/api/appearance", {
+      method: "PUT",
+      csrf,
+      data: {
+        themeMode: "light",
+        uiTheme: "studio",
+        headerConfig: {
+          preset: "theme-auto",
+          mobileViewMode: "auto",
+          livePulseMode: "auto",
+          widgets: {},
+          customWidgetVisibility: {}
+        }
+      }
+    });
     await page.goto(`/projects/${project.id}/sessions/${session.id}`);
 
     // Default "strip" header preset shows 1-tap horizontal view strip + live pulse on iOS!

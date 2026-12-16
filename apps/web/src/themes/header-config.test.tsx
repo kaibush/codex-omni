@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ThemeProvider } from "@/context/theme-provider";
 import { HeaderCustomizerDialog } from "./HeaderCustomizerDialog";
 import {
+  applyServerHeaderPreferences,
   clearRegisteredHeaderWidgets,
   loadHeaderPreferences,
   registerHeaderWidget,
@@ -18,7 +19,7 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   clearRegisteredHeaderWidgets();
-  resetHeaderPreferences();
+  resetHeaderPreferences(false);
   document.body.innerHTML = "";
   localStorage.clear();
 });
@@ -79,6 +80,21 @@ describe("pluggable header-config engine & HeaderCustomizerDialog", () => {
       telemetryBtn.click();
     });
     expect(loadHeaderPreferences().preset).toBe("telemetry");
+
+    applyServerHeaderPreferences({
+      preset: "adaptive",
+      mobileViewMode: "dropdown",
+      livePulseMode: "off",
+      widgets: { "host-metrics": false },
+      customWidgetVisibility: { "plugin-clock": false }
+    });
+    expect(loadHeaderPreferences()).toMatchObject({
+      preset: "adaptive",
+      mobileViewMode: "dropdown",
+      livePulseMode: "off",
+      widgets: { "host-metrics": false },
+      customWidgetVisibility: { "plugin-clock": false }
+    });
 
     unregister();
   });

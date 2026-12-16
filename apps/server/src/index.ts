@@ -767,6 +767,118 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
   store.updateSettings(settings);
   return settings;
 });
+const defaultAppearanceSettings = {
+  themeMode: "system" as "light" | "dark" | "system",
+  uiTheme: "studio",
+  headerConfig: {
+    preset: "theme-auto" as "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry",
+    mobileViewMode: "auto" as "auto" | "strip" | "dropdown",
+    livePulseMode: "auto" as "auto" | "active-only" | "always" | "off",
+    widgets: {} as Record<string, boolean>,
+    customWidgetVisibility: {} as Record<string, boolean>
+  },
+  customThemePlugins: [] as Array<Record<string, unknown>>
+};
+
+const appearanceSettingsSchema = z.object({
+  themeMode: z.enum(["light", "dark", "system"]).optional(),
+  uiTheme: z.string().trim().min(1).max(64).optional(),
+  headerConfig: z
+    .object({
+      preset: z.enum(["theme-auto", "strip", "adaptive", "minimal", "telemetry"]),
+      mobileViewMode: z.enum(["auto", "strip", "dropdown"]),
+      livePulseMode: z.enum(["auto", "active-only", "always", "off"]),
+      widgets: z.record(z.string().max(64), z.boolean()).default({}),
+      customWidgetVisibility: z.record(z.string().max(64), z.boolean()).default({})
+    })
+    .optional(),
+  customThemePlugins: z.array(z.record(z.string(), z.unknown())).max(50).optional()
+});
+
+function readAppearanceSettings() {
+  const stored = store.getSettings({ appearance: defaultAppearanceSettings }).appearance;
+  const candidate =
+    stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
+  const headerRaw =
+    candidate.headerConfig && typeof candidate.headerConfig === "object"
+      ? (candidate.headerConfig as Record<string, unknown>)
+      : {};
+  return {
+    themeMode:
+      candidate.themeMode === "light" ||
+      candidate.themeMode === "dark" ||
+      candidate.themeMode === "system"
+        ? candidate.themeMode
+        : defaultAppearanceSettings.themeMode,
+    uiTheme:
+      typeof candidate.uiTheme === "string" && candidate.uiTheme.trim()
+        ? candidate.uiTheme.trim().slice(0, 64)
+        : defaultAppearanceSettings.uiTheme,
+    headerConfig: {
+      preset:
+        headerRaw.preset === "theme-auto" ||
+        headerRaw.preset === "strip" ||
+        headerRaw.preset === "adaptive" ||
+        headerRaw.preset === "minimal" ||
+        headerRaw.preset === "telemetry"
+          ? headerRaw.preset
+          : defaultAppearanceSettings.headerConfig.preset,
+      mobileViewMode:
+        headerRaw.mobileViewMode === "auto" ||
+        headerRaw.mobileViewMode === "strip" ||
+        headerRaw.mobileViewMode === "dropdown"
+          ? headerRaw.mobileViewMode
+          : defaultAppearanceSettings.headerConfig.mobileViewMode,
+      livePulseMode:
+        headerRaw.livePulseMode === "auto" ||
+        headerRaw.livePulseMode === "active-only" ||
+        headerRaw.livePulseMode === "always" ||
+        headerRaw.livePulseMode === "off"
+          ? headerRaw.livePulseMode
+          : defaultAppearanceSettings.headerConfig.livePulseMode,
+      widgets:
+        headerRaw.widgets && typeof headerRaw.widgets === "object" && !Array.isArray(headerRaw.widgets)
+          ? (headerRaw.widgets as Record<string, boolean>)
+          : {},
+      customWidgetVisibility:
+        headerRaw.customWidgetVisibility &&
+        typeof headerRaw.customWidgetVisibility === "object" &&
+        !Array.isArray(headerRaw.customWidgetVisibility)
+          ? (headerRaw.customWidgetVisibility as Record<string, boolean>)
+          : {}
+    },
+    customThemePlugins: Array.isArray(candidate.customThemePlugins)
+      ? (candidate.customThemePlugins.slice(0, 50) as Array<Record<string, unknown>>)
+      : []
+  };
+}
+
+app.get("/api/appearance", async (_req, reply) => {
+  reply.header("cache-control", "no-store");
+  return readAppearanceSettings();
+});
+
+app.put("/api/appearance", { preHandler: auth }, async (req) => {
+  const parsed = appearanceSettingsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw httpError(400, issue ? `${issue.path.join(".")}: ${issue.message}` : "外观配置无效");
+  }
+  const current = readAppearanceSettings();
+  const patch = parsed.data;
+  const next = {
+    themeMode: patch.themeMode ?? current.themeMode,
+    uiTheme: patch.uiTheme ?? current.uiTheme,
+    headerConfig: patch.headerConfig ?? current.headerConfig,
+    customThemePlugins: patch.customThemePlugins ?? current.customThemePlugins
+  };
+  if (JSON.stringify(next).length > 512 * 1024) {
+    throw httpError(400, "外观与主题插件配置过大（上限 512 KB）");
+  }
+  store.updateSettings({ appearance: next });
+  return next;
+});
+
 app.get("/api/branding", async (req, reply) => {
   reply.header("cache-control", "no-store");
   return brandingForRequest(await readBranding(brandingDir), req.headers["x-forwarded-prefix"]);

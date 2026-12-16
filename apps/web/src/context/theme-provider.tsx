@@ -1,6 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { getCookie, removeCookie, setCookie } from "@/lib/cookies";
-import { hydrateCustomThemePlugins } from "@/themes/plugin-sdk";
+import {
+  fetchServerAppearance,
+  onAppearanceResync,
+  persistServerAppearance,
+  readScopedStorage,
+  removeScopedStorage,
+  writeScopedStorage
+} from "@/themes/appearance-sync";
+import { applyServerHeaderPreferences } from "@/themes/header-config";
+import {
+  applyServerCustomThemePlugins,
+  hydrateCustomThemePlugins
+} from "@/themes/plugin-sdk";
 import {
   DEFAULT_UI_THEME,
   getAllUiThemes,
@@ -18,8 +29,7 @@ export type Theme = "dark" | "light" | "system";
 export type ResolvedTheme = Exclude<Theme, "system">;
 
 const DEFAULT_THEME: Theme = "system";
-const THEME_COOKIE_NAME = "vite-ui-theme";
-const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+const THEME_STORAGE_KEY = "codex-omni-theme-mode";
 
 type ThemeProviderProps = {
   children: React.ReactNode;
@@ -83,17 +93,16 @@ function syncDocumentThemeColor(color: string, resolved: ResolvedTheme): void {
   head.append(meta);
 }
 
+function readStoredThemeMode(key: string, fallback: Theme): Theme {
+  const value = readScopedStorage(key);
+  if (value === "light" || value === "dark" || value === "system") return value;
+  return fallback;
+}
+
 function readStoredUiTheme(key: string, fallback: UiThemeId): UiThemeId {
-  // Ensure third-party custom theme plugins are hydrated before checking stored ID
   hydrateCustomThemePlugins();
-  const fromCookie = getCookie(key);
-  if (isValidUiTheme(fromCookie)) return fromCookie;
-  try {
-    const fromLocal = window.localStorage.getItem(key);
-    if (isValidUiTheme(fromLocal)) return fromLocal;
-  } catch {
-    // ignore storage errors
-  }
+  const fromScoped = readScopedStorage(key);
+  if (isValidUiTheme(fromScoped)) return fromScoped;
   return fallback;
 }
 
@@ -101,11 +110,11 @@ export function ThemeProvider({
   children,
   defaultTheme = DEFAULT_THEME,
   defaultUiTheme = DEFAULT_UI_THEME,
-  storageKey = THEME_COOKIE_NAME,
+  storageKey = THEME_STORAGE_KEY,
   uiStorageKey = UI_THEME_COOKIE_NAME
 }: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(
-    () => (getCookie(storageKey) as Theme | undefined) || defaultTheme
+  const [theme, setThemeState] = useState<Theme>(() =>
+    readStoredThemeMode(storageKey, defaultTheme)
   );
   const [uiTheme, setUiThemeState] = useState<UiThemeId>(() =>
     readStoredUiTheme(uiStorageKey, defaultUiTheme)
@@ -117,13 +126,36 @@ export function ThemeProvider({
       : false
   );
 
+  // Sync authoritative appearance settings from THIS instance's SQLite database
+  // so multi-node deployments under the same domain (/ca vs /us) stay 100% isolated
+  // AND stay synced across devices (desktop + iPhone).
+  const syncFromServer = useCallback(async () => {
+    const remote = await fetchServerAppearance();
+    if (!remote) return;
+    applyServerCustomThemePlugins(remote.customThemePlugins);
+    applyServerHeaderPreferences(remote.headerConfig);
+    writeScopedStorage(storageKey, remote.themeMode);
+    setThemeState(remote.themeMode);
+    const nextUiTheme = isValidUiTheme(remote.uiTheme) ? remote.uiTheme : DEFAULT_UI_THEME;
+    writeScopedStorage(uiStorageKey, nextUiTheme);
+    setUiThemeState(nextUiTheme);
+  }, [storageKey, uiStorageKey]);
+
   useEffect(() => {
     hydrateCustomThemePlugins();
-    return subscribeThemeRegistry(() => {
+    void syncFromServer();
+    const unsubRegistry = subscribeThemeRegistry(() => {
       setRegistryVersion((v) => v + 1);
       setUiThemeState((curr) => (isValidUiTheme(curr) ? curr : DEFAULT_UI_THEME));
     });
-  }, []);
+    const unsubResync = onAppearanceResync(() => {
+      void syncFromServer();
+    });
+    return () => {
+      unsubRegistry();
+      unsubResync();
+    };
+  }, [syncFromServer]);
 
   const allUiThemes = useMemo(() => {
     void registryVersion;
@@ -163,7 +195,8 @@ export function ThemeProvider({
 
   const setTheme = useCallback(
     (next: Theme, origin?: ThemeTransitionOrigin) => {
-      setCookie(storageKey, next, THEME_COOKIE_MAX_AGE);
+      writeScopedStorage(storageKey, next);
+      void persistServerAppearance({ themeMode: next });
       runThemeTransition(() => setThemeState(next), origin);
     },
     [storageKey]
@@ -171,25 +204,17 @@ export function ThemeProvider({
 
   const setUiTheme = useCallback(
     (next: UiThemeId, origin?: ThemeTransitionOrigin) => {
-      setCookie(uiStorageKey, next, THEME_COOKIE_MAX_AGE);
-      try {
-        window.localStorage.setItem(uiStorageKey, next);
-      } catch {
-        // ignore storage errors
-      }
+      writeScopedStorage(uiStorageKey, next);
+      void persistServerAppearance({ uiTheme: next });
       runThemeTransition(() => setUiThemeState(next), origin);
     },
     [uiStorageKey]
   );
 
   const resetTheme = useCallback(() => {
-    removeCookie(storageKey);
-    removeCookie(uiStorageKey);
-    try {
-      window.localStorage.removeItem(uiStorageKey);
-    } catch {
-      // ignore
-    }
+    removeScopedStorage(storageKey);
+    removeScopedStorage(uiStorageKey);
+    void persistServerAppearance({ themeMode: DEFAULT_THEME, uiTheme: DEFAULT_UI_THEME });
     setThemeState(DEFAULT_THEME);
     setUiThemeState(DEFAULT_UI_THEME);
   }, [storageKey, uiStorageKey]);

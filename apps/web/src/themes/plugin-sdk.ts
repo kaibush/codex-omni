@@ -1,4 +1,10 @@
 import {
+  persistServerAppearance,
+  readScopedStorage,
+  removeScopedStorage,
+  writeScopedStorage
+} from "./appearance-sync";
+import {
   clearCustomThemePluginsInternal,
   getCustomThemePluginEntry,
   getUiThemeMeta,
@@ -306,18 +312,19 @@ function manifestToMeta(manifest: ThemePluginManifest): UiThemeMeta {
   };
 }
 
-function persistCustomPlugins(manifests: ThemePluginManifest[]): void {
-  try {
-    window.localStorage.setItem(CUSTOM_THEME_PLUGINS_STORAGE_KEY, JSON.stringify(manifests));
-  } catch {
-    // ignore quota errors
+function persistCustomPlugins(manifests: ThemePluginManifest[], syncServer = true): void {
+  writeScopedStorage(CUSTOM_THEME_PLUGINS_STORAGE_KEY, JSON.stringify(manifests));
+  if (syncServer) {
+    void persistServerAppearance({
+      customThemePlugins: manifests as unknown as Array<Record<string, unknown>>
+    });
   }
 }
 
 export function listStoredCustomThemePlugins(): ThemePluginManifest[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(CUSTOM_THEME_PLUGINS_STORAGE_KEY);
+    const raw = readScopedStorage(CUSTOM_THEME_PLUGINS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -332,7 +339,7 @@ export function listStoredCustomThemePlugins(): ThemePluginManifest[] {
   }
 }
 
-/** Hydrate installed third-party theme plugins from localStorage on startup. */
+/** Hydrate installed third-party theme plugins from path-scoped localStorage on startup. */
 export function hydrateCustomThemePlugins(): ThemePluginManifest[] {
   const stored = listStoredCustomThemePlugins();
   for (const manifest of stored) {
@@ -340,6 +347,28 @@ export function hydrateCustomThemePlugins(): ThemePluginManifest[] {
     setCustomThemePluginInternal(manifestToMeta(manifest), manifest);
   }
   return stored;
+}
+
+/**
+ * Replaces the active custom theme plugins with the authoritative list stored
+ * in this instance's SQLite database (does not trigger a PUT loop).
+ */
+export function applyServerCustomThemePlugins(items: unknown[]): ThemePluginManifest[] {
+  for (const prev of listStoredCustomThemePlugins()) {
+    removePluginStyleElement(prev.id);
+  }
+  clearCustomThemePluginsInternal();
+  const valid: ThemePluginManifest[] = [];
+  for (const item of items) {
+    const check = validateThemePlugin(item);
+    if (check.ok) {
+      injectPluginStyleElement(check.manifest);
+      setCustomThemePluginInternal(manifestToMeta(check.manifest), check.manifest);
+      valid.push(check.manifest);
+    }
+  }
+  persistCustomPlugins(valid, false);
+  return valid;
 }
 
 export function registerCustomThemePlugin(input: unknown): ThemePluginValidationResult {
@@ -350,7 +379,7 @@ export function registerCustomThemePlugin(input: unknown): ThemePluginValidation
   setCustomThemePluginInternal(manifestToMeta(manifest), manifest);
 
   const existing = listStoredCustomThemePlugins().filter((item) => item.id !== manifest.id);
-  persistCustomPlugins([...existing, manifest]);
+  persistCustomPlugins([...existing, manifest], true);
   return result;
 }
 
@@ -358,18 +387,17 @@ export function removeCustomThemePlugin(id: string): void {
   removePluginStyleElement(id);
   removeCustomThemePluginInternal(id);
   const next = listStoredCustomThemePlugins().filter((item) => item.id !== id);
-  persistCustomPlugins(next);
+  persistCustomPlugins(next, true);
 }
 
-export function resetAllCustomThemePlugins(): void {
+export function resetAllCustomThemePlugins(syncServer = false): void {
   for (const item of listStoredCustomThemePlugins()) {
     removePluginStyleElement(item.id);
   }
   clearCustomThemePluginsInternal();
-  try {
-    window.localStorage.removeItem(CUSTOM_THEME_PLUGINS_STORAGE_KEY);
-  } catch {
-    // ignore
+  removeScopedStorage(CUSTOM_THEME_PLUGINS_STORAGE_KEY);
+  if (syncServer) {
+    void persistServerAppearance({ customThemePlugins: [] });
   }
 }
 

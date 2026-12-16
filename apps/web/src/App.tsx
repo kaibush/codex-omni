@@ -12,6 +12,7 @@ import { SystemUpdateDialog } from "@/features/workspace/SystemUpdateDialog";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
 import { ThemeSwitchBanner } from "@/themes/ThemeSwitchBanner";
+import { requestAppearanceResync } from "@/themes/appearance-sync";
 function isAuthenticationError(error: unknown) {
   return (
     error instanceof Error &&
@@ -31,6 +32,7 @@ export function App() {
           user?: { id: string; username: string };
         }>("/api/auth/session");
         setCsrf(result.csrfToken);
+        requestAppearanceResync();
         if (result.user?.id) {
           syncVisoraUser({ id: result.user.id, name: result.user.username });
         }
