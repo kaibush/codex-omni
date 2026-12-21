@@ -231,6 +231,10 @@ export function WorkspaceSidebar({
   host,
   drawerMode = false,
   projectGroups = [],
+  serverViewMode,
+  serverUngroupedCollapsed,
+  onChangeViewMode,
+  onChangeUngroupedCollapsed,
   onSaveProjectGroup,
   onToggleGroupCollapsed,
   onDeleteProjectGroup,
@@ -239,6 +243,10 @@ export function WorkspaceSidebar({
 }: {
   drawerMode?: "left" | "right" | false;
   projectGroups?: ProjectGroup[];
+  serverViewMode?: SidebarProjectViewMode | undefined;
+  serverUngroupedCollapsed?: boolean | undefined;
+  onChangeViewMode?: (mode: SidebarProjectViewMode) => void;
+  onChangeUngroupedCollapsed?: (collapsed: boolean) => void;
   onSaveProjectGroup?: (payload: {
     id?: string;
     name: string;
@@ -344,6 +352,16 @@ export function WorkspaceSidebar({
   const [ungroupedCollapsed, setUngroupedCollapsed] = useState<boolean>(() =>
     readUngroupedCollapsed()
   );
+  useEffect(() => {
+    if (!serverViewMode) return;
+    setViewMode(serverViewMode);
+    writeSidebarProjectViewMode(serverViewMode);
+  }, [serverViewMode]);
+  useEffect(() => {
+    if (serverUngroupedCollapsed === undefined) return;
+    setUngroupedCollapsed(serverUngroupedCollapsed);
+    writeUngroupedCollapsed(serverUngroupedCollapsed);
+  }, [serverUngroupedCollapsed]);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<ProjectGroup | null>(null);
   const [initialGroupProjectId, setInitialGroupProjectId] = useState<string | null>(null);
@@ -369,6 +387,7 @@ export function WorkspaceSidebar({
   const changeViewMode = (next: SidebarProjectViewMode) => {
     setViewMode(next);
     writeSidebarProjectViewMode(next);
+    onChangeViewMode?.(next);
   };
 
   const toggleSectionCollapsed = (sectionId: string, currentlyCollapsed: boolean) => {
@@ -376,6 +395,7 @@ export function WorkspaceSidebar({
       const next = !currentlyCollapsed;
       setUngroupedCollapsed(next);
       writeUngroupedCollapsed(next);
+      onChangeUngroupedCollapsed?.(next);
       return;
     }
     onToggleGroupCollapsed?.(sectionId, !currentlyCollapsed);

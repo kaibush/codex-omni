@@ -1,3 +1,5 @@
+import { scopedAppearanceStorageKey } from "@/themes/appearance-sync";
+
 export type DiffLine = {
   kind: "meta" | "hunk" | "add" | "del" | "ctx" | "note";
   text: string;
@@ -154,21 +156,28 @@ export function normalizeDiffViewPreference(value: unknown): DiffViewPreference 
   return value === "split" || value === "unified" || value === "auto" ? value : "auto";
 }
 
-export function readDiffViewPreference(): DiffViewPreference {
+export function diffViewStorageKey(pathname?: string): string {
+  return scopedAppearanceStorageKey(GIT_DIFF_MODE_STORAGE_KEY, pathname);
+}
+
+export function readDiffViewPreference(pathname?: string): DiffViewPreference {
   try {
-    return normalizeDiffViewPreference(globalThis.localStorage?.getItem(GIT_DIFF_MODE_STORAGE_KEY));
+    return normalizeDiffViewPreference(
+      globalThis.localStorage?.getItem(diffViewStorageKey(pathname))
+    );
   } catch {
     return "auto";
   }
 }
 
-export function writeDiffViewPreference(preference: DiffViewPreference) {
+export function writeDiffViewPreference(preference: DiffViewPreference, pathname?: string) {
   const normalized = normalizeDiffViewPreference(preference);
+  const key = diffViewStorageKey(pathname);
   try {
     if (normalized === "auto") {
-      globalThis.localStorage?.removeItem(GIT_DIFF_MODE_STORAGE_KEY);
+      globalThis.localStorage?.removeItem(key);
     } else {
-      globalThis.localStorage?.setItem(GIT_DIFF_MODE_STORAGE_KEY, normalized);
+      globalThis.localStorage?.setItem(key, normalized);
     }
   } catch {
     // Ignore storage quota / private mode failures.

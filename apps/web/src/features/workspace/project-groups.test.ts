@@ -36,12 +36,13 @@ afterEach(() => {
 });
 
 describe("project groups helpers", () => {
-  it("persists and reads sidebar view mode", () => {
-    expect(readSidebarProjectViewMode()).toBe("flat");
-    writeSidebarProjectViewMode("grouped");
-    expect(readSidebarProjectViewMode()).toBe("grouped");
-    writeSidebarProjectViewMode("flat");
-    expect(readSidebarProjectViewMode()).toBe("flat");
+  it("persists and reads sidebar view mode isolated by subpath scope", () => {
+    expect(readSidebarProjectViewMode("/us/")).toBe("flat");
+    writeSidebarProjectViewMode("grouped", "/us/");
+    expect(readSidebarProjectViewMode("/us/")).toBe("grouped");
+    expect(readSidebarProjectViewMode("/ca/")).toBe("flat");
+    writeSidebarProjectViewMode("flat", "/us/");
+    expect(readSidebarProjectViewMode("/us/")).toBe("flat");
   });
 
   it("groups projects by sortOrder and places ungrouped projects at the bottom", () => {

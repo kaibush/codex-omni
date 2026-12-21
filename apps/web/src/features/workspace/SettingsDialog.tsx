@@ -35,6 +35,8 @@ export type WorkspaceSettings = FailureRetrySettings & {
   executionMode: "plan" | "execute";
   uiFontSize: 13 | 14 | 15 | 16 | 18;
   diffViewMode?: "auto" | "split" | "unified";
+  sidebarProjectViewMode?: "flat" | "grouped";
+  sidebarUngroupedCollapsed?: boolean;
   desktopAutoStart?: boolean;
   desktopResolution?: string;
   providerConfigTemplate: string;
@@ -62,6 +64,8 @@ export const defaultWorkspaceSettings: WorkspaceSettings = {
   executionMode: "execute",
   uiFontSize: 14,
   diffViewMode: "auto",
+  sidebarProjectViewMode: "flat",
+  sidebarUngroupedCollapsed: false,
   desktopAutoStart: false,
   desktopResolution: "1440x900",
   providerConfigTemplate: defaultProviderTemplates.configToml,

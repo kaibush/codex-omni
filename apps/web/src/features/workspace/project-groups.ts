@@ -1,4 +1,5 @@
 import type { Project, ProjectGroup } from "@/types";
+import { scopedAppearanceStorageKey } from "@/themes/appearance-sync";
 
 export type SidebarProjectViewMode = "flat" | "grouped";
 
@@ -43,35 +44,37 @@ export type GroupedProjectSection = {
   projects: Project[];
 };
 
-export function readSidebarProjectViewMode(): SidebarProjectViewMode {
+export function readSidebarProjectViewMode(pathname?: string): SidebarProjectViewMode {
   try {
-    return globalThis.localStorage?.getItem(SIDEBAR_PROJECT_VIEW_STORAGE_KEY) === "grouped"
-      ? "grouped"
-      : "flat";
+    const key = scopedAppearanceStorageKey(SIDEBAR_PROJECT_VIEW_STORAGE_KEY, pathname);
+    return globalThis.localStorage?.getItem(key) === "grouped" ? "grouped" : "flat";
   } catch {
     return "flat";
   }
 }
 
-export function writeSidebarProjectViewMode(mode: SidebarProjectViewMode) {
+export function writeSidebarProjectViewMode(mode: SidebarProjectViewMode, pathname?: string) {
   try {
-    globalThis.localStorage?.setItem(SIDEBAR_PROJECT_VIEW_STORAGE_KEY, mode);
+    const key = scopedAppearanceStorageKey(SIDEBAR_PROJECT_VIEW_STORAGE_KEY, pathname);
+    globalThis.localStorage?.setItem(key, mode);
   } catch {
     // Ignore private mode storage failures.
   }
 }
 
-export function readUngroupedCollapsed(): boolean {
+export function readUngroupedCollapsed(pathname?: string): boolean {
   try {
-    return globalThis.localStorage?.getItem(UNGROUPED_COLLAPSED_STORAGE_KEY) === "1";
+    const key = scopedAppearanceStorageKey(UNGROUPED_COLLAPSED_STORAGE_KEY, pathname);
+    return globalThis.localStorage?.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
-export function writeUngroupedCollapsed(collapsed: boolean) {
+export function writeUngroupedCollapsed(collapsed: boolean, pathname?: string) {
   try {
-    globalThis.localStorage?.setItem(UNGROUPED_COLLAPSED_STORAGE_KEY, collapsed ? "1" : "0");
+    const key = scopedAppearanceStorageKey(UNGROUPED_COLLAPSED_STORAGE_KEY, pathname);
+    globalThis.localStorage?.setItem(key, collapsed ? "1" : "0");
   } catch {
     // Ignore storage failures.
   }

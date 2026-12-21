@@ -193,10 +193,7 @@ import {
 import { ProjectKnowledgeDialog } from "@/features/workspace/ProjectKnowledgeDialog";
 import { ScheduleDialog } from "@/features/workspace/ScheduleDialog";
 import { SkillsMcpDialog } from "@/features/workspace/SkillsMcpDialog";
-import {
-  GIT_DIFF_MODE_STORAGE_KEY,
-  writeDiffViewPreference
-} from "@/features/workspace/git-diff";
+import { writeDiffViewPreference } from "@/features/workspace/git-diff";
 import type { ProjectGroup, SkillsCatalogResponse } from "@/types";
 import { TaskBoardDialog } from "@/features/workspace/TaskBoardDialog";
 import {
@@ -580,15 +577,30 @@ export function Workspace() {
   const workspaceSettings = { ...defaultWorkspaceSettings, ...(settings.data ?? {}) };
   useEffect(() => {
     const serverPref = settings.data?.diffViewMode;
-    if (!serverPref || serverPref === "auto") return;
-    try {
-      if (!localStorage.getItem(GIT_DIFF_MODE_STORAGE_KEY)) {
-        writeDiffViewPreference(serverPref);
-      }
-    } catch {
-      // ignore storage errors
-    }
+    if (!serverPref) return;
+    writeDiffViewPreference(serverPref);
   }, [settings.data?.diffViewMode]);
+  const savePreferences = useMutation({
+    mutationFn: (patch: {
+      diffViewMode?: "auto" | "split" | "unified";
+      sidebarProjectViewMode?: "flat" | "grouped";
+      sidebarUngroupedCollapsed?: boolean;
+    }) =>
+      api<WorkspaceSettings>("/api/settings/preferences", {
+        method: "PUT",
+        body: JSON.stringify(patch)
+      }),
+    onMutate: (patch) => {
+      qc.setQueryData<WorkspaceSettings>(["settings"], (current) => ({
+        ...defaultWorkspaceSettings,
+        ...(current ?? {}),
+        ...patch
+      }));
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(["settings"], updated);
+    }
+  });
   useEffect(() => {
     const onVisibilityChange = () => setPageVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -3468,6 +3480,12 @@ export function Workspace() {
       <WorkspaceSidebar
         drawerMode={drawerMode}
         projectGroups={projectGroupsQuery.data ?? []}
+        serverViewMode={settings.data?.sidebarProjectViewMode}
+        serverUngroupedCollapsed={settings.data?.sidebarUngroupedCollapsed}
+        onChangeViewMode={(mode) => savePreferences.mutate({ sidebarProjectViewMode: mode })}
+        onChangeUngroupedCollapsed={(collapsed) =>
+          savePreferences.mutate({ sidebarUngroupedCollapsed: collapsed })
+        }
         savingProjectGroup={saveProjectGroup.isPending}
         onSaveProjectGroup={async (payload) => {
           await saveProjectGroup.mutateAsync(payload);

@@ -3,13 +3,14 @@ import { DiffModeEnum, DiffView } from "@git-diff-view/react";
 import "@git-diff-view/react/styles/diff-view-pure.css";
 import { toast } from "sonner";
 import { Columns2, Copy, FileCode2, Rows3, WrapText } from "lucide-react";
+import { api } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useTheme } from "@/context/theme-provider";
 import { cn } from "@/lib/utils";
 import {
   GIT_DIFF_MODE_EVENT,
-  GIT_DIFF_MODE_STORAGE_KEY,
   diffViewHunks,
+  diffViewStorageKey,
   firstOpenLine,
   hasTextHunks,
   hunkCount,
@@ -87,7 +88,7 @@ export function GitDiffView({
       setPreference(normalizeDiffViewPreference(detail ?? readDiffViewPreference()));
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === GIT_DIFF_MODE_STORAGE_KEY) {
+      if (event.key === diffViewStorageKey()) {
         setPreference(readDiffViewPreference());
       }
     };
@@ -101,6 +102,10 @@ export function GitDiffView({
   const selectMode = (next: "split" | "unified") => {
     setPreference(next);
     writeDiffViewPreference(next);
+    void api("/api/settings/preferences", {
+      method: "PUT",
+      body: JSON.stringify({ diffViewMode: next })
+    }).catch(() => {});
   };
   const [wrapLines, setWrapLines] = useState<boolean | null>(null);
   const effectiveWrap = wrapLines ?? isMobile;

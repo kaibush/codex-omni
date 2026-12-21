@@ -434,6 +434,8 @@ const defaultSettings = {
   executionMode: "execute" as const,
   uiFontSize: 14,
   diffViewMode: "auto" as "auto" | "split" | "unified",
+  sidebarProjectViewMode: "flat" as "flat" | "grouped",
+  sidebarUngroupedCollapsed: false,
   desktopAutoStart: false,
   desktopResolution: DEFAULT_DESKTOP_RESOLUTION,
   providerConfigTemplate: DEFAULT_PROVIDER_CONFIG_TEMPLATE,
@@ -787,6 +789,8 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
         .union([z.literal(13), z.literal(14), z.literal(15), z.literal(16), z.literal(18)])
         .optional(),
       diffViewMode: z.enum(["auto", "split", "unified"]).optional(),
+      sidebarProjectViewMode: z.enum(["flat", "grouped"]).optional(),
+      sidebarUngroupedCollapsed: z.boolean().optional(),
       desktopAutoStart: z.boolean().optional(),
       desktopResolution: z.string().trim().min(3).max(24).optional(),
       providerConfigTemplate: z.string().min(1).max(20_000).optional(),
@@ -800,6 +804,22 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
   const settings = parsed.data;
   store.updateSettings(settings);
   return settings;
+});
+app.put("/api/settings/preferences", { preHandler: auth }, async (req) => {
+  const parsed = z
+    .object({
+      diffViewMode: z.enum(["auto", "split", "unified"]).optional(),
+      sidebarProjectViewMode: z.enum(["flat", "grouped"]).optional(),
+      sidebarUngroupedCollapsed: z.boolean().optional()
+    })
+    .refine((value) => Object.keys(value).length > 0, "No preferences provided")
+    .safeParse(req.body ?? {});
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    throw httpError(400, issue ? `${issue.path.join(".")}: ${issue.message}` : "偏好设置无效");
+  }
+  store.updateSettings(parsed.data);
+  return store.getSettings(defaultSettings);
 });
 const defaultAppearanceSettings = {
   themeMode: "system" as "light" | "dark" | "system",

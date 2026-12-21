@@ -4,6 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GitDiffView } from "./GitDiffView";
 
+vi.mock("@/lib/api", () => ({
+  api: vi.fn(() => Promise.resolve({}))
+}));
+
 vi.mock("@/context/theme-provider", () => ({
   useTheme: () => ({ resolvedTheme: "light" })
 }));
