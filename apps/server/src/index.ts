@@ -949,6 +949,83 @@ app.put(
 );
 app.delete("/api/branding/icon", { preHandler: auth }, async () => clearBrandIcon(brandingDir));
 app.get("/api/projects", { preHandler: auth }, async () => store.listProjects());
+const publicProjectGroup = (row: ReturnType<typeof store.getProjectGroup>) =>
+  row
+    ? {
+        ...row,
+        collapsed: Boolean(row.collapsed)
+      }
+    : null;
+app.get("/api/project-groups", { preHandler: auth }, async () =>
+  store.listProjectGroups().map((row) => publicProjectGroup(row)!)
+);
+app.post("/api/project-groups", { preHandler: auth }, async (req) => {
+  const body = z
+    .object({
+      name: z.string().trim().min(1).max(60),
+      color: z
+        .string()
+        .trim()
+        .regex(/^#[0-9a-fA-F]{6}$/)
+        .optional(),
+      icon: z.string().trim().max(32).nullable().optional(),
+      projectIds: z.array(z.string().min(1)).max(500).optional()
+    })
+    .parse(req.body ?? {});
+  const created = store.createProjectGroup({
+    name: body.name,
+    ...(body.color ? { color: body.color } : {}),
+    ...(body.icon !== undefined ? { icon: body.icon } : {})
+  });
+  if (body.projectIds?.length) {
+    store.setGroupProjects(created.id, body.projectIds);
+  }
+  return publicProjectGroup(created);
+});
+app.put("/api/project-groups/reorder", { preHandler: auth }, async (req) => {
+  const body = z.object({ ids: z.array(z.string().min(1)).max(200) }).parse(req.body ?? {});
+  return store.reorderProjectGroups(body.ids).map((row) => publicProjectGroup(row)!);
+});
+app.put("/api/project-groups/:id", { preHandler: auth }, async (req, reply) => {
+  const id = routeId(req);
+  const existing = store.getProjectGroup(id);
+  if (!existing) return reply.code(404).send({ error: "Project group not found" });
+  const body = z
+    .object({
+      name: z.string().trim().min(1).max(60).optional(),
+      color: z
+        .string()
+        .trim()
+        .regex(/^#[0-9a-fA-F]{6}$/)
+        .optional(),
+      icon: z.string().trim().max(32).nullable().optional(),
+      sortOrder: z.number().int().min(0).max(10000).optional(),
+      collapsed: z.boolean().optional()
+    })
+    .parse(req.body ?? {});
+  const updated = store.updateProjectGroup(id, {
+    ...(body.name !== undefined ? { name: body.name } : {}),
+    ...(body.color !== undefined ? { color: body.color } : {}),
+    ...(body.icon !== undefined ? { icon: body.icon } : {}),
+    ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+    ...(body.collapsed !== undefined ? { collapsed: body.collapsed } : {})
+  });
+  return publicProjectGroup(updated);
+});
+app.put("/api/project-groups/:id/projects", { preHandler: auth }, async (req, reply) => {
+  const id = routeId(req);
+  const existing = store.getProjectGroup(id);
+  if (!existing) return reply.code(404).send({ error: "Project group not found" });
+  const body = z.object({ projectIds: z.array(z.string().min(1)).max(500) }).parse(req.body ?? {});
+  return { projects: store.setGroupProjects(id, body.projectIds) };
+});
+app.delete("/api/project-groups/:id", { preHandler: auth }, async (req, reply) => {
+  const id = routeId(req);
+  const existing = store.getProjectGroup(id);
+  if (!existing) return reply.code(404).send({ error: "Project group not found" });
+  store.deleteProjectGroup(id);
+  return { ok: true };
+});
 app.get("/api/filesystem/browse", { preHandler: auth }, async (req) => {
   const pathValue = z.string().optional().parse(queryValue(req, "path"));
   return browseDirectory(pathValue);
@@ -1325,9 +1402,13 @@ app.post("/api/projects", { preHandler: auth }, async (req) => {
     .object({
       name: z.string().min(1),
       path: z.string().min(1),
-      providerId: z.string().nullable().optional()
+      providerId: z.string().nullable().optional(),
+      groupId: z.string().nullable().optional()
     })
     .parse(req.body);
+  if (body.groupId && !store.getProjectGroup(body.groupId)) {
+    throw httpError(404, "指定的项目分组不存在");
+  }
   const resolved = await resolveProjectDirectory(body.path);
   const occupied = store.getProjectByRealPath(resolved.realPath);
   if (occupied) throw httpError(409, `该路径已被工程「${occupied.name}」占用`);
@@ -1335,7 +1416,8 @@ app.post("/api/projects", { preHandler: auth }, async (req) => {
     name: body.name,
     displayPath: resolved.displayPath,
     realPath: resolved.realPath,
-    ...(body.providerId !== undefined ? { providerId: body.providerId } : {})
+    ...(body.providerId !== undefined ? { providerId: body.providerId } : {}),
+    ...(body.groupId !== undefined ? { groupId: body.groupId } : {})
   });
 });
 app.put("/api/projects/:id", { preHandler: auth }, async (req, reply) => {
@@ -1347,10 +1429,14 @@ app.put("/api/projects/:id", { preHandler: auth }, async (req, reply) => {
       name: z.string().trim().min(1).max(120).optional(),
       path: z.string().trim().min(1).optional(),
       pinned: z.boolean().optional(),
-      opened: z.boolean().optional()
+      opened: z.boolean().optional(),
+      groupId: z.string().nullable().optional()
     })
     .refine((value) => Object.keys(value).length > 0, "No changes provided")
     .parse(req.body ?? {});
+  if (input.groupId && !store.getProjectGroup(input.groupId)) {
+    throw httpError(404, "指定的项目分组不存在");
+  }
   let displayPath: string | undefined;
   let realPath: string | undefined;
   if (input.path !== undefined) {
@@ -1373,7 +1459,8 @@ app.put("/api/projects/:id", { preHandler: auth }, async (req, reply) => {
       ...(displayPath !== undefined ? { displayPath } : {}),
       ...(realPath !== undefined ? { realPath } : {}),
       ...(input.pinned !== undefined ? { pinnedAt: input.pinned ? Date.now() : null } : {}),
-      ...(input.opened ? { lastOpenedAt: Date.now() } : {})
+      ...(input.opened ? { lastOpenedAt: Date.now() } : {}),
+      ...(input.groupId !== undefined ? { groupId: input.groupId } : {})
     });
   } catch (error) {
     const code = String((error as { code?: string }).code ?? "");

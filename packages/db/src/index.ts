@@ -46,12 +46,23 @@ export type ProviderRow = {
   createdAt: number;
   updatedAt: number;
 };
+export type ProjectGroupRow = {
+  id: string;
+  name: string;
+  color: string;
+  icon: string | null;
+  sortOrder: number;
+  collapsed: number;
+  createdAt: number;
+  updatedAt: number;
+};
 export type ProjectRow = {
   id: string;
   name: string;
   displayPath: string;
   realPath: string;
   providerId: string | null;
+  groupId: string | null;
   pinnedAt: number | null;
   lastOpenedAt: number | null;
   createdAt: number;
@@ -475,6 +486,18 @@ export class Store {
       this.db.exec("ALTER TABLE sessions ADD COLUMN client_type TEXT NOT NULL DEFAULT 'codex'");
     if (!sessionColumns.has("kind"))
       this.db.exec("ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'chat'");
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS project_groups (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '#6366f1',
+        icon TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        collapsed INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
     const projectColumns = new Set(
       (this.db.prepare("PRAGMA table_info(projects)").all() as Array<{ name: string }>).map(
         (column) => column.name
@@ -484,6 +507,10 @@ export class Store {
       this.db.exec("ALTER TABLE projects ADD COLUMN pinned_at INTEGER");
     if (!projectColumns.has("last_opened_at"))
       this.db.exec("ALTER TABLE projects ADD COLUMN last_opened_at INTEGER");
+    if (!projectColumns.has("group_id"))
+      this.db.exec(
+        "ALTER TABLE projects ADD COLUMN group_id TEXT REFERENCES project_groups(id) ON DELETE SET NULL"
+      );
     const messageColumns = new Set(
       (this.db.prepare("PRAGMA table_info(messages)").all() as Array<{ name: string }>).map(
         (column) => column.name
@@ -973,21 +1000,21 @@ export class Store {
   listProjects(): ProjectRow[] {
     return this.db
       .prepare(
-        "SELECT id,name,display_path as displayPath,real_path as realPath,provider_id as providerId,pinned_at as pinnedAt,last_opened_at as lastOpenedAt,created_at as createdAt,updated_at as updatedAt FROM projects ORDER BY (pinned_at IS NOT NULL) DESC, pinned_at DESC, COALESCE(last_opened_at, updated_at, created_at) DESC, id DESC"
+        "SELECT id,name,display_path as displayPath,real_path as realPath,provider_id as providerId,group_id as groupId,pinned_at as pinnedAt,last_opened_at as lastOpenedAt,created_at as createdAt,updated_at as updatedAt FROM projects ORDER BY (pinned_at IS NOT NULL) DESC, pinned_at DESC, COALESCE(last_opened_at, updated_at, created_at) DESC, id DESC"
       )
       .all() as ProjectRow[];
   }
   getProject(id: string) {
     return this.db
       .prepare(
-        "SELECT id,name,display_path as displayPath,real_path as realPath,provider_id as providerId,pinned_at as pinnedAt,last_opened_at as lastOpenedAt,created_at as createdAt,updated_at as updatedAt FROM projects WHERE id=?"
+        "SELECT id,name,display_path as displayPath,real_path as realPath,provider_id as providerId,group_id as groupId,pinned_at as pinnedAt,last_opened_at as lastOpenedAt,created_at as createdAt,updated_at as updatedAt FROM projects WHERE id=?"
       )
       .get(id) as ProjectRow | undefined;
   }
   getProjectByRealPath(realPath: string) {
     return this.db
       .prepare(
-        "SELECT id,name,display_path as displayPath,real_path as realPath,provider_id as providerId,pinned_at as pinnedAt,last_opened_at as lastOpenedAt,created_at as createdAt,updated_at as updatedAt FROM projects WHERE real_path=?"
+        "SELECT id,name,display_path as displayPath,real_path as realPath,provider_id as providerId,group_id as groupId,pinned_at as pinnedAt,last_opened_at as lastOpenedAt,created_at as createdAt,updated_at as updatedAt FROM projects WHERE real_path=?"
       )
       .get(realPath) as ProjectRow | undefined;
   }
@@ -996,14 +1023,24 @@ export class Store {
     displayPath: string;
     realPath: string;
     providerId?: string | null;
+    groupId?: string | null;
   }): ProjectRow {
     const now = Date.now(),
       id = nanoid();
     this.db
       .prepare(
-        "INSERT INTO projects(id,name,display_path,real_path,provider_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)"
+        "INSERT INTO projects(id,name,display_path,real_path,provider_id,group_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)"
       )
-      .run(id, input.name, input.displayPath, input.realPath, input.providerId ?? null, now, now);
+      .run(
+        id,
+        input.name,
+        input.displayPath,
+        input.realPath,
+        input.providerId ?? null,
+        input.groupId ?? null,
+        now,
+        now
+      );
     return this.getProject(id)!;
   }
   updateProject(
@@ -1011,7 +1048,7 @@ export class Store {
     input: Partial<
       Pick<
         ProjectRow,
-        "name" | "displayPath" | "realPath" | "providerId" | "pinnedAt" | "lastOpenedAt"
+        "name" | "displayPath" | "realPath" | "providerId" | "groupId" | "pinnedAt" | "lastOpenedAt"
       >
     >
   ) {
@@ -1024,6 +1061,105 @@ export class Store {
       .prepare(`UPDATE projects SET ${fields},updated_at=@now WHERE id=@id`)
       .run({ ...input, id, now });
     return this.getProject(id);
+  }
+  listProjectGroups(): ProjectGroupRow[] {
+    return this.db
+      .prepare(
+        "SELECT id,name,color,icon,sort_order as sortOrder,collapsed,created_at as createdAt,updated_at as updatedAt FROM project_groups ORDER BY sort_order ASC, created_at ASC, id ASC"
+      )
+      .all() as ProjectGroupRow[];
+  }
+  getProjectGroup(id: string) {
+    return this.db
+      .prepare(
+        "SELECT id,name,color,icon,sort_order as sortOrder,collapsed,created_at as createdAt,updated_at as updatedAt FROM project_groups WHERE id=?"
+      )
+      .get(id) as ProjectGroupRow | undefined;
+  }
+  createProjectGroup(input: {
+    name: string;
+    color?: string;
+    icon?: string | null;
+  }): ProjectGroupRow {
+    const now = Date.now();
+    const id = nanoid();
+    const maxOrder = (
+      this.db.prepare("SELECT COALESCE(MAX(sort_order), -1) as maxOrder FROM project_groups").get() as {
+        maxOrder: number;
+      }
+    ).maxOrder;
+    this.db
+      .prepare(
+        "INSERT INTO project_groups(id,name,color,icon,sort_order,collapsed,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)"
+      )
+      .run(id, input.name, input.color ?? "#6366f1", input.icon ?? null, maxOrder + 1, 0, now, now);
+    return this.getProjectGroup(id)!;
+  }
+  updateProjectGroup(
+    id: string,
+    input: {
+      name?: string;
+      color?: string;
+      icon?: string | null;
+      sortOrder?: number;
+      collapsed?: boolean;
+    }
+  ) {
+    const existing = this.getProjectGroup(id);
+    if (!existing) return undefined;
+    const now = Date.now();
+    this.db
+      .prepare(
+        "UPDATE project_groups SET name=?,color=?,icon=?,sort_order=?,collapsed=?,updated_at=? WHERE id=?"
+      )
+      .run(
+        input.name ?? existing.name,
+        input.color ?? existing.color,
+        input.icon === undefined ? existing.icon : input.icon,
+        input.sortOrder ?? existing.sortOrder,
+        input.collapsed === undefined ? existing.collapsed : Number(input.collapsed),
+        now,
+        id
+      );
+    return this.getProjectGroup(id);
+  }
+  reorderProjectGroups(ids: string[]): ProjectGroupRow[] {
+    const now = Date.now();
+    const stmt = this.db.prepare("UPDATE project_groups SET sort_order=?,updated_at=? WHERE id=?");
+    const tx = this.db.transaction(() => {
+      ids.forEach((id, index) => {
+        stmt.run(index, now, id);
+      });
+    });
+    tx();
+    return this.listProjectGroups();
+  }
+  setGroupProjects(groupId: string, projectIds: string[]): ProjectRow[] {
+    const now = Date.now();
+    const uniqueIds = [...new Set(projectIds)];
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare("UPDATE projects SET group_id=NULL,updated_at=? WHERE group_id=?")
+        .run(now, groupId);
+      const assignStmt = this.db.prepare(
+        "UPDATE projects SET group_id=?,updated_at=? WHERE id=?"
+      );
+      for (const projectId of uniqueIds) {
+        assignStmt.run(groupId, now, projectId);
+      }
+    });
+    tx();
+    return this.listProjects();
+  }
+  deleteProjectGroup(id: string) {
+    const now = Date.now();
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare("UPDATE projects SET group_id=NULL,updated_at=? WHERE group_id=?")
+        .run(now, id);
+      return this.db.prepare("DELETE FROM project_groups WHERE id=?").run(id).changes > 0;
+    });
+    return tx();
   }
   deleteProject(id: string) {
     const transaction = this.db.transaction(() => {

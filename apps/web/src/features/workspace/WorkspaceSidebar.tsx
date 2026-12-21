@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -12,6 +13,8 @@ import {
   Activity,
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Blocks,
   BookOpen,
@@ -24,11 +27,14 @@ import {
   Download,
   Folder,
   FolderInput,
+  FolderKanban,
   FolderPlus,
   GitFork,
   History,
   KeyRound,
+  Layers,
   ListChecks,
+  ListTree,
   LoaderCircle,
   MessageSquarePlus,
   MoreHorizontal,
@@ -37,6 +43,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Plus,
   Search,
   Settings,
   ShieldQuestion,
@@ -56,17 +63,32 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { copyMenuItemProps } from "@/lib/clipboard";
 import { requestSystemUpdateCheck } from "@/lib/system-update";
 import { sessionListTime, type SessionListSort } from "@/lib/session-title";
 import { formatCompactDateTime, formatDateTime } from "@/lib/utils";
-import type { HostInfo, Project, Session } from "@/types";
+import type { HostInfo, Project, ProjectGroup, Session } from "@/types";
 import { SESSION_COLORS, SESSION_ICONS, sessionIcon } from "./session-appearance";
 import { groupProjectSessions, projectSessionsQuery } from "./project-sessions";
+import {
+  UNGROUPED_SECTION_ID,
+  buildGroupedProjectSections,
+  readSidebarProjectViewMode,
+  readUngroupedCollapsed,
+  reorderGroupIds,
+  writeSidebarProjectViewMode,
+  writeUngroupedCollapsed,
+  type SidebarProjectViewMode
+} from "./project-groups";
+import { ProjectGroupFormDialog, ProjectGroupIcon } from "./ProjectGroupDialog";
 import {
   clampSidebarWidth,
   loadExpandedProjectIds,
@@ -207,9 +229,27 @@ export function WorkspaceSidebar({
   setSettingsOpen,
   providersCount,
   host,
-  drawerMode = false
+  drawerMode = false,
+  projectGroups = [],
+  onSaveProjectGroup,
+  onToggleGroupCollapsed,
+  onDeleteProjectGroup,
+  onReorderProjectGroups,
+  savingProjectGroup = false
 }: {
   drawerMode?: "left" | "right" | false;
+  projectGroups?: ProjectGroup[];
+  onSaveProjectGroup?: (payload: {
+    id?: string;
+    name: string;
+    color: string;
+    icon: string | null;
+    projectIds?: string[];
+  }) => Promise<void> | void;
+  onToggleGroupCollapsed?: (id: string, collapsed: boolean) => void;
+  onDeleteProjectGroup?: (id: string) => void;
+  onReorderProjectGroups?: (ids: string[]) => void;
+  savingProjectGroup?: boolean;
   sidebar: boolean;
   isMobile: boolean;
   sidebarCollapsed: boolean;
@@ -245,7 +285,7 @@ export function WorkspaceSidebar({
   updateProject: {
     mutate: (input: {
       id: string;
-      changes: { name?: string; path?: string; pinned?: boolean };
+      changes: { name?: string; path?: string; pinned?: boolean; groupId?: string | null };
     }) => void;
   };
   deleteProject: { mutate: (id: string) => void };
@@ -298,12 +338,84 @@ export function WorkspaceSidebar({
   const [expandedProjectIds, setExpandedProjectIds] = useState<string[]>(() =>
     loadExpandedProjectIds()
   );
+  const [viewMode, setViewMode] = useState<SidebarProjectViewMode>(() =>
+    readSidebarProjectViewMode()
+  );
+  const [ungroupedCollapsed, setUngroupedCollapsed] = useState<boolean>(() =>
+    readUngroupedCollapsed()
+  );
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<ProjectGroup | null>(null);
+  const [initialGroupProjectId, setInitialGroupProjectId] = useState<string | null>(null);
+  const [draggingProjectId, setDraggingProjectId] = useState<string | null>(null);
+  const [draggingGroupId, setDraggingGroupId] = useState<string | null>(null);
+  const [dropTargetSectionId, setDropTargetSectionId] = useState<string | null>(null);
   const [selectingProjectId, setSelectingProjectId] = useState("");
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
   const [locateTarget, setLocateTarget] = useState<{
     projectId: string;
     sessionId: string;
   } | null>(null);
+
+  const groupedSections = useMemo(
+    () => buildGroupedProjectSections(projectList, projectGroups, ungroupedCollapsed),
+    [projectList, projectGroups, ungroupedCollapsed]
+  );
+  const groupById = useMemo(
+    () => new Map(projectGroups.map((group) => [group.id, group])),
+    [projectGroups]
+  );
+
+  const changeViewMode = (next: SidebarProjectViewMode) => {
+    setViewMode(next);
+    writeSidebarProjectViewMode(next);
+  };
+
+  const toggleSectionCollapsed = (sectionId: string, currentlyCollapsed: boolean) => {
+    if (sectionId === UNGROUPED_SECTION_ID) {
+      const next = !currentlyCollapsed;
+      setUngroupedCollapsed(next);
+      writeUngroupedCollapsed(next);
+      return;
+    }
+    onToggleGroupCollapsed?.(sectionId, !currentlyCollapsed);
+  };
+
+  const openCreateGroupDialog = (presetProjectId: string | null = null) => {
+    setEditingGroup(null);
+    setInitialGroupProjectId(presetProjectId);
+    setGroupDialogOpen(true);
+  };
+
+  const openEditGroupDialog = (group: ProjectGroup) => {
+    setEditingGroup(group);
+    setInitialGroupProjectId(null);
+    setGroupDialogOpen(true);
+  };
+
+  const moveProjectToGroup = (targetProject: Project, nextGroupId: string | null) => {
+    if ((targetProject.groupId ?? null) === nextGroupId) return;
+    updateProject.mutate({ id: targetProject.id, changes: { groupId: nextGroupId } });
+    if (nextGroupId) {
+      const group = groupById.get(nextGroupId);
+      if (group?.collapsed) onToggleGroupCollapsed?.(group.id, false);
+      toast.success(`已将「${targetProject.name}」移入「${group?.name ?? "分组"}」`);
+    } else {
+      toast.success(`已将「${targetProject.name}」移出分组`);
+    }
+  };
+
+  const nudgeGroupOrder = (groupId: string, direction: -1 | 1) => {
+    const orderedIds = [...projectGroups]
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
+      .map((item) => item.id);
+    const index = orderedIds.indexOf(groupId);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= orderedIds.length) return;
+    const next = [...orderedIds];
+    [next[index], next[targetIndex]] = [next[targetIndex]!, next[index]!];
+    onReorderProjectGroups?.(next);
+  };
   const projectListRef = useRef<HTMLDivElement>(null);
   const currentProjectRef = useRef<HTMLDivElement>(null);
   const currentSessionRef = useRef<HTMLDivElement>(null);
@@ -389,6 +501,16 @@ export function WorkspaceSidebar({
   };
   const locateCurrentProject = () => {
     if (!projectId) return;
+    const currentProject = projectList.find((item) => item.id === projectId);
+    if (viewMode === "grouped" && currentProject) {
+      if (currentProject.groupId) {
+        const group = groupById.get(currentProject.groupId);
+        if (group?.collapsed) onToggleGroupCollapsed?.(group.id, false);
+      } else if (ungroupedCollapsed) {
+        setUngroupedCollapsed(false);
+        writeUngroupedCollapsed(false);
+      }
+    }
     expandProject(projectId);
     setSidebarCollapsed(false);
     setLocateTarget({ projectId, sessionId });
@@ -609,43 +731,105 @@ export function WorkspaceSidebar({
               <div className="my-1 h-px w-6 bg-border/80" />
 
               <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-auto py-0.5">
-                {projectList.map((project) => {
-                  const running = (project.id === projectId ? projectSessions : []).some(
-                    (session) => session.status === "running"
-                  );
-                  const active = project.id === projectId;
-                  return (
-                    <Tooltip key={project.id}>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          className={`relative grid size-9 shrink-0 place-items-center rounded-xl font-mono text-[11px] font-bold transition-all hover:scale-105 ${
-                            active
-                              ? "bg-foreground text-background shadow-xs"
-                              : "bg-muted/75 text-foreground/80 hover:bg-muted"
-                          }`}
-                          aria-label={project.name}
-                          onClick={() => {
-                            openProject(project.id);
-                            setSidebarCollapsed(false);
-                          }}
+                {viewMode === "grouped"
+                  ? groupedSections
+                      .filter((section) => section.projects.length > 0)
+                      .map((section, sectionIndex) => (
+                        <div
+                          key={section.id}
+                          className="flex w-full flex-col items-center gap-1.5"
                         >
-                          {workspaceMonogram(project.name)}
-                          {project.pinnedAt ? (
-                            <Star className="absolute -right-0.5 -top-0.5 size-2.5 fill-amber-400 text-amber-400" />
+                          {sectionIndex > 0 ? (
+                            <div
+                              className="my-0.5 h-px w-6 bg-border/75"
+                              title={section.name}
+                            />
                           ) : null}
-                          {running ? (
-                            <span className="absolute bottom-1 right-1 size-1.5 rounded-full bg-emerald-500" />
-                          ) : null}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="right">
-                        {project.name}
-                        {running ? " · 运行中" : ""}
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
+                          {section.projects.map((project) => {
+                            const running = (
+                              project.id === projectId ? projectSessions : []
+                            ).some((session) => session.status === "running");
+                            const active = project.id === projectId;
+                            return (
+                              <Tooltip key={project.id}>
+                                <TooltipTrigger asChild>
+                                  <button
+                                    type="button"
+                                    className={`relative grid size-9 shrink-0 place-items-center rounded-xl font-mono text-[11px] font-bold transition-all hover:scale-105 ${
+                                      active
+                                        ? "bg-foreground text-background shadow-xs"
+                                        : "bg-muted/75 text-foreground/80 hover:bg-muted"
+                                    }`}
+                                    aria-label={project.name}
+                                    onClick={() => {
+                                      openProject(project.id);
+                                      setSidebarCollapsed(false);
+                                    }}
+                                  >
+                                    {workspaceMonogram(project.name)}
+                                    {!section.isUngrouped ? (
+                                      <span
+                                        aria-hidden="true"
+                                        className="absolute -left-0.5 -top-0.5 size-2 rounded-full ring-2 ring-sidebar"
+                                        style={{ backgroundColor: section.color }}
+                                      />
+                                    ) : null}
+                                    {project.pinnedAt ? (
+                                      <Star className="absolute -right-0.5 -top-0.5 size-2.5 fill-amber-400 text-amber-400" />
+                                    ) : null}
+                                    {running ? (
+                                      <span className="absolute bottom-1 right-1 size-1.5 rounded-full bg-emerald-500" />
+                                    ) : null}
+                                  </button>
+                                </TooltipTrigger>
+                                <TooltipContent side="right">
+                                  {section.isUngrouped
+                                    ? project.name
+                                    : `${section.name} · ${project.name}`}
+                                  {running ? " · 运行中" : ""}
+                                </TooltipContent>
+                              </Tooltip>
+                            );
+                          })}
+                        </div>
+                      ))
+                  : projectList.map((project) => {
+                      const running = (project.id === projectId ? projectSessions : []).some(
+                        (session) => session.status === "running"
+                      );
+                      const active = project.id === projectId;
+                      return (
+                        <Tooltip key={project.id}>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              className={`relative grid size-9 shrink-0 place-items-center rounded-xl font-mono text-[11px] font-bold transition-all hover:scale-105 ${
+                                active
+                                  ? "bg-foreground text-background shadow-xs"
+                                  : "bg-muted/75 text-foreground/80 hover:bg-muted"
+                              }`}
+                              aria-label={project.name}
+                              onClick={() => {
+                                openProject(project.id);
+                                setSidebarCollapsed(false);
+                              }}
+                            >
+                              {workspaceMonogram(project.name)}
+                              {project.pinnedAt ? (
+                                <Star className="absolute -right-0.5 -top-0.5 size-2.5 fill-amber-400 text-amber-400" />
+                              ) : null}
+                              {running ? (
+                                <span className="absolute bottom-1 right-1 size-1.5 rounded-full bg-emerald-500" />
+                              ) : null}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            {project.name}
+                            {running ? " · 运行中" : ""}
+                          </TooltipContent>
+                        </Tooltip>
+                      );
+                    })}
               </div>
 
               <div className="mt-auto flex flex-col items-center gap-1.5 border-t border-border/60 pt-2 pb-1">
@@ -795,14 +979,47 @@ export function WorkspaceSidebar({
 
               {/* Workspaces & Conversations Tree */}
               <div ref={projectListRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
-                <div className="mb-1.5 flex items-center gap-1 px-1.5">
-                  <span className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-muted-foreground/75 uppercase">
-                    Workspaces
-                  </span>
+                <div className="mb-2 flex items-center gap-1 px-1">
+                  <SlidingSegmentedControl<SidebarProjectViewMode>
+                    size="sm"
+                    ariaLabel="工作区侧栏视角"
+                    value={viewMode}
+                    onChange={changeViewMode}
+                    options={[
+                      {
+                        value: "flat",
+                        label: "目录",
+                        icon: <ListTree className="size-3" />,
+                        title: "按工作区目录平铺显示"
+                      },
+                      {
+                        value: "grouped",
+                        label: "分组",
+                        icon: <FolderKanban className="size-3" />,
+                        title: "按自定义虚拟分组归类显示"
+                      }
+                    ]}
+                  />
                   <span className="rounded-full bg-muted/80 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground tabular-nums">
                     {projectList.length}
                   </span>
                   <div className="ml-auto flex items-center gap-0.5">
+                    {viewMode === "grouped" && onSaveProjectGroup ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            className="grid size-6 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                            aria-label="新建虚拟分组"
+                            title="新建虚拟分组"
+                            onClick={() => openCreateGroupDialog(null)}
+                          >
+                            <Layers className="size-3.5" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">新建虚拟分组</TooltipContent>
+                      </Tooltip>
+                    ) : null}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
@@ -837,7 +1054,8 @@ export function WorkspaceSidebar({
                   </div>
                 </div>
 
-                {projectList.map((project) => {
+                {(() => {
+                  const renderProjectBlock = (project: Project) => {
                   const query = projectQueries.get(project.id);
                   const projectSessionsList = query?.data ?? [];
                   const sessionGroups = groupProjectSessions(
@@ -853,9 +1071,26 @@ export function WorkspaceSidebar({
                   const isCurrentProject = project.id === projectId;
 
                   return (
-                    <div key={project.id} className="mb-1.5" data-project-id={project.id}>
+                    <div
+                      key={project.id}
+                      className={`mb-1.5 ${draggingProjectId === project.id ? "opacity-50" : ""}`}
+                      data-project-id={project.id}
+                    >
                       <div
                         ref={isCurrentProject ? currentProjectRef : undefined}
+                        draggable={viewMode === "grouped" && renamingProjectId !== project.id}
+                        onDragStart={(event) => {
+                          if (viewMode !== "grouped") return;
+                          event.stopPropagation();
+                          setDraggingProjectId(project.id);
+                          setDraggingGroupId(null);
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/x-omni-project", project.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingProjectId(null);
+                          setDropTargetSectionId(null);
+                        }}
                         className={`project-row group flex w-full items-center gap-1 rounded-xl px-1.5 py-1.5 text-sm transition-colors ${
                           isCurrentProject
                             ? "is-current-project bg-background/85 font-medium text-foreground shadow-2xs ring-1 ring-border/70"
@@ -987,6 +1222,43 @@ export function WorkspaceSidebar({
                             >
                               <Star /> {project.pinnedAt ? "取消收藏" : "收藏"}
                             </DropdownMenuItem>
+                            <DropdownMenuSub>
+                              <DropdownMenuSubTrigger>
+                                <Layers /> 移动到分组
+                              </DropdownMenuSubTrigger>
+                              <DropdownMenuSubContent className="min-w-44 rounded-xl">
+                                {projectGroups.map((group) => (
+                                  <DropdownMenuItem
+                                    key={group.id}
+                                    onSelect={() => moveProjectToGroup(project, group.id)}
+                                  >
+                                    <span
+                                      className="size-2 shrink-0 rounded-full"
+                                      style={{ backgroundColor: group.color }}
+                                    />
+                                    <span className="truncate">{group.name}</span>
+                                    {project.groupId === group.id ? (
+                                      <Check className="ms-auto size-3.5" />
+                                    ) : null}
+                                  </DropdownMenuItem>
+                                ))}
+                                {projectGroups.length > 0 ? <DropdownMenuSeparator /> : null}
+                                {project.groupId ? (
+                                  <DropdownMenuItem
+                                    onSelect={() => moveProjectToGroup(project, null)}
+                                  >
+                                    移出分组（未分组）
+                                  </DropdownMenuItem>
+                                ) : null}
+                                {onSaveProjectGroup ? (
+                                  <DropdownMenuItem
+                                    onSelect={() => openCreateGroupDialog(project.id)}
+                                  >
+                                    <Plus /> 新建分组并移入
+                                  </DropdownMenuItem>
+                                ) : null}
+                              </DropdownMenuSubContent>
+                            </DropdownMenuSub>
                             <DropdownMenuItem
                               {...copyMenuItemProps(project.displayPath, (copied) =>
                                 copied ? toast.success("已复制路径") : toast.error("复制失败")
@@ -1406,7 +1678,234 @@ export function WorkspaceSidebar({
                       )}
                     </div>
                   );
-                })}
+                  };
+
+                  if (viewMode === "flat") {
+                    return projectList.map(renderProjectBlock);
+                  }
+
+                  return (
+                    <div className="space-y-2">
+                      {projectGroups.length === 0 && onSaveProjectGroup ? (
+                        <div className="rounded-xl border border-dashed border-border/80 bg-muted/25 px-3 py-2.5 text-center">
+                          <p className="text-[11px] text-muted-foreground">
+                            创建虚拟分组，将不同目录的项目归类整理
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="mt-2 h-7 px-2.5 text-xs"
+                            onClick={() => openCreateGroupDialog(null)}
+                          >
+                            <Plus className="size-3.5" /> 新建第一个分组
+                          </Button>
+                        </div>
+                      ) : null}
+                      {groupedSections.map((section, sectionIndex) => {
+                        const isDropTarget = dropTargetSectionId === section.id;
+                        const customGroupCount = projectGroups.length;
+                        return (
+                          <section
+                            key={section.id}
+                            data-group-section-id={section.id}
+                            onDragOver={(event) => {
+                              if (!draggingProjectId && !draggingGroupId) return;
+                              if (draggingGroupId && section.isUngrouped) return;
+                              event.preventDefault();
+                              event.dataTransfer.dropEffect = "move";
+                              if (dropTargetSectionId !== section.id) {
+                                setDropTargetSectionId(section.id);
+                              }
+                            }}
+                            onDragLeave={(event) => {
+                              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                                if (dropTargetSectionId === section.id) {
+                                  setDropTargetSectionId(null);
+                                }
+                              }
+                            }}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              setDropTargetSectionId(null);
+                              const droppedProjectId =
+                                event.dataTransfer.getData("text/x-omni-project") ||
+                                draggingProjectId;
+                              if (droppedProjectId) {
+                                const target = projectList.find(
+                                  (item) => item.id === droppedProjectId
+                                );
+                                if (target) {
+                                  moveProjectToGroup(
+                                    target,
+                                    section.isUngrouped ? null : section.id
+                                  );
+                                }
+                                setDraggingProjectId(null);
+                                return;
+                              }
+                              const droppedGroupId =
+                                event.dataTransfer.getData("text/x-omni-group") || draggingGroupId;
+                              if (droppedGroupId && !section.isUngrouped && droppedGroupId !== section.id) {
+                                const orderedIds = [...projectGroups]
+                                  .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
+                                  .map((item) => item.id);
+                                onReorderProjectGroups?.(
+                                  reorderGroupIds(orderedIds, droppedGroupId, section.id)
+                                );
+                              }
+                              setDraggingGroupId(null);
+                            }}
+                            className={`rounded-xl transition-colors ${
+                              isDropTarget
+                                ? "bg-primary/8 ring-1 ring-primary/50"
+                                : ""
+                            }`}
+                          >
+                            <div
+                              draggable={!section.isUngrouped}
+                              onDragStart={(event) => {
+                                if (section.isUngrouped) return;
+                                setDraggingGroupId(section.id);
+                                setDraggingProjectId(null);
+                                event.dataTransfer.effectAllowed = "move";
+                                event.dataTransfer.setData("text/x-omni-group", section.id);
+                              }}
+                              onDragEnd={() => {
+                                setDraggingGroupId(null);
+                                setDropTargetSectionId(null);
+                              }}
+                              className="group/hdr flex items-center gap-1 rounded-lg px-1 py-1 text-xs transition-colors hover:bg-muted/65"
+                            >
+                              <button
+                                type="button"
+                                aria-expanded={!section.collapsed}
+                                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                onClick={() =>
+                                  toggleSectionCollapsed(section.id, section.collapsed)
+                                }
+                              >
+                                {section.collapsed ? (
+                                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                                ) : (
+                                  <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+                                )}
+                                {section.isUngrouped ? (
+                                  <span className="size-2 shrink-0 rounded-full border border-muted-foreground/60" />
+                                ) : section.icon ? (
+                                  <ProjectGroupIcon
+                                    icon={section.icon}
+                                    className="size-3.5 shrink-0"
+                                    style={{ color: section.color }}
+                                  />
+                                ) : (
+                                  <span
+                                    className="size-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: section.color }}
+                                  />
+                                )}
+                                <span
+                                  className={`truncate font-medium ${
+                                    section.isUngrouped
+                                      ? "text-muted-foreground"
+                                      : "text-foreground/90"
+                                  }`}
+                                >
+                                  {section.name}
+                                </span>
+                                <span className="rounded-full bg-muted/80 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground tabular-nums">
+                                  {section.projects.length}
+                                </span>
+                              </button>
+                              {!section.isUngrouped && section.group ? (
+                                <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover/hdr:opacity-100">
+                                  <button
+                                    type="button"
+                                    className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    aria-label={`管理 ${section.name} 内的工程`}
+                                    title="编辑分组 / 批量归类工程"
+                                    onClick={() => openEditGroupDialog(section.group!)}
+                                  >
+                                    <Plus className="size-3" />
+                                  </button>
+                                  <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        aria-label={`${section.name} 分组菜单`}
+                                      >
+                                        <MoreHorizontal className="size-3" />
+                                      </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-40 rounded-xl">
+                                      <DropdownMenuItem
+                                        onSelect={() => openEditGroupDialog(section.group!)}
+                                      >
+                                        <Pencil /> 编辑与批量归类
+                                      </DropdownMenuItem>
+                                      {sectionIndex > 0 ? (
+                                        <DropdownMenuItem
+                                          onSelect={() => nudgeGroupOrder(section.id, -1)}
+                                        >
+                                          <ArrowUp /> 上移分组
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                      {sectionIndex < customGroupCount - 1 ? (
+                                        <DropdownMenuItem
+                                          onSelect={() => nudgeGroupOrder(section.id, 1)}
+                                        >
+                                          <ArrowDown /> 下移分组
+                                        </DropdownMenuItem>
+                                      ) : null}
+                                      <DropdownMenuSeparator />
+                                      <DropdownMenuItem
+                                        variant="destructive"
+                                        onSelect={() => {
+                                          if (
+                                            !window.confirm(
+                                              `解散分组「${section.name}」？组内工程将回到「未分组」，不会删除任何工程或对话。`
+                                            )
+                                          )
+                                            return;
+                                          onDeleteProjectGroup?.(section.id);
+                                        }}
+                                      >
+                                        <Trash2 /> 解散分组
+                                      </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                  </DropdownMenu>
+                                </div>
+                              ) : null}
+                            </div>
+
+                            {!section.collapsed ? (
+                              <div
+                                className="mt-1 pl-2"
+                                style={{
+                                  borderLeft: `2px solid ${
+                                    section.isUngrouped
+                                      ? "color-mix(in oklab, var(--border) 60%, transparent)"
+                                      : `${section.color}55`
+                                  }`,
+                                  marginLeft: "0.625rem"
+                                }}
+                              >
+                                {section.projects.length > 0 ? (
+                                  section.projects.map(renderProjectBlock)
+                                ) : (
+                                  <p className="px-2 py-2 text-[11px] text-muted-foreground/75">
+                                    暂无工程，拖拽工程到此处或点击「+」归入
+                                  </p>
+                                )}
+                              </div>
+                            ) : null}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               {selectingProjectId ? (
@@ -1595,6 +2094,22 @@ export function WorkspaceSidebar({
           ) : null}
         </aside>
       )}
+      {onSaveProjectGroup ? (
+        <ProjectGroupFormDialog
+          open={groupDialogOpen}
+          onOpenChange={setGroupDialogOpen}
+          editing={editingGroup}
+          projects={projectList}
+          groups={projectGroups}
+          initialProjectId={initialGroupProjectId}
+          saving={savingProjectGroup}
+          onSubmit={async (payload) => {
+            await onSaveProjectGroup(payload);
+            setGroupDialogOpen(false);
+            if (viewMode !== "grouped") changeViewMode("grouped");
+          }}
+        />
+      ) : null}
     </>
   );
 }

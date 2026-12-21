@@ -1041,4 +1041,31 @@ describe("Store", () => {
     ).toBe(true);
     expect(store.getSession(source.id)?.threadId).toBe("parent-thread");
   });
+
+  it("manages virtual project groups, batch assignment, reordering, and safe dissolution", () => {
+    store = new Store(":memory:");
+    const p1 = store.createProject({ name: "Core", displayPath: "/tmp/core", realPath: "/tmp/core" });
+    const p2 = store.createProject({ name: "Web", displayPath: "/tmp/web", realPath: "/tmp/web" });
+    const g1 = store.createProjectGroup({ name: "核心产品", color: "#6366f1", icon: "rocket" });
+    const g2 = store.createProjectGroup({ name: "实验区", color: "#10b981", icon: "flask" });
+    expect(store.listProjectGroups().map((g) => g.id)).toEqual([g1.id, g2.id]);
+
+    store.setGroupProjects(g1.id, [p1.id, p2.id]);
+    expect(store.getProject(p1.id)?.groupId).toBe(g1.id);
+    expect(store.getProject(p2.id)?.groupId).toBe(g1.id);
+
+    // Reorder groups
+    store.reorderProjectGroups([g2.id, g1.id]);
+    expect(store.listProjectGroups().map((g) => g.id)).toEqual([g2.id, g1.id]);
+
+    // Collapse & rename
+    const updated = store.updateProjectGroup(g1.id, { name: "核心线", collapsed: true });
+    expect(updated).toMatchObject({ name: "核心线", collapsed: 1 });
+
+    // Dissolving a group clears group_id on member projects without deleting the projects
+    expect(store.deleteProjectGroup(g1.id)).toBe(true);
+    expect(store.getProject(p1.id)?.groupId).toBeNull();
+    expect(store.getProject(p2.id)?.groupId).toBeNull();
+    expect(store.listProjects()).toHaveLength(2);
+  });
 });

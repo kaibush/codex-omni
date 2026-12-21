@@ -165,12 +165,23 @@ export type Provider = {
   settingsJson?: string | null;
   mcpServersJson?: string | null;
 };
+export type ProjectGroup = {
+  id: string;
+  name: string;
+  color: string;
+  icon: string | null;
+  sortOrder: number;
+  collapsed: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
 export type Project = {
   id: string;
   name: string;
   displayPath: string;
   realPath: string;
   providerId: string | null;
+  groupId?: string | null;
   pinnedAt?: number | null;
   lastOpenedAt?: number | null;
   createdAt: number;

@@ -197,7 +197,7 @@ import {
   GIT_DIFF_MODE_STORAGE_KEY,
   writeDiffViewPreference
 } from "@/features/workspace/git-diff";
-import type { SkillsCatalogResponse } from "@/types";
+import type { ProjectGroup, SkillsCatalogResponse } from "@/types";
 import { TaskBoardDialog } from "@/features/workspace/TaskBoardDialog";
 import {
   defaultWorkspaceSettings,
@@ -558,6 +558,10 @@ export function Workspace() {
   const templates = useQuery({
     queryKey: ["templates"],
     queryFn: () => api<PromptTemplate[]>("/api/templates")
+  });
+  const projectGroupsQuery = useQuery({
+    queryKey: ["project-groups"],
+    queryFn: () => api<ProjectGroup[]>("/api/project-groups")
   });
   const runtime = useQuery({
     queryKey: ["runtime"],
@@ -2496,7 +2500,13 @@ export function Workspace() {
       changes
     }: {
       id: string;
-      changes: { name?: string; path?: string; pinned?: boolean; opened?: boolean };
+      changes: {
+        name?: string;
+        path?: string;
+        pinned?: boolean;
+        opened?: boolean;
+        groupId?: string | null;
+      };
     }) =>
       api<Project>(`/api/projects/${id}`, {
         method: "PUT",
@@ -2522,6 +2532,102 @@ export function Workspace() {
     onError: (error) => {
       const message = error instanceof Error ? error.message : "工程更新失败";
       toast.error(message);
+    }
+  });
+  const saveProjectGroup = useMutation({
+    mutationFn: async (payload: {
+      id?: string;
+      name: string;
+      color: string;
+      icon: string | null;
+      projectIds?: string[];
+    }) => {
+      if (payload.id) {
+        const updated = await api<ProjectGroup>(`/api/project-groups/${payload.id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            name: payload.name,
+            color: payload.color,
+            icon: payload.icon
+          })
+        });
+        if (payload.projectIds !== undefined) {
+          await api<{ projects: Project[] }>(`/api/project-groups/${payload.id}/projects`, {
+            method: "PUT",
+            body: JSON.stringify({ projectIds: payload.projectIds })
+          });
+        }
+        return updated;
+      }
+      return api<ProjectGroup>("/api/project-groups", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+    },
+    onSuccess: async (_group, variables) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["project-groups"] }),
+        qc.invalidateQueries({ queryKey: ["projects"] })
+      ]);
+      toast.success(variables.id ? "分组已更新" : `已创建分组「${variables.name}」`);
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "保存分组失败");
+    }
+  });
+  const toggleGroupCollapsed = useMutation({
+    mutationFn: ({ id, collapsed }: { id: string; collapsed: boolean }) =>
+      api<ProjectGroup>(`/api/project-groups/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ collapsed })
+      }),
+    onMutate: ({ id, collapsed }) => {
+      qc.setQueryData<ProjectGroup[]>(["project-groups"], (current) =>
+        current?.map((group) => (group.id === id ? { ...group, collapsed } : group))
+      );
+    },
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: ["project-groups"] });
+    }
+  });
+  const reorderProjectGroups = useMutation({
+    mutationFn: (ids: string[]) =>
+      api<ProjectGroup[]>("/api/project-groups/reorder", {
+        method: "PUT",
+        body: JSON.stringify({ ids })
+      }),
+    onMutate: (ids) => {
+      qc.setQueryData<ProjectGroup[]>(["project-groups"], (current) => {
+        if (!current) return current;
+        const map = new Map(current.map((item) => [item.id, item]));
+        return ids
+          .map((id, index) => {
+            const item = map.get(id);
+            return item ? { ...item, sortOrder: index } : null;
+          })
+          .filter((item): item is ProjectGroup => Boolean(item));
+      });
+    },
+    onSuccess: (groups) => {
+      qc.setQueryData<ProjectGroup[]>(["project-groups"], groups);
+    },
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: ["project-groups"] });
+      toast.error("分组排序失败");
+    }
+  });
+  const deleteProjectGroup = useMutation({
+    mutationFn: (id: string) =>
+      api<{ ok: boolean }>(`/api/project-groups/${id}`, { method: "DELETE" }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["project-groups"] }),
+        qc.invalidateQueries({ queryKey: ["projects"] })
+      ]);
+      toast.success("已解散分组，工程已归回未分组");
+    },
+    onError: (error) => {
+      toast.error(error instanceof Error ? error.message : "解散分组失败");
     }
   });
   const deleteProject = useMutation({
@@ -3361,6 +3467,16 @@ export function Workspace() {
       ) : null}
       <WorkspaceSidebar
         drawerMode={drawerMode}
+        projectGroups={projectGroupsQuery.data ?? []}
+        savingProjectGroup={saveProjectGroup.isPending}
+        onSaveProjectGroup={async (payload) => {
+          await saveProjectGroup.mutateAsync(payload);
+        }}
+        onToggleGroupCollapsed={(id, collapsed) =>
+          toggleGroupCollapsed.mutate({ id, collapsed })
+        }
+        onDeleteProjectGroup={(id) => deleteProjectGroup.mutate(id)}
+        onReorderProjectGroups={(ids) => reorderProjectGroups.mutate(ids)}
         sidebar={sidebar}
         isMobile={isMobile}
         sidebarCollapsed={sidebarCollapsed}
