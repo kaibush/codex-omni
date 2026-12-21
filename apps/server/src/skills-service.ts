@@ -17,7 +17,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { ManagedSkillRow, SkillBindingRow, Store } from "@codex-omni/db";
+import type { ManagedSkillRow, Store } from "@codex-omni/db";
 import {
   skillSlugSchema,
   type ClientType,
