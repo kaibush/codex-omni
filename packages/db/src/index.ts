@@ -162,6 +162,31 @@ export function outlineTitleFromUserText(content: string) {
     .find(Boolean);
   return (line || "消息").slice(0, 48);
 }
+export type ManagedSkillRow = {
+  slug: string;
+  origin: string;
+  sourcePath: string | null;
+  repoUrl: string | null;
+  clientCompat: "all" | "codex" | "claude-code";
+  enabledGlobal: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type SkillBindingRow = {
+  scopeType: "global" | "client" | "project" | "provider";
+  scopeId: string;
+  skillSlug: string;
+  mode: "inherit" | "enable" | "disable";
+  updatedAt: number;
+};
+
+export type SkillsSettingsRow = {
+  hostSyncEnabled: boolean;
+  crossClientProjectSkills: boolean;
+  customRoots: string[];
+};
+
 export type RunStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted";
 export type RunRow = {
   id: string;
@@ -771,6 +796,25 @@ export class Store {
         updated_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_scheduled_jobs_next ON scheduled_jobs(enabled,next_run_at);
+      CREATE TABLE IF NOT EXISTS managed_skills (
+        slug TEXT PRIMARY KEY,
+        origin TEXT NOT NULL DEFAULT 'managed',
+        source_path TEXT,
+        repo_url TEXT,
+        client_compat TEXT NOT NULL DEFAULT 'all',
+        enabled_global INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS skill_bindings (
+        scope_type TEXT NOT NULL,
+        scope_id TEXT NOT NULL,
+        skill_slug TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (scope_type, scope_id, skill_slug)
+      );
+      CREATE INDEX IF NOT EXISTS idx_skill_bindings_slug ON skill_bindings(skill_slug);
     `);
     this.seedDefaultTerminalProfiles();
     this.ensureMessageSearch();
@@ -2659,6 +2703,175 @@ export class Store {
          FROM scheduled_jobs WHERE enabled=1 AND next_run_at<=? ORDER BY next_run_at,id LIMIT 20`
       )
       .all(now) as ScheduledJobRow[];
+  }
+  listManagedSkills(): ManagedSkillRow[] {
+    return this.db
+      .prepare(
+        `SELECT slug,origin,source_path as sourcePath,repo_url as repoUrl,client_compat as clientCompat,enabled_global as enabledGlobal,created_at as createdAt,updated_at as updatedAt
+         FROM managed_skills ORDER BY slug ASC`
+      )
+      .all() as ManagedSkillRow[];
+  }
+  getManagedSkill(slug: string): ManagedSkillRow | undefined {
+    return this.db
+      .prepare(
+        `SELECT slug,origin,source_path as sourcePath,repo_url as repoUrl,client_compat as clientCompat,enabled_global as enabledGlobal,created_at as createdAt,updated_at as updatedAt
+         FROM managed_skills WHERE slug=?`
+      )
+      .get(slug) as ManagedSkillRow | undefined;
+  }
+  upsertManagedSkill(input: {
+    slug: string;
+    origin?: string;
+    sourcePath?: string | null;
+    repoUrl?: string | null;
+    clientCompat?: "all" | "codex" | "claude-code";
+    enabledGlobal?: boolean;
+  }): ManagedSkillRow {
+    const existing = this.getManagedSkill(input.slug);
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO managed_skills(slug,origin,source_path,repo_url,client_compat,enabled_global,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?)
+         ON CONFLICT(slug) DO UPDATE SET
+           origin=excluded.origin,
+           source_path=excluded.source_path,
+           repo_url=excluded.repo_url,
+           client_compat=excluded.client_compat,
+           enabled_global=excluded.enabled_global,
+           updated_at=excluded.updated_at`
+      )
+      .run(
+        input.slug,
+        input.origin ?? existing?.origin ?? "managed",
+        input.sourcePath === undefined ? (existing?.sourcePath ?? null) : input.sourcePath,
+        input.repoUrl === undefined ? (existing?.repoUrl ?? null) : input.repoUrl,
+        input.clientCompat ?? existing?.clientCompat ?? "all",
+        input.enabledGlobal === undefined
+          ? (existing?.enabledGlobal ?? 1)
+          : Number(input.enabledGlobal),
+        existing?.createdAt ?? now,
+        now
+      );
+    return this.getManagedSkill(input.slug)!;
+  }
+  deleteManagedSkill(slug: string) {
+    const tx = this.db.transaction(() => {
+      const removed = this.db.prepare("DELETE FROM managed_skills WHERE slug=?").run(slug).changes;
+      this.db.prepare("DELETE FROM skill_bindings WHERE skill_slug=?").run(slug);
+      return removed > 0;
+    });
+    return tx();
+  }
+  listSkillBindings(
+    scopeType?: SkillBindingRow["scopeType"],
+    scopeId?: string
+  ): SkillBindingRow[] {
+    if (scopeType && scopeId) {
+      return this.db
+        .prepare(
+          `SELECT scope_type as scopeType,scope_id as scopeId,skill_slug as skillSlug,mode,updated_at as updatedAt
+           FROM skill_bindings WHERE scope_type=? AND scope_id=? ORDER BY skill_slug ASC`
+        )
+        .all(scopeType, scopeId) as SkillBindingRow[];
+    }
+    if (scopeType) {
+      return this.db
+        .prepare(
+          `SELECT scope_type as scopeType,scope_id as scopeId,skill_slug as skillSlug,mode,updated_at as updatedAt
+           FROM skill_bindings WHERE scope_type=? ORDER BY scope_id ASC, skill_slug ASC`
+        )
+        .all(scopeType) as SkillBindingRow[];
+    }
+    return this.db
+      .prepare(
+        `SELECT scope_type as scopeType,scope_id as scopeId,skill_slug as skillSlug,mode,updated_at as updatedAt
+         FROM skill_bindings ORDER BY scope_type ASC, scope_id ASC, skill_slug ASC`
+      )
+      .all() as SkillBindingRow[];
+  }
+  setSkillBinding(
+    scopeType: SkillBindingRow["scopeType"],
+    scopeId: string,
+    skillSlug: string,
+    mode: SkillBindingRow["mode"]
+  ) {
+    if (mode === "inherit") {
+      this.db
+        .prepare("DELETE FROM skill_bindings WHERE scope_type=? AND scope_id=? AND skill_slug=?")
+        .run(scopeType, scopeId, skillSlug);
+      return null;
+    }
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO skill_bindings(scope_type,scope_id,skill_slug,mode,updated_at)
+         VALUES(?,?,?,?,?)
+         ON CONFLICT(scope_type,scope_id,skill_slug) DO UPDATE SET
+           mode=excluded.mode,
+           updated_at=excluded.updated_at`
+      )
+      .run(scopeType, scopeId, skillSlug, mode, now);
+    return {
+      scopeType,
+      scopeId,
+      skillSlug,
+      mode,
+      updatedAt: now
+    } satisfies SkillBindingRow;
+  }
+  getSkillsSettings(): SkillsSettingsRow {
+    const defaults: SkillsSettingsRow = {
+      hostSyncEnabled: true,
+      crossClientProjectSkills: true,
+      customRoots: []
+    };
+    const row = this.db
+      .prepare("SELECT value FROM app_settings WHERE key='skills_config'")
+      .get() as { value: string } | undefined;
+    if (!row) return defaults;
+    try {
+      const parsed = JSON.parse(row.value) as Partial<SkillsSettingsRow>;
+      return {
+        hostSyncEnabled:
+          typeof parsed.hostSyncEnabled === "boolean"
+            ? parsed.hostSyncEnabled
+            : defaults.hostSyncEnabled,
+        crossClientProjectSkills:
+          typeof parsed.crossClientProjectSkills === "boolean"
+            ? parsed.crossClientProjectSkills
+            : defaults.crossClientProjectSkills,
+        customRoots: Array.isArray(parsed.customRoots)
+          ? parsed.customRoots
+              .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+              .map((item) => item.trim())
+          : []
+      };
+    } catch {
+      return defaults;
+    }
+  }
+  updateSkillsSettings(patch: Partial<SkillsSettingsRow>): SkillsSettingsRow {
+    const current = this.getSkillsSettings();
+    const next: SkillsSettingsRow = {
+      hostSyncEnabled:
+        patch.hostSyncEnabled !== undefined ? Boolean(patch.hostSyncEnabled) : current.hostSyncEnabled,
+      crossClientProjectSkills:
+        patch.crossClientProjectSkills !== undefined
+          ? Boolean(patch.crossClientProjectSkills)
+          : current.crossClientProjectSkills,
+      customRoots:
+        patch.customRoots !== undefined
+          ? [...new Set(patch.customRoots.map((item) => item.trim()).filter(Boolean))]
+          : current.customRoots
+    };
+    this.db
+      .prepare(
+        "INSERT INTO app_settings(key,value,updated_at) VALUES('skills_config',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at"
+      )
+      .run(JSON.stringify(next), Date.now());
+    return next;
   }
 }
 

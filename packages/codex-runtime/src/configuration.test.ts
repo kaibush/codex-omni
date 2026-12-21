@@ -124,4 +124,18 @@ describe("Codex process-scoped provider configuration", () => {
     expect(parsed.features).toEqual({ concurrent_reasoning_summaries: true });
     expect(parsed.model_providers[parsed.model_provider].wire_api).toBe("responses");
   });
+
+  it("injects process-local skills.config overrides when skills are disabled", () => {
+    const launched = codexLaunchOptions({
+      ...request,
+      skills: {
+        mode: "filtered",
+        disabledPaths: ["/tmp/skills/hidden/SKILL.md"]
+      }
+    });
+    const parsed = parse(launched.configOverrides!.join("\n")) as any;
+    expect(parsed.skills?.config).toEqual([
+      { path: "/tmp/skills/hidden/SKILL.md", enabled: false }
+    ]);
+  });
 });

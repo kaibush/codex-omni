@@ -7,12 +7,18 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { useTheme } from "@/context/theme-provider";
 import { cn } from "@/lib/utils";
 import {
+  GIT_DIFF_MODE_EVENT,
+  GIT_DIFF_MODE_STORAGE_KEY,
   diffViewHunks,
   firstOpenLine,
   hasTextHunks,
   hunkCount,
+  normalizeDiffViewPreference,
   parseDiffView,
-  preferredDiffMode
+  readDiffViewPreference,
+  resolveDiffMode,
+  writeDiffViewPreference,
+  type DiffViewPreference
 } from "./git-diff";
 
 type HunkAction = "stage" | "unstage" | "discard";
@@ -70,9 +76,32 @@ export function GitDiffView({
 }) {
   const { resolvedTheme } = useTheme();
   const isMobile = useIsMobile();
-  const [mode, setMode] = useState<"split" | "unified">(() =>
-    preferredDiffMode(typeof window === "undefined" ? 1024 : window.innerWidth)
+  const [preference, setPreference] = useState<DiffViewPreference>(() => readDiffViewPreference());
+  const mode = resolveDiffMode(
+    preference,
+    typeof window === "undefined" ? 1024 : isMobile ? 640 : window.innerWidth
   );
+  useEffect(() => {
+    const onCustomChange = (event: Event) => {
+      const detail = (event as CustomEvent<DiffViewPreference>).detail;
+      setPreference(normalizeDiffViewPreference(detail ?? readDiffViewPreference()));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === GIT_DIFF_MODE_STORAGE_KEY) {
+        setPreference(readDiffViewPreference());
+      }
+    };
+    window.addEventListener(GIT_DIFF_MODE_EVENT, onCustomChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(GIT_DIFF_MODE_EVENT, onCustomChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+  const selectMode = (next: "split" | "unified") => {
+    setPreference(next);
+    writeDiffViewPreference(next);
+  };
   const [wrapLines, setWrapLines] = useState<boolean | null>(null);
   const effectiveWrap = wrapLines ?? isMobile;
   const hunks = hunkCount(diff);
@@ -126,14 +155,18 @@ export function GitDiffView({
         <button
           type="button"
           className={cn("git-diff-tool-btn", mode === "split" && "is-active")}
-          onClick={() => setMode("split")}
+          aria-pressed={mode === "split"}
+          title="切换为左右对比（自动记住为默认视角）"
+          onClick={() => selectMode("split")}
         >
           <Columns2 className="size-3" /> 左右
         </button>
         <button
           type="button"
           className={cn("git-diff-tool-btn", mode === "unified" && "is-active")}
-          onClick={() => setMode("unified")}
+          aria-pressed={mode === "unified"}
+          title="切换为统一视图（自动记住为默认视角）"
+          onClick={() => selectMode("unified")}
         >
           <Rows3 className="size-3" /> 统一
         </button>

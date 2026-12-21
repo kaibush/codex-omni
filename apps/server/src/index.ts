@@ -20,6 +20,7 @@ import websocket from "@fastify/websocket";
 import { z } from "zod/v3";
 import { Store, setProviderStreamIdleTimeout, type ProviderRow } from "@codex-omni/db";
 import {
+  createSkillInputSchema,
   defaultFailureRetrySettings,
   failureRetrySettingsSchema,
   codexReasoningEffortSchema,
@@ -29,7 +30,12 @@ import {
   normalizeProviderHomeMode,
   providerInputSchema,
   runCommandSchema,
-  sanitizeCodexConfigToml
+  sanitizeCodexConfigToml,
+  skillBindingInputSchema,
+  skillClientCompatSchema,
+  skillScopeTypeSchema,
+  skillsSettingsSchema,
+  updateSkillInputSchema
 } from "@codex-omni/protocol";
 import { parseCodexProviderConfig } from "@codex-omni/codex-runtime";
 import {
@@ -77,6 +83,7 @@ import {
 import { parsePlanTasks, summarizeRuns } from "./workspace-loop.js";
 import { readAgentsMarkdown, writeAgentsMarkdown } from "./project-knowledge.js";
 import { listProjectSkills, listProviderSkills } from "./skills-mcp.js";
+import { SkillsService } from "./skills-service.js";
 import {
   publicOperation,
   recordOperation,
@@ -202,7 +209,17 @@ const sessionThreadGoal = async (session: {
   }
 };
 const desktop = new DesktopManager({ dataDir: path.dirname(dataPath) });
-const runs = new RunManager(store, runtimeRoot, undefined, () => desktop.activeDisplay());
+const skillsService = new SkillsService(store, runtimeRoot, {
+  managedRoot: path.join(path.dirname(dataPath), "skills")
+});
+void skillsService.syncClientProjections().catch(() => {});
+const runs = new RunManager(
+  store,
+  runtimeRoot,
+  undefined,
+  () => desktop.activeDisplay(),
+  skillsService
+);
 const terminals = new TerminalManager(() => desktop.activeDisplay());
 const terminalChats = new TerminalChatManager(store);
 const updateCheck = new UpdateCheckService();
@@ -239,15 +256,21 @@ const gitPathList = z.array(z.string().min(1)).min(1).max(500);
 const publicProvider = (provider: ReturnType<typeof store.getProvider>) => {
   if (!provider) return null;
   let models: string[] = [];
+  let explicitModels = false;
   let messageEnvVars: Record<string, string> = {};
   try {
-    models = provider.modelsJson ? JSON.parse(provider.modelsJson) : [];
+    if (provider.modelsJson != null) {
+      const parsed = JSON.parse(provider.modelsJson);
+      if (Array.isArray(parsed)) {
+        models = parsed;
+        explicitModels = true;
+      }
+    }
   } catch {
     models = [];
   }
-  if (!Array.isArray(models)) models = [];
   models = models.map((model) => String(model).trim()).filter(Boolean);
-  if (!models.length) models = parseModelsFromConfigToml(provider.configToml);
+  if (!explicitModels && !models.length) models = parseModelsFromConfigToml(provider.configToml);
   if (provider.model && !models.includes(provider.model)) models.unshift(provider.model);
   try {
     messageEnvVars = provider.envJson ? JSON.parse(provider.envJson) : {};
@@ -410,6 +433,7 @@ const defaultSettings = {
   showProviderLabels: true,
   executionMode: "execute" as const,
   uiFontSize: 14,
+  diffViewMode: "auto" as "auto" | "split" | "unified",
   desktopAutoStart: false,
   desktopResolution: DEFAULT_DESKTOP_RESOLUTION,
   providerConfigTemplate: DEFAULT_PROVIDER_CONFIG_TEMPLATE,
@@ -712,6 +736,15 @@ app.get("/api/providers/:id/models", { preHandler: auth }, async (req, reply) =>
   );
   return { models, fetched: result.fetched ?? 0, error: result.ok ? undefined : result.error };
 });
+app.delete("/api/providers/:id/models", { preHandler: auth }, async (req, reply) => {
+  const provider = store.getProvider(routeId(req));
+  if (!provider) return reply.code(404).send({ error: "Provider not found" });
+  const updated = persistProvider(provider, {
+    modelsJson: JSON.stringify([]),
+    model: null
+  });
+  return publicProvider(updated);
+});
 app.get("/api/clients", { preHandler: auth }, async () => CLIENTS);
 app.get("/api/clients/codex/agent-models", { preHandler: auth }, async () => codexAgentModels());
 app.get("/api/runtime", { preHandler: auth }, async () => ({
@@ -753,6 +786,7 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
       uiFontSize: z
         .union([z.literal(13), z.literal(14), z.literal(15), z.literal(16), z.literal(18)])
         .optional(),
+      diffViewMode: z.enum(["auto", "split", "unified"]).optional(),
       desktopAutoStart: z.boolean().optional(),
       desktopResolution: z.string().trim().min(3).max(24).optional(),
       providerConfigTemplate: z.string().min(1).max(20_000).optional(),
@@ -2096,18 +2130,122 @@ app.put("/api/projects/:id/agents-md", { preHandler: auth }, async (req) => {
     body.clientType === "claude-code" ? "CLAUDE.md" : "AGENTS.md"
   );
 });
+app.get("/api/skills", { preHandler: auth }, async (req) => {
+  const projectId = queryValue(req, "projectId");
+  const providerId = queryValue(req, "providerId");
+  const clientParam = queryValue(req, "clientType");
+  const scopeTypeParam = queryValue(req, "scopeType");
+  const scopeIdParam = queryValue(req, "scopeId");
+  const provider = providerId ? store.getProvider(providerId) : undefined;
+  if (providerId && !provider) throw httpError(404, "Provider not found");
+  const resolvedClient = clientParam
+    ? clientTypeSchema.parse(clientParam)
+    : provider
+      ? clientType(provider.kind)
+      : undefined;
+  const projectRoot = projectId ? (await getProjectRoot(projectId)).rootPath : undefined;
+  const scopeType = scopeTypeParam ? skillScopeTypeSchema.parse(scopeTypeParam) : undefined;
+  return skillsService.getCatalog({
+    ...(projectId ? { projectId } : {}),
+    ...(projectRoot ? { projectRoot } : {}),
+    ...(resolvedClient ? { clientType: resolvedClient } : {}),
+    ...(providerId ? { providerId } : {}),
+    ...(scopeType ? { scopeType } : {}),
+    ...(scopeIdParam ? { scopeId: scopeIdParam } : {})
+  });
+});
+app.get("/api/skills/:slug", { preHandler: auth }, async (req, reply) => {
+  const slug = routeParam(req, "slug");
+  const projectId = queryValue(req, "projectId");
+  const providerId = queryValue(req, "providerId");
+  const clientParam = queryValue(req, "clientType");
+  const projectRoot = projectId ? (await getProjectRoot(projectId)).rootPath : undefined;
+  const detail = await skillsService.getSkillDetail(slug, {
+    ...(projectId ? { projectId } : {}),
+    ...(projectRoot ? { projectRoot } : {}),
+    ...(clientParam ? { clientType: clientTypeSchema.parse(clientParam) } : {}),
+    ...(providerId ? { providerId } : {})
+  });
+  if (!detail) return reply.code(404).send({ error: "Skill not found" });
+  return detail;
+});
+app.post("/api/skills", { preHandler: auth }, async (req) => {
+  const body = createSkillInputSchema.parse(req.body ?? {});
+  return skillsService.createManagedSkill(body);
+});
+app.put("/api/skills/settings", { preHandler: auth }, async (req) => {
+  const body = skillsSettingsSchema.partial().parse(req.body ?? {});
+  const next = await skillsService.updateSettings(body);
+  return { settings: next };
+});
+app.put("/api/skills/bindings", { preHandler: auth }, async (req) => {
+  const body = skillBindingInputSchema.parse(req.body ?? {});
+  return skillsService.setBinding(body);
+});
+app.post("/api/skills/sync", { preHandler: auth }, async () => {
+  await skillsService.syncClientProjections();
+  return skillsService.getCatalog();
+});
+app.post("/api/skills/import/local", { preHandler: auth }, async (req) => {
+  const body = z
+    .object({
+      sourcePath: z.string().trim().min(1).max(4096),
+      mode: z.enum(["copy", "link"]).optional(),
+      overwrite: z.boolean().optional(),
+      clientCompat: skillClientCompatSchema.optional()
+    })
+    .parse(req.body ?? {});
+  return skillsService.importLocalSkills(body);
+});
+app.post("/api/skills/import/git", { preHandler: auth }, async (req) => {
+  const body = z
+    .object({
+      repoUrl: z.string().trim().min(1).max(2048),
+      branch: z.string().trim().max(200).optional(),
+      overwrite: z.boolean().optional(),
+      clientCompat: skillClientCompatSchema.optional()
+    })
+    .parse(req.body ?? {});
+  return skillsService.importGitSkills(body);
+});
+app.put("/api/skills/:slug", { preHandler: auth }, async (req) => {
+  const slug = routeParam(req, "slug");
+  const body = updateSkillInputSchema.parse(req.body ?? {});
+  return skillsService.updateManagedSkill(slug, body);
+});
+app.delete("/api/skills/:slug", { preHandler: auth }, async (req) => {
+  const slug = routeParam(req, "slug");
+  return skillsService.deleteManagedSkill(slug);
+});
 app.get("/api/projects/:id/skills", { preHandler: auth }, async (req) => {
   const { project, rootPath } = await getProjectRoot(routeId(req));
   const selectedProviderId = queryValue(req, "providerId") ?? project.providerId;
   const provider = selectedProviderId ? store.getProvider(selectedProviderId) : undefined;
   if (selectedProviderId && !provider) throw httpError(404, "Provider not found");
-  const client = provider?.kind === "claude-code" ? "claude-code" : "codex";
+  const clientParam = queryValue(req, "clientType");
+  const client = clientParam
+    ? clientTypeSchema.parse(clientParam)
+    : provider?.kind === "claude-code"
+      ? "claude-code"
+      : "codex";
   const home = provider ? await providerHome(provider) : defaultCodexHome;
-  const [projectSkills, providerSkills] = await Promise.all([
+  const [projectSkills, providerSkills, catalog] = await Promise.all([
     listProjectSkills(rootPath, client),
-    listProviderSkills(home)
+    listProviderSkills(home),
+    skillsService.getCatalog({
+      projectId: project.id,
+      projectRoot: rootPath,
+      clientType: client,
+      ...(selectedProviderId ? { providerId: selectedProviderId } : {})
+    })
   ]);
-  return { project: projectSkills, provider: providerSkills };
+  return {
+    project: projectSkills,
+    provider: providerSkills,
+    catalog: catalog.skills,
+    settings: catalog.settings,
+    summary: catalog.summary
+  };
 });
 app.get("/api/projects/:id/client-resources", { preHandler: auth }, async (req) => {
   const { project, rootPath } = await getProjectRoot(routeId(req));

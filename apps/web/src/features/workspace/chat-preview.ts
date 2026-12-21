@@ -32,8 +32,14 @@ export type ChatResource = {
 
 function localResource(projectId: string, path: string, line: number | null): ChatResource {
   const kind = /\.html?$/i.test(path) ? "html" : previewKindFor(path, true);
+  const mapped: ChatResource["kind"] =
+    kind === "svg"
+      ? "image"
+      : kind === "markdown" || kind === "csv" || kind === "json"
+        ? "text"
+        : kind;
   return {
-    kind: kind === "markdown" ? "text" : kind,
+    kind: mapped,
     title: path,
     line,
     src: mediaUrl(projectId, path),
@@ -134,8 +140,14 @@ export function draftResource(
     };
   }
   const kind = previewKindFor(item.name);
+  const mapped: ChatResource["kind"] =
+    kind === "markdown" || kind === "csv" || kind === "json"
+      ? "binary"
+      : kind === "svg"
+        ? "image"
+        : kind;
   return {
-    kind: kind === "markdown" ? "binary" : kind,
+    kind: mapped,
     title: item.name,
     blob: new Blob([new Uint8Array(item.bytes)], { type: item.mime })
   };

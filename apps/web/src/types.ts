@@ -1,4 +1,46 @@
-import type { ClientType } from "@codex-omni/protocol";
+import type {
+  ClientType,
+  SkillBindingMode,
+  SkillCatalogEntry,
+  SkillClientCompat,
+  SkillScopeType,
+  SkillsSettings,
+  SkillSource
+} from "@codex-omni/protocol";
+export type {
+  SkillBindingMode,
+  SkillCatalogEntry,
+  SkillClientCompat,
+  SkillScopeType,
+  SkillsSettings,
+  SkillSource
+};
+export type HostSkillRoot = {
+  label: string;
+  path: string;
+  exists: boolean;
+  skillCount: number;
+  kind: "host" | "custom";
+};
+export type SkillsCatalogResponse = {
+  skills: SkillCatalogEntry[];
+  settings: SkillsSettings;
+  managedRoot: string;
+  hostRoots: HostSkillRoot[];
+  clientHomes: Record<ClientType, string>;
+  summary: {
+    total: number;
+    enabled: number;
+    managed: number;
+    host: number;
+    project: number;
+  };
+};
+export type SkillDetailResponse = {
+  entry: SkillCatalogEntry;
+  content: string;
+  files: string[];
+};
 export type PromptTemplate = {
   id: string;
   name: string;

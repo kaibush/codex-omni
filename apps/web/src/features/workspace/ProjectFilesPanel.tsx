@@ -8,9 +8,6 @@ import {
   useState,
   type ReactNode
 } from "react";
-import { Highlight, themes } from "prism-react-renderer";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -95,10 +92,8 @@ import {
   fileEntryTooltip,
   fileName,
   flattenVisibleFileEntries,
-  isMarkdownFile,
   isMediaPreview,
   joinProjectPath,
-  languageFor,
   parentProjectPath,
   previewKindFor,
   suggestedCopyPath,
@@ -122,9 +117,8 @@ import {
   type OpenFileRequest,
   MAX_EDITABLE_FILE_BYTES
 } from "./file-workspace";
-import { BoundedImage } from "./BoundedImage";
 import { sanitizeFileRef } from "./markdown-refs";
-import { FILE_PREVIEW_IMAGE_MAX_HEIGHT, FILE_PREVIEW_IMAGE_MAX_WIDTH } from "./bounded-image";
+import { RichFilePreview } from "./RichFilePreview";
 
 type ProjectResourceView = "files" | "git";
 type FileLookupMode = "tree" | "name" | "content";
@@ -369,100 +363,13 @@ function FilePreviewPane({
   theme: "light" | "dark";
   projectId: string;
 }) {
-  const [mediaError, setMediaError] = useState(false);
-  useEffect(() => {
-    setMediaError(false);
-  }, [tab.path, tab.previewKind, projectId]);
-
-  if (mediaError) return <BinaryFilePreview projectId={projectId} tab={tab} />;
-
-  if (tab.previewKind === "image") {
-    return (
-      <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-auto p-4">
-        {mediaError ? (
-          <p className="text-sm text-muted-foreground">图片无法显示</p>
-        ) : (
-          <BoundedImage
-            src={mediaUrl(projectId, tab.path)}
-            alt={tab.path}
-            className="max-h-full max-w-full rounded-lg border bg-muted object-contain"
-            maxWidth={FILE_PREVIEW_IMAGE_MAX_WIDTH}
-            maxHeight={FILE_PREVIEW_IMAGE_MAX_HEIGHT}
-            onError={() => setMediaError(true)}
-          />
-        )}
-      </div>
-    );
-  }
-  if (tab.previewKind === "pdf") {
-    return (
-      <iframe
-        title={tab.path}
-        src={mediaUrl(projectId, tab.path)}
-        className="h-full min-h-0 w-full flex-1 border-0 bg-muted"
-      />
-    );
-  }
-  if (tab.previewKind === "audio") {
-    return (
-      <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center p-6">
-        <audio
-          controls
-          src={mediaUrl(projectId, tab.path)}
-          className="w-full max-w-xl"
-          onError={() => setMediaError(true)}
-        />
-      </div>
-    );
-  }
-  if (tab.previewKind === "video") {
-    return (
-      <div className="flex h-full min-h-0 w-full flex-1 items-center justify-center overflow-auto p-4">
-        <video
-          onError={() => setMediaError(true)}
-          controls
-          src={mediaUrl(projectId, tab.path)}
-          className="max-h-full max-w-full rounded-lg bg-black"
-        />
-      </div>
-    );
-  }
-  if (tab.previewKind === "binary") {
-    return <BinaryFilePreview projectId={projectId} tab={tab} />;
-  }
-  if (isMarkdownFile(tab.path) || tab.previewKind === "markdown") {
-    return (
-      <div className="markdown mx-auto max-w-5xl px-5 py-6 sm:px-8 sm:py-8">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{tab.draft}</ReactMarkdown>
-      </div>
-    );
-  }
   return (
-    <Highlight
-      theme={theme === "dark" ? themes.oneDark : themes.oneLight}
-      code={tab.draft}
-      language={languageFor(tab.path)}
-    >
-      {({ className, style, tokens, getLineProps, getTokenProps }) => (
-        <pre
-          className={`${className} min-h-full min-w-max p-4 text-[12px] leading-5 sm:text-[13px]`}
-          style={style}
-        >
-          {tokens.map((line, lineIndex) => (
-            <div key={lineIndex} {...getLineProps({ line })} className="table-row">
-              <span className="table-cell select-none pr-5 text-right opacity-45">
-                {lineIndex + 1}
-              </span>
-              <span className="table-cell">
-                {line.map((token, tokenIndex) => (
-                  <span key={tokenIndex} {...getTokenProps({ token })} />
-                ))}
-              </span>
-            </div>
-          ))}
-        </pre>
-      )}
-    </Highlight>
+    <RichFilePreview
+      tab={tab}
+      theme={theme}
+      projectId={projectId}
+      binaryFallback={<BinaryFilePreview projectId={projectId} tab={tab} />}
+    />
   );
 }
 

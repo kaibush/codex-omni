@@ -18,6 +18,7 @@ describe("settings navigation", () => {
       "appearance",
       "updates",
       "providers",
+      "skills",
       "templates",
       "account"
     ]);

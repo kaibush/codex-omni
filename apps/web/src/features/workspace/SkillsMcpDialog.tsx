@@ -1,9 +1,11 @@
 import { clientName, clientType } from "@codex-omni/protocol";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { Blocks, Plus } from "lucide-react";
+import { Blocks, ExternalLink, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { ClientIcon } from "@/components/ClientIcon";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -15,7 +17,13 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { api } from "@/lib/api";
-import type { McpServer, Provider, SkillInfo } from "@/types";
+import type { McpServer, Provider, SkillCatalogEntry, SkillInfo } from "@/types";
+
+const SOURCE_LABEL: Record<SkillCatalogEntry["source"], string> = {
+  project: "项目自有",
+  managed: "全局受管",
+  host: "宿主机"
+};
 
 export function SkillsMcpDialog({
   open,
@@ -29,6 +37,7 @@ export function SkillsMcpDialog({
   providers: Provider[];
 }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
   const [name, setName] = useState("");
   const [command, setCommand] = useState("npx");
@@ -37,15 +46,43 @@ export function SkillsMcpDialog({
   const skills = useQuery({
     queryKey: ["skills", projectId, selected],
     queryFn: () =>
-      api<{ project: SkillInfo[]; provider: SkillInfo[] }>(
-        `/api/projects/${projectId}/skills?providerId=${encodeURIComponent(selected)}`
-      ),
+      api<{
+        project: SkillInfo[];
+        provider: SkillInfo[];
+        catalog?: SkillCatalogEntry[];
+      }>(`/api/projects/${projectId}/skills?providerId=${encodeURIComponent(selected)}`),
     enabled: open && Boolean(projectId)
   });
   const mcp = useQuery({
     queryKey: ["mcp", selected],
     queryFn: () => api<{ servers: McpServer[] }>(`/api/providers/${selected}/mcp`),
     enabled: open && Boolean(selected)
+  });
+  const toggleProjectSkill = useMutation({
+    mutationFn: (skill: SkillCatalogEntry) =>
+      api("/api/skills/bindings", {
+        method: "PUT",
+        body: JSON.stringify({
+          scopeType: "project",
+          scopeId: projectId,
+          skillSlug: skill.slug,
+          mode: skill.effectiveEnabled ? "disable" : "enable"
+        })
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["skills", projectId, selected] });
+      await qc.invalidateQueries({ queryKey: ["skills-catalog"] });
+      await qc.invalidateQueries({ queryKey: ["active-skills"] });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "切换 Skill 失败")
+  });
+  const syncSkills = useMutation({
+    mutationFn: () => api("/api/skills/sync", { method: "POST" }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["skills", projectId, selected] });
+      await qc.invalidateQueries({ queryKey: ["active-skills"] });
+      toast.success("已同步 Skills 投影到全部客户端");
+    }
   });
   const saveMcp = useMutation({
     mutationFn: () =>
@@ -81,39 +118,93 @@ export function SkillsMcpDialog({
       api(`/api/providers/${selected}/mcp/${encodeURIComponent(serverName)}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp", selected] })
   });
+
+  const catalogSkills = skills.data?.catalog ?? [];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88dvh] sm:w-[min(92vw,760px)]">
+      <DialogContent className="max-h-[88dvh] overflow-auto sm:w-[min(92vw,780px)]">
         <DialogTitle className="flex items-center gap-2">
           <Blocks className="size-4" /> Skills / MCP
         </DialogTitle>
         <DialogDescription>
-          按供应商管理当前客户端可见的 Skills 与 MCP 服务器。Claude Code 还会读取项目 .mcp.json。
+          Skills 已升级为跨供应商共享的统一资产中心（项目自有 ＞ 全局受管 ＞ 宿主机映射）；下方可按当前项目快速开关，或管理供应商 MCP。
         </DialogDescription>
         <section className="mt-4 space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Skills
-          </h3>
-          {[...(skills.data?.project ?? []), ...(skills.data?.provider ?? [])].map((skill) => (
-            <div key={skill.id} className="rounded-xl border bg-card p-3">
-              <p className="text-sm font-medium">
-                {skill.name}
-                <span className="ml-2 text-[10px] text-muted-foreground">
-                  {skill.source === "project" ? "项目" : "Provider"}
-                </span>
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {skill.description || skill.path}
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              当前项目生效 Skills ({catalogSkills.filter((item) => item.effectiveEnabled).length}/{catalogSkills.length})
+            </h3>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                disabled={syncSkills.isPending}
+                onClick={() => syncSkills.mutate()}
+              >
+                <RefreshCw className="size-3" /> 同步投影
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2 text-xs"
+                onClick={() => {
+                  onOpenChange(false);
+                  navigate("/settings/skills");
+                }}
+              >
+                <ExternalLink className="size-3" /> 打开 Skills 技能中心
+              </Button>
             </div>
-          ))}
-          {(skills.data?.project.length ?? 0) + (skills.data?.provider.length ?? 0) === 0 ? (
+          </div>
+
+          {catalogSkills.length > 0 ? (
+            <div className="max-h-64 space-y-2 overflow-auto pr-1">
+              {catalogSkills.map((skill) => (
+                <div
+                  key={skill.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border bg-card p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Sparkles className="size-3.5 text-primary" />
+                      <span className="font-mono text-sm font-medium">{skill.slug}</span>
+                      <Badge
+                        variant={skill.source === "project" ? "default" : "secondary"}
+                        className="text-[10px]"
+                      >
+                        {SOURCE_LABEL[skill.source]}
+                      </Badge>
+                      {skill.overrides.length > 0 ? (
+                        <Badge variant="outline" className="text-[10px]">
+                          覆盖全局
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {skill.description || skill.relativePath}
+                    </p>
+                  </div>
+                  <Switch
+                    checked={skill.effectiveEnabled}
+                    disabled={toggleProjectSkill.isPending}
+                    aria-label={`在本项目开关 ${skill.slug}`}
+                    onCheckedChange={() => toggleProjectSkill.mutate(skill)}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
             <p className="text-xs text-muted-foreground">
-              未发现 SKILL.md。Codex 使用 .codex/skills，Claude Code 使用
-              .claude/skills；客户端固定目录下的 skills 也会加载。
+              未发现 SKILL.md。点击右上角「打开 Skills 技能中心」可新建、导入本地/Git 技能或启用宿主机目录映射；项目内支持
+              .agents/skills、.codex/skills 与 .claude/skills。
             </p>
-          ) : null}
+          )}
         </section>
+
         <section className="mt-5 space-y-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             MCP 服务器

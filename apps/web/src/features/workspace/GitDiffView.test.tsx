@@ -10,8 +10,18 @@ vi.mock("@/context/theme-provider", () => ({
 
 vi.mock("@git-diff-view/react", () => ({
   DiffModeEnum: { SplitGitHub: 1, Unified: 2 },
-  DiffView: ({ diffViewWrap }: { diffViewWrap?: boolean }) => (
-    <div data-testid="mock-diff-view" data-wrap={String(Boolean(diffViewWrap))} />
+  DiffView: ({
+    diffViewWrap,
+    diffViewMode
+  }: {
+    diffViewWrap?: boolean;
+    diffViewMode?: number;
+  }) => (
+    <div
+      data-testid="mock-diff-view"
+      data-wrap={String(Boolean(diffViewWrap))}
+      data-mode={String(diffViewMode ?? "")}
+    />
   )
 }));
 
@@ -29,6 +39,7 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 describe("GitDiffView toolbar", () => {
@@ -66,6 +77,49 @@ describe("GitDiffView toolbar", () => {
     expect(wrapBtn!.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector('[data-testid="mock-diff-view"]')?.getAttribute("data-wrap")).toBe(
       "true"
+    );
+  });
+
+  it("persists split/unified diff mode choice across remounts", () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: () => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn()
+      })
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    act(() => {
+      root!.render(<GitDiffView path="src/demo.ts" diff={sampleDiff} />);
+    });
+
+    const unifiedBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("统一")
+    );
+    expect(unifiedBtn).toBeTruthy();
+
+    act(() => {
+      unifiedBtn!.click();
+    });
+    expect(host.querySelector('[data-testid="mock-diff-view"]')?.getAttribute("data-mode")).toBe(
+      "2"
+    );
+
+    // Remount a fresh instance and verify the unified preference is remembered.
+    act(() => {
+      root!.unmount();
+    });
+    root = createRoot(host);
+    act(() => {
+      root!.render(<GitDiffView path="src/other.ts" diff={sampleDiff} />);
+    });
+    expect(host.querySelector('[data-testid="mock-diff-view"]')?.getAttribute("data-mode")).toBe(
+      "2"
     );
   });
 });

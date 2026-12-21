@@ -211,9 +211,20 @@ export function WorkspaceComposer({
   const slashSuggestions = useMemo(() => {
     if (!slashOpen) return [];
     const query = slashQuery(input, inputRef.current?.selectionStart ?? input.length) ?? "/";
-    return sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands]).filter((item) =>
-      item.name.startsWith(query)
-    );
+    const prefix = query[0] ?? "/";
+    const needle = query.slice(1).toLowerCase();
+    return sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands]).filter((item) => {
+      if (prefix === "$") {
+        if (!item.name.startsWith("$")) return false;
+      } else if (!item.name.startsWith("/")) {
+        return false;
+      }
+      if (!needle) return true;
+      return (
+        item.name.slice(1).toLowerCase().includes(needle) ||
+        item.title.toLowerCase().includes(needle)
+      );
+    });
   }, [extraSlashCommands, input, inputRef, slashOpen]);
 
   const controllableAgents = useMemo(() => {

@@ -79,10 +79,21 @@ function tomlValue(value: unknown): string {
   throw new Error("供应商配置包含不支持的 TOML 值");
 }
 
+function skillConfigOverride(request: BridgeRequest): string | null {
+  const disabledPaths = request.skills?.disabledPaths?.filter((item) => item.trim());
+  if (!disabledPaths?.length) return null;
+  const entries = [...new Set(disabledPaths)].map((skillPath) => ({
+    path: skillPath,
+    enabled: false
+  }));
+  return `skills.config=${tomlValue(entries)}`;
+}
+
 export function codexLaunchOptions(request: BridgeRequest): CodexOptions {
   const env = workerEnvironment(request);
   const nativeConfig = nativeCodexConfig(request.runtimeHome);
   const previousProvider = threadModelProvider(request.runtimeHome, request.threadId, nativeConfig);
+  const skillOverride = skillConfigOverride(request);
   if (request.homeMode === "native") {
     const selected = string(nativeConfig.model_provider) || "openai";
     if (request.threadId && previousProvider && previousProvider !== selected)
@@ -93,10 +104,13 @@ export function codexLaunchOptions(request: BridgeRequest): CodexOptions {
         previousProvider,
         selected
       );
-    const nativeOverrides = request.reasoningEffort
-      ? [`model_reasoning_effort=${tomlValue(request.reasoningEffort)}`]
-      : undefined;
-    return { env, ...(nativeOverrides ? { configOverrides: nativeOverrides } : {}) };
+    const nativeOverrides = [
+      ...(request.reasoningEffort
+        ? [`model_reasoning_effort=${tomlValue(request.reasoningEffort)}`]
+        : []),
+      ...(skillOverride ? [skillOverride] : [])
+    ];
+    return { env, ...(nativeOverrides.length ? { configOverrides: nativeOverrides } : {}) };
   }
   const parsed = parseCodexProviderConfig(request.configToml, request.authJson);
   const config: Record<string, unknown> = Object.fromEntries(
@@ -153,9 +167,10 @@ export function codexLaunchOptions(request: BridgeRequest): CodexOptions {
   protectProviderCredentials(providers, env);
   config.model_provider = channel;
   config.model_providers = providers;
-  const configOverrides = Object.entries(config).map(
-    ([key, value]) => `${key}=${tomlValue(value)}`
-  );
+  const configOverrides = [
+    ...Object.entries(config).map(([key, value]) => `${key}=${tomlValue(value)}`),
+    ...(skillOverride ? [skillOverride] : [])
+  ];
   if (request.threadId && previousProvider && previousProvider !== channel)
     migrateThreadModelProvider(
       request.runtimeHome,

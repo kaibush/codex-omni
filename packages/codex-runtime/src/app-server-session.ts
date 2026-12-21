@@ -126,17 +126,27 @@ function numericUsage(value: unknown): Record<string, number> {
 
 export type AppServerUserInput =
   | { type: "text"; text: string; text_elements: unknown[] }
-  | { type: "localImage"; path: string };
+  | { type: "localImage"; path: string }
+  | { type: "skill"; name: string; path: string };
 
 export function buildAppServerInput(
   message: string,
   attachments: TurnAttachment[] | undefined,
-  cwd: string
+  cwd: string,
+  invokedSkills?: Array<{ name: string; path: string }>
 ): AppServerUserInput[] {
   const images = sanitizeCodexAttachments(cwd, attachments).filter(isCodexImageAttachment);
   const input: AppServerUserInput[] = [{ type: "text", text: message, text_elements: [] }];
   for (const item of images) {
     input.push({ type: "localImage", path: item.path });
+  }
+  const seenSkills = new Set<string>();
+  for (const skill of invokedSkills ?? []) {
+    const name = skill.name.trim();
+    const skillPath = skill.path.trim();
+    if (!name || !skillPath || seenSkills.has(skillPath)) continue;
+    seenSkills.add(skillPath);
+    input.push({ type: "skill", name, path: skillPath });
   }
   return input;
 }
@@ -247,7 +257,12 @@ export async function runCodexAppServerSession(
   let initialInput: AppServerUserInput[];
   try {
     // Validate and resolve attachments before launching the CLI subprocess.
-    initialInput = buildAppServerInput(request.message, request.attachments, request.cwd);
+    initialInput = buildAppServerInput(
+      request.message,
+      request.attachments,
+      request.cwd,
+      request.skills?.invoked
+    );
   } catch (error) {
     emitFailure(error);
     return { failed: true, exitCode: 1 };
@@ -1052,6 +1067,15 @@ export async function runCodexAppServerSession(
       capabilities: { experimentalApi: true }
     });
     writeRpc({ method: "initialized" });
+
+    const extraSkillRoots = request.skills?.extraRoots?.filter((item) => item.trim());
+    if (extraSkillRoots?.length) {
+      try {
+        await callRpc("skills/extraRoots/set", { extraRoots: [...new Set(extraSkillRoots)] });
+      } catch {
+        // Older Codex CLI binaries may not expose skills/extraRoots/set; continue safely.
+      }
+    }
 
     const threadMethod = request.threadId ? "thread/resume" : "thread/start";
     const threadParams: RecordValue = {

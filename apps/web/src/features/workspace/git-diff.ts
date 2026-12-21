@@ -141,7 +141,47 @@ export function commitDiffLabel(file: { status: string; path: string; previousPa
 }
 
 export const GIT_DIFF_MOBILE_BREAKPOINT = 768;
+export type DiffViewPreference = "auto" | "split" | "unified";
+
+export const GIT_DIFF_MODE_STORAGE_KEY = "codex-omni:git-diff-mode:v1";
+export const GIT_DIFF_MODE_EVENT = "codex-omni:git-diff-mode-change";
 
 export function preferredDiffMode(width: number): "split" | "unified" {
   return width < GIT_DIFF_MOBILE_BREAKPOINT ? "unified" : "split";
+}
+
+export function normalizeDiffViewPreference(value: unknown): DiffViewPreference {
+  return value === "split" || value === "unified" || value === "auto" ? value : "auto";
+}
+
+export function readDiffViewPreference(): DiffViewPreference {
+  try {
+    return normalizeDiffViewPreference(globalThis.localStorage?.getItem(GIT_DIFF_MODE_STORAGE_KEY));
+  } catch {
+    return "auto";
+  }
+}
+
+export function writeDiffViewPreference(preference: DiffViewPreference) {
+  const normalized = normalizeDiffViewPreference(preference);
+  try {
+    if (normalized === "auto") {
+      globalThis.localStorage?.removeItem(GIT_DIFF_MODE_STORAGE_KEY);
+    } else {
+      globalThis.localStorage?.setItem(GIT_DIFF_MODE_STORAGE_KEY, normalized);
+    }
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent(GIT_DIFF_MODE_EVENT, { detail: normalized }));
+  }
+}
+
+export function resolveDiffMode(
+  preference: DiffViewPreference,
+  width: number
+): "split" | "unified" {
+  if (preference === "split" || preference === "unified") return preference;
+  return preferredDiffMode(width);
 }

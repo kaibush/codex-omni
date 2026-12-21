@@ -252,6 +252,31 @@ export function ProviderDialog({
     );
     return result;
   };
+  const clearModels = async () => {
+    const count = (editing.models ?? []).length;
+    if (!count) return;
+    setEditing((value) => ({
+      ...value,
+      models: [],
+      model: null,
+      configToml:
+        !isClaude && value.homeMode === "managed"
+          ? setProviderConfigValue(value.configToml ?? "", "model", "")
+          : value.configToml
+    }));
+    setModelQuery("");
+    if (editing.id) {
+      try {
+        await api(`/api/providers/${editing.id}/models`, { method: "DELETE" });
+        await onRefresh?.();
+        toast.success(`已清空 ${count} 个模型`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "清空模型失败");
+      }
+    } else {
+      toast.success(`已清空 ${count} 个模型`);
+    }
+  };
   const submit = async (fetchAfterSave = false) => {
     const name = editing.name?.trim();
     if (!name) return setError("供应商名称为必填项");
@@ -845,7 +870,21 @@ export function ProviderDialog({
               ) : null}
             </div>
             <div className="field-label sm:col-span-2">
-              模型目录（可手动添加）
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  模型目录（可手动添加，共 {(editing.models ?? []).length} 个）
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
+                  disabled={busy || !(editing.models ?? []).length}
+                  onClick={() => void clearModels()}
+                >
+                  <Trash2 className="size-3.5" /> 一键清空
+                </Button>
+              </div>
               <div className="flex gap-2">
                 <input
                   className="field mt-0"

@@ -193,6 +193,11 @@ import {
 import { ProjectKnowledgeDialog } from "@/features/workspace/ProjectKnowledgeDialog";
 import { ScheduleDialog } from "@/features/workspace/ScheduleDialog";
 import { SkillsMcpDialog } from "@/features/workspace/SkillsMcpDialog";
+import {
+  GIT_DIFF_MODE_STORAGE_KEY,
+  writeDiffViewPreference
+} from "@/features/workspace/git-diff";
+import type { SkillsCatalogResponse } from "@/types";
 import { TaskBoardDialog } from "@/features/workspace/TaskBoardDialog";
 import {
   defaultWorkspaceSettings,
@@ -569,6 +574,17 @@ export function Workspace() {
     refetchInterval: 4000
   });
   const workspaceSettings = { ...defaultWorkspaceSettings, ...(settings.data ?? {}) };
+  useEffect(() => {
+    const serverPref = settings.data?.diffViewMode;
+    if (!serverPref || serverPref === "auto") return;
+    try {
+      if (!localStorage.getItem(GIT_DIFF_MODE_STORAGE_KEY)) {
+        writeDiffViewPreference(serverPref);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [settings.data?.diffViewMode]);
   useEffect(() => {
     const onVisibilityChange = () => setPageVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -1977,11 +1993,49 @@ export function Workspace() {
       ),
     enabled: Boolean(projectId && providerId && composerClient === "claude-code")
   });
+  const activeSkills = useQuery({
+    queryKey: ["active-skills", projectId, composerClient, providerId],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (projectId) params.set("projectId", projectId);
+      params.set("clientType", composerClient);
+      if (providerId) params.set("providerId", providerId);
+      return api<SkillsCatalogResponse>(`/api/skills?${params.toString()}`);
+    },
+    enabled: Boolean(projectId),
+    staleTime: 30_000
+  });
   const extraSlashCommands = useMemo<SlashCommand[]>(() => {
     const templatesList = (templates.data ?? [])
       .filter((item) => item.command)
       .map((item) => ({ name: item.command as string, title: item.name, prompt: item.content }));
-    if (composerClient !== "claude-code") return templatesList;
+    const enabledSkills = (activeSkills.data?.skills ?? []).filter(
+      (item) => item.effectiveEnabled
+    );
+    const skillCommands: SlashCommand[] = enabledSkills.flatMap((skill) => {
+      const tag =
+        skill.source === "project"
+          ? "项目 Skill"
+          : skill.source === "managed"
+            ? "全局 Skill"
+            : "宿主机 Skill";
+      const label = skill.description ? `${tag} · ${skill.description.slice(0, 64)}` : tag;
+      return [
+        {
+          name: `/${skill.slug}`,
+          title: label,
+          prompt: `/${skill.slug}`,
+          native: true
+        },
+        {
+          name: `$${skill.slug}`,
+          title: label,
+          prompt: `$${skill.slug}`,
+          native: true
+        }
+      ];
+    });
+    if (composerClient !== "claude-code") return [...skillCommands, ...templatesList];
     const capabilities = [...events]
       .reverse()
       .find(
@@ -2000,6 +2054,7 @@ export function Workspace() {
       ])
     ].filter((name): name is string => typeof name === "string" && !unavailable.has(name));
     return [
+      ...skillCommands,
       ...commands.map((name) => ({
         name: `/${name.replace(/^\//, "")}`,
         title: `Claude · ${name}`,
@@ -2008,7 +2063,7 @@ export function Workspace() {
       })),
       ...templatesList
     ];
-  }, [templates.data, composerClient, events, providerId, clientResources.data]);
+  }, [templates.data, composerClient, events, providerId, clientResources.data, activeSkills.data]);
   const lastAssistantText =
     [...events].reverse().find((item) => item.kind === "assistant")?.text ?? "";
   const availableModels = useMemo(

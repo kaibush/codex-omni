@@ -55,7 +55,18 @@ export type FileSearchResult = {
 
 export type EditorMode = "edit" | "preview" | "diff";
 export type FileSort = "name" | "type" | "mtime";
-export type PreviewKind = "text" | "markdown" | "image" | "pdf" | "audio" | "video" | "binary";
+export type PreviewKind =
+  | "text"
+  | "markdown"
+  | "html"
+  | "svg"
+  | "csv"
+  | "json"
+  | "image"
+  | "pdf"
+  | "audio"
+  | "video"
+  | "binary";
 
 export type LanguageSymbol = {
   name: string;
@@ -711,17 +722,25 @@ export function unifiedDiff(before: string, after: string, filePath: string) {
 
 export function previewKindFor(path: string, text = false): PreviewKind {
   const extension = path.split(".").pop()?.toLowerCase() ?? "";
-  if (
-    ["png", "apng", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico"].includes(extension)
-  ) {
+  if (extension === "svg") return text ? "svg" : "image";
+  if (["png", "apng", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "ico"].includes(extension)) {
     return "image";
   }
   if (extension === "pdf") return "pdf";
   if (["mp3", "wav", "ogg", "m4a", "flac", "aac"].includes(extension)) return "audio";
   if (["mp4", "webm", "mov", "mkv"].includes(extension)) return "video";
+  if (text && ["html", "htm"].includes(extension)) return "html";
   if (text && ["md", "mdx", "markdown"].includes(extension)) return "markdown";
+  if (text && ["csv", "tsv"].includes(extension)) return "csv";
+  if (text && ["json", "jsonl", "ndjson"].includes(extension)) return "json";
   if (text) return "text";
   return "binary";
+}
+
+export function isRichTextPreview(kind: PreviewKind) {
+  return (
+    kind === "markdown" || kind === "html" || kind === "svg" || kind === "csv" || kind === "json"
+  );
 }
 
 export function isMediaPreview(kind: PreviewKind) {
@@ -732,6 +751,12 @@ export function isMediaPreview(kind: PreviewKind) {
 
 export function tabFromPreview(preview: FilePreview, line: number | null = null): EditorTab {
   const previewKind = previewKindFor(preview.path, true);
+  const autoPreview =
+    line == null &&
+    (previewKind === "markdown" ||
+      previewKind === "html" ||
+      previewKind === "svg" ||
+      previewKind === "csv");
   return {
     path: preview.path,
     content: preview.content,
@@ -739,7 +764,7 @@ export function tabFromPreview(preview: FilePreview, line: number | null = null)
     revision: preview.revision,
     writable: preview.writable,
     size: preview.size,
-    mode: previewKind === "markdown" ? "preview" : "edit",
+    mode: autoPreview ? "preview" : "edit",
     split: false,
     line,
     conflict: null,

@@ -5,9 +5,11 @@ import {
   clientTypeSchema,
   codexReasoningEffortSchema
 } from "./clients.js";
+import { runtimeSkillsConfigSchema } from "./skills.js";
 export * from "./clients.js";
 export * from "./codex-config.js";
 export * from "./failure-retry.js";
+export * from "./skills.js";
 
 export type SubagentDeltaPayload = {
   agentThreadId: string;
@@ -301,7 +303,8 @@ export const turnOptionsSchema = z.object({
   networkAccessEnabled: z.boolean().optional(),
   mode: z.enum(["plan", "execute"]).optional(),
   claude: claudeOptionsSchema.optional(),
-  attachments: z.array(turnAttachmentSchema).max(8).optional()
+  attachments: z.array(turnAttachmentSchema).max(8).optional(),
+  invokedSkills: z.array(z.string().trim().min(1).max(120)).max(16).optional()
 });
 
 export const runCommandSchema = z.discriminatedUnion("type", [
@@ -464,6 +467,7 @@ export const bridgeRequestSchema = z
     authJson: z.string().optional(),
     messageEnvVars: z.record(z.string(), z.string()).optional(),
     attachments: turnOptionsSchema.shape.attachments,
+    skills: runtimeSkillsConfigSchema.optional(),
     sandbox: sandboxSchema,
     approvalPolicy: approvalPolicySchema,
     networkAccessEnabled: z.boolean()

@@ -66,6 +66,7 @@ import {
   threadGoalNotice,
   type ThreadGoal
 } from "./thread-goal.js";
+import type { SkillsService } from "./skills-service.js";
 
 type WebSocket = {
   readyState: number;
@@ -256,7 +257,8 @@ export class RunManager {
       60_000,
       Number(process.env.CODEX_OMNI_TURN_TIMEOUT_MS ?? 2 * 60 * 60 * 1000)
     ),
-    private getDesktopDisplay?: () => string | null
+    private getDesktopDisplay?: () => string | null,
+    private skillsService?: SkillsService
   ) {
     this.runtimeMonitor = setInterval(() => this.refreshRuntimeRecords(), 3000);
     this.runtimeMonitor.unref();
@@ -1921,6 +1923,18 @@ export class RunManager {
         });
       } else {
         const runtimeHome = await ensureClientHome(session.clientType, this.runtimeRoot);
+        const resolvedSkills = this.skillsService
+          ? await this.skillsService
+              .resolveRuntimeSkills({
+                projectId: project.id,
+                projectRoot: project.realPath,
+                clientType: session.clientType,
+                providerId: provider.id,
+                message: command.message,
+                ...(command.invokedSkills?.length ? { invokedSkills: command.invokedSkills } : {})
+              })
+              .catch(() => undefined)
+          : undefined;
         if (this.store.getRun(requestId)?.status !== "running") return;
         await this.worker.run(
           {
@@ -1972,6 +1986,7 @@ export class RunManager {
               return envVars ? { messageEnvVars: envVars } : {};
             })(),
             ...(attachments.length ? { attachments } : {}),
+            ...(resolvedSkills ? { skills: resolvedSkills } : {}),
             sandbox: turnOptions.sandbox,
             approvalPolicy: turnOptions.approvalPolicy,
             networkAccessEnabled: turnOptions.networkAccessEnabled

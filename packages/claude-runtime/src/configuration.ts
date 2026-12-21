@@ -146,6 +146,12 @@ export function claudeQueryOptions(request: BridgeRequest): Options {
       ([name]) => !disabled.includes(name)
     )
   );
+  const pluginDirs = [...new Set((request.skills?.pluginDirs ?? []).filter((item) => item.trim()))];
+  const skillsOption = request.skills
+    ? request.skills.mode === "filtered"
+      ? [...new Set((request.skills.enabledNames ?? []).filter((item) => item.trim()))]
+      : ("all" as const)
+    : undefined;
   return {
     cwd: request.cwd,
     env: claudeEnvironment(request),
@@ -160,6 +166,10 @@ export function claudeQueryOptions(request: BridgeRequest): Options {
       ...(claude.systemPrompt ? { append: claude.systemPrompt } : {})
     },
     settingSources: ["user", "project", "local"],
+    ...(pluginDirs.length
+      ? { plugins: pluginDirs.map((pluginPath) => ({ type: "local" as const, path: pluginPath })) }
+      : {}),
+    ...(skillsOption !== undefined ? { skills: skillsOption } : {}),
     settings: {
       ...(settings as object),
       ...(request.homeMode !== "native"

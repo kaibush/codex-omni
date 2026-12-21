@@ -143,4 +143,25 @@ describe("Claude SDK configuration", () => {
       parseClaudeMcpServers('{"bad":{"url":"file:///etc/passwd","type":"http"}}')
     ).toThrow();
   });
+
+  it("passes runtime skills filter and local project skill plugins to Claude SDK options", () => {
+    const filtered = claudeQueryOptions({
+      ...request,
+      skills: {
+        mode: "filtered",
+        enabledNames: ["code-review", "omni-project:deploy"],
+        pluginDirs: ["/tmp/runtime/cache/project-skill-plugins/abc"]
+      }
+    });
+    expect(filtered.skills).toEqual(["code-review", "omni-project:deploy"]);
+    expect(filtered.plugins).toEqual([
+      { type: "local", path: "/tmp/runtime/cache/project-skill-plugins/abc" }
+    ]);
+
+    const allMode = claudeQueryOptions({
+      ...request,
+      skills: { mode: "all" }
+    });
+    expect(allMode.skills).toBe("all");
+  });
 });

@@ -113,7 +113,8 @@ export function mentionQuery(input: string, caret: number) {
 
 export function slashQuery(input: string, caret: number) {
   const before = input.slice(0, caret);
-  if (!before.startsWith("/") || before.includes("\n") || before.includes(" ")) return null;
+  if ((!before.startsWith("/") && !before.startsWith("$")) || before.includes("\n") || before.includes(" "))
+    return null;
   return before;
 }
 

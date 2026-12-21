@@ -143,13 +143,18 @@ describe("file workspace helpers", () => {
     expect(fileEntryTooltip(folder)).not.toContain("双击打开");
   });
 
-  it("classifies media and markdown preview kinds", () => {
+  it("classifies media, rich document and markdown preview kinds", () => {
     expect(previewKindFor("shot.png")).toBe("image");
     expect(previewKindFor(".codex-uploads/foo.png")).toBe("image");
     expect(previewKindFor("/tmp/gamepad.png")).toBe("image");
     expect(previewKindFor("spec.pdf")).toBe("pdf");
     expect(previewKindFor("note.md", true)).toBe("markdown");
     expect(previewKindFor("note.md", false)).toBe("binary");
+    expect(previewKindFor("index.html", true)).toBe("html");
+    expect(previewKindFor("logo.svg", true)).toBe("svg");
+    expect(previewKindFor("logo.svg", false)).toBe("image");
+    expect(previewKindFor("data.csv", true)).toBe("csv");
+    expect(previewKindFor("config.json", true)).toBe("json");
     expect(previewKindFor("app.ts", true)).toBe("text");
     expect(previewKindFor("blob.bin")).toBe("binary");
   });

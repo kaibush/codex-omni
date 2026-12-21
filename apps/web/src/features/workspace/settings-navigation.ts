@@ -1,7 +1,14 @@
 import { KeyRound, LayoutDashboard, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 
 export type SettingsSectionId =
-  "system-info" | "runtime" | "appearance" | "updates" | "providers" | "templates" | "account";
+  | "system-info"
+  | "runtime"
+  | "appearance"
+  | "updates"
+  | "providers"
+  | "skills"
+  | "templates"
+  | "account";
 
 export type SettingsLeaf = {
   id: SettingsSectionId;
@@ -75,6 +82,12 @@ export const settingsNavGroups: readonly SettingsNavGroup[] = [
         title: "内容",
         icon: Sparkles,
         items: [
+          {
+            id: "skills",
+            href: "/settings/skills",
+            title: "Skills 技能中心",
+            description: "统一管理跨客户端、宿主机与项目级 Skills"
+          },
           {
             id: "templates",
             href: "/settings/templates",

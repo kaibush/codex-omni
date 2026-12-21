@@ -81,7 +81,9 @@ import {
   SettingsUsageBar
 } from "./settings/settings-ui";
 import { SkillsMcpDialog } from "./SkillsMcpDialog";
+import { SkillsManagerPanel } from "./SkillsManagerPanel";
 import { TaskBoardDialog } from "./TaskBoardDialog";
+import { writeDiffViewPreference } from "./git-diff";
 
 const sandboxLabel: Record<WorkspaceSettings["sandbox"], string> = {
   "read-only": "只读",
@@ -187,6 +189,7 @@ export function SystemSettingsPage() {
     mutationFn: () => api("/api/settings", { method: "PUT", body: JSON.stringify(draft) }),
     onSuccess: () => {
       queryClient.setQueryData(["settings"], draft);
+      if (draft.diffViewMode) writeDiffViewPreference(draft.diffViewMode);
       toast.success("设置已保存");
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "保存失败")
@@ -682,6 +685,20 @@ export function SystemSettingsPage() {
                         { value: "expanded", label: "展开 · 列出并打开全部原始事件" }
                       ]}
                     />
+                    <SettingsSelect
+                      label="Git Diff 默认视角"
+                      hint="可在 Diff 工具栏随时点击「左右 / 统一」实时切换并自动记住，也可在此设为自动。"
+                      value={draft.diffViewMode ?? "auto"}
+                      onValueChange={(value) => {
+                        setDraft({ ...draft, diffViewMode: value });
+                        writeDiffViewPreference(value);
+                      }}
+                      options={[
+                        { value: "auto", label: "自动 · 宽屏左右对比，窄屏统一视图" },
+                        { value: "split", label: "始终左右对比（Split）" },
+                        { value: "unified", label: "始终统一视图（Unified）" }
+                      ]}
+                    />
                     <SettingsSwitchField
                       label="显示模型思考过程"
                       description="流式实时显示模型思考（若模型未输出思考则自动隐藏）。"
@@ -820,6 +837,14 @@ export function SystemSettingsPage() {
                     </div>
                   </SettingsCard>
                 </>
+              ) : null}
+
+              {active.id === "skills" ? (
+                <SkillsManagerPanel
+                  projects={projects}
+                  providers={providers}
+                  initialProjectId={settingsProjectId}
+                />
               ) : null}
 
               {active.id === "templates" ? (
