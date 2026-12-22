@@ -1,15 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
+  BookOpen,
+  Bot,
   Briefcase,
   Check,
+  Cloud,
+  Code2,
+  Compass,
+  Cpu,
+  Database,
+  Flame,
   FlaskConical,
+  GitBranch,
   Globe,
   Layers,
+  Package,
+  Palette,
   Rocket,
   Search,
+  Server,
+  Shield,
+  Smartphone,
   Sparkles,
-  Wrench
+  Terminal,
+  Wrench,
+  Zap
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +39,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Project, ProjectGroup } from "@/types";
-import { PROJECT_GROUP_COLORS, PROJECT_GROUP_ICONS } from "./project-groups";
+import {
+  PROJECT_GROUP_COLORS,
+  PROJECT_GROUP_ICONS,
+  PROJECT_GROUP_QUICK_EMOJIS,
+  encodeCustomGroupIcon,
+  parseCustomGroupIcon
+} from "./project-groups";
 
 export function ProjectGroupIcon({
   icon,
@@ -34,19 +56,63 @@ export function ProjectGroupIcon({
   className?: string | undefined;
   style?: React.CSSProperties | undefined;
 }) {
+  const customGlyph = parseCustomGroupIcon(icon);
+  if (customGlyph) {
+    return (
+      <span
+        className="inline-flex items-center justify-center text-[11px] font-semibold leading-none select-none"
+        style={style}
+        aria-hidden="true"
+      >
+        {customGlyph}
+      </span>
+    );
+  }
   switch (icon) {
     case "rocket":
       return <Rocket className={className} style={style} />;
+    case "sparkles":
+      return <Sparkles className={className} style={style} />;
+    case "bot":
+      return <Bot className={className} style={style} />;
+    case "cpu":
+      return <Cpu className={className} style={style} />;
+    case "terminal":
+      return <Terminal className={className} style={style} />;
+    case "code":
+      return <Code2 className={className} style={style} />;
+    case "git-branch":
+      return <GitBranch className={className} style={style} />;
+    case "server":
+      return <Server className={className} style={style} />;
+    case "database":
+      return <Database className={className} style={style} />;
+    case "cloud":
+      return <Cloud className={className} style={style} />;
+    case "globe":
+      return <Globe className={className} style={style} />;
+    case "smartphone":
+      return <Smartphone className={className} style={style} />;
+    case "palette":
+      return <Palette className={className} style={style} />;
     case "briefcase":
       return <Briefcase className={className} style={style} />;
     case "wrench":
       return <Wrench className={className} style={style} />;
     case "flask":
       return <FlaskConical className={className} style={style} />;
-    case "sparkles":
-      return <Sparkles className={className} style={style} />;
-    case "globe":
-      return <Globe className={className} style={style} />;
+    case "shield":
+      return <Shield className={className} style={style} />;
+    case "zap":
+      return <Zap className={className} style={style} />;
+    case "flame":
+      return <Flame className={className} style={style} />;
+    case "book":
+      return <BookOpen className={className} style={style} />;
+    case "package":
+      return <Package className={className} style={style} />;
+    case "compass":
+      return <Compass className={className} style={style} />;
     case "archive":
       return <Archive className={className} style={style} />;
     default:
@@ -82,6 +148,7 @@ export function ProjectGroupFormDialog({
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(PROJECT_GROUP_COLORS[0].value);
   const [icon, setIcon] = useState<string>("layers");
+  const [customIconDraft, setCustomIconDraft] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
 
@@ -91,11 +158,13 @@ export function ProjectGroupFormDialog({
       setName(editing.name);
       setColor(editing.color || PROJECT_GROUP_COLORS[0].value);
       setIcon(editing.icon || "layers");
+      setCustomIconDraft(parseCustomGroupIcon(editing.icon) ?? "");
       setSelectedIds(projects.filter((p) => p.groupId === editing.id).map((p) => p.id));
     } else {
       setName("");
       setColor(PROJECT_GROUP_COLORS[groups.length % PROJECT_GROUP_COLORS.length]!.value);
       setIcon("layers");
+      setCustomIconDraft("");
       setSelectedIds(initialProjectId ? [initialProjectId] : []);
     }
     setQuery("");
@@ -192,20 +261,31 @@ export function ProjectGroupFormDialog({
           </div>
 
           <div>
-            <div className="mb-1.5 text-xs font-medium text-muted-foreground">分组图标</div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-muted-foreground">分组图标</span>
+              <span className="text-[11px] text-muted-foreground/75">
+                {PROJECT_GROUP_ICONS.find((item) => item.id === icon)?.label ??
+                  (parseCustomGroupIcon(icon) ? `自定义：${parseCustomGroupIcon(icon)}` : "默认分组")}
+              </span>
+            </div>
+            <div className="grid grid-cols-8 gap-1">
               {PROJECT_GROUP_ICONS.map((item) => {
                 const active = icon === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setIcon(item.id)}
+                    aria-label={item.label}
+                    title={item.label}
+                    onClick={() => {
+                      setIcon(item.id);
+                      setCustomIconDraft("");
+                    }}
                     className={cn(
-                      "flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors",
+                      "grid h-8 place-items-center rounded-lg border transition-colors",
                       active
-                        ? "border-foreground bg-foreground/8 font-medium text-foreground"
-                        : "border-border/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        ? "border-foreground bg-foreground/8 text-foreground shadow-2xs"
+                        : "border-border/65 text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
                     <ProjectGroupIcon
@@ -213,10 +293,48 @@ export function ProjectGroupFormDialog({
                       className="size-3.5 shrink-0"
                       style={active ? { color } : undefined}
                     />
-                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-border/65 bg-muted/25 p-2">
+              <Input
+                value={customIconDraft}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setCustomIconDraft(raw);
+                  const encoded = encodeCustomGroupIcon(raw);
+                  if (encoded) setIcon(encoded);
+                  else if (parseCustomGroupIcon(icon)) setIcon("layers");
+                }}
+                placeholder="自定义 Emoji 或 1~2 字"
+                maxLength={8}
+                className="h-7 w-40 bg-background px-2 text-xs"
+                aria-label="自定义分组图标（Emoji 或字符）"
+              />
+              <div className="flex flex-wrap items-center gap-0.5">
+                {PROJECT_GROUP_QUICK_EMOJIS.map((emoji) => {
+                  const encoded = encodeCustomGroupIcon(emoji);
+                  const active = icon === encoded;
+                  return (
+                    <button
+                      key={emoji}
+                      type="button"
+                      title={`使用 ${emoji}`}
+                      onClick={() => {
+                        setCustomIconDraft(emoji);
+                        if (encoded) setIcon(encoded);
+                      }}
+                      className={cn(
+                        "grid size-6 place-items-center rounded-md text-xs transition-colors",
+                        active ? "bg-foreground/12 ring-1 ring-foreground/40" : "hover:bg-muted"
+                      )}
+                    >
+                      {emoji}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

@@ -74,7 +74,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { copyMenuItemProps } from "@/lib/clipboard";
 import { requestSystemUpdateCheck } from "@/lib/system-update";
 import { sessionListTime, type SessionListSort } from "@/lib/session-title";
-import { formatCompactDateTime, formatDateTime } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import type { HostInfo, Project, ProjectGroup, Session } from "@/types";
 import { SESSION_COLORS, SESSION_ICONS, sessionIcon } from "./session-appearance";
 import { groupProjectSessions, projectSessionsQuery } from "./project-sessions";
@@ -106,6 +106,30 @@ function workspaceMonogram(name: string): string {
     return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
   }
   return clean.slice(0, 2).toUpperCase();
+}
+
+function formatShortSidebarTime(value?: number | null): string {
+  if (!value || !Number.isFinite(value)) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  ) {
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+  if (date.getFullYear() === now.getFullYear()) {
+    return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+  return `${String(date.getFullYear()).slice(-2)}-${pad(date.getMonth() + 1)}`;
+}
+
+function compactProviderLabel(name?: string): string {
+  if (!name) return "";
+  return name.replace(/^https?:\/\//i, "").replace(/\/+$/, "");
 }
 
 function SettingsToolsMenu({
@@ -938,7 +962,7 @@ export function WorkspaceSidebar({
                     onClick={() => setPaletteOpen(true)}
                   >
                     <Search className="size-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">搜索所有…</span>
+                    <span className="min-w-0 flex-1 truncate">搜索</span>
                     <kbd className="command-kbd font-mono">
                       {typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
                         ? "⌘K"
@@ -1086,7 +1110,7 @@ export function WorkspaceSidebar({
                 </div>
 
                 {(() => {
-                  const renderProjectBlock = (project: Project) => {
+                  const renderProjectBlock = (project: Project, showFlatGroupDot = false) => {
                   const query = projectQueries.get(project.id);
                   const projectSessionsList = query?.data ?? [];
                   const sessionGroups = groupProjectSessions(
@@ -1104,11 +1128,15 @@ export function WorkspaceSidebar({
                     isCurrentProject &&
                     isExpanded &&
                     projectSessionsList.some((item) => item.id === sessionId);
+                  const projectTimestamp =
+                    projectSort === "updated" ? project.updatedAt : project.createdAt;
+                  const projectGroup =
+                    showFlatGroupDot && project.groupId ? groupById.get(project.groupId) : undefined;
 
                   return (
                     <div
                       key={project.id}
-                      className={`mb-1 last:mb-0 ${draggingProjectId === project.id ? "opacity-50" : ""}`}
+                      className={`mb-0.5 last:mb-0 ${draggingProjectId === project.id ? "opacity-50" : ""}`}
                       data-project-id={project.id}
                     >
                       <div
@@ -1126,12 +1154,12 @@ export function WorkspaceSidebar({
                           setDraggingProjectId(null);
                           setDropTargetSectionId(null);
                         }}
-                        className={`project-row group flex w-full items-center gap-1 rounded-[10px] px-1.5 py-1.5 text-sm transition-colors ${
+                        className={`project-row group flex h-[34px] w-full items-center gap-1 rounded-[8px] px-1 text-sm transition-colors ${
                           isCurrentProject
                             ? hasActiveSession
-                              ? "is-current-project bg-foreground/[0.06] font-medium text-foreground"
-                              : "is-current-project bg-background/95 font-medium text-foreground shadow-2xs ring-1 ring-border/70"
-                            : "text-foreground/85 hover:bg-muted/75"
+                              ? "is-current-project text-foreground hover:bg-muted/55"
+                              : "is-current-project bg-muted/75 text-foreground"
+                            : "text-foreground/80 hover:bg-muted/55 hover:text-foreground"
                         }`}
                       >
                         {renamingProjectId === project.id ? (
@@ -1157,64 +1185,72 @@ export function WorkspaceSidebar({
                               aria-label={isExpanded ? `折叠 ${project.name}` : `展开 ${project.name}`}
                               aria-expanded={isExpanded}
                               aria-controls={`project-sessions-${project.id}`}
-                              className="grid size-6 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                              className="grid size-5 shrink-0 place-items-center rounded-md text-muted-foreground/65 transition-colors hover:bg-muted hover:text-foreground"
                               onClick={(event) => {
                                 event.stopPropagation();
                                 toggleProjectExpanded(project.id);
                               }}
                             >
                               {isExpanded ? (
-                                <ChevronDown className="size-3.5" />
+                                <ChevronDown className="size-3" />
                               ) : (
-                                <ChevronRight className="size-3.5" />
+                                <ChevronRight className="size-3" />
                               )}
                             </button>
                             <button
                               type="button"
                               aria-label={project.name}
-                              title={`${project.name}\n${project.displayPath}`}
+                              title={`${project.name}\n${project.displayPath}\n${projectSort === "updated" ? "更新于" : "创建于"} ${formatDateTime(projectTimestamp)}`}
                               onClick={() => openProject(project.id)}
                               onDoubleClick={(event) => {
                                 event.preventDefault();
                                 beginRenameProject(project);
                               }}
-                              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-0.5 text-left"
+                              className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left"
                             >
                               <span
-                                className={`relative grid size-7 shrink-0 place-items-center rounded-lg font-mono text-[10.5px] font-bold tracking-tight transition-colors ${
+                                className={`relative grid size-[22px] shrink-0 place-items-center rounded-[6px] font-mono text-[9.5px] font-bold tracking-tight transition-colors ${
                                   isCurrentProject
-                                    ? "bg-foreground text-background"
-                                    : "bg-muted text-foreground/75 group-hover:bg-foreground/10"
+                                    ? "bg-foreground text-background shadow-2xs"
+                                    : "bg-muted/90 text-foreground/70 group-hover:bg-foreground/12 group-hover:text-foreground"
                                 }`}
                               >
                                 {workspaceMonogram(project.name)}
                                 {project.pinnedAt ? (
                                   <span
                                     aria-hidden="true"
-                                    className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-amber-400 ring-2 ring-sidebar"
+                                    className="absolute -right-0.5 -top-0.5 size-[7px] rounded-full bg-amber-400 ring-[1.5px] ring-sidebar"
                                   />
                                 ) : null}
                               </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[13px] font-medium leading-tight">
-                                  {project.name}
-                                </span>
-                                <span className="mt-0.5 block truncate font-mono text-[10px] font-normal text-muted-foreground/80">
-                                  {formatCompactDateTime(
-                                    projectSort === "updated"
-                                      ? project.updatedAt
-                                      : project.createdAt
-                                  )}
+                              <span
+                                className={`min-w-0 flex-1 truncate text-[13px] leading-none ${
+                                  isCurrentProject ? "font-semibold" : "font-medium"
+                                }`}
+                              >
+                                {project.name}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1.5 pr-0.5 transition-opacity md:group-hover:opacity-0 md:group-focus-within:opacity-0">
+                                {projectGroup ? (
+                                  <span
+                                    aria-hidden="true"
+                                    title={`分组：${projectGroup.name}`}
+                                    className="size-1.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: projectGroup.color }}
+                                  />
+                                ) : null}
+                                <span className="font-mono text-[10px] tabular-nums text-muted-foreground/60">
+                                  {formatShortSidebarTime(projectTimestamp)}
                                 </span>
                               </span>
                             </button>
                           </>
                         )}
                         <div
-                          className={`flex shrink-0 items-center gap-0.5 md:absolute md:right-1 md:top-1/2 md:-translate-y-1/2 md:rounded-lg md:pl-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100 ${
+                          className={`flex shrink-0 items-center gap-0.5 md:absolute md:right-1 md:top-1/2 md:-translate-y-1/2 md:rounded-md md:pl-3 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100 ${
                             isCurrentProject && !hasActiveSession
-                              ? "md:bg-gradient-to-l md:from-background md:via-background/95 md:to-transparent"
-                              : "md:bg-gradient-to-l md:from-muted md:via-muted/95 md:to-transparent"
+                              ? "md:bg-gradient-to-l md:from-muted md:via-muted/95 md:to-transparent"
+                              : "md:bg-gradient-to-l md:from-sidebar md:via-sidebar/95 md:to-transparent"
                           }`}
                         >
                           <button
@@ -1332,63 +1368,68 @@ export function WorkspaceSidebar({
                         <div
                           id={`project-sessions-${project.id}`}
                           role="group"
-                          className="ml-2.5 mt-1 border-l border-border/45 pl-2"
+                          className="mb-2 ml-[25px] mt-0.5 border-l border-border/50 pl-2.5"
                           aria-label={`${project.name} 的会话`}
                         >
-                          <div className="mb-1 flex items-center justify-between gap-1 px-1">
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button
-                                  type="button"
-                                  className="flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 font-mono text-[10.5px] text-muted-foreground hover:bg-muted hover:text-foreground"
-                                  aria-label="对话排序规则"
-                                  title={sessionSort === "updated" ? "更新时间" : "创建时间"}
-                                >
-                                  <ArrowUpDown className="size-3 shrink-0" />
-                                  <span className="truncate">
-                                    {sessionSort === "updated" ? "更新时间" : "创建时间"}
-                                  </span>
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="start" className="min-w-36 rounded-xl">
-                                <DropdownMenuItem onSelect={() => setSessionSort("created")}>
-                                  创建时间
-                                  {sessionSort === "created" ? (
-                                    <Check className="ms-auto size-3.5" />
-                                  ) : null}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onSelect={() => setSessionSort("updated")}>
-                                  更新时间
-                                  {sessionSort === "updated" ? (
-                                    <Check className="ms-auto size-3.5" />
-                                  ) : null}
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                            <button
-                              type="button"
-                              className={`h-6 rounded-md px-2 text-[11px] transition-colors ${
-                                selectingSessions
-                                  ? "bg-foreground font-medium text-background"
-                                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                              }`}
-                              aria-pressed={selectingSessions}
-                              onClick={() => {
-                                if (selectingSessions) stopSelectingSessions();
-                                else {
-                                  setSelectingProjectId(project.id);
-                                  setSelectedSessionIds([]);
-                                }
-                              }}
-                            >
-                              {selectingSessions ? "完成" : "多选"}
-                            </button>
+                          <div className="mb-1 flex h-6 items-center justify-between gap-1 px-1">
+                            <span className="truncate font-mono text-[10px] font-medium tracking-[0.06em] text-muted-foreground/65">
+                              {sessionGroups[0]
+                                ? `${sessionGroups[0].label} · ${sessionGroups[0].items.length}`
+                                : "会话"}
+                            </span>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <button
+                                    type="button"
+                                    className="flex h-5 items-center gap-0.5 rounded px-1 font-mono text-[10px] text-muted-foreground/75 transition-colors hover:bg-muted hover:text-foreground"
+                                    aria-label="对话排序规则"
+                                    title={sessionSort === "updated" ? "按更新时间排序" : "按创建时间排序"}
+                                  >
+                                    <ArrowUpDown className="size-2.5 shrink-0" />
+                                    <span>{sessionSort === "updated" ? "更新" : "创建"}</span>
+                                  </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="min-w-36 rounded-xl">
+                                  <DropdownMenuItem onSelect={() => setSessionSort("created")}>
+                                    创建时间
+                                    {sessionSort === "created" ? (
+                                      <Check className="ms-auto size-3.5" />
+                                    ) : null}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => setSessionSort("updated")}>
+                                    更新时间
+                                    {sessionSort === "updated" ? (
+                                      <Check className="ms-auto size-3.5" />
+                                    ) : null}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                              <button
+                                type="button"
+                                className={`h-5 rounded px-1.5 text-[10.5px] transition-colors ${
+                                  selectingSessions
+                                    ? "bg-foreground font-medium text-background"
+                                    : "text-muted-foreground/75 hover:bg-muted hover:text-foreground"
+                                }`}
+                                aria-pressed={selectingSessions}
+                                onClick={() => {
+                                  if (selectingSessions) stopSelectingSessions();
+                                  else {
+                                    setSelectingProjectId(project.id);
+                                    setSelectedSessionIds([]);
+                                  }
+                                }}
+                              >
+                                {selectingSessions ? "完成" : "多选"}
+                              </button>
+                            </div>
                           </div>
 
                           {query?.isPending ? (
                             <p
                               role="status"
-                              className="flex items-center gap-2 px-2 py-3.5 text-xs text-muted-foreground"
+                              className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
                             >
                               <LoaderCircle className="size-3.5 animate-spin" /> 正在加载会话…
                             </p>
@@ -1404,72 +1445,52 @@ export function WorkspaceSidebar({
                             </Alert>
                           ) : null}
 
-                          {sessionGroups.map((group) => (
-                            <section key={group.key} className="mb-1.5">
-                              <div className="flex h-5 items-center px-1.5 font-mono text-[9.5px] font-semibold tracking-[0.12em] text-muted-foreground/70 uppercase">
-                                {group.label} · {group.items.length}
-                              </div>
+                          {sessionGroups.map((group, groupIndex) => (
+                            <section key={group.key} className={groupIndex > 0 ? "mt-2" : ""}>
+                              {groupIndex > 0 ? (
+                                <div className="mb-0.5 flex h-5 items-center px-1.5 font-mono text-[10px] font-medium tracking-[0.06em] text-muted-foreground/65">
+                                  {group.label} · {group.items.length}
+                                </div>
+                              ) : null}
                               {group.items.map((s) => {
                                 const displayTitle = sessionDisplayTitles?.get(s.id) ?? s.title;
                                 const isActiveSession = s.id === sessionId;
+                                const customSwatch = s.color
+                                  ? SESSION_COLORS.find((item) => item.id === s.color)?.swatch
+                                  : undefined;
+                                const statusTitle =
+                                  s.status === "running"
+                                    ? "任务进行中"
+                                    : s.status === "failed"
+                                      ? "任务异常中断"
+                                      : s.status === "cancelled"
+                                        ? "已手动终止"
+                                        : s.status === "interrupted"
+                                          ? "任务未完成（已中断）"
+                                          : "空闲";
+                                const providerHost = s.providerId
+                                  ? compactProviderLabel(providerNames.get(s.providerId))
+                                  : "";
                                 return (
                                   <div
                                     key={s.id}
                                     ref={isActiveSession ? currentSessionRef : undefined}
-                                    className={`session-row group my-0.5 flex min-h-9 w-full items-center gap-1 rounded-[9px] px-1.5 py-1 text-xs transition-all ${
+                                    className={`session-row group relative my-0.5 flex min-h-[38px] w-full items-center gap-1 rounded-[8px] px-2 py-1 text-xs transition-all ${
                                       isActiveSession
-                                        ? "is-active-session bg-background font-medium text-foreground shadow-2xs ring-1 ring-border/75"
-                                        : "text-muted-foreground hover:bg-background/65 hover:text-foreground"
+                                        ? "is-active-session text-foreground"
+                                        : "text-foreground/65 hover:bg-muted/55 hover:text-foreground"
                                     } ${s.archivedAt ? "opacity-70" : ""}`}
-                                    style={
-                                      s.color
-                                        ? {
-                                            boxShadow: `inset 3px 0 0 ${SESSION_COLORS.find((item) => item.id === s.color)?.swatch ?? "transparent"}`
-                                          }
-                                        : undefined
-                                    }
                                   >
                                     {selectingSessions ? (
                                       <input
                                         type="checkbox"
-                                        className="ml-1 size-4 shrink-0 accent-primary"
+                                        className="ml-0.5 size-4 shrink-0 accent-primary"
                                         checked={selectedSessionIds.includes(s.id)}
                                         aria-label={`选择 ${displayTitle}`}
                                         onChange={() => toggleSessionSelected(s.id)}
                                         onClick={(event) => event.stopPropagation()}
                                       />
                                     ) : null}
-                                    {(() => {
-                                      const Icon = sessionIcon(s.icon);
-                                      return Icon ? (
-                                        <Icon className="ml-0.5 size-3.5 shrink-0" />
-                                      ) : (
-                                        <span
-                                          title={
-                                            s.status === "running"
-                                              ? "任务进行中"
-                                              : s.status === "failed"
-                                                ? "任务异常中断"
-                                                : s.status === "cancelled"
-                                                  ? "已手动终止"
-                                                  : s.status === "interrupted"
-                                                    ? "任务未完成（已中断）"
-                                                    : "空闲"
-                                          }
-                                          className={`ml-0.5 size-1.5 shrink-0 rounded-full ${
-                                            s.status === "running"
-                                              ? "omni-pulse-dot bg-emerald-500 text-emerald-500"
-                                              : s.status === "failed"
-                                                ? "bg-red-500"
-                                                : s.status === "cancelled"
-                                                  ? "bg-muted-foreground/50"
-                                                  : s.status === "interrupted"
-                                                    ? "bg-amber-500"
-                                                    : "bg-foreground/20"
-                                          }`}
-                                        />
-                                      );
-                                    })()}
                                     {renamingSessionId === s.id ? (
                                       <Input
                                         ref={sessionTitleInputRef}
@@ -1517,34 +1538,73 @@ export function WorkspaceSidebar({
                                         onTouchEnd={cancelSessionLongPress}
                                         onTouchMove={cancelSessionLongPress}
                                         onTouchCancel={cancelSessionLongPress}
-                                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-0.5 py-0.5 text-left"
+                                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left"
                                       >
-                                        <SessionIcon session={s} className="size-3.5" labelled />
+                                        <span
+                                          className={`relative grid size-4 shrink-0 place-items-center transition-opacity ${
+                                            isActiveSession
+                                              ? "opacity-100"
+                                              : "opacity-80 group-hover:opacity-100"
+                                          }`}
+                                          title={statusTitle}
+                                        >
+                                          {(() => {
+                                            const Icon = sessionIcon(s.icon);
+                                            return Icon ? (
+                                              <Icon className="size-3.5" />
+                                            ) : (
+                                              <SessionIcon session={s} className="size-3.5" labelled />
+                                            );
+                                          })()}
+                                          {s.status === "running" ||
+                                          s.status === "failed" ||
+                                          s.status === "interrupted" ? (
+                                            <span
+                                              aria-hidden="true"
+                                              className={`absolute -bottom-0.5 -right-0.5 size-[6px] rounded-full ring-[1.5px] ring-sidebar ${
+                                                s.status === "running"
+                                                  ? "omni-pulse-dot bg-emerald-500 text-emerald-500"
+                                                  : s.status === "failed"
+                                                    ? "bg-red-500"
+                                                    : "bg-amber-500"
+                                              }`}
+                                            />
+                                          ) : null}
+                                        </span>
                                         <span className="min-w-0 flex-1">
                                           <span className="flex items-center gap-1">
                                             {s.pinnedAt ? (
-                                              <Pin className="size-3 shrink-0 text-foreground/70" />
+                                              <Pin className="size-2.5 shrink-0 text-foreground/65" />
                                             ) : null}
-                                            <span className="truncate text-[12.5px] leading-snug">
+                                            <span
+                                              className={`truncate text-[12.5px] leading-snug ${
+                                                isActiveSession ? "font-semibold" : "font-normal"
+                                              }`}
+                                            >
                                               {displayTitle}
                                             </span>
                                             {isActiveSession && sessionLoading && (
                                               <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
                                             )}
                                           </span>
-                                          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground/80">
+                                          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground/70">
+                                            {customSwatch ? (
+                                              <span
+                                                aria-hidden="true"
+                                                className="size-1.5 shrink-0 rounded-full"
+                                                style={{ backgroundColor: customSwatch }}
+                                              />
+                                            ) : null}
                                             <span
-                                              className="shrink-0 font-mono"
+                                              className="shrink-0 font-mono tabular-nums"
                                               title={`${sessionSort === "created" ? "创建于" : "更新于"} ${formatDateTime(sessionListTime(s, sessionSort))}`}
                                             >
-                                              {formatCompactDateTime(
+                                              {formatShortSidebarTime(
                                                 sessionListTime(s, sessionSort)
                                               )}
                                             </span>
-                                            {s.providerId ? (
-                                              <span className="truncate">
-                                                · {providerNames.get(s.providerId)}
-                                              </span>
+                                            {providerHost ? (
+                                              <span className="truncate">· {providerHost}</span>
                                             ) : null}
                                           </span>
                                         </span>
@@ -1728,13 +1788,17 @@ export function WorkspaceSidebar({
                   };
 
                   if (viewMode === "flat") {
-                    return projectList.map(renderProjectBlock);
+                    return (
+                      <div className="space-y-0.5">
+                        {projectList.map((project) => renderProjectBlock(project, true))}
+                      </div>
+                    );
                   }
 
                   return (
-                    <div className="space-y-2">
+                    <div className="space-y-1">
                       {projectGroups.length === 0 && onSaveProjectGroup ? (
-                        <div className="rounded-xl border border-dashed border-border/80 bg-muted/25 px-3 py-2.5 text-center">
+                        <div className="rounded-[12px] border border-dashed border-border/80 bg-muted/25 px-3 py-2.5 text-center">
                           <p className="text-[11px] text-muted-foreground">
                             创建虚拟分组，将不同目录的项目归类整理
                           </p>
@@ -1752,6 +1816,10 @@ export function WorkspaceSidebar({
                       {groupedSections.map((section, sectionIndex) => {
                         const isDropTarget = dropTargetSectionId === section.id;
                         const customGroupCount = projectGroups.length;
+                        const prevExpanded =
+                          sectionIndex > 0 && !groupedSections[sectionIndex - 1]?.collapsed;
+                        const showTopDivider =
+                          sectionIndex > 0 && (!section.collapsed || prevExpanded);
                         return (
                           <section
                             key={section.id}
@@ -1804,11 +1872,13 @@ export function WorkspaceSidebar({
                               setDraggingGroupId(null);
                             }}
                             className={`transition-colors ${
+                              showTopDivider ? "mt-2 border-t border-border/45 pt-2" : ""
+                            } ${
                               isDropTarget
-                                ? "rounded-[14px] bg-primary/8 p-1 ring-1 ring-primary/50"
+                                ? "rounded-[10px] bg-primary/8 p-1 ring-1 ring-primary/50"
                                 : !section.collapsed
-                                  ? "rounded-[14px] bg-muted/35 p-1 ring-1 ring-border/55"
-                                  : "rounded-[10px]"
+                                  ? "pb-1"
+                                  : ""
                             }`}
                           >
                             <div
@@ -1824,55 +1894,78 @@ export function WorkspaceSidebar({
                                 setDraggingGroupId(null);
                                 setDropTargetSectionId(null);
                               }}
-                              className={`group/hdr flex items-center gap-1 rounded-[9px] px-1.5 py-1 text-xs transition-colors hover:bg-muted/65 ${
-                                !section.collapsed ? "mb-1 border-b border-border/35 pb-1.5" : ""
-                              }`}
+                              className="group/hdr relative flex h-8 items-center gap-1.5 rounded-[8px] px-1.5 text-xs transition-colors hover:bg-muted/55"
                             >
                               <button
                                 type="button"
                                 aria-expanded={!section.collapsed}
-                                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
                                 onClick={() =>
                                   toggleSectionCollapsed(section.id, section.collapsed)
                                 }
                               >
-                                {section.collapsed ? (
-                                  <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
-                                ) : (
-                                  <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-                                )}
-                                {section.isUngrouped ? (
-                                  <span className="size-2 shrink-0 rounded-full border border-muted-foreground/60" />
-                                ) : section.icon ? (
-                                  <ProjectGroupIcon
-                                    icon={section.icon}
-                                    className="size-3.5 shrink-0"
-                                    style={{ color: section.color }}
-                                  />
-                                ) : (
-                                  <span
-                                    className="size-2 shrink-0 rounded-full"
-                                    style={{ backgroundColor: section.color }}
-                                  />
-                                )}
                                 <span
-                                  className={`truncate font-medium ${
+                                  className="grid size-5 shrink-0 place-items-center rounded-[6px]"
+                                  style={
                                     section.isUngrouped
-                                      ? "text-muted-foreground"
-                                      : "text-foreground/90"
+                                      ? { backgroundColor: "color-mix(in oklab, var(--muted) 90%, transparent)" }
+                                      : {
+                                          backgroundColor: `color-mix(in oklab, ${section.color} 15%, transparent)`,
+                                          color: section.color
+                                        }
+                                  }
+                                >
+                                  {section.isUngrouped ? (
+                                    <span className="size-1.5 rounded-full border border-muted-foreground/70" />
+                                  ) : section.icon ? (
+                                    <ProjectGroupIcon icon={section.icon} className="size-3" />
+                                  ) : (
+                                    <span
+                                      className="size-2 rounded-full"
+                                      style={{ backgroundColor: section.color }}
+                                    />
+                                  )}
+                                </span>
+                                <span
+                                  className={`min-w-0 flex-1 truncate text-[12px] tracking-[0.01em] ${
+                                    section.isUngrouped
+                                      ? "font-medium text-muted-foreground"
+                                      : !section.collapsed
+                                        ? "font-semibold text-foreground"
+                                        : "font-medium text-foreground/85"
                                   }`}
                                 >
                                   {section.name}
                                 </span>
-                                <span className="rounded-full bg-muted/80 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground tabular-nums">
-                                  {section.projects.length}
+                                <span
+                                  className={`flex shrink-0 items-center gap-1 transition-opacity ${
+                                    !section.isUngrouped && section.group
+                                      ? "md:group-hover/hdr:opacity-0 md:group-focus-within/hdr:opacity-0"
+                                      : ""
+                                  }`}
+                                >
+                                  <span
+                                    className="font-mono text-[10.5px] font-medium tabular-nums"
+                                    style={
+                                      !section.collapsed && !section.isUngrouped
+                                        ? { color: section.color }
+                                        : { color: "var(--muted-foreground)" }
+                                    }
+                                  >
+                                    {section.projects.length}
+                                  </span>
+                                  {section.collapsed ? (
+                                    <ChevronRight className="size-3.5 text-muted-foreground/55" />
+                                  ) : (
+                                    <ChevronDown className="size-3.5 text-muted-foreground/70" />
+                                  )}
                                 </span>
                               </button>
                               {!section.isUngrouped && section.group ? (
-                                <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity md:opacity-0 md:group-hover/hdr:opacity-100">
+                                <div className="flex shrink-0 items-center gap-0.5 md:absolute md:right-1 md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:transition-opacity md:group-hover/hdr:opacity-100 md:focus-within/hdr:opacity-100">
                                   <button
                                     type="button"
-                                    className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground"
                                     aria-label={`管理 ${section.name} 内的工程`}
                                     title="编辑分组 / 批量归类工程"
                                     onClick={() => openEditGroupDialog(section.group!)}
@@ -1883,7 +1976,7 @@ export function WorkspaceSidebar({
                                     <DropdownMenuTrigger asChild>
                                       <button
                                         type="button"
-                                        className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+                                        className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground"
                                         aria-label={`${section.name} 分组菜单`}
                                       >
                                         <MoreHorizontal className="size-3" />
@@ -1931,9 +2024,9 @@ export function WorkspaceSidebar({
                             </div>
 
                             {!section.collapsed ? (
-                              <div className="space-y-0.5">
+                              <div className="mt-1 space-y-0.5">
                                 {section.projects.length > 0 ? (
-                                  section.projects.map(renderProjectBlock)
+                                  section.projects.map((project) => renderProjectBlock(project, false))
                                 ) : (
                                   <p className="px-2 py-2 text-[11px] text-muted-foreground/75">
                                     暂无工程，拖拽工程到此处或点击「+」归入

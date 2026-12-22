@@ -23,13 +23,58 @@ export const PROJECT_GROUP_COLORS = [
 export const PROJECT_GROUP_ICONS = [
   { id: "layers", label: "默认分组" },
   { id: "rocket", label: "核心产品" },
+  { id: "sparkles", label: "AI / 创意" },
+  { id: "bot", label: "Agent / 机器人" },
+  { id: "cpu", label: "模型 / 算力" },
+  { id: "terminal", label: "终端 / CLI" },
+  { id: "code", label: "代码工程" },
+  { id: "git-branch", label: "分支 / 仓库" },
+  { id: "server", label: "后端 / 网关" },
+  { id: "database", label: "数据 / 存储" },
+  { id: "cloud", label: "云端 / 部署" },
+  { id: "globe", label: "Web / 站点" },
+  { id: "smartphone", label: "移动端" },
+  { id: "palette", label: "设计 / 视觉" },
   { id: "briefcase", label: "客户项目" },
   { id: "wrench", label: "工具基建" },
   { id: "flask", label: "实验探索" },
-  { id: "sparkles", label: "AI / 创意" },
-  { id: "globe", label: "Web / 站点" },
+  { id: "shield", label: "安全 / 运维" },
+  { id: "zap", label: "高频常用" },
+  { id: "flame", label: "重点攻坚" },
+  { id: "book", label: "文档 / 知识" },
+  { id: "package", label: "组件 / 发包" },
+  { id: "compass", label: "调研 / 规划" },
   { id: "archive", label: "归档备用" }
 ] as const;
+
+export const PROJECT_GROUP_CUSTOM_ICON_PREFIX = "custom:";
+
+export const PROJECT_GROUP_QUICK_EMOJIS = [
+  "🚀",
+  "⚡",
+  "🧠",
+  "🛠️",
+  "🎯",
+  "🌐",
+  "📦",
+  "🔥",
+  "💎",
+  "🧪",
+  "🐧",
+  "📁"
+] as const;
+
+export function parseCustomGroupIcon(icon?: string | null): string | null {
+  if (!icon || !icon.startsWith(PROJECT_GROUP_CUSTOM_ICON_PREFIX)) return null;
+  const value = icon.slice(PROJECT_GROUP_CUSTOM_ICON_PREFIX.length).trim();
+  return value || null;
+}
+
+export function encodeCustomGroupIcon(value: string): string | null {
+  const chars = [...value.trim()].slice(0, 2).join("");
+  if (!chars) return null;
+  return `${PROJECT_GROUP_CUSTOM_ICON_PREFIX}${chars}`;
+}
 
 export type ProjectGroupIconId = (typeof PROJECT_GROUP_ICONS)[number]["id"];
 

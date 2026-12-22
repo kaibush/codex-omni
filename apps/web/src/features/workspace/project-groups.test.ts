@@ -4,6 +4,8 @@ import type { Project, ProjectGroup } from "@/types";
 import {
   UNGROUPED_SECTION_ID,
   buildGroupedProjectSections,
+  encodeCustomGroupIcon,
+  parseCustomGroupIcon,
   readSidebarProjectViewMode,
   reorderGroupIds,
   writeSidebarProjectViewMode
@@ -43,6 +45,14 @@ describe("project groups helpers", () => {
     expect(readSidebarProjectViewMode("/ca/")).toBe("flat");
     writeSidebarProjectViewMode("flat", "/us/");
     expect(readSidebarProjectViewMode("/us/")).toBe("flat");
+  });
+
+  it("encodes and parses custom emoji or short text group icons", () => {
+    expect(encodeCustomGroupIcon("🚀")).toBe("custom:🚀");
+    expect(parseCustomGroupIcon("custom:🚀")).toBe("🚀");
+    expect(encodeCustomGroupIcon("  AI网关  ")).toBe("custom:AI");
+    expect(encodeCustomGroupIcon("   ")).toBeNull();
+    expect(parseCustomGroupIcon("rocket")).toBeNull();
   });
 
   it("groups projects by sortOrder and places ungrouped projects at the bottom", () => {
