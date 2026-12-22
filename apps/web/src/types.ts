@@ -247,6 +247,7 @@ export type SessionDetailPage = {
   latestRun: Message | null;
   nextCursor: MessageCursor | null;
   hasMore: boolean;
+  newerCursor?: MessageCursor | null;
   threadGoal?: ThreadGoal | null;
 };
 export type TimelineItem = {

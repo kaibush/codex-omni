@@ -1591,6 +1591,8 @@ app.get("/api/sessions/:id", { preHandler: auth }, async (req, reply) => {
       limit: z.coerce.number().int().min(1).max(200).default(50),
       beforeCreatedAt: z.coerce.number().int().optional(),
       beforeId: z.string().min(1).optional(),
+      afterCreatedAt: z.coerce.number().int().optional(),
+      afterId: z.string().min(1).optional(),
       aroundId: z.string().min(1).optional()
     })
     .superRefine((value, context) => {
@@ -1600,10 +1602,22 @@ app.get("/api/sessions/:id", { preHandler: auth }, async (req, reply) => {
           message: "beforeCreatedAt and beforeId must be provided together"
         });
       }
-      if (value.aroundId && (value.beforeCreatedAt != null || value.beforeId != null)) {
+      if ((value.afterCreatedAt == null) !== (value.afterId == null)) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "aroundId cannot be combined with before cursor"
+          message: "afterCreatedAt and afterId must be provided together"
+        });
+      }
+      if (value.afterId && value.beforeId) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Cannot combine before and after cursors"
+        });
+      }
+      if (value.aroundId && (value.beforeCreatedAt != null || value.afterCreatedAt != null)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "aroundId cannot be combined with pagination cursors"
         });
       }
     })
@@ -1615,6 +1629,7 @@ app.get("/api/sessions/:id", { preHandler: auth }, async (req, reply) => {
     provider &&
     session.threadId &&
     query.beforeCreatedAt == null &&
+    query.afterCreatedAt == null &&
     !query.aroundId
   ) {
     try {
@@ -1635,6 +1650,9 @@ app.get("/api/sessions/:id", { preHandler: auth }, async (req, reply) => {
         limit: query.limit,
         ...(query.beforeCreatedAt != null && query.beforeId
           ? { before: { createdAt: query.beforeCreatedAt, id: query.beforeId } }
+          : {}),
+        ...(query.afterCreatedAt != null && query.afterId
+          ? { after: { createdAt: query.afterCreatedAt, id: query.afterId } }
           : {})
       });
   if (!page) return reply.code(404).send({ error: "Message not found" });

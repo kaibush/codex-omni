@@ -96,6 +96,11 @@ export function VirtualTimeline<
   const previousScrollBottomNonceRef = useRef(scrollBottomNonce);
   const scrollBottomRequested = previousScrollBottomNonceRef.current !== scrollBottomNonce;
   const previousFollowingRef = useRef(isFollowingBottom);
+  const handledScrollToId = useRef<string | undefined>(undefined);
+  const jumpIndex =
+    scrollToId && !isFollowingBottom && handledScrollToId.current !== scrollToId
+      ? items.findIndex((item) => item.id === scrollToId || item.id.endsWith(`-${scrollToId}`))
+      : -1;
   const resumedFollowing = !previousFollowingRef.current && isFollowingBottom;
   const headChanged = previousItems[0]?.id !== items[0]?.id;
   const anchorIndex = findTimelineAnchorIndex(items, {
@@ -217,10 +222,11 @@ export function VirtualTimeline<
     // History prepend is the opposite: keep the previous card even if live
     // follow is still true or the lock id was grouped/filtered away.
     let scrollTop = realScrollTop;
-    if (pinToAnchor) {
+    if (jumpIndex >= 0 || pinToAnchor) {
       let offset = 0;
-      for (let cursor = 0; cursor < anchorIndex; cursor += 1) offset += sizeOf(cursor);
-      scrollTop = offset;
+      const targetIndex = jumpIndex >= 0 ? jumpIndex : anchorIndex;
+      for (let cursor = 0; cursor < targetIndex; cursor += 1) offset += sizeOf(cursor);
+      scrollTop = Math.max(0, offset - (jumpIndex >= 0 ? viewportHeight / 3 : 0));
     } else if (isFollowingBottom) {
       scrollTop = Number.MAX_SAFE_INTEGER;
     }
@@ -233,6 +239,7 @@ export function VirtualTimeline<
       overscanPx: effectiveOverscanPx
     });
     if (
+      jumpIndex < 0 &&
       !pinToAnchor &&
       !isFollowingBottom &&
       realScrollTop < 8 &&
@@ -367,17 +374,22 @@ export function VirtualTimeline<
     };
   }, [bump, isFollowingBottom, onScrollPositionSync, scrollBottomNonce, scrollRef, stickToBottom]);
 
-  useEffect(() => {
-    if (!scrollToId) return;
-    const index = items.findIndex(
-      (item) => item.id === scrollToId || item.id.endsWith(`-${scrollToId}`)
-    );
+  useLayoutEffect(() => {
+    // Highlighting is persistent UI state; jumping is a one-time action. Do
+    // not replay the jump on streamed text, tool output or history pagination.
+    if (!scrollToId || isFollowingBottom) {
+      handledScrollToId.current = undefined;
+      return;
+    }
     const scroller = scrollRef.current;
-    if (index < 0 || !scroller) return;
+    if (jumpIndex < 0 || !scroller) return;
     let offset = listRef.current?.offsetTop ?? 0;
-    for (let cursor = 0; cursor < index; cursor += 1) offset += sizeOf(cursor);
-    scroller.scrollTo({ top: Math.max(0, offset - scroller.clientHeight / 3) });
-  }, [items, scrollRef, scrollToId, sizeOf]);
+    for (let cursor = 0; cursor < jumpIndex; cursor += 1) offset += sizeOf(cursor);
+    scroller.scrollTop = Math.max(0, offset - scroller.clientHeight / 3);
+    handledScrollToId.current = scrollToId;
+    onScrollPositionSync?.(scroller.scrollTop);
+    bump();
+  }, [bump, isFollowingBottom, jumpIndex, onScrollPositionSync, scrollRef, scrollToId, sizeOf]);
 
   const visible = items.slice(range.start, range.end);
 

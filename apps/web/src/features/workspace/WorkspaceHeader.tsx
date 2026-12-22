@@ -24,6 +24,7 @@ import {
   Pin,
   PinOff,
   RefreshCw,
+  RotateCcw,
   SlidersHorizontal,
   Sun,
   TerminalSquare,
@@ -655,7 +656,7 @@ export function WorkspaceHeader({
                   })();
                 }}
               >
-                恢复最近检查点
+                <RotateCcw /> 恢复最近检查点
               </DropdownMenuItem>
               <DropdownMenuItem
                 {...copyMenuItemProps(activeSession.id, (copied) =>

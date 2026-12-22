@@ -205,4 +205,49 @@ describe("VirtualTimeline interactive scroll & collapse", () => {
     expect(scroller.scrollTop).toBe(1800);
     expect(host.querySelectorAll("[data-card]").length).toBeGreaterThan(0);
   });
+
+  it("consumes a history jump once and leaves manual scrolling alone during streamed updates", () => {
+    installMockResizeObserver();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const scroller = document.createElement("div");
+    Object.defineProperty(scroller, "clientHeight", { value: 600 });
+    Object.defineProperty(scroller, "scrollHeight", { value: 5000 });
+    const scrollRef = createRef<HTMLElement | null>();
+    scrollRef.current = scroller;
+    let items = Array.from({ length: 40 }, (_, index) => ({
+      id: `m-${index}`,
+      kind: "assistant",
+      text: `message ${index}`
+    }));
+    const render = (followingLive = false) => {
+      act(() =>
+        root!.render(
+          <VirtualTimeline
+            items={items}
+            scrollRef={scrollRef}
+            followingLive={followingLive}
+            scrollToId="m-20"
+            renderItem={(item) => <div data-card={item.id}>{item.text}</div>}
+          />
+        )
+      );
+    };
+    render();
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    expect(host.querySelector('[data-card="m-20"]')).not.toBeNull();
+    scroller.scrollTop = 2800;
+    items = items.map((item, index) =>
+      index === 39 ? { ...item, text: "streamed output" } : item
+    );
+    render();
+    expect(scroller.scrollTop).toBe(2800);
+    render(true);
+    expect(scroller.scrollTop).toBe(4400);
+    items = [...items, { id: "tool-new", kind: "tool", text: "tool output" }];
+    render(true);
+    expect(scroller.scrollTop).toBe(4400);
+    expect(host.querySelector('[data-card="tool-new"]')).not.toBeNull();
+  });
 });

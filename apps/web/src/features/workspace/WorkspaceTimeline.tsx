@@ -135,6 +135,9 @@ export function WorkspaceTimeline({
   pauseLiveTimeline,
   resumeLiveTimeline,
   loadOlderMessages,
+  loadNewerMessages,
+  hasNewerMessages,
+  newerMessagesLoading,
   hasOlderMessages,
   historyLoading,
   historyExpanded,
@@ -201,6 +204,9 @@ export function WorkspaceTimeline({
   pauseLiveTimeline: () => void;
   resumeLiveTimeline: () => void;
   loadOlderMessages: () => void;
+  loadNewerMessages: () => void;
+  hasNewerMessages: boolean;
+  newerMessagesLoading: boolean;
   hasOlderMessages: boolean;
   historyLoading: boolean;
   historyExpanded: boolean;
@@ -303,6 +309,33 @@ export function WorkspaceTimeline({
   const syncLastScrollTop = useCallback((scrollTop: number) => {
     lastScrollTop.current = scrollTop;
   }, []);
+  useEffect(() => {
+    // A page containing only hidden run records may not grow the list or emit
+    // another scroll event. Keep paging while the viewport is still at its edge.
+    const container = chatScroll.current;
+    if (
+      workspaceView !== "chat" ||
+      followingLive ||
+      !hasNewerMessages ||
+      historyLoading ||
+      newerMessagesLoading ||
+      timelineLockId ||
+      !container
+    )
+      return;
+    if (container.scrollHeight - container.scrollTop - container.clientHeight < 200)
+      loadNewerMessages();
+  }, [
+    chatScroll,
+    followingLive,
+    hasNewerMessages,
+    historyLoading,
+    loadNewerMessages,
+    newerMessagesLoading,
+    timelineItems,
+    timelineLockId,
+    workspaceView
+  ]);
   const onOpenFile = useCallback(
     (path: string, line: number | null) => {
       setOpenFileRequest(path, line);
@@ -630,7 +663,13 @@ export function WorkspaceTimeline({
             nextTop,
             pointerActive: Boolean(pointerScroll.current || touchScroll.current)
           });
-          if (followAction === "resume" && !historyLoading && !historyExpanded && !timelineLockId) {
+          if (
+            followAction === "resume" &&
+            !historyLoading &&
+            !historyExpanded &&
+            !hasNewerMessages &&
+            !timelineLockId
+          ) {
             resumeLiveTimeline();
           } else if (followAction === "pause") pauseLiveTimeline();
           lastScrollTop.current = nextTop;
@@ -643,6 +682,16 @@ export function WorkspaceTimeline({
             container.scrollTop < 72
           ) {
             void loadOlderMessages();
+          }
+          if (
+            !stickToBottom.current &&
+            !historyLoading &&
+            !newerMessagesLoading &&
+            !timelineLockId &&
+            hasNewerMessages &&
+            container.scrollHeight - container.scrollTop - container.clientHeight < 200
+          ) {
+            void loadNewerMessages();
           }
         }}
         className="chat-scroll no-scrollbar absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
@@ -936,6 +985,19 @@ export function WorkspaceTimeline({
                 </div>
               </div>
             )}
+            {newerMessagesLoading ? (
+              <div className="timeline-history-loading" role="status">
+                <LoaderCircle className="size-3.5 animate-spin" />
+                正在加载后续对话
+              </div>
+            ) : hasNewerMessages ? (
+              <div className="flex justify-center pb-1">
+                <Button type="button" size="sm" variant="ghost" onClick={loadNewerMessages}>
+                  <ArrowDown className="size-3.5" />
+                  加载后续对话
+                </Button>
+              </div>
+            ) : null}
             {Boolean(activeSession?.historyRevision) && !runState && (
               <Alert role="status">
                 <AlertDescription>

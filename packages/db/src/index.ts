@@ -158,6 +158,7 @@ export type MessagePage = {
   messages: MessageRow[];
   nextCursor: MessageCursor | null;
   hasMore: boolean;
+  newerCursor?: MessageCursor | null;
 };
 export type SessionOutlineItem = {
   id: string;
@@ -2287,9 +2288,28 @@ export class Store {
   }
   listMessagePage(
     sessionId: string,
-    options: { limit?: number; before?: MessageCursor } = {}
+    options: { limit?: number; before?: MessageCursor; after?: MessageCursor } = {}
   ): MessagePage {
     const limit = Math.max(1, Math.min(200, Math.trunc(options.limit ?? 50)));
+    if (options.after) {
+      const rows = this.db
+        .prepare(
+          `SELECT id,session_id as sessionId,role,content,provider_id as providerId,event_type as eventType,item_id as itemId,data_json as dataJson,created_at as createdAt,updated_at as updatedAt
+           FROM messages WHERE session_id=@sessionId
+             AND (created_at > @createdAt OR (created_at = @createdAt AND id > @id))
+           ORDER BY created_at ASC,id ASC LIMIT @limit`
+        )
+        .all({ sessionId, ...options.after, limit: limit + 1 }) as MessageRow[];
+      const messages = rows.slice(0, limit);
+      const newest = messages[messages.length - 1];
+      return {
+        messages,
+        hasMore: false,
+        nextCursor: null,
+        newerCursor:
+          rows.length > limit && newest ? { createdAt: newest.createdAt, id: newest.id } : null
+      };
+    }
     const params = {
       sessionId,
       limit: limit + 1,
@@ -2375,11 +2395,13 @@ export class Store {
     const newerWindow = newer.slice(0, afterCount);
     const messages = [...olderWindow, target, ...newerWindow];
     const oldest = messages[0];
+    const newest = messages[messages.length - 1]!;
     const hasMore = older.length > beforeCount;
     return {
       messages,
       hasMore,
-      nextCursor: hasMore && oldest ? { createdAt: oldest.createdAt, id: oldest.id } : null
+      nextCursor: hasMore && oldest ? { createdAt: oldest.createdAt, id: oldest.id } : null,
+      newerCursor: newer.length > afterCount ? { createdAt: newest.createdAt, id: newest.id } : null
     };
   }
   listPromptTemplates(): PromptTemplateRow[] {

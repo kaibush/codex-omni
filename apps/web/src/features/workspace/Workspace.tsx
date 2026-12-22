@@ -105,8 +105,11 @@ import {
   capHistoryPreserveVisible,
   capLiveTimelineEvents,
   capPausedTimelineEvents,
+  capTimelineEvents,
   displayTimelineEvents,
   historyAnchorId,
+  HISTORY_TIMELINE_MAX_CHARS,
+  HISTORY_TIMELINE_MAX_ITEMS,
   isTimelineView,
   liveTimelineHistoryCursor,
   LIVE_TIMELINE_FLUSH_MAX_BATCH,
@@ -426,6 +429,8 @@ export function Workspace() {
   const [historyCursor, setHistoryCursor] = useState<MessageCursor | null>(null);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [newerCursor, setNewerCursor] = useState<MessageCursor | null>(null);
+  const [newerMessagesLoading, setNewerMessagesLoading] = useState(false);
   const [timelineLockId, setTimelineLockId] = useState<string | undefined>();
   const [followingLive, setFollowingLive] = useState(true);
   const [liveReturnNonce, setLiveReturnNonce] = useState(0);
@@ -474,6 +479,8 @@ export function Workspace() {
       historyRequestId.current += 1;
       historyLoadingRef.current = false;
       setHistoryLoading(false);
+      setNewerCursor(null);
+      setNewerMessagesLoading(false);
       const latestPage = qc.getQueryData<SessionDetailPage>(["session", sessionId]);
       let nextLive = liveEventsRef.current;
       if (latestPage && latestPage.session.id === sessionId) {
@@ -511,6 +518,7 @@ export function Workspace() {
         setHasOlderMessages(Boolean(liveCursor) || latestPage.hasMore);
       }
       setTimelineLockId(undefined);
+      setHighlightMessageId("");
       setFollowingLive(true);
       setHasDeferredLiveEvents(false);
       setEvents(restored);
@@ -648,22 +656,10 @@ export function Workspace() {
     persistSidebarWidth(sidebarWidth);
   }, [sidebarWidth]);
   useEffect(() => {
-    const applyHash = () => {
-      const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
-      if (hash) setHighlightMessageId(hash);
-    };
-    applyHash();
-    window.addEventListener("hashchange", applyHash);
-    return () => window.removeEventListener("hashchange", applyHash);
-  }, [sessionId]);
-  useEffect(() => {
     if (!highlightMessageId) return;
-    const node = document.querySelector(`[data-message-id="${CSS.escape(highlightMessageId)}"]`);
-    if (!(node instanceof HTMLElement)) return;
-    node.scrollIntoView({ block: "center", behavior: "smooth" });
     const timer = window.setTimeout(() => setHighlightMessageId(""), 5000);
     return () => window.clearTimeout(timer);
-  }, [events, highlightMessageId]);
+  }, [highlightMessageId]);
   const sessions = useQuery({
     ...projectSessionsQuery(projectId),
     enabled: Boolean(projectId)
@@ -798,6 +794,8 @@ export function Workspace() {
     setSending(false);
     stickToBottom.current = true;
     setHistoryCursor(null);
+    setNewerCursor(null);
+    setNewerMessagesLoading(false);
     setHasOlderMessages(false);
     setHistoryLoading(false);
     setFollowingLive(true);
@@ -863,6 +861,8 @@ export function Workspace() {
     setEvents([]);
     setRunState(null);
     setHistoryCursor(null);
+    setNewerCursor(null);
+    setNewerMessagesLoading(false);
     setHasOlderMessages(false);
     setHistoryLoading(false);
     setFollowingLive(true);
@@ -1941,6 +1941,11 @@ export function Workspace() {
   const jumpToOutlineMessage = useCallback(
     async (messageId: string) => {
       if (!sessionId || !messageId) return;
+      const requestId = ++historyRequestId.current;
+      historyLoadingRef.current = false;
+      historyScrollSnapshot.current = null;
+      setHistoryLoading(false);
+      setNewerMessagesLoading(false);
       const loaded = findTimelineItemByMessageId(eventsRef.current, messageId);
       stickToBottom.current = false;
       historyExpanded.current = true;
@@ -1950,7 +1955,6 @@ export function Workspace() {
         setTimelineLockId(loaded.id);
         return;
       }
-      const requestId = ++historyRequestId.current;
       historyLoadingRef.current = true;
       setHistoryLoading(true);
       try {
@@ -1965,6 +1969,7 @@ export function Workspace() {
         const target = findTimelineItemByMessageId(next, messageId);
         setEvents(next);
         setHistoryCursor(page.nextCursor);
+        setNewerCursor(page.newerCursor ?? null);
         setHasOlderMessages(page.hasMore);
         setTimelineLockId(target?.id ?? messageId);
         setHighlightMessageId(target?.id ?? messageId);
@@ -1982,6 +1987,77 @@ export function Workspace() {
     },
     [sessionId]
   );
+  useEffect(() => {
+    const applyHash = () => {
+      const hash = decodeURIComponent(window.location.hash.replace(/^#/, ""));
+      if (hash) void jumpToOutlineMessage(hash);
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [jumpToOutlineMessage]);
+  useEffect(() => {
+    // Search results set a highlight while the session initially
+    // follows live. Route them through the same one-time history navigation.
+    if (!sessionId || !highlightMessageId || !stickToBottom.current) return;
+    void jumpToOutlineMessage(highlightMessageId);
+  }, [highlightMessageId, jumpToOutlineMessage, sessionId]);
+  const loadNewerMessages = useCallback(async () => {
+    if (!sessionId || !newerCursor || historyLoadingRef.current || stickToBottom.current) return;
+    const requestId = ++historyRequestId.current;
+    historyLoadingRef.current = true;
+    setNewerMessagesLoading(true);
+    try {
+      const query = new URLSearchParams({
+        limit: String(SESSION_PAGE_SIZE),
+        afterCreatedAt: String(newerCursor.createdAt),
+        afterId: newerCursor.id
+      });
+      const page = await api<SessionDetailPage>(`/api/sessions/${sessionId}?${query}`);
+      if (currentSessionId.current !== sessionId || historyRequestId.current !== requestId) return;
+      const current = eventsRef.current;
+      const known = new Set(current.map((item) => item.messageId ?? item.id));
+      const fresh = page.messages
+        .filter(isVisibleTimelineMessage)
+        .filter((message) => !known.has(message.id))
+        .map((message) => fromMessage(message));
+      if (fresh.length) {
+        const next = capTimelineEvents([...current, ...fresh], {
+          keep: "tail",
+          maxItems: HISTORY_TIMELINE_MAX_ITEMS,
+          maxChars: HISTORY_TIMELINE_MAX_CHARS
+        });
+        // If the bounded window drops its oldest rows, preserve a card at the
+        // viewport, and allow those rows to be paged back in when scrolling up.
+        if (next[0]?.id !== current[0]?.id) {
+          const container = chatScroll.current;
+          const top = container?.getBoundingClientRect().top ?? 0;
+          const visible = container
+            ? [...container.querySelectorAll<HTMLElement>("[data-virtual-id]")].find(
+                (node) => node.getBoundingClientRect().bottom > top
+              )
+            : undefined;
+          if (visible?.dataset.virtualId) setTimelineLockId(visible.dataset.virtualId);
+          const first = next.find((item) => item.messageId && !item.historyContext);
+          if (first?.messageId && first.createdAt != null) {
+            setHistoryCursor({ id: first.messageId, createdAt: first.createdAt });
+            setHasOlderMessages(true);
+          }
+        }
+        setEvents(next);
+      }
+      setNewerCursor(page.newerCursor ?? null);
+    } catch (error) {
+      if (currentSessionId.current === sessionId && historyRequestId.current === requestId) {
+        setSendNotice(error instanceof Error ? error.message : "后续历史加载失败");
+      }
+    } finally {
+      if (historyRequestId.current === requestId) {
+        historyLoadingRef.current = false;
+        setNewerMessagesLoading(false);
+      }
+    }
+  }, [newerCursor, sessionId]);
   const loadFullMessage = useCallback(async (item: TimelineItem) => {
     if (!item.messageId) return;
     try {
@@ -3692,6 +3768,9 @@ export function Workspace() {
                         pauseLiveTimeline={pauseLiveTimeline}
                         resumeLiveTimeline={resumeLiveTimeline}
                         loadOlderMessages={loadOlderMessages}
+                        loadNewerMessages={loadNewerMessages}
+                        hasNewerMessages={Boolean(newerCursor)}
+                        newerMessagesLoading={newerMessagesLoading}
                         hasOlderMessages={hasOlderMessages}
                         historyLoading={historyLoading}
                         historyExpanded={historyExpanded.current}

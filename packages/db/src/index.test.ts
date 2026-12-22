@@ -543,7 +543,38 @@ describe("Store", () => {
     expect(page!.messages).toHaveLength(5);
     expect(page!.hasMore).toBe(true);
     expect(page!.nextCursor?.id).toBe(page!.messages[0]!.id);
+    expect(page!.newerCursor?.id).toBe(page!.messages.at(-1)!.id);
+    const next = store.listMessagePage(session.id, { limit: 5, after: page!.newerCursor! });
+    expect(next.messages.map((message) => message.content)).toEqual(["m7", "m8", "m9"]);
+    expect(next.newerCursor).toBeNull();
     expect(store.listMessagePageAround(session.id, "missing", { limit: 5 })).toBeNull();
+  });
+
+  it("pages forward without gaps or duplicates when timestamps are identical", () => {
+    store = new Store(":memory:");
+    const project = store.createProject({ name: "Project", displayPath: "/tmp", realPath: "/tmp" });
+    const session = store.createSession({ projectId: project.id });
+    for (let index = 0; index < 12; index += 1) {
+      store.addMessage({
+        sessionId: session.id,
+        role: "user",
+        content: `m${index}`,
+        providerId: null,
+        eventType: "user.message",
+        createdAt: 1000
+      });
+    }
+    const all = store.listMessages(session.id);
+    const around = store.listMessagePageAround(session.id, all[0]!.id, { limit: 3 })!;
+    const loaded = [...around.messages];
+    let cursor = around.newerCursor;
+    while (cursor) {
+      const page = store.listMessagePage(session.id, { limit: 3, after: cursor });
+      loaded.push(...page.messages);
+      cursor = page.newerCursor;
+    }
+    expect(loaded.map((message) => message.id)).toEqual(all.map((message) => message.id));
+    expect(store.listMessagePageAround(session.id, all.at(-1)!.id)!.newerCursor).toBeNull();
   });
 
   it("deletes a session and names it from the first user message", () => {
