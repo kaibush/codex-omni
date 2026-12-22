@@ -233,8 +233,10 @@ export function WorkspaceSidebar({
   projectGroups = [],
   serverViewMode,
   serverUngroupedCollapsed,
+  serverExpandedProjectIds,
   onChangeViewMode,
   onChangeUngroupedCollapsed,
+  onChangeExpandedProjectIds,
   onSaveProjectGroup,
   onToggleGroupCollapsed,
   onDeleteProjectGroup,
@@ -245,8 +247,10 @@ export function WorkspaceSidebar({
   projectGroups?: ProjectGroup[];
   serverViewMode?: SidebarProjectViewMode | undefined;
   serverUngroupedCollapsed?: boolean | undefined;
+  serverExpandedProjectIds?: string[] | undefined;
   onChangeViewMode?: (mode: SidebarProjectViewMode) => void;
   onChangeUngroupedCollapsed?: (collapsed: boolean) => void;
+  onChangeExpandedProjectIds?: (ids: string[]) => void;
   onSaveProjectGroup?: (payload: {
     id?: string;
     name: string;
@@ -346,6 +350,13 @@ export function WorkspaceSidebar({
   const [expandedProjectIds, setExpandedProjectIds] = useState<string[]>(() =>
     loadExpandedProjectIds()
   );
+  const serverExpandedKey =
+    serverExpandedProjectIds !== undefined ? serverExpandedProjectIds.join("\u0000") : null;
+  useEffect(() => {
+    if (serverExpandedKey === null || !serverExpandedProjectIds) return;
+    setExpandedProjectIds(serverExpandedProjectIds);
+    persistExpandedProjectIds(serverExpandedProjectIds);
+  }, [serverExpandedKey]);
   const [viewMode, setViewMode] = useState<SidebarProjectViewMode>(() =>
     readSidebarProjectViewMode()
   );
@@ -500,12 +511,11 @@ export function WorkspaceSidebar({
     setSelectedSessionIds([]);
   };
   const expandProject = (id: string) => {
-    setExpandedProjectIds((current) => {
-      if (current.includes(id)) return current;
-      const next = [...current, id];
-      persistExpandedProjectIds(next);
-      return next;
-    });
+    if (expandedProjectIds.includes(id)) return;
+    const next = [...expandedProjectIds, id];
+    setExpandedProjectIds(next);
+    persistExpandedProjectIds(next);
+    onChangeExpandedProjectIds?.(next);
   };
   const openProject = (id: string) => {
     expandProject(id);
@@ -513,11 +523,10 @@ export function WorkspaceSidebar({
     if (isMobile || drawerMode) setSidebar(false);
   };
   const toggleProjectExpanded = (id: string) => {
-    setExpandedProjectIds((current) => {
-      const next = toggleExpandedProjectId(current, id);
-      persistExpandedProjectIds(next);
-      return next;
-    });
+    const next = toggleExpandedProjectId(expandedProjectIds, id);
+    setExpandedProjectIds(next);
+    persistExpandedProjectIds(next);
+    onChangeExpandedProjectIds?.(next);
   };
   const locateCurrentProject = () => {
     if (!projectId) return;
@@ -529,6 +538,7 @@ export function WorkspaceSidebar({
       } else if (ungroupedCollapsed) {
         setUngroupedCollapsed(false);
         writeUngroupedCollapsed(false);
+        onChangeUngroupedCollapsed?.(false);
       }
     }
     expandProject(projectId);
@@ -999,9 +1009,10 @@ export function WorkspaceSidebar({
 
               {/* Workspaces & Conversations Tree */}
               <div ref={projectListRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
-                <div className="mb-2 flex items-center gap-1 px-1">
+                <div className="mb-2 flex items-center gap-1 px-0.5">
                   <SlidingSegmentedControl<SidebarProjectViewMode>
                     size="sm"
+                    className="is-compact shrink-0"
                     ariaLabel="工作区侧栏视角"
                     value={viewMode}
                     onChange={changeViewMode}
@@ -1089,11 +1100,15 @@ export function WorkspaceSidebar({
                   const selectingSessions = selectingProjectId === project.id;
                   const isExpanded = expandedProjectIds.includes(project.id);
                   const isCurrentProject = project.id === projectId;
+                  const hasActiveSession =
+                    isCurrentProject &&
+                    isExpanded &&
+                    projectSessionsList.some((item) => item.id === sessionId);
 
                   return (
                     <div
                       key={project.id}
-                      className={`mb-1.5 ${draggingProjectId === project.id ? "opacity-50" : ""}`}
+                      className={`mb-1 last:mb-0 ${draggingProjectId === project.id ? "opacity-50" : ""}`}
                       data-project-id={project.id}
                     >
                       <div
@@ -1111,10 +1126,12 @@ export function WorkspaceSidebar({
                           setDraggingProjectId(null);
                           setDropTargetSectionId(null);
                         }}
-                        className={`project-row group flex w-full items-center gap-1 rounded-xl px-1.5 py-1.5 text-sm transition-colors ${
+                        className={`project-row group flex w-full items-center gap-1 rounded-[10px] px-1.5 py-1.5 text-sm transition-colors ${
                           isCurrentProject
-                            ? "is-current-project bg-background/85 font-medium text-foreground shadow-2xs ring-1 ring-border/70"
-                            : "text-foreground/85 hover:bg-muted/70"
+                            ? hasActiveSession
+                              ? "is-current-project bg-foreground/[0.06] font-medium text-foreground"
+                              : "is-current-project bg-background/95 font-medium text-foreground shadow-2xs ring-1 ring-border/70"
+                            : "text-foreground/85 hover:bg-muted/75"
                         }`}
                       >
                         {renamingProjectId === project.id ? (
@@ -1193,34 +1210,39 @@ export function WorkspaceSidebar({
                             </button>
                           </>
                         )}
-                        <button
-                          type="button"
-                          aria-label={project.pinnedAt ? "取消收藏" : "收藏工程"}
-                          className={`shrink-0 rounded-lg p-1 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground ${
-                            project.pinnedAt ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                        <div
+                          className={`flex shrink-0 items-center gap-0.5 md:absolute md:right-1 md:top-1/2 md:-translate-y-1/2 md:rounded-lg md:pl-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100 ${
+                            isCurrentProject && !hasActiveSession
+                              ? "md:bg-gradient-to-l md:from-background md:via-background/95 md:to-transparent"
+                              : "md:bg-gradient-to-l md:from-muted md:via-muted/95 md:to-transparent"
                           }`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            updateProject.mutate({
-                              id: project.id,
-                              changes: { pinned: !project.pinnedAt }
-                            });
-                          }}
                         >
-                          <Star
-                            className={`size-3.5 ${project.pinnedAt ? "fill-amber-400 text-amber-400" : ""}`}
-                          />
-                        </button>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <button
-                              type="button"
-                              aria-label={`${project.name} 菜单`}
-                              className="shrink-0 rounded-lg p-1 text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground md:opacity-0 md:group-hover:opacity-100"
-                            >
-                              <MoreHorizontal className="size-3.5" />
-                            </button>
-                          </DropdownMenuTrigger>
+                          <button
+                            type="button"
+                            aria-label={project.pinnedAt ? "取消收藏" : "收藏工程"}
+                            className="hidden size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background/80 hover:text-foreground md:grid"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              updateProject.mutate({
+                                id: project.id,
+                                changes: { pinned: !project.pinnedAt }
+                              });
+                            }}
+                          >
+                            <Star
+                              className={`size-3.5 ${project.pinnedAt ? "fill-amber-400 text-amber-400" : ""}`}
+                            />
+                          </button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={`${project.name} 菜单`}
+                                className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                              >
+                                <MoreHorizontal className="size-3.5" />
+                              </button>
+                            </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="rounded-xl">
                             <DropdownMenuItem onSelect={() => openProject(project.id)}>
                               <Folder /> 打开项目
@@ -1303,13 +1325,14 @@ export function WorkspaceSidebar({
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </div>
                       </div>
 
                       {isExpanded && (
                         <div
                           id={`project-sessions-${project.id}`}
                           role="group"
-                          className="ml-4 mt-1 border-l border-border/65 pl-2"
+                          className="ml-2.5 mt-1 border-l border-border/45 pl-2"
                           aria-label={`${project.name} 的会话`}
                         >
                           <div className="mb-1 flex items-center justify-between gap-1 px-1">
@@ -1393,10 +1416,10 @@ export function WorkspaceSidebar({
                                   <div
                                     key={s.id}
                                     ref={isActiveSession ? currentSessionRef : undefined}
-                                    className={`session-row group my-0.5 flex min-h-9 w-full items-center gap-1 rounded-xl px-1.5 py-1 text-xs transition-all ${
+                                    className={`session-row group my-0.5 flex min-h-9 w-full items-center gap-1 rounded-[9px] px-1.5 py-1 text-xs transition-all ${
                                       isActiveSession
-                                        ? "is-active-session bg-background font-medium text-foreground shadow-2xs ring-1 ring-border/80"
-                                        : "text-muted-foreground hover:bg-muted/75 hover:text-foreground"
+                                        ? "is-active-session bg-background font-medium text-foreground shadow-2xs ring-1 ring-border/75"
+                                        : "text-muted-foreground hover:bg-background/65 hover:text-foreground"
                                     } ${s.archivedAt ? "opacity-70" : ""}`}
                                     style={
                                       s.color
@@ -1494,7 +1517,7 @@ export function WorkspaceSidebar({
                                         onTouchEnd={cancelSessionLongPress}
                                         onTouchMove={cancelSessionLongPress}
                                         onTouchCancel={cancelSessionLongPress}
-                                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-0.5 py-0.5 text-left"
+                                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-0.5 py-0.5 text-left"
                                       >
                                         <SessionIcon session={s} className="size-3.5" labelled />
                                         <span className="min-w-0 flex-1">
@@ -1511,7 +1534,7 @@ export function WorkspaceSidebar({
                                           </span>
                                           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground/80">
                                             <span
-                                              className="truncate font-mono"
+                                              className="shrink-0 font-mono"
                                               title={`${sessionSort === "created" ? "创建于" : "更新于"} ${formatDateTime(sessionListTime(s, sessionSort))}`}
                                             >
                                               {formatCompactDateTime(
@@ -1532,7 +1555,11 @@ export function WorkspaceSidebar({
                                         <DropdownMenuTrigger asChild>
                                           <button
                                             type="button"
-                                            className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground md:opacity-0 md:group-hover:opacity-100"
+                                            className={`grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground opacity-100 transition-opacity hover:bg-muted hover:text-foreground md:absolute md:right-1 md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 ${
+                                              isActiveSession
+                                                ? "md:bg-background/95"
+                                                : "md:bg-muted/95"
+                                            }`}
                                             aria-label={`${displayTitle} 的更多操作`}
                                           >
                                             <MoreHorizontal className="size-3.5" />
@@ -1776,10 +1803,12 @@ export function WorkspaceSidebar({
                               }
                               setDraggingGroupId(null);
                             }}
-                            className={`rounded-xl transition-colors ${
+                            className={`transition-colors ${
                               isDropTarget
-                                ? "bg-primary/8 ring-1 ring-primary/50"
-                                : ""
+                                ? "rounded-[14px] bg-primary/8 p-1 ring-1 ring-primary/50"
+                                : !section.collapsed
+                                  ? "rounded-[14px] bg-muted/35 p-1 ring-1 ring-border/55"
+                                  : "rounded-[10px]"
                             }`}
                           >
                             <div
@@ -1795,7 +1824,9 @@ export function WorkspaceSidebar({
                                 setDraggingGroupId(null);
                                 setDropTargetSectionId(null);
                               }}
-                              className="group/hdr flex items-center gap-1 rounded-lg px-1 py-1 text-xs transition-colors hover:bg-muted/65"
+                              className={`group/hdr flex items-center gap-1 rounded-[9px] px-1.5 py-1 text-xs transition-colors hover:bg-muted/65 ${
+                                !section.collapsed ? "mb-1 border-b border-border/35 pb-1.5" : ""
+                              }`}
                             >
                               <button
                                 type="button"
@@ -1900,17 +1931,7 @@ export function WorkspaceSidebar({
                             </div>
 
                             {!section.collapsed ? (
-                              <div
-                                className="mt-1 pl-2"
-                                style={{
-                                  borderLeft: `2px solid ${
-                                    section.isUngrouped
-                                      ? "color-mix(in oklab, var(--border) 60%, transparent)"
-                                      : `${section.color}55`
-                                  }`,
-                                  marginLeft: "0.625rem"
-                                }}
-                              >
+                              <div className="space-y-0.5">
                                 {section.projects.length > 0 ? (
                                   section.projects.map(renderProjectBlock)
                                 ) : (

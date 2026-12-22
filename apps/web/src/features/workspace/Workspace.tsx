@@ -221,9 +221,11 @@ import {
   loadSidebarWidth,
   persistOutboundCommands,
   persistSidebarWidth,
+  readProjectSort,
   reconnectNoticeFrom,
   replayCursorKey,
   upsert,
+  writeProjectSort,
   type ConnectionState,
   type QueuedCommand,
   type ReplayCursor,
@@ -369,25 +371,13 @@ export function Workspace() {
       return false;
     }
   });
-  const [projectSort, setProjectSort] = useState<"created" | "updated">(() => {
-    try {
-      return localStorage.getItem("codex-omni:project-sort") === "updated" ? "updated" : "created";
-    } catch {
-      return "created";
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("codex-omni:project-sort", projectSort);
-    } catch {
-      // private browsing
-    }
-  }, [projectSort]);
-  const [sessionSort, setSessionSort] = useState<SessionListSort>(readSessionListSort);
+  const [projectSort, setProjectSortState] = useState<"created" | "updated">(() =>
+    readProjectSort()
+  );
+  const [sessionSort, setSessionSortState] = useState<SessionListSort>(() =>
+    readSessionListSort()
+  );
   const [recentOpen, setRecentOpen] = useState(false);
-  useEffect(() => {
-    writeSessionListSort(sessionSort);
-  }, [sessionSort]);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
   const [renamingProjectId, setRenamingProjectId] = useState("");
   const [projectRenameDraft, setProjectRenameDraft] = useState("");
@@ -580,11 +570,26 @@ export function Workspace() {
     if (!serverPref) return;
     writeDiffViewPreference(serverPref);
   }, [settings.data?.diffViewMode]);
+  useEffect(() => {
+    const serverProjectSort = settings.data?.sidebarProjectSort;
+    if (!serverProjectSort) return;
+    setProjectSortState(serverProjectSort);
+    writeProjectSort(serverProjectSort);
+  }, [settings.data?.sidebarProjectSort]);
+  useEffect(() => {
+    const serverSessionSort = settings.data?.sidebarSessionSort;
+    if (!serverSessionSort) return;
+    setSessionSortState(serverSessionSort);
+    writeSessionListSort(serverSessionSort);
+  }, [settings.data?.sidebarSessionSort]);
   const savePreferences = useMutation({
     mutationFn: (patch: {
       diffViewMode?: "auto" | "split" | "unified";
       sidebarProjectViewMode?: "flat" | "grouped";
       sidebarUngroupedCollapsed?: boolean;
+      sidebarExpandedProjectIds?: string[];
+      sidebarProjectSort?: "created" | "updated";
+      sidebarSessionSort?: "created" | "updated";
     }) =>
       api<WorkspaceSettings>("/api/settings/preferences", {
         method: "PUT",
@@ -601,6 +606,22 @@ export function Workspace() {
       qc.setQueryData(["settings"], updated);
     }
   });
+  const setProjectSort = useCallback(
+    (next: "created" | "updated") => {
+      setProjectSortState(next);
+      writeProjectSort(next);
+      savePreferences.mutate({ sidebarProjectSort: next });
+    },
+    [savePreferences]
+  );
+  const setSessionSort = useCallback(
+    (next: SessionListSort) => {
+      setSessionSortState(next);
+      writeSessionListSort(next);
+      savePreferences.mutate({ sidebarSessionSort: next });
+    },
+    [savePreferences]
+  );
   useEffect(() => {
     const onVisibilityChange = () => setPageVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -3482,9 +3503,13 @@ export function Workspace() {
         projectGroups={projectGroupsQuery.data ?? []}
         serverViewMode={settings.data?.sidebarProjectViewMode}
         serverUngroupedCollapsed={settings.data?.sidebarUngroupedCollapsed}
+        serverExpandedProjectIds={settings.data?.sidebarExpandedProjectIds}
         onChangeViewMode={(mode) => savePreferences.mutate({ sidebarProjectViewMode: mode })}
         onChangeUngroupedCollapsed={(collapsed) =>
           savePreferences.mutate({ sidebarUngroupedCollapsed: collapsed })
+        }
+        onChangeExpandedProjectIds={(ids) =>
+          savePreferences.mutate({ sidebarExpandedProjectIds: ids })
         }
         savingProjectGroup={saveProjectGroup.isPending}
         onSaveProjectGroup={async (payload) => {

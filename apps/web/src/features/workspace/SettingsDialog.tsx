@@ -37,6 +37,9 @@ export type WorkspaceSettings = FailureRetrySettings & {
   diffViewMode?: "auto" | "split" | "unified";
   sidebarProjectViewMode?: "flat" | "grouped";
   sidebarUngroupedCollapsed?: boolean;
+  sidebarExpandedProjectIds?: string[];
+  sidebarProjectSort?: "created" | "updated";
+  sidebarSessionSort?: "created" | "updated";
   desktopAutoStart?: boolean;
   desktopResolution?: string;
   providerConfigTemplate: string;
@@ -66,6 +69,9 @@ export const defaultWorkspaceSettings: WorkspaceSettings = {
   diffViewMode: "auto",
   sidebarProjectViewMode: "flat",
   sidebarUngroupedCollapsed: false,
+  sidebarExpandedProjectIds: [],
+  sidebarProjectSort: "created",
+  sidebarSessionSort: "created",
   desktopAutoStart: false,
   desktopResolution: "1440x900",
   providerConfigTemplate: defaultProviderTemplates.configToml,

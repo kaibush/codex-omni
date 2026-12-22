@@ -436,6 +436,9 @@ const defaultSettings = {
   diffViewMode: "auto" as "auto" | "split" | "unified",
   sidebarProjectViewMode: "flat" as "flat" | "grouped",
   sidebarUngroupedCollapsed: false,
+  sidebarExpandedProjectIds: [] as string[],
+  sidebarProjectSort: "created" as "created" | "updated",
+  sidebarSessionSort: "created" as "created" | "updated",
   desktopAutoStart: false,
   desktopResolution: DEFAULT_DESKTOP_RESOLUTION,
   providerConfigTemplate: DEFAULT_PROVIDER_CONFIG_TEMPLATE,
@@ -791,6 +794,9 @@ app.put("/api/settings", { preHandler: auth }, async (req) => {
       diffViewMode: z.enum(["auto", "split", "unified"]).optional(),
       sidebarProjectViewMode: z.enum(["flat", "grouped"]).optional(),
       sidebarUngroupedCollapsed: z.boolean().optional(),
+      sidebarExpandedProjectIds: z.array(z.string().min(1).max(128)).max(200).optional(),
+      sidebarProjectSort: z.enum(["created", "updated"]).optional(),
+      sidebarSessionSort: z.enum(["created", "updated"]).optional(),
       desktopAutoStart: z.boolean().optional(),
       desktopResolution: z.string().trim().min(3).max(24).optional(),
       providerConfigTemplate: z.string().min(1).max(20_000).optional(),
@@ -810,7 +816,10 @@ app.put("/api/settings/preferences", { preHandler: auth }, async (req) => {
     .object({
       diffViewMode: z.enum(["auto", "split", "unified"]).optional(),
       sidebarProjectViewMode: z.enum(["flat", "grouped"]).optional(),
-      sidebarUngroupedCollapsed: z.boolean().optional()
+      sidebarUngroupedCollapsed: z.boolean().optional(),
+      sidebarExpandedProjectIds: z.array(z.string().min(1).max(128)).max(200).optional(),
+      sidebarProjectSort: z.enum(["created", "updated"]).optional(),
+      sidebarSessionSort: z.enum(["created", "updated"]).optional()
     })
     .refine((value) => Object.keys(value).length > 0, "No preferences provided")
     .safeParse(req.body ?? {});

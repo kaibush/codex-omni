@@ -1,3 +1,5 @@
+import { scopedAppearanceStorageKey } from "@/themes/appearance-sync";
+
 export const DEFAULT_SESSION_TITLE = "新对话";
 const PLACEHOLDERS = new Set([DEFAULT_SESSION_TITLE, "New session"]);
 
@@ -30,17 +32,22 @@ export type SessionListSort = "created" | "updated";
 
 const SESSION_SORT_KEY = "codex-omni:session-sort";
 
-export function readSessionListSort(): SessionListSort {
+export function readSessionListSort(pathname?: string): SessionListSort {
   try {
-    return localStorage.getItem(SESSION_SORT_KEY) === "updated" ? "updated" : "created";
+    const key = scopedAppearanceStorageKey(SESSION_SORT_KEY, pathname);
+    const raw =
+      localStorage.getItem(key) ??
+      (pathname === undefined ? localStorage.getItem(SESSION_SORT_KEY) : null);
+    return raw === "updated" ? "updated" : "created";
   } catch {
     return "created";
   }
 }
 
-export function writeSessionListSort(sort: SessionListSort) {
+export function writeSessionListSort(sort: SessionListSort, pathname?: string) {
   try {
-    localStorage.setItem(SESSION_SORT_KEY, sort);
+    const key = scopedAppearanceStorageKey(SESSION_SORT_KEY, pathname);
+    localStorage.setItem(key, sort);
   } catch {
     // private browsing
   }

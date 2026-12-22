@@ -3445,6 +3445,14 @@ button.user-attachment-path {
 .omni-segmented.is-sm {
   height: 2rem;
 }
+.omni-segmented.is-compact {
+  height: 1.75rem;
+  padding: 2px;
+}
+.omni-segmented.is-compact .omni-segmented-btn {
+  padding: 0 0.45rem;
+  font-size: 0.7rem;
+}
 .omni-segmented.is-md {
   height: 2.3rem;
 }

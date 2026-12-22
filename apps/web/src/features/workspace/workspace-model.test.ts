@@ -205,14 +205,13 @@ describe("sidebar project expanded ids", () => {
     expect(loadExpandedProjectIds()).toEqual(["p1", "p2"]);
   });
 
-  it("persists expanded project ids for the next load", () => {
+  it("persists expanded project ids for the next load and isolates by subpath", () => {
     persistExpandedProjectIds(["a", "b"]);
-    expect(JSON.parse(localStorage.getItem(SIDEBAR_PROJECT_EXPANDED_KEY) ?? "[]")).toEqual([
-      "a",
-      "b"
-    ]);
     expect(loadExpandedProjectIds()).toEqual(["a", "b"]);
     persistExpandedProjectIds(new Set(["c"]));
     expect(loadExpandedProjectIds()).toEqual(["c"]);
+    persistExpandedProjectIds(["us-1"], "/us/");
+    expect(loadExpandedProjectIds("/us/")).toEqual(["us-1"]);
+    expect(loadExpandedProjectIds("/ca/")).toEqual([]);
   });
 });

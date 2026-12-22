@@ -6,6 +6,7 @@ import {
 import type { Message, TimelineItem } from "@/types";
 import type { TaskState } from "@/lib/task-state";
 import { compareTimelineItems, compareTimelineVersions } from "@/lib/timeline-order";
+import { scopedAppearanceStorageKey } from "@/themes/appearance-sync";
 
 export type ConnectionState = "connecting" | "connected" | "reconnecting" | "disconnected";
 export type RunState = TaskState;
@@ -44,10 +45,15 @@ export const persistSidebarWidth = (value: number) => {
 };
 
 export const SIDEBAR_PROJECT_EXPANDED_KEY = "codex-omni:sidebar-project-expanded";
+export const SIDEBAR_PROJECT_SORT_KEY = "codex-omni:project-sort";
 
-export const loadExpandedProjectIds = (): string[] => {
+export const loadExpandedProjectIds = (pathname?: string): string[] => {
   try {
-    const value = JSON.parse(localStorage.getItem(SIDEBAR_PROJECT_EXPANDED_KEY) ?? "[]");
+    const key = scopedAppearanceStorageKey(SIDEBAR_PROJECT_EXPANDED_KEY, pathname);
+    const raw =
+      localStorage.getItem(key) ??
+      (pathname === undefined ? localStorage.getItem(SIDEBAR_PROJECT_EXPANDED_KEY) : null);
+    const value = JSON.parse(raw ?? "[]");
     if (!Array.isArray(value)) return [];
     return value.filter((item): item is string => typeof item === "string");
   } catch {
@@ -55,9 +61,31 @@ export const loadExpandedProjectIds = (): string[] => {
   }
 };
 
-export const persistExpandedProjectIds = (ids: Iterable<string>): void => {
+export const persistExpandedProjectIds = (ids: Iterable<string>, pathname?: string): void => {
   try {
-    localStorage.setItem(SIDEBAR_PROJECT_EXPANDED_KEY, JSON.stringify([...ids]));
+    const key = scopedAppearanceStorageKey(SIDEBAR_PROJECT_EXPANDED_KEY, pathname);
+    localStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    // private browsing
+  }
+};
+
+export const readProjectSort = (pathname?: string): "created" | "updated" => {
+  try {
+    const key = scopedAppearanceStorageKey(SIDEBAR_PROJECT_SORT_KEY, pathname);
+    const raw =
+      localStorage.getItem(key) ??
+      (pathname === undefined ? localStorage.getItem(SIDEBAR_PROJECT_SORT_KEY) : null);
+    return raw === "updated" ? "updated" : "created";
+  } catch {
+    return "created";
+  }
+};
+
+export const writeProjectSort = (sort: "created" | "updated", pathname?: string): void => {
+  try {
+    const key = scopedAppearanceStorageKey(SIDEBAR_PROJECT_SORT_KEY, pathname);
+    localStorage.setItem(key, sort);
   } catch {
     // private browsing
   }

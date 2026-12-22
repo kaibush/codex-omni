@@ -120,14 +120,32 @@ export function SystemSettingsPage() {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
-  const [sessionSort, setSessionSort] = useState<SessionListSort>(readSessionListSort);
-  useEffect(() => {
-    writeSessionListSort(sessionSort);
-  }, [sessionSort]);
+  const [sessionSort, setSessionSortState] = useState<SessionListSort>(() => readSessionListSort());
   const settingsQuery = useQuery({
     queryKey: ["settings"],
     queryFn: () => api<WorkspaceSettings>("/api/settings")
   });
+  useEffect(() => {
+    const serverSort = settingsQuery.data?.sidebarSessionSort;
+    if (!serverSort) return;
+    setSessionSortState(serverSort);
+    writeSessionListSort(serverSort);
+  }, [settingsQuery.data?.sidebarSessionSort]);
+  const saveSessionSortPreference = useMutation({
+    mutationFn: (sidebarSessionSort: SessionListSort) =>
+      api<WorkspaceSettings>("/api/settings/preferences", {
+        method: "PUT",
+        body: JSON.stringify({ sidebarSessionSort })
+      }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["settings"], updated);
+    }
+  });
+  const setSessionSort = (next: SessionListSort) => {
+    setSessionSortState(next);
+    writeSessionListSort(next);
+    saveSessionSortPreference.mutate(next);
+  };
   const providersQuery = useQuery({
     queryKey: ["providers"],
     queryFn: () => api<Provider[]>("/api/providers")
