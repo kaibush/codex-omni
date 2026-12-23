@@ -173,7 +173,7 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
 
     const metasAfterBrutalist = document.head.querySelectorAll("meta[name='theme-color']");
     expect(metasAfterBrutalist).toHaveLength(1);
-    expect(metasAfterBrutalist[0]?.getAttribute("content")).toBe("#f7f7f4");
+    expect(metasAfterBrutalist[0]?.getAttribute("content")).toBe("#f4f1e6");
     expect(metasAfterBrutalist[0]?.hasAttribute("media")).toBe(false);
 
     const coolMistCard = host.querySelector('[data-theme-card="cool-mist"]') as HTMLButtonElement;
@@ -183,7 +183,7 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
 
     const metasAfterCoolMist = document.head.querySelectorAll("meta[name='theme-color']");
     expect(metasAfterCoolMist).toHaveLength(1);
-    expect(metasAfterCoolMist[0]?.getAttribute("content")).toBe("#f1f4f9");
+    expect(metasAfterCoolMist[0]?.getAttribute("content")).toBe("#0d1e3d");
     expect(document.documentElement.style.colorScheme).toBe("light");
   });
 

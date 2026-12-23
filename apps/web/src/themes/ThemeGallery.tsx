@@ -29,6 +29,38 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
+  // Cobalt Blueprint split-rail + drafting grid wireframe
+  if (id === "cool-mist") {
+    return (
+      <div
+        className="flex h-16 w-full overflow-hidden rounded-lg border"
+        style={{
+          backgroundColor: preview.canvas,
+          borderColor: preview.border,
+          backgroundImage:
+            "linear-gradient(to right, rgba(29,78,216,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(29,78,216,0.12) 1px, transparent 1px)",
+          backgroundSize: "10px 10px"
+        }}
+      >
+        <div
+          className="flex h-full w-7 shrink-0 flex-col gap-1 border-r p-1.5"
+          style={{ background: preview.sidebar, borderColor: "rgba(56,189,248,0.35)" }}
+        >
+          <span className="h-1.5 w-full rounded-[2px] bg-sky-400" />
+          <span className="h-1 w-3/4 rounded-[2px] bg-white/45" />
+          <span className="h-1 w-4/5 rounded-[2px] bg-white/30" />
+        </div>
+        <div className="flex flex-1 flex-col justify-between p-1.5">
+          <span className="h-1.5 w-11 rounded-[2px]" style={{ background: preview.accent }} />
+          <span
+            className="block h-5 w-full rounded-[3px] border"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Interactive Terminal OS / Matrix / Arcade wireframe
   if (homeStyle === "terminal-os") {
     return (
