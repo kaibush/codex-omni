@@ -121,7 +121,7 @@ export function AtelierNoirHome({
                 className={`size-2 rounded-full ${liveTotal > 0 ? "omni-pulse-dot" : ""}`}
                 style={{ backgroundColor: "var(--live-accent)" }}
               />
-              ATELIER // NOIR-01
+              ATELIER // SILVER-01
             </span>
             <span className="hidden text-muted-foreground sm:inline">|</span>
             <span className="tabular-nums text-muted-foreground">{clock}</span>
@@ -354,7 +354,10 @@ export function AtelierNoirHome({
                         <span className="flex items-center gap-1.5 truncate text-xs font-semibold text-foreground">
                           <span className="truncate">{project.name}</span>
                           {project.pinnedAt ? (
-                            <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />
+                            <Star
+                              className="size-3 shrink-0"
+                              style={{ color: "var(--live-accent)", fill: "var(--live-accent)" }}
+                            />
                           ) : null}
                         </span>
                         <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground">

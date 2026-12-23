@@ -208,8 +208,8 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
   },
   {
     id: "atelier-noir",
-    name: "黑曜工坊",
-    enName: "Atelier Noir",
+    name: "银曜工坊",
+    enName: "Atelier Silver",
     badge: "✦ 旗舰精工",
     category: "scifi",
     layoutMode: "command-split",
@@ -218,26 +218,25 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     scene: "atelier-grid",
     headerPreset: "telemetry",
     layoutConfig: {
-      sidebarSurface: "contrast-dark",
+      sidebarSurface: "solid",
       headerSurface: "bordered",
       workbenchSurface: "console",
       workbenchTabStyle: "segmented",
       composerStyle: "sharp"
     },
     liveFxLabel: "✦ 光学准星网",
-    description: "致敬博朗/TE 精密仪器美学：深黑阳极机身、信号橙 LED 电平表、光学坐标准星画布与硬件级工作台",
-    layoutHint: "黑曜硬件台 · 光学坐标准星",
-    themeColorLight: "#e7e9ed",
-    themeColorDark: "#0c0d10",
+    description: "拉丝银灰浅色机身、宝石蓝/电光青 LED 电平表、光学坐标准星画布与精密控制台工作台",
+    layoutHint: "银曜精密台 · 蓝青光学准星",
+    themeColorLight: "#f4f6fa",
+    themeColorDark: "#0c1017",
     preview: {
-      canvas: "#0c0d10",
-      surface: "#15171d",
-      sidebar: "#090a0d",
-      accent: "#ff5722",
-      accentSoft: "rgba(255,87,34,0.18)",
-      text: "#f4f5f7",
-      border: "rgba(255,255,255,0.14)",
-      isDarkBias: true
+      canvas: "#f4f6fa",
+      surface: "#ffffff",
+      sidebar: "#edf0f5",
+      accent: "#2563eb",
+      accentSoft: "rgba(37,99,235,0.12)",
+      text: "#0f172a",
+      border: "rgba(15,23,42,0.13)"
     }
   },
   {
@@ -259,19 +258,19 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
       chatWidth: "narrow",
       composerStyle: "minimal"
     },
-    liveFxLabel: "✦ 障子浮墨",
-    description: "博物馆画册与日式建筑书刊排印：棉纸留白、双线报头、朱砂印章、竖排边注、全站宋体衬线与浮墨光影",
-    layoutHint: "建筑画册 · 竖排朱砂衬线",
-    themeColorLight: "#f4efe6",
-    themeColorDark: "#12110f",
+    liveFxLabel: "✦ 素纸浮墨",
+    description: "冷润美术馆宣石白、黛青松绿印章、印刷双线报头、竖排边注与全站宋体衬线排印",
+    layoutHint: "建筑画册 · 黛青衬线留白",
+    themeColorLight: "#f6f7f5",
+    themeColorDark: "#111413",
     preview: {
-      canvas: "#f4efe6",
-      surface: "#fcf9f2",
-      sidebar: "#ece5d8",
-      accent: "#b93828",
-      accentSoft: "rgba(185,56,40,0.13)",
-      text: "#1a1815",
-      border: "rgba(26,24,21,0.18)"
+      canvas: "#f6f7f5",
+      surface: "#ffffff",
+      sidebar: "#eff1ee",
+      accent: "#1d6354",
+      accentSoft: "rgba(29,99,84,0.12)",
+      text: "#151a18",
+      border: "rgba(21,26,24,0.14)"
     }
   },
   {

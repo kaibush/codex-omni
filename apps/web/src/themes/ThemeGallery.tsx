@@ -30,7 +30,7 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
-  // Atelier Noir precision drafting instrument wireframe
+  // Atelier Silver precision drafting instrument wireframe
   if (id === "atelier-noir" || homeStyle === "atelier-noir") {
     return (
       <div
@@ -39,7 +39,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
           background: preview.canvas,
           borderColor: preview.border,
           backgroundImage:
-            "radial-gradient(rgba(255,255,255,0.14) 0.75px, transparent 0.75px)",
+            "radial-gradient(rgba(15,23,42,0.12) 0.75px, transparent 0.75px)",
           backgroundSize: "9px 9px"
         }}
       >
@@ -48,15 +48,15 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
           style={{ background: preview.sidebar, borderColor: preview.border }}
         >
           <span className="h-1.5 w-full rounded-[1px]" style={{ background: preview.accent }} />
-          <span className="h-1 w-3/4 rounded-[1px] bg-white/35" />
-          <span className="h-1 w-2/3 rounded-[1px] bg-white/20" />
+          <span className="h-1 w-3/4 rounded-[1px]" style={{ background: preview.text, opacity: 0.35 }} />
+          <span className="h-1 w-2/3 rounded-[1px]" style={{ background: preview.text, opacity: 0.2 }} />
         </div>
         <div className="flex flex-1 flex-col justify-between p-1.5">
           <div className="flex items-center justify-between">
-            <span className="h-1.5 w-10 rounded-[1px] bg-white/80" />
+            <span className="h-1.5 w-10 rounded-[1px]" style={{ background: preview.text, opacity: 0.75 }} />
             <span className="flex gap-0.5">
-              <span className="h-2 w-1 rounded-[1px] bg-white/60" />
-              <span className="h-2 w-1 rounded-[1px] bg-white/60" />
+              <span className="h-2 w-1 rounded-[1px]" style={{ background: preview.text, opacity: 0.45 }} />
+              <span className="h-2 w-1 rounded-[1px]" style={{ background: preview.text, opacity: 0.45 }} />
               <span className="h-2 w-1 rounded-[1px]" style={{ background: preview.accent }} />
             </span>
           </div>
@@ -64,7 +64,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
             className="flex h-6 items-center justify-between rounded-[2px] border px-1.5"
             style={{ background: preview.surface, borderColor: preview.border }}
           >
-            <span className="h-1 w-10 rounded-[1px] bg-white/45" />
+            <span className="h-1 w-10 rounded-[1px]" style={{ background: preview.text, opacity: 0.35 }} />
             <span className="h-2.5 w-4 rounded-[1px]" style={{ background: preview.accent }} />
           </div>
         </div>

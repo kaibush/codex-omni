@@ -2683,73 +2683,73 @@ html[data-ui-theme="dune-sand"] .workspace-sidebar {
 }
 
 /* ==========================================================================
-   31. ATELIER NOIR (data-ui-theme="atelier-noir")
-   Dieter Rams × Teenage Engineering Architectural Hardware Studio
-   Solid --background/--popover so all dialogs stay 100% opaque & razor sharp.
+   31. ATELIER SILVER (data-ui-theme="atelier-noir")
+   Brushed Silver-Platinum Precision Instrument + Sapphire / Ice-Cyan Accents
+   Clean light sidebar in light mode; solid --background/--popover for crisp modals.
    ========================================================================== */
 html[data-ui-theme="atelier-noir"] {
-  --radius: 0.25rem;
-  --background: #e7e9ed;
-  --foreground: #111318;
-  --card: #f8f9fb;
-  --card-foreground: #111318;
+  --radius: 0.3rem;
+  --background: #f4f6fa;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
   --popover: #ffffff;
-  --popover-foreground: #111318;
-  --primary: #e64a19;
+  --popover-foreground: #0f172a;
+  --primary: #2563eb;
   --primary-foreground: #ffffff;
-  --secondary: #dcdfe6;
-  --secondary-foreground: #181b22;
-  --muted: #dfe2e8;
-  --muted-foreground: #4f5664;
-  --accent: #d4d8e1;
-  --accent-foreground: #111318;
-  --border: #c1c7d2;
-  --input: #b5bcc9;
-  --ring: #e64a19;
-  --sidebar: #111318;
-  --sidebar-foreground: #f2f4f8;
-  --sidebar-accent: rgba(255, 87, 34, 0.16);
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
-  --studio-canvas: #e7e9ed;
-  --studio-surface: #f8f9fb;
-  --studio-user-bg: #ffffff;
-  --studio-user-border: #c1c7d2;
-  --live-accent: #e64a19;
-  --live-accent-soft: rgba(230, 74, 25, 0.12);
-  --live-accent-border: rgba(230, 74, 25, 0.42);
+  --secondary: #e7ecf4;
+  --secondary-foreground: #1e293b;
+  --muted: #eaf0f7;
+  --muted-foreground: #52627a;
+  --accent: #e1e8f3;
+  --accent-foreground: #0f172a;
+  --border: #d0d9e6;
+  --input: #c3cfe0;
+  --ring: #2563eb;
+  --sidebar: #edf0f5;
+  --sidebar-foreground: #0f172a;
+  --sidebar-accent: #e0e7f1;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #d4dde9;
+  --studio-canvas: #f4f6fa;
+  --studio-surface: #ffffff;
+  --studio-user-bg: #f8faff;
+  --studio-user-border: #c5d5ee;
+  --live-accent: #2563eb;
+  --live-accent-soft: rgba(37, 99, 235, 0.1);
+  --live-accent-border: rgba(37, 99, 235, 0.34);
 }
 
 html.dark[data-ui-theme="atelier-noir"] {
-  --background: #0c0d10;
-  --foreground: #f3f4f7;
-  --card: #14161c;
-  --card-foreground: #f3f4f7;
-  --popover: #181b22;
-  --popover-foreground: #f3f4f7;
-  --primary: #ff5722;
-  --primary-foreground: #ffffff;
-  --secondary: #1e222b;
-  --secondary-foreground: #e5e8ef;
-  --muted: #1a1e26;
-  --muted-foreground: #8c95a6;
-  --accent: #242934;
+  --background: #0c1017;
+  --foreground: #f1f5f9;
+  --card: #131926;
+  --card-foreground: #f1f5f9;
+  --popover: #171f2e;
+  --popover-foreground: #f1f5f9;
+  --primary: #38bdf8;
+  --primary-foreground: #061322;
+  --secondary: #1b2436;
+  --secondary-foreground: #e2e8f0;
+  --muted: #182030;
+  --muted-foreground: #8fa1ba;
+  --accent: #212c42;
   --accent-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.12);
-  --input: rgba(255, 255, 255, 0.18);
-  --ring: #ff5722;
-  --sidebar: #08090c;
-  --sidebar-foreground: #f2f4f7;
-  --sidebar-accent: rgba(255, 87, 34, 0.16);
+  --border: rgba(148, 163, 184, 0.16);
+  --input: rgba(148, 163, 184, 0.22);
+  --ring: #38bdf8;
+  --sidebar: #0e131d;
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-accent: rgba(56, 189, 248, 0.14);
   --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.1);
-  --studio-canvas: #0c0d10;
-  --studio-surface: #14161c;
-  --studio-user-bg: #181b23;
-  --studio-user-border: rgba(255, 87, 34, 0.44);
-  --live-accent: #ff5722;
-  --live-accent-soft: rgba(255, 87, 34, 0.16);
-  --live-accent-border: rgba(255, 87, 34, 0.46);
+  --sidebar-border: rgba(148, 163, 184, 0.14);
+  --studio-canvas: #0c1017;
+  --studio-surface: #131926;
+  --studio-user-bg: #182235;
+  --studio-user-border: rgba(56, 189, 248, 0.38);
+  --live-accent: #38bdf8;
+  --live-accent-soft: rgba(56, 189, 248, 0.14);
+  --live-accent-border: rgba(56, 189, 248, 0.4);
 }
 
 html[data-ui-theme="atelier-noir"] .workspace-main {
@@ -2758,76 +2758,76 @@ html[data-ui-theme="atelier-noir"] .workspace-main {
 
 html[data-ui-theme="atelier-noir"] .event-card-user {
   border-left: 3px solid var(--live-accent) !important;
-  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 5%, transparent);
 }
 
 /* ==========================================================================
    32. KYOTO EDITORIAL (data-ui-theme="kyoto-editorial")
-   Museum Japanese Book & Monocle Architectural Print — Solid Cotton Stock
+   Cool Gallery Alabaster-Stone + Deep Pine-Jade Ink + Serif Architectural Print
    ========================================================================== */
 html[data-ui-theme="kyoto-editorial"] {
   --radius: 0.3rem;
-  --background: #f4efe6;
-  --foreground: #1a1815;
-  --card: #fcf9f2;
-  --card-foreground: #1a1815;
-  --popover: #fffdf8;
-  --popover-foreground: #1a1815;
-  --primary: #b93828;
-  --primary-foreground: #fffdf8;
-  --secondary: #e8e0d1;
-  --secondary-foreground: #231f1a;
-  --muted: #ebe4d6;
-  --muted-foreground: #685f52;
-  --accent: #e4dac8;
-  --accent-foreground: #1a1815;
-  --border: #d4c9b5;
-  --input: #c9bca5;
-  --ring: #b93828;
-  --sidebar: #ede6d9;
-  --sidebar-foreground: #1d1a16;
-  --sidebar-accent: #e2d8c5;
-  --sidebar-accent-foreground: #1a1815;
-  --sidebar-border: #d2c6b0;
-  --studio-canvas: #f4efe6;
-  --studio-surface: #fcf9f2;
-  --studio-user-bg: #f9f4ea;
-  --studio-user-border: #cbbda6;
-  --live-accent: #b93828;
-  --live-accent-soft: rgba(185, 56, 40, 0.11);
-  --live-accent-border: rgba(185, 56, 40, 0.36);
+  --background: #f6f7f5;
+  --foreground: #151a18;
+  --card: #ffffff;
+  --card-foreground: #151a18;
+  --popover: #ffffff;
+  --popover-foreground: #151a18;
+  --primary: #1d6354;
+  --primary-foreground: #ffffff;
+  --secondary: #eaeeeb;
+  --secondary-foreground: #1e2623;
+  --muted: #edf1ee;
+  --muted-foreground: #586660;
+  --accent: #e3eae6;
+  --accent-foreground: #151a18;
+  --border: #d5ddd9;
+  --input: #c6d2cc;
+  --ring: #1d6354;
+  --sidebar: #eff2ef;
+  --sidebar-foreground: #181e1c;
+  --sidebar-accent: #e2e9e5;
+  --sidebar-accent-foreground: #151a18;
+  --sidebar-border: #d5ddd9;
+  --studio-canvas: #f6f7f5;
+  --studio-surface: #ffffff;
+  --studio-user-bg: #f4f8f6;
+  --studio-user-border: #bdd4cc;
+  --live-accent: #1d6354;
+  --live-accent-soft: rgba(29, 99, 84, 0.1);
+  --live-accent-border: rgba(29, 99, 84, 0.34);
 }
 
 html.dark[data-ui-theme="kyoto-editorial"] {
-  --background: #12110f;
-  --foreground: #ede5d6;
-  --card: #1a1815;
-  --card-foreground: #ede5d6;
-  --popover: #201d19;
-  --popover-foreground: #ede5d6;
-  --primary: #e05a47;
-  --primary-foreground: #12110f;
-  --secondary: #25211c;
-  --secondary-foreground: #e5dcc9;
-  --muted: #211e19;
-  --muted-foreground: #9e9381;
-  --accent: #2b2620;
-  --accent-foreground: #f6efe2;
-  --border: rgba(237, 229, 214, 0.15);
-  --input: rgba(237, 229, 214, 0.22);
-  --ring: #e05a47;
-  --sidebar: #0e0d0b;
-  --sidebar-foreground: #e8dfd0;
-  --sidebar-accent: #221e19;
-  --sidebar-accent-foreground: #f6efe2;
-  --sidebar-border: rgba(237, 229, 214, 0.12);
-  --studio-canvas: #12110f;
-  --studio-surface: #1a1815;
-  --studio-user-bg: #201c17;
-  --studio-user-border: rgba(224, 90, 71, 0.35);
-  --live-accent: #e05a47;
-  --live-accent-soft: rgba(224, 90, 71, 0.14);
-  --live-accent-border: rgba(224, 90, 71, 0.38);
+  --background: #111413;
+  --foreground: #eef2f0;
+  --card: #171c1a;
+  --card-foreground: #eef2f0;
+  --popover: #1c2220;
+  --popover-foreground: #eef2f0;
+  --primary: #34d399;
+  --primary-foreground: #091612;
+  --secondary: #202724;
+  --secondary-foreground: #e3eae7;
+  --muted: #1d2321;
+  --muted-foreground: #8fa199;
+  --accent: #252e2b;
+  --accent-foreground: #f4f8f6;
+  --border: rgba(226, 236, 232, 0.14);
+  --input: rgba(226, 236, 232, 0.2);
+  --ring: #34d399;
+  --sidebar: #0e1110;
+  --sidebar-foreground: #e6eeea;
+  --sidebar-accent: #1f2724;
+  --sidebar-accent-foreground: #f4f8f6;
+  --sidebar-border: rgba(226, 236, 232, 0.12);
+  --studio-canvas: #111413;
+  --studio-surface: #171c1a;
+  --studio-user-bg: #1b2421;
+  --studio-user-border: rgba(52, 211, 153, 0.34);
+  --live-accent: #34d399;
+  --live-accent-soft: rgba(52, 211, 153, 0.14);
+  --live-accent-border: rgba(52, 211, 153, 0.38);
 }
 
 html[data-ui-theme="kyoto-editorial"] .workspace-main {
