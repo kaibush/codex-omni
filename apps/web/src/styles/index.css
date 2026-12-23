@@ -3516,6 +3516,34 @@ button.user-attachment-path {
   color: var(--foreground);
 }
 
+.omni-segmented.is-workbench-tabs {
+  display: grid;
+  width: 100%;
+  max-width: 100%;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  overflow: hidden;
+  padding: 2px;
+  gap: 2px;
+}
+.omni-segmented.is-workbench-tabs .omni-segmented-btn {
+  min-width: 0;
+  width: 100%;
+  padding: 0 0.2rem;
+  font-size: 0.7rem;
+}
+.omni-segmented.is-workbench-tabs .omni-segmented-btn > span {
+  gap: 0.2rem;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.omni-segmented.is-workbench-tabs .omni-segmented-badge {
+  min-width: 0.9rem;
+  height: 0.9rem;
+  padding: 0 0.2rem;
+  font-size: 0.58rem;
+}
+
 .omni-sheet-scroll {
   min-height: 0;
   flex: 1;
@@ -3644,6 +3672,37 @@ button.user-attachment-path {
   }
 }
 
+@keyframes omni-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.24);
+    opacity: 0.48;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.omni-eq-bar {
+  transform-origin: bottom center;
+  animation: omni-eq-bounce 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes omni-swarm-dash {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.omni-swarm-flow {
+  stroke-dasharray: 5 5;
+  animation: omni-swarm-dash 0.9s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kokonut-ai-wave,
   .reasoning-brain.is-streaming,
@@ -3652,7 +3711,9 @@ button.user-attachment-path {
   .omni-split-char,
   .omni-pulse-dot::after,
   .live-workbench-step-enter,
-  .timeline-outline.is-open {
+  .timeline-outline.is-open,
+  .omni-eq-bar,
+  .omni-swarm-flow {
     animation: none;
   }
   .omni-magnetic,

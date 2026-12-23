@@ -1,100 +1,341 @@
-import { useEffect, useState } from "react";
 import { useTheme } from "@/context/theme-provider";
 import { getUiThemeMeta } from "./registry";
 import { ThemeSceneCanvas, type ActiveSceneKind } from "./ThemeSceneCanvas";
 
-const SCENE_FX_STORAGE_KEY = "codex-omni:scene-fx";
-const SCENE_FX_EVENT = "omni:scene-fx-change";
-
-export function loadSceneFxEnabled(): boolean {
-  if (typeof window === "undefined") return true;
-  try {
-    return localStorage.getItem(SCENE_FX_STORAGE_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-
-export function setSceneFxEnabled(enabled: boolean): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(SCENE_FX_STORAGE_KEY, enabled ? "1" : "0");
-  } catch {
-    // ignore private mode
-  }
-  window.dispatchEvent(new CustomEvent(SCENE_FX_EVENT, { detail: enabled }));
-}
-
-export function useSceneFxEnabled(): [boolean, (next: boolean) => void] {
-  const [enabled, setEnabled] = useState<boolean>(loadSceneFxEnabled);
-
-  useEffect(() => {
-    const onChange = (event: Event) => {
-      const detail = (event as CustomEvent<boolean>).detail;
-      setEnabled(typeof detail === "boolean" ? detail : loadSceneFxEnabled());
-    };
-    window.addEventListener(SCENE_FX_EVENT, onChange);
-    return () => window.removeEventListener(SCENE_FX_EVENT, onChange);
-  }, []);
-
-  return [enabled, setSceneFxEnabled];
-}
-
 /**
- * Materiality & Living Generative Canvas Backdrop Layer:
- * - Renders architectural depth fields for `dock` / `zen` / `cosmos` / `obsidian-gold`
- * - Renders 60fps pointer-reactive `ThemeSceneCanvas` worlds whenever `scene !== "none"` and FX is enabled.
+ * Theme-aware GPU + 60fps Generative Canvas ambient backdrop driven by theme
+ * metadata (`meta.scene`) so BOTH all 30 built-in themes and third-party
+ * plugins automatically render live procedural worlds.
  */
 export function WorkspaceAmbientBackdrop() {
   const { uiTheme, resolvedTheme } = useTheme();
-  const [fxEnabled] = useSceneFxEnabled();
   const isDark = resolvedTheme === "dark";
   const meta = getUiThemeMeta(uiTheme);
 
-  const showCanvas = fxEnabled && meta.scene !== "none";
+  if (uiTheme === "studio") return null;
 
-  return (
-    <>
-      {uiTheme === "dock" ? (
+  const canvasLayer =
+    meta.scene !== "none" ? (
+      <ThemeSceneCanvas scene={meta.scene as ActiveSceneKind} resolvedTheme={resolvedTheme} />
+    ) : null;
+
+  // Atmospheric gradient backdrop keyed by theme or scene
+  const baseBackdrop = (() => {
+    if (uiTheme === "aurora" || uiTheme === "liquid-prism" || uiTheme === "apple-vision") {
+      const isPrism = uiTheme === "liquid-prism";
+      return (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
           style={{
             background: isDark
-              ? [
-                  "radial-gradient(62% 54% at 18% 12%, rgba(56, 189, 248, 0.22) 0%, transparent 62%)",
-                  "radial-gradient(56% 52% at 84% 18%, rgba(99, 102, 241, 0.2) 0%, transparent 64%)",
-                  "radial-gradient(68% 58% at 52% 96%, rgba(16, 185, 129, 0.14) 0%, transparent 62%)",
-                  "linear-gradient(155deg, #060913 0%, #0b1222 50%, #08101c 100%)"
-                ].join(", ")
-              : [
-                  "radial-gradient(58% 50% at 14% 10%, rgba(59, 130, 246, 0.22) 0%, transparent 64%)",
-                  "radial-gradient(54% 48% at 86% 16%, rgba(14, 165, 233, 0.18) 0%, transparent 62%)",
-                  "radial-gradient(64% 52% at 50% 96%, rgba(99, 102, 241, 0.12) 0%, transparent 62%)",
-                  "linear-gradient(145deg, #d3e1f3 0%, #e9f0f8 48%, #d4e4ec 100%)"
-                ].join(", ")
+              ? isPrism
+                ? "linear-gradient(125deg, #090b1a 0%, #1d0e36 42%, #072030 74%, #220e2e 100%)"
+                : uiTheme === "apple-vision"
+                  ? "radial-gradient(120% 90% at 50% 0%, #1d2538 0%, #111521 55%, #0b0e16 100%)"
+                  : "linear-gradient(135deg, #060b18 0%, #0e1430 48%, #071b2b 100%)"
+              : isPrism
+                ? "linear-gradient(125deg, #f3e8ff 0%, #e0f7ff 46%, #fde8f7 100%)"
+                : "linear-gradient(135deg, #e7f0ff 0%, #f3ecff 48%, #e4f7f4 100%)"
           }}
         />
-      ) : null}
+      );
+    }
 
-      {uiTheme === "zen" ? (
+    if (uiTheme === "dock" || uiTheme === "sakura") {
+      const isSakura = uiTheme === "sakura";
+      return (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
           style={{
-            opacity: isDark ? 0.045 : 0.032,
-            backgroundImage:
-              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E\")"
+            background: isDark
+              ? isSakura
+                ? "radial-gradient(120% 90% at 50% 0%, #3a162b 0%, #1b0e17 55%, #120911 100%)"
+                : "radial-gradient(120% 90% at 50% 0%, #261248 0%, #110c24 52%, #081224 100%)"
+              : isSakura
+                ? "linear-gradient(135deg, #fff1f5 0%, #fce7f3 48%, #f5f3ff 100%)"
+                : "radial-gradient(120% 90% at 50% 0%, #fde7f3 0%, #f1ebff 48%, #e6f4ff 100%)"
           }}
         />
-      ) : null}
+      );
+    }
 
-      {showCanvas ? (
-        <ThemeSceneCanvas
-          scene={meta.scene as ActiveSceneKind}
-          resolvedTheme={resolvedTheme}
+    if (uiTheme === "vaporwave" || uiTheme === "arcade-8bit") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "linear-gradient(180deg, #0b031a 0%, #260740 50%, #09132b 100%)"
+              : "linear-gradient(180deg, #fdf2fa 0%, #fce7f3 54%, #e0f2fe 100%)"
+          }}
         />
-      ) : null}
+      );
+    }
+
+    if (uiTheme === "matrix-core") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(circle at 50% 35%, #061c0b 0%, #020a04 68%, #010502 100%)"
+              : "linear-gradient(160deg, #ecfdf3 0%, #dcfce7 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "nordic-frost") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(120% 90% at 50% 0%, #14324c 0%, #0a1826 58%, #060e18 100%)"
+              : "linear-gradient(160deg, #e0f2fe 0%, #f0f9ff 52%, #e6f4ff 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "rainy-lo-fi") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "linear-gradient(160deg, #0c1220 0%, #191826 52%, #211612 100%)"
+              : "linear-gradient(160deg, #f6efe6 0%, #ece9f2 55%, #e6eef5 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "warp-hyper" || uiTheme === "cosmos" || uiTheme === "ocean") {
+      const isOcean = uiTheme === "ocean";
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? isOcean
+                ? "radial-gradient(110% 80% at 50% 0%, #09304a 0%, #04121e 60%, #020912 100%)"
+                : "radial-gradient(110% 80% at 50% 45%, #161d4a 0%, #050816 58%, #02030a 100%)"
+              : isOcean
+                ? "linear-gradient(160deg, #ecfeff 0%, #dbeafe 100%)"
+                : "linear-gradient(160deg, #eef2ff 0%, #e0f2fe 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "emerald-forest") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(120% 90% at 60% 10%, #103523 0%, #06160f 58%, #030b07 100%)"
+              : "linear-gradient(160deg, #ecfdf5 0%, #e4f7ec 52%, #f0fdf4 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "ink-shan") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(100% 80% at 50% 0%, #1c1d1e 0%, #101112 70%, #0a0a0b 100%)"
+              : "linear-gradient(170deg, #f6f3ec 0%, #efeae0 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "dune-sand" || uiTheme === "solar") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? uiTheme === "dune-sand"
+                ? "radial-gradient(110% 80% at 50% 90%, #38200d 0%, #160e08 58%, #0c0704 100%)"
+                : "radial-gradient(100% 80% at 50% 100%, #2c1207 0%, #120805 60%, #0b0503 100%)"
+              : uiTheme === "dune-sand"
+                ? "linear-gradient(165deg, #f7efe2 0%, #efe0c8 100%)"
+                : "linear-gradient(155deg, #fff7ed 0%, #ffedd5 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "obsidian-gold" || uiTheme === "vogue-noir") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? uiTheme === "vogue-noir"
+                ? "radial-gradient(100% 70% at 50% 0%, #181818 0%, #080808 68%, #040404 100%)"
+                : "radial-gradient(100% 80% at 50% 0%, #1c180f 0%, #0b0a08 62%, #070605 100%)"
+              : uiTheme === "vogue-noir"
+                ? "linear-gradient(160deg, #faf9f6 0%, #f3f2ee 100%)"
+                : "linear-gradient(155deg, #fbf7ee 0%, #f5eddb 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "cyber" || uiTheme === "neon-tokyo") {
+      const isTokyo = uiTheme === "neon-tokyo";
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? isTokyo
+                ? "linear-gradient(135deg, #080716 0%, #190929 52%, #071a2b 100%)"
+                : "linear-gradient(160deg, #060b0f 0%, #091318 55%, #060a0e 100%)"
+              : isTokyo
+                ? "linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 52%, #ecfeff 100%)"
+                : "linear-gradient(160deg, #eaf4f5 0%, #eff7f6 100%)"
+          }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: isTokyo
+                ? "linear-gradient(to right, rgba(6,182,212,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(236,72,153,0.07) 1px, transparent 1px)"
+                : "linear-gradient(to right, rgba(16,185,129,0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,185,129,0.07) 1px, transparent 1px)",
+              backgroundSize: "36px 36px"
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (uiTheme === "crt-amber") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(circle at 50% 42%, #1d1406 0%, #0e0a04 68%, #060401 100%)"
+              : "linear-gradient(160deg, #fef8e7 0%, #fdf1d4 100%)"
+          }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: isDark
+                ? "repeating-linear-gradient(to bottom, rgba(245,158,11,0.065) 0px, rgba(245,158,11,0.065) 1px, transparent 1px, transparent 4px)"
+                : "repeating-linear-gradient(to bottom, rgba(180,83,9,0.04) 0px, rgba(180,83,9,0.04) 1px, transparent 1px, transparent 4px)"
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (uiTheme === "brutalist" || uiTheme === "swiss-print") {
+      const isSwiss = uiTheme === "swiss-print";
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            backgroundImage: isSwiss
+              ? isDark
+                ? "linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)"
+                : "linear-gradient(to right, rgba(17,17,17,0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,17,17,0.055) 1px, transparent 1px)"
+              : isDark
+                ? "radial-gradient(circle at 1px 1px, rgba(250,204,21,0.22) 1.3px, transparent 0)"
+                : "radial-gradient(circle at 1px 1px, rgba(9,9,11,0.16) 1.3px, transparent 0)",
+            backgroundSize: isSwiss ? "48px 48px" : "18px 18px"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "clay") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "linear-gradient(135deg, #161425 0%, #211b33 52%, #151a2a 100%)"
+              : "linear-gradient(135deg, #ece8ff 0%, #fce7f3 50%, #dff3ff 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "bento") {
+      return (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div
+            className="omni-aurora-orb-a absolute -left-[12%] -top-[16%] h-[54vh] w-[54vw] rounded-full blur-[110px]"
+            style={{ background: "radial-gradient(circle, rgba(139,92,246,0.26) 0%, transparent 70%)" }}
+          />
+          <div
+            className="absolute inset-0 opacity-50"
+            style={{
+              backgroundImage: "radial-gradient(circle at 1px 1px, rgba(139,92,246,0.22) 1px, transparent 0)",
+              backgroundSize: "24px 24px"
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (uiTheme === "topbar") {
+      return (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div
+            className="absolute inset-x-0 top-0 h-56"
+            style={{
+              background: isDark
+                ? "radial-gradient(65% 100% at 50% 0%, rgba(99,102,241,0.24) 0%, transparent 75%)"
+                : "radial-gradient(65% 100% at 50% 0%, rgba(99,102,241,0.16) 0%, transparent 75%)"
+            }}
+          />
+        </div>
+      );
+    }
+
+    // Zen / Matcha / Custom plugin subtle atmospheric backdrop
+    return (
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div
+          className="absolute -right-[10%] -top-[14%] h-[54vh] w-[54vw] rounded-full blur-[110px]"
+          style={{
+            background: `radial-gradient(circle, color-mix(in oklab, ${meta.preview.accent} 16%, transparent) 0%, transparent 70%)`
+          }}
+        />
+      </div>
+    );
+  })();
+
+  return (
+    <>
+      {baseBackdrop}
+      {canvasLayer}
     </>
   );
 }

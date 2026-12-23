@@ -17,7 +17,6 @@ import {
   getAllUiThemes,
   getUiThemeMeta,
   isValidUiTheme,
-  resolveUiThemeId,
   runThemeTransition,
   subscribeThemeRegistry,
   UI_THEME_COOKIE_NAME,
@@ -103,8 +102,8 @@ function readStoredThemeMode(key: string, fallback: Theme): Theme {
 function readStoredUiTheme(key: string, fallback: UiThemeId): UiThemeId {
   hydrateCustomThemePlugins();
   const fromScoped = readScopedStorage(key);
-  if (fromScoped) return resolveUiThemeId(fromScoped);
-  return resolveUiThemeId(fallback);
+  if (isValidUiTheme(fromScoped)) return fromScoped;
+  return fallback;
 }
 
 export function ThemeProvider({
@@ -137,7 +136,7 @@ export function ThemeProvider({
     applyServerHeaderPreferences(remote.headerConfig);
     writeScopedStorage(storageKey, remote.themeMode);
     setThemeState(remote.themeMode);
-    const nextUiTheme = resolveUiThemeId(remote.uiTheme);
+    const nextUiTheme = isValidUiTheme(remote.uiTheme) ? remote.uiTheme : DEFAULT_UI_THEME;
     writeScopedStorage(uiStorageKey, nextUiTheme);
     setUiThemeState(nextUiTheme);
   }, [storageKey, uiStorageKey]);
@@ -205,10 +204,9 @@ export function ThemeProvider({
 
   const setUiTheme = useCallback(
     (next: UiThemeId, origin?: ThemeTransitionOrigin) => {
-      const resolved = resolveUiThemeId(next);
-      writeScopedStorage(uiStorageKey, resolved);
-      void persistServerAppearance({ uiTheme: resolved });
-      runThemeTransition(() => setUiThemeState(resolved), origin);
+      writeScopedStorage(uiStorageKey, next);
+      void persistServerAppearance({ uiTheme: next });
+      runThemeTransition(() => setUiThemeState(next), origin);
     },
     [uiStorageKey]
   );

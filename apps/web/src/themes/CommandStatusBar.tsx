@@ -43,19 +43,10 @@ export function CommandStatusBar({
             color: "var(--live-accent)"
           }}
         >
-          <span className="inline-flex h-3 items-end gap-[2px]" aria-hidden="true">
-            {[0, 1, 2, 3].map((idx) => (
-              <span
-                key={idx}
-                className={activeRunsCount > 0 ? "omni-eq-bar w-[2px] rounded-full" : "w-[2px] rounded-full opacity-60"}
-                style={{
-                  height: activeRunsCount > 0 ? "10px" : `${4 + (idx % 2) * 3}px`,
-                  backgroundColor: "var(--live-accent)",
-                  animationDelay: `${idx * 140}ms`
-                }}
-              />
-            ))}
-          </span>
+          <span
+            className="size-1.5 animate-pulse rounded-full"
+            style={{ backgroundColor: "var(--live-accent)" }}
+          />
           {meta.enName}
         </span>
         {projectName ? (

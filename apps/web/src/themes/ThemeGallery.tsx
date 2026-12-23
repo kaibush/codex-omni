@@ -17,7 +17,6 @@ import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
 import { removeCustomThemePlugin } from "@/themes/plugin-sdk";
 import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
-import { useSceneFxEnabled } from "@/themes/WorkspaceAmbientBackdrop";
 import {
   extractClickOrigin,
   pickRandomUiTheme,
@@ -29,38 +28,6 @@ import {
 
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
-
-  // Cobalt Blueprint split-rail + drafting grid wireframe
-  if (id === "cool-mist") {
-    return (
-      <div
-        className="flex h-16 w-full overflow-hidden rounded-lg border"
-        style={{
-          backgroundColor: preview.canvas,
-          borderColor: preview.border,
-          backgroundImage:
-            "linear-gradient(to right, rgba(29,78,216,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(29,78,216,0.12) 1px, transparent 1px)",
-          backgroundSize: "10px 10px"
-        }}
-      >
-        <div
-          className="flex h-full w-7 shrink-0 flex-col gap-1 border-r p-1.5"
-          style={{ background: preview.sidebar, borderColor: "rgba(56,189,248,0.35)" }}
-        >
-          <span className="h-1.5 w-full rounded-[2px] bg-sky-400" />
-          <span className="h-1 w-3/4 rounded-[2px] bg-white/45" />
-          <span className="h-1 w-4/5 rounded-[2px] bg-white/30" />
-        </div>
-        <div className="flex flex-1 flex-col justify-between p-1.5">
-          <span className="h-1.5 w-11 rounded-[2px]" style={{ background: preview.accent }} />
-          <span
-            className="block h-5 w-full rounded-[3px] border"
-            style={{ background: preview.surface, borderColor: preview.border }}
-          />
-        </div>
-      </div>
-    );
-  }
 
   // Interactive Terminal OS / Matrix / Arcade wireframe
   if (homeStyle === "terminal-os") {
@@ -512,8 +479,8 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
       </div>
       <div className="flex flex-1 flex-col justify-between p-1.5" style={{ background: preview.surface }}>
         <div className="space-y-1">
-          <span className="block h-1.5 w-2/3 rounded-full" style={{ background: preview.text, opacity: 0.8 }} />
-          <span className="block h-1 w-4/5 rounded-full" style={{ background: preview.text, opacity: 0.24 }} />
+          <span className="block h-1.5 w-2/3 rounded-full bg-black/75" />
+          <span className="block h-1 w-4/5 rounded-full bg-black/20" />
         </div>
         <span className="block h-2.5 w-full rounded-md border" style={{ background: preview.canvas, borderColor: preview.border }} />
       </div>
@@ -548,7 +515,6 @@ export function ThemeGallery({
   onOpenStudio?: (tab?: "themes" | "header" | "plugins") => void;
 }) {
   const { theme, setTheme, uiTheme, setUiTheme, allUiThemes } = useTheme();
-  const [sceneFxEnabled, setSceneFxEnabled] = useSceneFxEnabled();
   const [category, setCategory] = useState<UiThemeCategory>("all");
   const [search, setSearch] = useState("");
   const [showPluginStudio, setShowPluginStudio] = useState(defaultPluginStudioOpen);
@@ -604,21 +570,6 @@ export function ThemeGallery({
               <span>{showPluginStudio ? "收起插件创作" : "创作/导入插件"}</span>
             </button>
           ) : null}
-
-          <button
-            type="button"
-            onClick={() => setSceneFxEnabled(!sceneFxEnabled)}
-            aria-pressed={sceneFxEnabled}
-            title={sceneFxEnabled ? "关闭主题动态画布背景" : "开启主题动态画布背景"}
-            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
-              sceneFxEnabled
-                ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                : "border-border/80 bg-card text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Sparkles className="size-3" />
-            <span>{sceneFxEnabled ? "动效开" : "动效关"}</span>
-          </button>
 
           <button
             type="button"
@@ -737,7 +688,7 @@ export function ThemeGallery({
           className={
             compact
               ? "grid grid-cols-2 gap-2"
-              : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+              : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           }
         >
           {filteredThemes.map((meta) => {

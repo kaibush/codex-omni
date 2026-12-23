@@ -2123,13 +2123,91 @@ function WorkbenchInner({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar">
-      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border/80 bg-background px-2.5 py-2">
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border/80 bg-background px-2.5 py-2">
+        {!isOverlay ? (
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-foreground">
+              {runState?.status === "running" ? (
+                <span
+                  aria-hidden="true"
+                  className="omni-pulse-dot live-accent-dot size-1.5 shrink-0 rounded-full"
+                />
+              ) : (
+                <PanelRight className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
+              <span className="truncate">实时工作台</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {onToggleWideWidth ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+                  aria-label={isWide ? "恢复标准宽度" : "加宽工作台"}
+                  title={isWide ? "切换工作台宽度 (388/560/700px)" : "加宽工作台看终端与 Diff"}
+                  onClick={onToggleWideWidth}
+                >
+                  <ArrowLeftRight className="size-3.5" />
+                </Button>
+              ) : null}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+                    aria-label="工作台显示偏好"
+                    title="工作台显示偏好"
+                  >
+                    <SlidersHorizontal className="size-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56 rounded-xl">
+                  <DropdownMenuLabel className="text-[11px] text-muted-foreground">
+                    右侧工作台显示方式
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {MODE_OPTIONS.map((option) => (
+                    <DropdownMenuItem
+                      key={option.value}
+                      onSelect={() => onModeChange(option.value)}
+                      className="flex flex-col items-start gap-0.5 py-2"
+                    >
+                      <span className="flex w-full items-center justify-between gap-2 text-xs font-medium">
+                        <span>{option.label}</span>
+                        {mode === option.value ? (
+                          <Check className="size-3.5 text-foreground" />
+                        ) : null}
+                      </span>
+                      <span className="text-[10.5px] text-muted-foreground">{option.hint}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {onCollapse ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-6 rounded-md text-muted-foreground hover:text-foreground"
+                  aria-label="收起工作台"
+                  title="收起为右侧状态轨"
+                  onClick={onCollapse}
+                >
+                  <PanelRightClose className="size-3.5" />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         <SlidingSegmentedControl
           ariaLabel="实时工作台视图"
           size="sm"
           value={activeTab}
           onChange={onTabChange}
-          className="min-w-0 flex-1 border border-border/75 bg-muted/55"
+          className="is-workbench-tabs border border-border/75 bg-muted/55"
           options={[
             {
               value: "live",
@@ -2163,71 +2241,6 @@ function WorkbenchInner({
             }
           ]}
         />
-        <div className="flex shrink-0 items-center gap-0.5">
-          {!isOverlay && onToggleWideWidth ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
-              aria-label={isWide ? "恢复标准宽度" : "加宽工作台"}
-              title={isWide ? "恢复标准宽度 (388px)" : "加宽工作台看 Diff/日志 (560px)"}
-              onClick={onToggleWideWidth}
-            >
-              <ArrowLeftRight className="size-3.5" />
-            </Button>
-          ) : null}
-          {!isOverlay ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
-                  aria-label="工作台显示偏好"
-                  title="工作台显示偏好"
-                >
-                  <SlidersHorizontal className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 rounded-xl">
-                <DropdownMenuLabel className="text-[11px] text-muted-foreground">
-                  右侧工作台显示方式
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {MODE_OPTIONS.map((option) => (
-                  <DropdownMenuItem
-                    key={option.value}
-                    onSelect={() => onModeChange(option.value)}
-                    className="flex flex-col items-start gap-0.5 py-2"
-                  >
-                    <span className="flex w-full items-center justify-between gap-2 text-xs font-medium">
-                      <span>{option.label}</span>
-                      {mode === option.value ? (
-                        <Check className="size-3.5 text-foreground" />
-                      ) : null}
-                    </span>
-                    <span className="text-[10.5px] text-muted-foreground">{option.hint}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-          {onCollapse && !isOverlay ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
-              aria-label="收起工作台"
-              title="收起为右侧状态轨"
-              onClick={onCollapse}
-            >
-              <PanelRightClose className="size-3.5" />
-            </Button>
-          ) : null}
-        </div>
       </div>
 
       {activeTab === "live" ? (

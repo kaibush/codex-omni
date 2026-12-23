@@ -63,7 +63,7 @@ export function ThemeSwitch() {
           <Button
             variant="ghost"
             size="icon"
-            className="relative rounded-full"
+            className="relative scale-95 rounded-full"
             title={`外观与顶栏：${currentMeta.name}（${resolvedTheme === "dark" ? "深色" : "浅色"}）`}
             aria-label="切换主题"
           >
@@ -105,7 +105,7 @@ export function ThemeSwitch() {
               <span>外观与顶栏工坊</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              精选 8 套高工艺动态主题、可插拔顶栏形态与第三方 JSON 插件，实时生效并自动持久化。
+              统一管理 30+ 套多布局主题、可插拔顶栏形态与第三方 JSON 插件，实时生效并自动持久化。
             </DialogDescription>
           </DialogHeader>
 

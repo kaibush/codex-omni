@@ -20,7 +20,6 @@ import {
   getUiThemeMeta,
   isValidUiTheme,
   pickRandomUiTheme,
-  resolveUiThemeId,
   UI_THEME_CATEGORIES,
   UI_THEMES
 } from "./registry";
@@ -43,39 +42,34 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", () => {
-  it("validates the 8 curated flagship themes and maps retired legacy theme ids smoothly", () => {
-    expect(UI_THEMES).toHaveLength(8);
+describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
+  it("validates theme ids and exposes metadata for all 30 built-in themes", () => {
+    expect(UI_THEMES).toHaveLength(30);
     expect(UI_THEME_CATEGORIES.map((c) => c.id)).toEqual([
       "all",
-      "minimal",
-      "editorial",
       "spatial",
+      "glass",
+      "scifi",
+      "avant",
+      "minimal",
       "custom"
     ]);
     for (const meta of UI_THEMES) {
       expect(isValidUiTheme(meta.id)).toBe(true);
     }
     expect(isValidUiTheme("unknown")).toBe(false);
-    expect(getUiThemeMeta("studio").layoutMode).toBe("left-rail");
-    expect(getUiThemeMeta("cool-mist").chatStyle).toBe("editorial");
-    expect(getUiThemeMeta("instrument").layoutMode).toBe("command-split");
-    expect(getUiThemeMeta("instrument").homeStyle).toBe("terminal-os");
-    expect(getUiThemeMeta("instrument").chatStyle).toBe("terminal");
-    expect(getUiThemeMeta("zen").chatStyle).toBe("magazine");
     expect(getUiThemeMeta("dock").layoutMode).toBe("dock");
-    expect(getUiThemeMeta("brutalist").layoutMode).toBe("topbar");
-    expect(getUiThemeMeta("cosmos").layoutMode).toBe("right-rail");
-    expect(getUiThemeMeta("obsidian-gold").scene).toBe("obsidian-gold");
-
-    // Legacy IDs migrate smoothly to closest curated flagship suite
-    expect(resolveUiThemeId("aurora")).toBe("dock");
-    expect(resolveUiThemeId("matrix-core")).toBe("instrument");
-    expect(resolveUiThemeId("warp-hyper")).toBe("cosmos");
-    expect(resolveUiThemeId("ink-shan")).toBe("zen");
-    expect(resolveUiThemeId("vaporwave")).toBe("dock");
-    expect(resolveUiThemeId("swiss-print")).toBe("brutalist");
-    expect(resolveUiThemeId("nonexistent")).toBe("studio");
+    expect(getUiThemeMeta("topbar").layoutMode).toBe("topbar");
+    expect(getUiThemeMeta("bento").layoutMode).toBe("right-rail");
+    expect(getUiThemeMeta("matrix-core").layoutMode).toBe("command-split");
+    expect(getUiThemeMeta("matrix-core").homeStyle).toBe("terminal-os");
+    expect(getUiThemeMeta("matrix-core").chatStyle).toBe("terminal");
+    expect(getUiThemeMeta("matrix-core").scene).toBe("matrix");
+    expect(getUiThemeMeta("nordic-frost").layoutMode).toBe("zen-focus");
+    expect(getUiThemeMeta("nordic-frost").homeStyle).toBe("canvas-spatial");
+    expect(getUiThemeMeta("ink-shan").homeStyle).toBe("gallery-magazine");
+    expect(getUiThemeMeta("ink-shan").scene).toBe("ink-wash");
+    expect(getUiThemeMeta("warp-hyper").scene).toBe("warp-speed");
 
     const randomPick = pickRandomUiTheme("studio");
     expect(randomPick.id).not.toBe("studio");
@@ -86,30 +80,30 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
     const invalid = validateThemePlugin({ id: "studio", name: "Conflict" });
     expect(invalid.ok).toBe(false);
 
-    const template = exportThemeAsPluginTemplate("instrument");
-    expect(template.id).toBe("my-instrument");
+    const template = exportThemeAsPluginTemplate("matrix-core");
+    expect(template.id).toBe("my-matrix-core");
     const installed = registerCustomThemePlugin({
       ...template,
-      id: "community-slate-jade",
-      name: "社区石青",
-      enName: "Slate Jade",
+      id: "community-neon-jade",
+      name: "社区翡翠霓虹",
+      enName: "Neon Jade",
       layoutMode: "command-split",
       homeStyle: "terminal-os",
       chatStyle: "terminal",
       scene: "fireflies"
     });
     expect(installed.ok).toBe(true);
-    expect(isValidUiTheme("community-slate-jade")).toBe(true);
-    expect(getAllUiThemes()).toHaveLength(9);
+    expect(isValidUiTheme("community-neon-jade")).toBe(true);
+    expect(getAllUiThemes()).toHaveLength(31);
     const styleEl = document.head.querySelector(
-      'style[data-omni-theme-plugin="community-slate-jade"]'
+      'style[data-omni-theme-plugin="community-neon-jade"]'
     );
-    expect(styleEl?.textContent).toContain('html[data-ui-theme="community-slate-jade"]');
+    expect(styleEl?.textContent).toContain('html[data-ui-theme="community-neon-jade"]');
 
-    removeCustomThemePlugin("community-slate-jade");
-    expect(isValidUiTheme("community-slate-jade")).toBe(false);
+    removeCustomThemePlugin("community-neon-jade");
+    expect(isValidUiTheme("community-neon-jade")).toBe(false);
     expect(
-      document.head.querySelector('style[data-omni-theme-plugin="community-slate-jade"]')
+      document.head.querySelector('style[data-omni-theme-plugin="community-neon-jade"]')
     ).toBeNull();
   });
 
@@ -130,21 +124,22 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
     expect(document.documentElement.dataset.uiTheme).toBe("studio");
     expect(document.documentElement.dataset.uiLayout).toBe("left-rail");
     expect(document.documentElement.dataset.uiChat).toBe("editorial");
-    expect(host.querySelectorAll("[data-theme-card]").length).toBe(8);
+    expect(host.querySelectorAll("[data-theme-card]").length).toBe(30);
 
-    const editorialTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>
-      el.textContent?.includes("仪器与阅读")
+    // Filter to scifi category and select matrix-core -> command-split + terminal chat
+    const scifiTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>
+      el.textContent?.includes("赛博科幻")
     ) as HTMLButtonElement;
-    expect(editorialTab).toBeTruthy();
+    expect(scifiTab).toBeTruthy();
     act(() => {
-      editorialTab.click();
+      scifiTab.click();
     });
-    const instrumentCard = host.querySelector('[data-theme-card="instrument"]') as HTMLButtonElement;
-    expect(instrumentCard).toBeTruthy();
+    const matrixCard = host.querySelector('[data-theme-card="matrix-core"]') as HTMLButtonElement;
+    expect(matrixCard).toBeTruthy();
     act(() => {
-      instrumentCard.click();
+      matrixCard.click();
     });
-    expect(document.documentElement.dataset.uiTheme).toBe("instrument");
+    expect(document.documentElement.dataset.uiTheme).toBe("matrix-core");
     expect(document.documentElement.dataset.uiLayout).toBe("command-split");
     expect(document.documentElement.dataset.uiChat).toBe("terminal");
   });
@@ -175,21 +170,21 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
 
     const metasAfterBrutalist = document.head.querySelectorAll("meta[name='theme-color']");
     expect(metasAfterBrutalist).toHaveLength(1);
-    expect(metasAfterBrutalist[0]?.getAttribute("content")).toBe("#f4f1e6");
+    expect(metasAfterBrutalist[0]?.getAttribute("content")).toBe("#fff8d6");
     expect(metasAfterBrutalist[0]?.hasAttribute("media")).toBe(false);
 
-    const coolMistCard = host.querySelector('[data-theme-card="cool-mist"]') as HTMLButtonElement;
+    const cyberCard = host.querySelector('[data-theme-card="cyber"]') as HTMLButtonElement;
     act(() => {
-      coolMistCard.click();
+      cyberCard.click();
     });
 
-    const metasAfterCoolMist = document.head.querySelectorAll("meta[name='theme-color']");
-    expect(metasAfterCoolMist).toHaveLength(1);
-    expect(metasAfterCoolMist[0]?.getAttribute("content")).toBe("#0d1e3d");
+    const metasAfterCyber = document.head.querySelectorAll("meta[name='theme-color']");
+    expect(metasAfterCyber).toHaveLength(1);
+    expect(metasAfterCyber[0]?.getAttribute("content")).toBe("#ebf4f5");
     expect(document.documentElement.style.colorScheme).toBe("light");
   });
 
-  it("isolates sub-path storage keys (/ca vs /us), migrates legacy server theme, and syncs /api/appearance", async () => {
+  it("isolates sub-path storage keys (/ca vs /us) and syncs appearance with /api/appearance", async () => {
     expect(resolveAppearanceScope("/ca")).toBe("ca");
     expect(resolveAppearanceScope("/ca/projects/abc")).toBe("ca");
     expect(resolveAppearanceScope("/us/settings")).toBe("us");
@@ -239,13 +234,12 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
       await Promise.resolve();
     });
 
-    // Legacy "warp-hyper" from server migrates cleanly to "cosmos"
-    expect(document.documentElement.dataset.uiTheme).toBe("cosmos");
+    expect(document.documentElement.dataset.uiTheme).toBe("warp-hyper");
     expect(document.documentElement.classList.contains("dark")).toBe(true);
 
-    const zenCard = host.querySelector('[data-theme-card="zen"]') as HTMLButtonElement;
+    const matrixCard = host.querySelector('[data-theme-card="matrix-core"]') as HTMLButtonElement;
     await act(async () => {
-      zenCard.click();
+      matrixCard.click();
       await Promise.resolve();
     });
 
@@ -253,6 +247,6 @@ describe("curated theme registry, legacy migration, plugin SDK & ThemeGallery", 
       ([url, init]) => url === "/api/appearance" && init?.method === "PUT"
     );
     expect(putCall).toBeTruthy();
-    expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ uiTheme: "zen" });
+    expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ uiTheme: "matrix-core" });
   });
 });
