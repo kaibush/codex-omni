@@ -47,7 +47,9 @@ const VALID_HOME_STYLES = new Set<UiHomeStyle>([
   "cosmos",
   "terminal-os",
   "canvas-spatial",
-  "gallery-magazine"
+  "gallery-magazine",
+  "atelier-noir",
+  "kyoto-editorial"
 ]);
 
 const VALID_CHAT_STYLES = new Set<UiChatStyle>([
@@ -77,7 +79,9 @@ const VALID_SCENES = new Set<UiSceneKind>([
   "rain-glass",
   "warp-speed",
   "fireflies",
-  "ink-wash"
+  "ink-wash",
+  "atelier-grid",
+  "kyoto-mist"
 ]);
 
 const BUILTIN_ID_SET = new Set<string>(UI_THEMES.map((item) => item.id));

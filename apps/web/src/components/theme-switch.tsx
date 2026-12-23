@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { HeaderCustomizerPanel } from "@/themes/HeaderCustomizerDialog";
 import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
+import { LiveLayoutInspector } from "@/themes/LiveLayoutInspector";
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
 import { getUiThemeMeta } from "@/themes/registry";
@@ -37,6 +38,7 @@ export function ThemeSwitch() {
   const { resolvedTheme, uiTheme, allUiThemes } = useTheme();
   const [open, setOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [liveInspectorOpen, setLiveInspectorOpen] = useState(false);
   const [studioTab, setStudioTab] = useState<AppearanceStudioTab>("themes");
   const currentMeta = getUiThemeMeta(uiTheme);
 
@@ -44,6 +46,12 @@ export function ThemeSwitch() {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ tab?: AppearanceStudioTab }>).detail;
       setOpen(false);
+      if (detail?.tab === "layout") {
+        setStudioOpen(false);
+        setLiveInspectorOpen(true);
+        return;
+      }
+      setLiveInspectorOpen(false);
       setStudioTab(detail?.tab ?? "themes");
       setStudioOpen(true);
     };
@@ -53,6 +61,12 @@ export function ThemeSwitch() {
 
   const openStudioTo = (tab: AppearanceStudioTab) => {
     setOpen(false);
+    if (tab === "layout") {
+      setStudioOpen(false);
+      setLiveInspectorOpen(true);
+      return;
+    }
+    setLiveInspectorOpen(false);
     setStudioTab(tab);
     setStudioOpen(true);
   };
@@ -149,7 +163,13 @@ export function ThemeSwitch() {
           {studioTab === "themes" ? (
             <ThemeGallery />
           ) : studioTab === "layout" ? (
-            <LayoutCustomizerPanel onOpenHeaderTab={() => setStudioTab("header")} />
+            <LayoutCustomizerPanel
+              onOpenHeaderTab={() => setStudioTab("header")}
+              onOpenLiveInspector={() => {
+                setStudioOpen(false);
+                setLiveInspectorOpen(true);
+              }}
+            />
           ) : studioTab === "header" ? (
             <HeaderCustomizerPanel onDone={() => setStudioOpen(false)} />
           ) : (
@@ -159,6 +179,16 @@ export function ThemeSwitch() {
           )}
         </DialogContent>
       </Dialog>
+
+      <LiveLayoutInspector
+        open={liveInspectorOpen}
+        onClose={() => setLiveInspectorOpen(false)}
+        onOpenStudioTab={(tab) => {
+          setLiveInspectorOpen(false);
+          setStudioTab(tab);
+          setStudioOpen(true);
+        }}
+      />
     </>
   );
 }

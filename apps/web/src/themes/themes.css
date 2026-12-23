@@ -2681,3 +2681,174 @@ html[data-ui-theme="dune-sand"] .workspace-sidebar {
   backdrop-filter: blur(22px) saturate(165%);
   -webkit-backdrop-filter: blur(22px) saturate(165%);
 }
+
+/* ==========================================================================
+   31. ATELIER NOIR (data-ui-theme="atelier-noir")
+   Dieter Rams × Teenage Engineering Architectural Hardware Studio
+   Solid --background/--popover so all dialogs stay 100% opaque & razor sharp.
+   ========================================================================== */
+html[data-ui-theme="atelier-noir"] {
+  --radius: 0.25rem;
+  --background: #e7e9ed;
+  --foreground: #111318;
+  --card: #f8f9fb;
+  --card-foreground: #111318;
+  --popover: #ffffff;
+  --popover-foreground: #111318;
+  --primary: #e64a19;
+  --primary-foreground: #ffffff;
+  --secondary: #dcdfe6;
+  --secondary-foreground: #181b22;
+  --muted: #dfe2e8;
+  --muted-foreground: #4f5664;
+  --accent: #d4d8e1;
+  --accent-foreground: #111318;
+  --border: #c1c7d2;
+  --input: #b5bcc9;
+  --ring: #e64a19;
+  --sidebar: #111318;
+  --sidebar-foreground: #f2f4f8;
+  --sidebar-accent: rgba(255, 87, 34, 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --studio-canvas: #e7e9ed;
+  --studio-surface: #f8f9fb;
+  --studio-user-bg: #ffffff;
+  --studio-user-border: #c1c7d2;
+  --live-accent: #e64a19;
+  --live-accent-soft: rgba(230, 74, 25, 0.12);
+  --live-accent-border: rgba(230, 74, 25, 0.42);
+}
+
+html.dark[data-ui-theme="atelier-noir"] {
+  --background: #0c0d10;
+  --foreground: #f3f4f7;
+  --card: #14161c;
+  --card-foreground: #f3f4f7;
+  --popover: #181b22;
+  --popover-foreground: #f3f4f7;
+  --primary: #ff5722;
+  --primary-foreground: #ffffff;
+  --secondary: #1e222b;
+  --secondary-foreground: #e5e8ef;
+  --muted: #1a1e26;
+  --muted-foreground: #8c95a6;
+  --accent: #242934;
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.18);
+  --ring: #ff5722;
+  --sidebar: #08090c;
+  --sidebar-foreground: #f2f4f7;
+  --sidebar-accent: rgba(255, 87, 34, 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --studio-canvas: #0c0d10;
+  --studio-surface: #14161c;
+  --studio-user-bg: #181b23;
+  --studio-user-border: rgba(255, 87, 34, 0.44);
+  --live-accent: #ff5722;
+  --live-accent-soft: rgba(255, 87, 34, 0.16);
+  --live-accent-border: rgba(255, 87, 34, 0.46);
+}
+
+html[data-ui-theme="atelier-noir"] .workspace-main {
+  background-color: color-mix(in oklab, var(--background) 88%, transparent);
+}
+
+html[data-ui-theme="atelier-noir"] .event-card-user {
+  border-left: 3px solid var(--live-accent) !important;
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+/* ==========================================================================
+   32. KYOTO EDITORIAL (data-ui-theme="kyoto-editorial")
+   Museum Japanese Book & Monocle Architectural Print — Solid Cotton Stock
+   ========================================================================== */
+html[data-ui-theme="kyoto-editorial"] {
+  --radius: 0.3rem;
+  --background: #f4efe6;
+  --foreground: #1a1815;
+  --card: #fcf9f2;
+  --card-foreground: #1a1815;
+  --popover: #fffdf8;
+  --popover-foreground: #1a1815;
+  --primary: #b93828;
+  --primary-foreground: #fffdf8;
+  --secondary: #e8e0d1;
+  --secondary-foreground: #231f1a;
+  --muted: #ebe4d6;
+  --muted-foreground: #685f52;
+  --accent: #e4dac8;
+  --accent-foreground: #1a1815;
+  --border: #d4c9b5;
+  --input: #c9bca5;
+  --ring: #b93828;
+  --sidebar: #ede6d9;
+  --sidebar-foreground: #1d1a16;
+  --sidebar-accent: #e2d8c5;
+  --sidebar-accent-foreground: #1a1815;
+  --sidebar-border: #d2c6b0;
+  --studio-canvas: #f4efe6;
+  --studio-surface: #fcf9f2;
+  --studio-user-bg: #f9f4ea;
+  --studio-user-border: #cbbda6;
+  --live-accent: #b93828;
+  --live-accent-soft: rgba(185, 56, 40, 0.11);
+  --live-accent-border: rgba(185, 56, 40, 0.36);
+}
+
+html.dark[data-ui-theme="kyoto-editorial"] {
+  --background: #12110f;
+  --foreground: #ede5d6;
+  --card: #1a1815;
+  --card-foreground: #ede5d6;
+  --popover: #201d19;
+  --popover-foreground: #ede5d6;
+  --primary: #e05a47;
+  --primary-foreground: #12110f;
+  --secondary: #25211c;
+  --secondary-foreground: #e5dcc9;
+  --muted: #211e19;
+  --muted-foreground: #9e9381;
+  --accent: #2b2620;
+  --accent-foreground: #f6efe2;
+  --border: rgba(237, 229, 214, 0.15);
+  --input: rgba(237, 229, 214, 0.22);
+  --ring: #e05a47;
+  --sidebar: #0e0d0b;
+  --sidebar-foreground: #e8dfd0;
+  --sidebar-accent: #221e19;
+  --sidebar-accent-foreground: #f6efe2;
+  --sidebar-border: rgba(237, 229, 214, 0.12);
+  --studio-canvas: #12110f;
+  --studio-surface: #1a1815;
+  --studio-user-bg: #201c17;
+  --studio-user-border: rgba(224, 90, 71, 0.35);
+  --live-accent: #e05a47;
+  --live-accent-soft: rgba(224, 90, 71, 0.14);
+  --live-accent-border: rgba(224, 90, 71, 0.38);
+}
+
+html[data-ui-theme="kyoto-editorial"] .workspace-main {
+  background-color: color-mix(in oklab, var(--background) 88%, transparent);
+}
+
+html[data-ui-theme="kyoto-editorial"] .workspace-header {
+  border-bottom: 3px double var(--border) !important;
+}
+
+html[data-ui-theme="kyoto-editorial"] .studio-display,
+html[data-ui-theme="kyoto-editorial"] .workspace-header h1,
+html[data-ui-theme="kyoto-editorial"] .event-card-assistant .markdown h1,
+html[data-ui-theme="kyoto-editorial"] .event-card-assistant .markdown h2,
+html[data-ui-theme="kyoto-editorial"] .event-card-assistant .markdown h3 {
+  font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, "Times New Roman", serif;
+}
+
+html[data-ui-theme="kyoto-editorial"] .session-row.is-active-session {
+  border-radius: 0.25rem !important;
+  box-shadow:
+    inset 3px 0 0 var(--live-accent),
+    0 0 0 1px var(--border) !important;
+}

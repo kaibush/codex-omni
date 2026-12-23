@@ -30,6 +30,79 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
+  // Atelier Noir precision drafting instrument wireframe
+  if (id === "atelier-noir" || homeStyle === "atelier-noir") {
+    return (
+      <div
+        className="relative flex h-16 w-full overflow-hidden rounded-[4px] border"
+        style={{
+          background: preview.canvas,
+          borderColor: preview.border,
+          backgroundImage:
+            "radial-gradient(rgba(255,255,255,0.14) 0.75px, transparent 0.75px)",
+          backgroundSize: "9px 9px"
+        }}
+      >
+        <div
+          className="flex h-full w-5 shrink-0 flex-col gap-1 border-r p-1"
+          style={{ background: preview.sidebar, borderColor: preview.border }}
+        >
+          <span className="h-1.5 w-full rounded-[1px]" style={{ background: preview.accent }} />
+          <span className="h-1 w-3/4 rounded-[1px] bg-white/35" />
+          <span className="h-1 w-2/3 rounded-[1px] bg-white/20" />
+        </div>
+        <div className="flex flex-1 flex-col justify-between p-1.5">
+          <div className="flex items-center justify-between">
+            <span className="h-1.5 w-10 rounded-[1px] bg-white/80" />
+            <span className="flex gap-0.5">
+              <span className="h-2 w-1 rounded-[1px] bg-white/60" />
+              <span className="h-2 w-1 rounded-[1px] bg-white/60" />
+              <span className="h-2 w-1 rounded-[1px]" style={{ background: preview.accent }} />
+            </span>
+          </div>
+          <div
+            className="flex h-6 items-center justify-between rounded-[2px] border px-1.5"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          >
+            <span className="h-1 w-10 rounded-[1px] bg-white/45" />
+            <span className="h-2.5 w-4 rounded-[1px]" style={{ background: preview.accent }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Kyoto Editorial museum print monograph wireframe
+  if (id === "kyoto-editorial" || homeStyle === "kyoto-editorial") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-[3px] border px-2.5 py-1.5"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <div
+          className="flex items-center justify-between pb-1"
+          style={{ borderBottom: `2px double ${preview.border}` }}
+        >
+          <span
+            className="h-2 w-2.5 rounded-[1px]"
+            style={{ background: preview.accent }}
+          />
+          <span className="h-1 w-10" style={{ background: preview.text, opacity: 0.45 }} />
+        </div>
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex-1 space-y-1">
+            <span className="block h-2 w-3/4" style={{ background: preview.text, opacity: 0.82 }} />
+            <span className="block h-1 w-1/2" style={{ background: preview.text, opacity: 0.35 }} />
+          </div>
+          <span
+            className="h-6 w-1 shrink-0"
+            style={{ borderLeft: `1px solid ${preview.border}` }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Interactive Terminal OS / Matrix / Arcade wireframe
   if (homeStyle === "terminal-os") {
     return (

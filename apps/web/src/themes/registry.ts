@@ -32,7 +32,10 @@ export type BuiltinUiThemeId =
   | "apple-vision"
   | "vogue-noir"
   | "arcade-8bit"
-  | "dune-sand";
+  | "dune-sand"
+  // Wave 3 — Creative Web Craft Flagship Suites (#31-#32)
+  | "atelier-noir"
+  | "kyoto-editorial";
 
 /** Supports all 30 built-in themes plus any third-party installed theme plugin ID. */
 export type UiThemeId = BuiltinUiThemeId | (string & {});
@@ -66,7 +69,9 @@ export type UiHomeStyle =
   | "cosmos"
   | "terminal-os"
   | "canvas-spatial"
-  | "gallery-magazine";
+  | "gallery-magazine"
+  | "atelier-noir"
+  | "kyoto-editorial";
 
 export type UiChatStyle =
   | "editorial"
@@ -94,7 +99,9 @@ export type UiSceneKind =
   | "rain-glass"
   | "warp-speed"
   | "fireflies"
-  | "ink-wash";
+  | "ink-wash"
+  | "atelier-grid"
+  | "kyoto-mist";
 
 export type ThemeTransitionOrigin = {
   x: number;
@@ -197,6 +204,74 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
       accentSoft: "rgba(17,18,21,0.08)",
       text: "#18181b",
       border: "rgba(24,24,27,0.14)"
+    }
+  },
+  {
+    id: "atelier-noir",
+    name: "黑曜工坊",
+    enName: "Atelier Noir",
+    badge: "✦ 旗舰精工",
+    category: "scifi",
+    layoutMode: "command-split",
+    homeStyle: "atelier-noir",
+    chatStyle: "terminal",
+    scene: "atelier-grid",
+    headerPreset: "telemetry",
+    layoutConfig: {
+      sidebarSurface: "contrast-dark",
+      headerSurface: "bordered",
+      workbenchSurface: "console",
+      workbenchTabStyle: "segmented",
+      composerStyle: "sharp"
+    },
+    liveFxLabel: "✦ 光学准星网",
+    description: "致敬博朗/TE 精密仪器美学：深黑阳极机身、信号橙 LED 电平表、光学坐标准星画布与硬件级工作台",
+    layoutHint: "黑曜硬件台 · 光学坐标准星",
+    themeColorLight: "#e7e9ed",
+    themeColorDark: "#0c0d10",
+    preview: {
+      canvas: "#0c0d10",
+      surface: "#15171d",
+      sidebar: "#090a0d",
+      accent: "#ff5722",
+      accentSoft: "rgba(255,87,34,0.18)",
+      text: "#f4f5f7",
+      border: "rgba(255,255,255,0.14)",
+      isDarkBias: true
+    }
+  },
+  {
+    id: "kyoto-editorial",
+    name: "京都画报",
+    enName: "Kyoto Editorial",
+    badge: "✦ 旗舰画册",
+    category: "minimal",
+    layoutMode: "left-rail",
+    homeStyle: "kyoto-editorial",
+    chatStyle: "magazine",
+    scene: "kyoto-mist",
+    headerPreset: "minimal",
+    layoutConfig: {
+      sidebarSurface: "minimal",
+      headerSurface: "minimal",
+      workbenchSurface: "floating",
+      workbenchTabStyle: "underline",
+      chatWidth: "narrow",
+      composerStyle: "minimal"
+    },
+    liveFxLabel: "✦ 障子浮墨",
+    description: "博物馆画册与日式建筑书刊排印：棉纸留白、双线报头、朱砂印章、竖排边注、全站宋体衬线与浮墨光影",
+    layoutHint: "建筑画册 · 竖排朱砂衬线",
+    themeColorLight: "#f4efe6",
+    themeColorDark: "#12110f",
+    preview: {
+      canvas: "#f4efe6",
+      surface: "#fcf9f2",
+      sidebar: "#ece5d8",
+      accent: "#b93828",
+      accentSoft: "rgba(185,56,40,0.13)",
+      text: "#1a1815",
+      border: "rgba(26,24,21,0.18)"
     }
   },
   {

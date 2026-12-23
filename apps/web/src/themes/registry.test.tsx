@@ -43,8 +43,8 @@ afterEach(() => {
 });
 
 describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
-  it("validates theme ids and exposes metadata for all 30 built-in themes", () => {
-    expect(UI_THEMES).toHaveLength(30);
+  it("validates theme ids and exposes metadata for all 32 built-in themes", () => {
+    expect(UI_THEMES).toHaveLength(32);
     expect(UI_THEME_CATEGORIES.map((c) => c.id)).toEqual([
       "all",
       "spatial",
@@ -58,6 +58,12 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       expect(isValidUiTheme(meta.id)).toBe(true);
     }
     expect(isValidUiTheme("unknown")).toBe(false);
+    expect(getUiThemeMeta("atelier-noir").homeStyle).toBe("atelier-noir");
+    expect(getUiThemeMeta("atelier-noir").scene).toBe("atelier-grid");
+    expect(getUiThemeMeta("atelier-noir").layoutConfig?.workbenchSurface).toBe("console");
+    expect(getUiThemeMeta("kyoto-editorial").homeStyle).toBe("kyoto-editorial");
+    expect(getUiThemeMeta("kyoto-editorial").scene).toBe("kyoto-mist");
+    expect(getUiThemeMeta("kyoto-editorial").layoutConfig?.workbenchTabStyle).toBe("underline");
     expect(getUiThemeMeta("dock").layoutMode).toBe("dock");
     expect(getUiThemeMeta("topbar").layoutMode).toBe("topbar");
     expect(getUiThemeMeta("bento").layoutMode).toBe("right-rail");
@@ -94,7 +100,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     });
     expect(installed.ok).toBe(true);
     expect(isValidUiTheme("community-neon-jade")).toBe(true);
-    expect(getAllUiThemes()).toHaveLength(31);
+    expect(getAllUiThemes()).toHaveLength(33);
     const styleEl = document.head.querySelector(
       'style[data-omni-theme-plugin="community-neon-jade"]'
     );
@@ -124,7 +130,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiTheme).toBe("studio");
     expect(document.documentElement.dataset.uiLayout).toBe("left-rail");
     expect(document.documentElement.dataset.uiChat).toBe("editorial");
-    expect(host.querySelectorAll("[data-theme-card]").length).toBe(30);
+    expect(host.querySelectorAll("[data-theme-card]").length).toBe(32);
 
     // Filter to scifi category and select matrix-core -> command-split + terminal chat
     const scifiTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>

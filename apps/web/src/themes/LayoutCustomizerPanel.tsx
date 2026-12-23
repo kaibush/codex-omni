@@ -152,9 +152,13 @@ function PillGroup<T extends string>({
 }
 
 export function LayoutCustomizerPanel({
-  onOpenHeaderTab
+  liveFloating = false,
+  onOpenHeaderTab,
+  onOpenLiveInspector
 }: {
-  onOpenHeaderTab?: () => void;
+  liveFloating?: boolean;
+  onOpenHeaderTab?: (() => void) | undefined;
+  onOpenLiveInspector?: (() => void) | undefined;
 }) {
   const { uiTheme } = useTheme();
   const { preferences, updatePreferences, reset, hasCustomOverrides } = useLayoutPreferences();
@@ -168,34 +172,46 @@ export function LayoutCustomizerPanel({
   const showRightSidebar = resolved.layoutMode === "right-rail";
 
   return (
-    <div className="space-y-4">
-      {/* Live Schematic Architecture Preview */}
-      <div className="rounded-xl border border-border/85 bg-card p-3.5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-            <LayoutGrid className="size-3.5 text-[var(--live-accent)]" />
-            <span>实时布局蓝图预览</span>
-            <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
-              当前主题：{meta.name}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {hasCustomOverrides ? (
-              <button
-                type="button"
-                onClick={reset}
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-background px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <RotateCcw className="size-3" />
-                <span>全部跟随主题</span>
-              </button>
-            ) : (
-              <span className="font-mono text-[10.5px] text-muted-foreground">
-                当前完全跟随主题推荐
+    <div className={liveFloating ? "space-y-3" : "space-y-4"}>
+      {/* Non-blocking Live Preview CTA when opened inside the full Studio Dialog */}
+      {!liveFloating ? (
+        <div className="rounded-xl border border-border/85 bg-card p-3.5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <LayoutGrid className="size-3.5 text-[var(--live-accent)]" />
+              <span>布局与工作台控制</span>
+              <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+                当前主题：{meta.name}
               </span>
-            )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onOpenLiveInspector ? (
+                <button
+                  type="button"
+                  onClick={onOpenLiveInspector}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: "var(--live-accent)" }}
+                >
+                  <LayoutGrid className="size-3" />
+                  <span>切到无遮挡实时预览浮窗</span>
+                </button>
+              ) : null}
+              {hasCustomOverrides ? (
+                <button
+                  type="button"
+                  onClick={reset}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-background px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <RotateCcw className="size-3" />
+                  <span>全部跟随主题</span>
+                </button>
+              ) : null}
+            </div>
           </div>
-        </div>
+
+          <p className="mb-2.5 text-[11.5px] text-muted-foreground">
+            点击上方「切到无遮挡实时预览浮窗」即可收起弹窗、直接对着真实工作区边调边看（支持左右切换浮窗停靠位置）。
+          </p>
 
         {/* Miniature Visual Schematic */}
         <div className="flex h-32 w-full flex-col overflow-hidden rounded-lg border border-border bg-muted/35 p-1.5">
@@ -333,10 +349,11 @@ export function LayoutCustomizerPanel({
             </div>
           ) : null}
         </div>
-      </div>
+        </div>
+      ) : null}
 
       {/* Section 1: Global Shell Topology */}
-      <section className="space-y-2.5 rounded-xl border border-border/80 bg-card/75 p-3.5">
+      <section className="space-y-2.5 rounded-xl border border-border/80 bg-card/75 p-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
           <Columns2 className="size-3.5 text-[var(--live-accent)]" />
           <span>整体壳层拓扑（适用任意主题）</span>
@@ -351,7 +368,7 @@ export function LayoutCustomizerPanel({
       </section>
 
       {/* Section 2 & 3: Sidebar + Header */}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className={liveFloating ? "space-y-3" : "grid gap-3 md:grid-cols-2"}>
         <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
             <PanelLeft className="size-3.5 text-[var(--live-accent)]" />

@@ -756,6 +756,111 @@ export function ThemeSceneCanvas({
       }
     };
 
+    // NEW SCENE #7: Atelier Noir — Precision Drafting Crosshairs & Optical Cursor Reticle
+    let smoothX = width * 0.55;
+    let smoothY = height * 0.42;
+    const drawAtelierGrid = (t: number) => {
+      ctx.clearRect(0, 0, width, height);
+      const targetX = pointer.active ? pointer.x : width * (0.52 + 0.14 * Math.sin(t * 0.008));
+      const targetY = pointer.active ? pointer.y : height * (0.44 + 0.1 * Math.cos(t * 0.006));
+      smoothX += (targetX - smoothX) * 0.09;
+      smoothY += (targetY - smoothY) * 0.09;
+
+      const step = 48;
+      ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.055)" : "rgba(15, 23, 42, 0.065)";
+      ctx.lineWidth = 1;
+
+      // Subtle architectural registration crosshairs (+)
+      for (let gx = step; gx < width; gx += step) {
+        for (let gy = step; gy < height; gy += step) {
+          const dist = Math.hypot(gx - smoothX, gy - smoothY);
+          if (dist < 180) {
+            const boost = (1 - dist / 180) * (isDark ? 0.52 : 0.42);
+            ctx.strokeStyle = `rgba(255, 87, 34, ${boost.toFixed(3)})`;
+          } else {
+            ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.065)" : "rgba(15, 23, 42, 0.075)";
+          }
+          ctx.beginPath();
+          ctx.moveTo(gx - 3, gy);
+          ctx.lineTo(gx + 3, gy);
+          ctx.moveTo(gx, gy - 3);
+          ctx.lineTo(gx, gy + 3);
+          ctx.stroke();
+        }
+      }
+
+      // Precision optical X/Y guide rails fading out from the damped reticle
+      const horizGrad = ctx.createLinearGradient(smoothX - 260, smoothY, smoothX + 260, smoothY);
+      horizGrad.addColorStop(0, "rgba(255, 87, 34, 0)");
+      horizGrad.addColorStop(0.5, isDark ? "rgba(255, 87, 34, 0.24)" : "rgba(230, 74, 25, 0.18)");
+      horizGrad.addColorStop(1, "rgba(255, 87, 34, 0)");
+      ctx.strokeStyle = horizGrad;
+      ctx.beginPath();
+      ctx.moveTo(smoothX - 260, smoothY);
+      ctx.lineTo(smoothX + 260, smoothY);
+      ctx.stroke();
+
+      const vertGrad = ctx.createLinearGradient(smoothX, smoothY - 220, smoothX, smoothY + 220);
+      vertGrad.addColorStop(0, "rgba(255, 87, 34, 0)");
+      vertGrad.addColorStop(0.5, isDark ? "rgba(255, 87, 34, 0.24)" : "rgba(230, 74, 25, 0.18)");
+      vertGrad.addColorStop(1, "rgba(255, 87, 34, 0)");
+      ctx.strokeStyle = vertGrad;
+      ctx.beginPath();
+      ctx.moveTo(smoothX, smoothY - 220);
+      ctx.lineTo(smoothX, smoothY + 220);
+      ctx.stroke();
+
+      // Calibrated reticle ring + subtle telemetry pulse
+      const pulse = 14 + Math.sin(t * 0.045) * 2.5;
+      ctx.strokeStyle = isDark ? "rgba(255, 87, 34, 0.36)" : "rgba(230, 74, 25, 0.28)";
+      ctx.beginPath();
+      ctx.arc(smoothX, smoothY, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    };
+
+    // NEW SCENE #8: Kyoto Editorial — Warm Shoji Sunbeam & Drifting Sumi Mist
+    const drawKyotoMist = (t: number) => {
+      ctx.clearRect(0, 0, width, height);
+      // Warm diagonal shoji daylight veil
+      const beamX = width * (0.72 + Math.sin(t * 0.004) * 0.05);
+      const beam = ctx.createRadialGradient(beamX, height * 0.12, 20, beamX, height * 0.25, width * 0.65);
+      if (isDark) {
+        beam.addColorStop(0, "rgba(217, 170, 118, 0.075)");
+        beam.addColorStop(0.5, "rgba(185, 56, 40, 0.03)");
+        beam.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        beam.addColorStop(0, "rgba(255, 246, 224, 0.55)");
+        beam.addColorStop(0.55, "rgba(185, 56, 40, 0.045)");
+        beam.addColorStop(1, "rgba(244, 239, 230, 0)");
+      }
+      ctx.fillStyle = beam;
+      ctx.fillRect(0, 0, width, height);
+
+      // Slow drifting sumi-e ink clouds
+      for (const c of inkClouds) {
+        c.x += c.vx * 0.65;
+        if (c.x < -c.rx) c.x = width + c.rx;
+        if (c.x > width + c.rx) c.x = -c.rx;
+        const cy = c.y + Math.sin(t * 0.005 + c.phase) * 18;
+        ctx.save();
+        ctx.translate(c.x, cy);
+        ctx.scale(1, c.ry / c.rx);
+        const g = ctx.createRadialGradient(0, 0, 8, 0, 0, c.rx);
+        if (isDark) {
+          g.addColorStop(0, "rgba(224, 214, 198, 0.06)");
+          g.addColorStop(1, "rgba(0, 0, 0, 0)");
+        } else {
+          g.addColorStop(0, "rgba(38, 33, 28, 0.05)");
+          g.addColorStop(1, "rgba(244, 239, 230, 0)");
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, c.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
     const renderFrame = () => {
       if (disposed) return;
       if (!document.hidden) {
@@ -774,6 +879,8 @@ export function ThemeSceneCanvas({
         else if (scene === "warp-speed") drawWarpSpeed();
         else if (scene === "fireflies") drawFireflies(t);
         else if (scene === "ink-wash") drawInkWash(t);
+        else if (scene === "atelier-grid") drawAtelierGrid(t);
+        else if (scene === "kyoto-mist") drawKyotoMist(t);
         else drawFluidRibbons(t);
       }
       if (!reducedMotion) {

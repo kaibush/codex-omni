@@ -40,6 +40,12 @@ const SpatialCanvasHome = lazy(() =>
 const GalleryMagazineHome = lazy(() =>
   import("@/themes/GalleryMagazineHome").then((m) => ({ default: m.GalleryMagazineHome }))
 );
+const AtelierNoirHome = lazy(() =>
+  import("@/themes/AtelierNoirHome").then((m) => ({ default: m.AtelierNoirHome }))
+);
+const KyotoEditorialHome = lazy(() =>
+  import("@/themes/KyotoEditorialHome").then((m) => ({ default: m.KyotoEditorialHome }))
+);
 import {
   Activity,
   ArrowUpRight,
@@ -215,7 +221,11 @@ export function WorkspaceHome({
                         ? SpatialCanvasHome
                         : homeStyle === "gallery-magazine"
                           ? GalleryMagazineHome
-                          : CosmosCommandHome;
+                          : homeStyle === "atelier-noir"
+                            ? AtelierNoirHome
+                            : homeStyle === "kyoto-editorial"
+                              ? KyotoEditorialHome
+                              : CosmosCommandHome;
     return (
       <Suspense fallback={<div className="flex min-h-0 flex-1" />}>
         <ThemedHome {...themeProps} />
