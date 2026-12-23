@@ -1,11 +1,10 @@
 /* ==========================================================================
-   Codex Omni — Multi-Theme Shell & Visual Effects Engine
-   Each theme transforms color tokens, geometry, typography, layout structure,
-   surface materials, and GPU ambient micro-effects while preserving 100% of
-   backend & interactive functionality.
+   Codex Omni — Curated Engineering Aesthetic System (6 Flagship Suites)
+   Perceptual OKLCH neutral ladders, 1px hairline separation, optical type
+   rhythm, zero neon/rainbow noise, full layout & plugin SDK support.
    ========================================================================== */
 
-/* Circular View Transition reveal when switching themes / color mode */
+/* View Transition reveal when switching themes / color polarity */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -20,710 +19,377 @@
   z-index: 9999;
 }
 
+/* Optical typography & crisp hairline discipline across all themes */
+.studio-display,
+.event-card-assistant .markdown h1,
+.event-card-assistant .markdown h2 {
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+}
+
+.event-card-assistant .markdown p {
+  text-wrap: pretty;
+}
+
 /* ==========================================================================
-   1. SPATIAL GLASS (data-ui-theme="aurora")
-   Floating translucent frosted glass islands over drifting mesh aurora orbs
+   1. SWISS STUDIO (data-ui-theme="studio" — Flagship Default)
+   Refined 3-step monochrome planes, razor hairlines, quiet composer elevation
    ========================================================================== */
-html[data-ui-theme="aurora"] {
-  --radius: 1.05rem;
-  --background: oklch(0.955 0.018 250);
-  --foreground: oklch(0.16 0.025 258);
-  --card: oklch(0.99 0.008 245 / 76%);
-  --card-foreground: oklch(0.16 0.025 258);
-  --popover: oklch(0.99 0.008 245 / 92%);
-  --popover-foreground: oklch(0.16 0.025 258);
-  --primary: oklch(0.52 0.19 245);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.02 250 / 72%);
-  --secondary-foreground: oklch(0.22 0.03 255);
-  --muted: oklch(0.93 0.02 250 / 68%);
-  --muted-foreground: oklch(0.45 0.028 255);
-  --accent: oklch(0.92 0.035 235 / 78%);
-  --accent-foreground: oklch(0.16 0.03 255);
-  --border: oklch(0.74 0.035 250 / 32%);
-  --input: oklch(0.74 0.035 250 / 38%);
-  --ring: oklch(0.58 0.18 240);
-  --sidebar: oklch(0.985 0.01 250 / 64%);
-  --sidebar-border: oklch(0.75 0.04 250 / 28%);
-  --studio-canvas: transparent;
-  --studio-surface: oklch(0.99 0.008 250 / 62%);
-  --studio-user-bg: oklch(0.99 0.015 240 / 78%);
-  --studio-user-border: oklch(0.65 0.14 240 / 26%);
-  --live-accent: #0284c7;
-  --live-accent-soft: rgba(2, 132, 199, 0.11);
-  --live-accent-border: rgba(2, 132, 199, 0.28);
-}
-
-html.dark[data-ui-theme="aurora"] {
-  --background: oklch(0.14 0.028 262);
-  --foreground: oklch(0.96 0.01 240);
-  --card: oklch(0.2 0.03 260 / 62%);
-  --card-foreground: oklch(0.96 0.01 240);
-  --popover: oklch(0.19 0.03 260 / 90%);
-  --popover-foreground: oklch(0.96 0.01 240);
-  --primary: oklch(0.74 0.16 225);
-  --primary-foreground: oklch(0.12 0.025 260);
-  --secondary: oklch(0.24 0.032 258 / 68%);
-  --secondary-foreground: oklch(0.93 0.015 240);
-  --muted: oklch(0.23 0.03 258 / 62%);
-  --muted-foreground: oklch(0.72 0.025 248);
-  --accent: oklch(0.28 0.05 245 / 68%);
-  --accent-foreground: oklch(0.98 0.008 235);
-  --border: oklch(0.86 0.04 240 / 16%);
-  --input: oklch(0.86 0.04 240 / 20%);
-  --ring: oklch(0.74 0.16 225);
-  --sidebar: oklch(0.18 0.03 260 / 56%);
-  --sidebar-border: oklch(0.88 0.04 240 / 15%);
-  --studio-canvas: transparent;
-  --studio-surface: oklch(0.18 0.03 260 / 52%);
-  --studio-user-bg: oklch(0.26 0.055 245 / 62%);
-  --studio-user-border: oklch(0.76 0.14 225 / 30%);
-  --live-accent: #38bdf8;
-  --live-accent-soft: rgba(56, 189, 248, 0.14);
-  --live-accent-border: rgba(56, 189, 248, 0.34);
-}
-
-html[data-ui-theme="aurora"] .workspace-shell,
-html[data-ui-theme="cyber"] .workspace-shell,
-html[data-ui-theme="zen"] .workspace-shell,
-html[data-ui-theme="dock"] .workspace-shell,
-html[data-ui-theme="topbar"] .workspace-shell,
-html[data-ui-theme="bento"] .workspace-shell {
-  position: relative;
-}
-
-html[data-ui-theme="aurora"] .workspace-main,
-html[data-ui-theme="cyber"] .workspace-main,
-html[data-ui-theme="zen"] .workspace-main,
-html[data-ui-theme="dock"] .workspace-main,
-html[data-ui-theme="topbar"] .workspace-main,
-html[data-ui-theme="bento"] .workspace-main {
-  position: relative;
-  z-index: 1;
-}
-
-@media (min-width: 640px) {
-  html[data-ui-theme="aurora"] .workspace-sidebar,
-  html[data-ui-theme="cyber"] .workspace-sidebar,
-  html[data-ui-theme="zen"] .workspace-sidebar,
-  html[data-ui-theme="bento"] .workspace-sidebar {
-    position: relative;
-    z-index: 1;
-  }
-}
-
-html[data-ui-theme="aurora"] .workspace-shell {
-  background: transparent !important;
-}
-
-@media (min-width: 640px) {
-  html[data-ui-theme="aurora"] .workspace-shell {
-    padding: 0.6rem;
-    gap: 0.6rem;
-  }
-
-  html[data-ui-theme="aurora"] .workspace-sidebar {
-    border-radius: 1.25rem;
-    border: 1px solid var(--border);
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
-    box-shadow:
-      inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
-      0 18px 44px -24px rgba(15, 23, 42, 0.32);
-  }
-
-  html[data-ui-theme="aurora"] .workspace-main {
-    border-radius: 1.25rem;
-    border: 1px solid var(--border);
-    background: var(--studio-surface);
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
-    box-shadow:
-      inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
-      0 22px 54px -26px rgba(15, 23, 42, 0.36);
-  }
-}
-
-html[data-ui-theme="aurora"] .workspace-header {
-  background: color-mix(in oklab, var(--card) 72%, transparent);
-  backdrop-filter: blur(18px) saturate(150%);
-}
-
-html[data-ui-theme="aurora"] .composer-shell {
-  background: color-mix(in oklab, var(--card) 84%, transparent);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 24%, var(--border));
+html[data-ui-theme="studio"] .composer-shell {
   box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 42%, transparent),
-    0 18px 44px -18px rgba(14, 165, 233, 0.24);
-  transition: box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 260ms ease, transform 260ms ease;
+    0 1px 0 0 color-mix(in oklab, var(--foreground) 4%, transparent),
+    0 12px 32px -22px color-mix(in oklab, var(--foreground) 18%, transparent);
 }
 
-html[data-ui-theme="aurora"] .composer-shell:focus-within {
-  border-color: color-mix(in oklab, var(--live-accent) 62%, var(--border));
+html.dark[data-ui-theme="studio"] .composer-shell {
   box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 50%, transparent),
-    0 0 0 3px color-mix(in oklab, var(--live-accent) 16%, transparent),
-    0 22px 52px -18px rgba(56, 189, 248, 0.38);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+    0 16px 36px -22px rgba(0, 0, 0, 0.65);
 }
 
-html[data-ui-theme="aurora"] .event-card-user {
-  backdrop-filter: blur(16px) saturate(150%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 36%, transparent),
-    0 10px 28px -18px rgba(14, 165, 233, 0.32);
+html[data-ui-theme="studio"] .event-card-user {
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 /* ==========================================================================
-   2. TACTICAL HUD (data-ui-theme="cyber")
-   Precision engineering cockpit: crisp 1px frames, micro-corners, laser rail,
-   tactical monospace accents, subtle animated scanlines
+   2. COOL MIST EDITORIAL (data-ui-theme="cool-mist")
+   Daylight cool silver-slate ground, deep navy-charcoal ink, slate-cobalt signal
    ========================================================================== */
-html[data-ui-theme="cyber"] {
-  --radius: 0.375rem;
-  --background: oklch(0.955 0.012 205);
-  --foreground: oklch(0.17 0.025 215);
-  --card: oklch(0.985 0.008 205);
-  --card-foreground: oklch(0.17 0.025 215);
-  --popover: oklch(0.99 0.006 205);
-  --popover-foreground: oklch(0.17 0.025 215);
-  --primary: oklch(0.5 0.14 175);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.925 0.016 200);
-  --secondary-foreground: oklch(0.2 0.03 210);
-  --muted: oklch(0.925 0.016 200);
-  --muted-foreground: oklch(0.45 0.025 210);
-  --accent: oklch(0.91 0.03 185);
-  --accent-foreground: oklch(0.15 0.03 200);
-  --border: oklch(0.55 0.07 195 / 24%);
-  --input: oklch(0.55 0.07 195 / 32%);
-  --ring: oklch(0.55 0.15 175);
-  --sidebar: oklch(0.935 0.014 205);
-  --sidebar-border: oklch(0.55 0.07 195 / 24%);
-  --studio-canvas: oklch(0.94 0.014 205);
-  --studio-surface: oklch(0.97 0.008 205);
-  --studio-user-bg: oklch(0.93 0.025 188);
-  --studio-user-border: oklch(0.54 0.13 176 / 38%);
-  --live-accent: #0d9488;
-  --live-accent-soft: rgba(13, 148, 136, 0.1);
-  --live-accent-border: rgba(13, 148, 136, 0.34);
+html[data-ui-theme="cool-mist"] {
+  --radius: 0.75rem;
+  --background: oklch(0.968 0.007 244);
+  --foreground: oklch(0.165 0.018 254);
+  --card: oklch(0.996 0.002 244);
+  --card-foreground: oklch(0.165 0.018 254);
+  --popover: oklch(0.998 0.002 244);
+  --popover-foreground: oklch(0.165 0.018 254);
+  --primary: oklch(0.24 0.032 254);
+  --primary-foreground: oklch(0.99 0.003 244);
+  --secondary: oklch(0.942 0.01 244);
+  --secondary-foreground: oklch(0.22 0.022 254);
+  --muted: oklch(0.945 0.009 244);
+  --muted-foreground: oklch(0.46 0.02 250);
+  --accent: oklch(0.934 0.014 244);
+  --accent-foreground: oklch(0.165 0.018 254);
+  --border: oklch(0.885 0.012 246);
+  --input: oklch(0.862 0.014 246);
+  --ring: oklch(0.5 0.16 256);
+  --sidebar: oklch(0.954 0.009 245);
+  --sidebar-foreground: oklch(0.18 0.018 254);
+  --sidebar-accent: oklch(0.928 0.014 245);
+  --sidebar-border: oklch(0.885 0.012 246);
+  --studio-canvas: oklch(0.958 0.008 244);
+  --studio-surface: oklch(0.996 0.002 244);
+  --studio-user-bg: oklch(0.942 0.014 246);
+  --studio-user-border: oklch(0.865 0.02 248);
+  --live-accent: #2563eb;
+  --live-accent-soft: rgba(37, 99, 235, 0.1);
+  --live-accent-border: rgba(37, 99, 235, 0.28);
 }
 
-html.dark[data-ui-theme="cyber"] {
-  --background: oklch(0.115 0.018 220);
-  --foreground: oklch(0.94 0.018 180);
-  --card: oklch(0.148 0.022 218);
-  --card-foreground: oklch(0.94 0.018 180);
-  --popover: oklch(0.16 0.024 218);
-  --popover-foreground: oklch(0.94 0.018 180);
-  --primary: oklch(0.74 0.17 165);
-  --primary-foreground: oklch(0.1 0.02 215);
-  --secondary: oklch(0.19 0.025 215);
-  --secondary-foreground: oklch(0.92 0.02 180);
-  --muted: oklch(0.18 0.022 218);
-  --muted-foreground: oklch(0.68 0.03 195);
-  --accent: oklch(0.22 0.045 182);
-  --accent-foreground: oklch(0.96 0.02 175);
-  --border: oklch(0.72 0.15 170 / 20%);
-  --input: oklch(0.72 0.15 170 / 28%);
-  --ring: oklch(0.74 0.17 165);
-  --sidebar: oklch(0.1 0.018 222);
-  --sidebar-border: oklch(0.72 0.15 170 / 18%);
-  --studio-canvas: oklch(0.095 0.016 222);
-  --studio-surface: oklch(0.12 0.018 220 / 88%);
-  --studio-user-bg: oklch(0.175 0.032 192 / 86%);
-  --studio-user-border: oklch(0.72 0.16 168 / 38%);
-  --live-accent: #10b981;
-  --live-accent-soft: rgba(16, 185, 129, 0.14);
-  --live-accent-border: rgba(16, 185, 129, 0.38);
-}
-
-html[data-ui-theme="cyber"] .workspace-shell {
-  position: relative;
-}
-
-html[data-ui-theme="cyber"] .workspace-header {
-  border-bottom: 1px solid var(--live-accent-border);
-  box-shadow: 0 1px 0 0 color-mix(in oklab, var(--live-accent) 18%, transparent);
-}
-
-html[data-ui-theme="cyber"] .workspace-sidebar {
-  border-right: 1px solid var(--live-accent-border);
-}
-
-html[data-ui-theme="cyber"] .composer-shell {
-  position: relative;
-  border-radius: 0.45rem !important;
-  border: 1px solid var(--live-accent-border);
-  background: color-mix(in oklab, var(--card) 94%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--live-accent) 10%, transparent);
-}
-
-html[data-ui-theme="cyber"] .composer-shell:focus-within {
-  border-color: var(--live-accent);
-  box-shadow:
-    0 0 0 1px var(--live-accent),
-    0 0 24px -6px color-mix(in oklab, var(--live-accent) 45%, transparent);
-}
-
-html[data-ui-theme="cyber"] .event-card-user {
-  border-radius: 0.4rem !important;
-  border-left: 3px solid var(--live-accent) !important;
-  box-shadow: 0 0 18px -12px color-mix(in oklab, var(--live-accent) 45%, transparent);
-}
-
-html[data-ui-theme="cyber"] .markdown-code-block {
-  border-radius: 0.4rem !important;
-  border-color: var(--live-accent-border);
+html.dark[data-ui-theme="cool-mist"] {
+  --background: oklch(0.142 0.015 252);
+  --foreground: oklch(0.955 0.007 244);
+  --card: oklch(0.178 0.017 252);
+  --card-foreground: oklch(0.955 0.007 244);
+  --popover: oklch(0.202 0.018 252);
+  --popover-foreground: oklch(0.955 0.007 244);
+  --primary: oklch(0.94 0.012 244);
+  --primary-foreground: oklch(0.14 0.016 252);
+  --secondary: oklch(0.222 0.02 252);
+  --secondary-foreground: oklch(0.92 0.01 244);
+  --muted: oklch(0.21 0.018 252);
+  --muted-foreground: oklch(0.68 0.018 246);
+  --accent: oklch(0.24 0.024 250);
+  --accent-foreground: oklch(0.97 0.006 244);
+  --border: oklch(0.88 0.02 246 / 11%);
+  --input: oklch(0.88 0.02 246 / 15%);
+  --ring: oklch(0.68 0.15 252);
+  --sidebar: oklch(0.122 0.014 252);
+  --sidebar-foreground: oklch(0.94 0.008 244);
+  --sidebar-accent: oklch(0.205 0.02 252);
+  --sidebar-border: oklch(0.88 0.02 246 / 9%);
+  --studio-canvas: oklch(0.118 0.014 252);
+  --studio-surface: oklch(0.148 0.015 252);
+  --studio-user-bg: oklch(0.212 0.022 252);
+  --studio-user-border: oklch(0.72 0.12 252 / 26%);
+  --live-accent: #60a5fa;
+  --live-accent-soft: rgba(96, 165, 250, 0.13);
+  --live-accent-border: rgba(96, 165, 250, 0.32);
 }
 
 /* ==========================================================================
-   3. ZEN PAPER (data-ui-theme="zen")
-   Warm archival linen paper & roasted espresso ink, classic editorial serif
-   display headings, wide-breathing book measure, bookmark-style user quotes
+   3. ANODIZED INSTRUMENT (data-ui-theme="instrument")
+   Matte aluminum / graphite hardware planes + precision mono + signal orange
+   ========================================================================== */
+html[data-ui-theme="instrument"] {
+  --radius: 0.4rem;
+  --background: oklch(0.944 0.003 255);
+  --foreground: oklch(0.155 0.005 255);
+  --card: oklch(0.976 0.002 255);
+  --card-foreground: oklch(0.155 0.005 255);
+  --popover: oklch(0.985 0.002 255);
+  --popover-foreground: oklch(0.155 0.005 255);
+  --primary: oklch(0.18 0.006 255);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.916 0.004 255);
+  --secondary-foreground: oklch(0.2 0.006 255);
+  --muted: oklch(0.92 0.004 255);
+  --muted-foreground: oklch(0.45 0.007 255);
+  --accent: oklch(0.905 0.005 255);
+  --accent-foreground: oklch(0.155 0.005 255);
+  --border: oklch(0.84 0.006 255);
+  --input: oklch(0.82 0.006 255);
+  --ring: #d94e1f;
+  --sidebar: oklch(0.926 0.004 255);
+  --sidebar-foreground: oklch(0.17 0.005 255);
+  --sidebar-accent: oklch(0.895 0.005 255);
+  --sidebar-border: oklch(0.845 0.006 255);
+  --studio-canvas: oklch(0.935 0.003 255);
+  --studio-surface: oklch(0.976 0.002 255);
+  --studio-user-bg: oklch(0.968 0.003 255);
+  --studio-user-border: oklch(0.83 0.008 255);
+  --live-accent: #d94e1f;
+  --live-accent-soft: rgba(217, 78, 31, 0.1);
+  --live-accent-border: rgba(217, 78, 31, 0.32);
+}
+
+html.dark[data-ui-theme="instrument"] {
+  --background: oklch(0.128 0.004 260);
+  --foreground: oklch(0.955 0.003 260);
+  --card: oklch(0.168 0.005 260);
+  --card-foreground: oklch(0.955 0.003 260);
+  --popover: oklch(0.195 0.005 260);
+  --popover-foreground: oklch(0.955 0.003 260);
+  --primary: oklch(0.955 0.003 260);
+  --primary-foreground: oklch(0.128 0.004 260);
+  --secondary: oklch(0.212 0.006 260);
+  --secondary-foreground: oklch(0.92 0.004 260);
+  --muted: oklch(0.198 0.005 260);
+  --muted-foreground: oklch(0.655 0.007 260);
+  --accent: oklch(0.228 0.006 260);
+  --accent-foreground: oklch(0.98 0 0);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: #f26b3a;
+  --sidebar: oklch(0.106 0.004 260);
+  --sidebar-foreground: oklch(0.945 0.003 260);
+  --sidebar-accent: oklch(0.195 0.006 260);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --studio-canvas: oklch(0.106 0.004 260);
+  --studio-surface: oklch(0.142 0.004 260);
+  --studio-user-bg: oklch(0.185 0.006 260);
+  --studio-user-border: rgba(242, 107, 58, 0.34);
+  --live-accent: #f26b3a;
+  --live-accent-soft: rgba(242, 107, 58, 0.14);
+  --live-accent-border: rgba(242, 107, 58, 0.36);
+}
+
+html.dark[data-ui-theme="instrument"] .composer-shell,
+html.dark[data-ui-theme="instrument"] .live-workbench-panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* ==========================================================================
+   4. ARCHIVAL PAPER / ZEN (data-ui-theme="zen")
+   Explicit archival rag paper, iron-pine ink, serif display cadence
    ========================================================================== */
 html[data-ui-theme="zen"] {
-  --radius: 0.75rem;
-  --font-display: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
-  --background: oklch(0.962 0.014 82);
-  --foreground: oklch(0.21 0.02 58);
-  --card: oklch(0.982 0.011 82);
-  --card-foreground: oklch(0.21 0.02 58);
-  --popover: oklch(0.986 0.01 82);
-  --popover-foreground: oklch(0.21 0.02 58);
-  --primary: oklch(0.52 0.13 52);
-  --primary-foreground: oklch(0.985 0.008 82);
-  --secondary: oklch(0.935 0.018 80);
-  --secondary-foreground: oklch(0.26 0.024 58);
-  --muted: oklch(0.935 0.018 80);
-  --muted-foreground: oklch(0.49 0.022 62);
-  --accent: oklch(0.92 0.026 76);
-  --accent-foreground: oklch(0.2 0.022 55);
-  --border: oklch(0.55 0.032 68 / 20%);
-  --input: oklch(0.55 0.032 68 / 25%);
-  --ring: oklch(0.55 0.12 52);
-  --sidebar: oklch(0.946 0.016 80);
-  --sidebar-border: oklch(0.55 0.032 68 / 17%);
-  --studio-canvas: oklch(0.954 0.015 82);
-  --studio-surface: oklch(0.968 0.013 82);
-  --studio-user-bg: oklch(0.942 0.02 76);
-  --studio-user-border: oklch(0.58 0.11 52 / 24%);
-  --live-accent: #b45309;
-  --live-accent-soft: rgba(180, 83, 9, 0.09);
-  --live-accent-border: rgba(180, 83, 9, 0.25);
+  --radius: 0.55rem;
+  --background: oklch(0.968 0.009 84);
+  --foreground: oklch(0.19 0.009 70);
+  --card: oklch(0.988 0.005 84);
+  --card-foreground: oklch(0.19 0.009 70);
+  --popover: oklch(0.992 0.004 84);
+  --popover-foreground: oklch(0.19 0.009 70);
+  --primary: oklch(0.24 0.012 70);
+  --primary-foreground: oklch(0.985 0.005 84);
+  --secondary: oklch(0.942 0.011 82);
+  --secondary-foreground: oklch(0.24 0.01 70);
+  --muted: oklch(0.946 0.01 82);
+  --muted-foreground: oklch(0.47 0.012 72);
+  --accent: oklch(0.932 0.014 82);
+  --accent-foreground: oklch(0.19 0.009 70);
+  --border: oklch(0.885 0.013 80);
+  --input: oklch(0.86 0.014 80);
+  --ring: #2f6b55;
+  --sidebar: oklch(0.954 0.011 82);
+  --sidebar-foreground: oklch(0.2 0.009 70);
+  --sidebar-accent: oklch(0.925 0.013 80);
+  --sidebar-border: oklch(0.885 0.013 80);
+  --studio-canvas: oklch(0.962 0.009 84);
+  --studio-surface: oklch(0.988 0.005 84);
+  --studio-user-bg: oklch(0.946 0.012 82);
+  --studio-user-border: oklch(0.865 0.015 80);
+  --live-accent: #2f6b55;
+  --live-accent-soft: rgba(47, 107, 85, 0.1);
+  --live-accent-border: rgba(47, 107, 85, 0.28);
 }
 
 html.dark[data-ui-theme="zen"] {
-  --background: oklch(0.145 0.012 58);
-  --foreground: oklch(0.92 0.018 78);
-  --card: oklch(0.178 0.014 58);
-  --card-foreground: oklch(0.92 0.018 78);
-  --popover: oklch(0.195 0.015 58);
-  --popover-foreground: oklch(0.92 0.018 78);
-  --primary: oklch(0.74 0.12 62);
-  --primary-foreground: oklch(0.14 0.012 58);
-  --secondary: oklch(0.22 0.016 58);
-  --secondary-foreground: oklch(0.9 0.018 76);
-  --muted: oklch(0.21 0.016 58);
-  --muted-foreground: oklch(0.68 0.022 72);
-  --accent: oklch(0.24 0.024 60);
-  --accent-foreground: oklch(0.95 0.016 78);
-  --border: oklch(0.84 0.03 72 / 14%);
-  --input: oklch(0.84 0.03 72 / 18%);
-  --ring: oklch(0.74 0.12 62);
-  --sidebar: oklch(0.125 0.012 58);
-  --sidebar-border: oklch(0.84 0.03 72 / 12%);
-  --studio-canvas: oklch(0.13 0.012 58);
-  --studio-surface: oklch(0.148 0.012 58);
-  --studio-user-bg: oklch(0.195 0.018 60);
-  --studio-user-border: oklch(0.74 0.12 62 / 26%);
-  --live-accent: #e09145;
-  --live-accent-soft: rgba(224, 145, 69, 0.12);
-  --live-accent-border: rgba(224, 145, 69, 0.32);
-}
-
-html[data-ui-theme="zen"] .studio-display,
-html[data-ui-theme="zen"] .event-card-assistant .markdown h1,
-html[data-ui-theme="zen"] .event-card-assistant .markdown h2,
-html[data-ui-theme="zen"] .event-card-assistant .markdown h3 {
-  font-family: var(--font-display);
-  letter-spacing: -0.01em;
-}
-
-html[data-ui-theme="zen"] .chat-content-width {
-  max-width: 44rem;
-}
-
-html[data-ui-theme="zen"] .event-card-user {
-  border-radius: 0.35rem 0.9rem 0.9rem 0.35rem !important;
-  border: none !important;
-  border-left: 3px solid var(--live-accent) !important;
-  background: color-mix(in oklab, var(--live-accent) 7%, var(--card)) !important;
-  box-shadow: none !important;
-}
-
-html[data-ui-theme="zen"] .composer-shell {
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: 0 12px 34px -22px rgba(68, 42, 18, 0.25);
-}
-
-html[data-ui-theme="zen"] .composer-shell:focus-within {
-  border-color: color-mix(in oklab, var(--live-accent) 55%, var(--border));
-  box-shadow:
-    0 0 0 3px color-mix(in oklab, var(--live-accent) 12%, transparent),
-    0 16px 36px -22px rgba(180, 83, 9, 0.28);
+  --background: oklch(0.145 0.006 75);
+  --foreground: oklch(0.935 0.009 82);
+  --card: oklch(0.178 0.007 75);
+  --card-foreground: oklch(0.935 0.009 82);
+  --popover: oklch(0.2 0.008 75);
+  --popover-foreground: oklch(0.935 0.009 82);
+  --primary: oklch(0.92 0.01 82);
+  --primary-foreground: oklch(0.145 0.006 75);
+  --secondary: oklch(0.215 0.008 75);
+  --secondary-foreground: oklch(0.9 0.01 82);
+  --muted: oklch(0.205 0.008 75);
+  --muted-foreground: oklch(0.66 0.012 78);
+  --accent: oklch(0.232 0.01 76);
+  --accent-foreground: oklch(0.95 0.008 82);
+  --border: oklch(0.92 0.012 82 / 11%);
+  --input: oklch(0.92 0.012 82 / 15%);
+  --ring: #6ee7b7;
+  --sidebar: oklch(0.125 0.006 75);
+  --sidebar-foreground: oklch(0.92 0.009 82);
+  --sidebar-accent: oklch(0.205 0.008 75);
+  --sidebar-border: oklch(0.92 0.012 82 / 9%);
+  --studio-canvas: oklch(0.125 0.006 75);
+  --studio-surface: oklch(0.155 0.007 75);
+  --studio-user-bg: oklch(0.205 0.009 76);
+  --studio-user-border: rgba(110, 231, 183, 0.24);
+  --live-accent: #6ee7b7;
+  --live-accent-soft: rgba(110, 231, 183, 0.12);
+  --live-accent-border: rgba(110, 231, 183, 0.3);
 }
 
 /* ==========================================================================
-   GPU Ambient Layer Animations (Aurora Orbs, Cyber Scanline, Zen Paper Glow)
-   ========================================================================== */
-@keyframes omni-aurora-float-a {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(5%, 6%, 0) scale(1.1);
-  }
-}
-
-@keyframes omni-aurora-float-b {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1.04);
-  }
-  50% {
-    transform: translate3d(-6%, -5%, 0) scale(0.95);
-  }
-}
-
-@keyframes omni-cyber-sweep {
-  0% {
-    transform: translate3d(0, -120%, 0);
-    opacity: 0;
-  }
-  15% {
-    opacity: 0.7;
-  }
-  85% {
-    opacity: 0.7;
-  }
-  100% {
-    transform: translate3d(0, 120vh, 0);
-    opacity: 0;
-  }
-}
-
-.omni-aurora-orb-a {
-  animation: omni-aurora-float-a 16s ease-in-out infinite;
-  will-change: transform;
-}
-
-.omni-aurora-orb-b {
-  animation: omni-aurora-float-b 20s ease-in-out infinite;
-  will-change: transform;
-}
-
-.omni-cyber-sweep {
-  animation: omni-cyber-sweep 9s linear infinite;
-  will-change: transform;
-}
-
-/* Tactical HUD Corner Brackets utility */
-.hud-bracket-card {
-  position: relative;
-}
-
-.hud-bracket-card::before,
-.hud-bracket-card::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  width: 10px;
-  height: 10px;
-  border-color: color-mix(in oklab, var(--live-accent) 65%, transparent);
-  transition: width 200ms ease, height 200ms ease, border-color 200ms ease;
-}
-
-.hud-bracket-card::before {
-  top: 0;
-  left: 0;
-  border-top: 2px solid;
-  border-left: 2px solid;
-}
-
-.hud-bracket-card::after {
-  right: 0;
-  bottom: 0;
-  border-right: 2px solid;
-  border-bottom: 2px solid;
-}
-
-.hud-bracket-card:hover::before,
-.hud-bracket-card:hover::after {
-  width: 16px;
-  height: 16px;
-  border-color: var(--live-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .omni-aurora-orb-a,
-  .omni-aurora-orb-b,
-  .omni-cyber-sweep {
-    animation: none !important;
-  }
-}
-
-
-/* ==========================================================================
-   4. FLOATING DOCK OS (data-ui-theme="dock")
-   Zero permanent sidebar! Full-bleed viewport + twilight prism wallpaper +
-   floating frosted drawer + magnetic macOS-style bottom glass dock.
+   5. SPATIAL DOCK OS (data-ui-theme="dock")
+   Clean architectural fog / smoked basalt glass — zero neon purple wash
    ========================================================================== */
 html[data-ui-theme="dock"] {
-  --radius: 1.1rem;
-  --background: oklch(0.96 0.016 320);
-  --foreground: oklch(0.17 0.024 300);
-  --card: oklch(0.99 0.008 320 / 74%);
-  --card-foreground: oklch(0.17 0.024 300);
-  --popover: oklch(0.99 0.006 320 / 94%);
-  --popover-foreground: oklch(0.17 0.024 300);
-  --primary: oklch(0.55 0.21 345);
+  --radius: 1rem;
+  --background: oklch(0.955 0.007 248);
+  --foreground: oklch(0.16 0.014 254);
+  --card: oklch(0.996 0.002 248 / 86%);
+  --card-foreground: oklch(0.16 0.014 254);
+  --popover: oklch(0.996 0.002 248 / 95%);
+  --popover-foreground: oklch(0.16 0.014 254);
+  --primary: oklch(0.2 0.02 254);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.022 325 / 72%);
-  --secondary-foreground: oklch(0.24 0.03 310);
-  --muted: oklch(0.94 0.02 320 / 65%);
-  --muted-foreground: oklch(0.47 0.028 310);
-  --accent: oklch(0.93 0.036 335 / 76%);
-  --accent-foreground: oklch(0.17 0.03 310);
-  --border: oklch(0.68 0.06 330 / 28%);
-  --input: oklch(0.68 0.06 330 / 34%);
-  --ring: oklch(0.6 0.2 345);
-  --sidebar: oklch(0.985 0.012 320 / 82%);
-  --sidebar-border: oklch(0.68 0.06 330 / 26%);
+  --secondary: oklch(0.935 0.008 248 / 80%);
+  --secondary-foreground: oklch(0.22 0.016 254);
+  --muted: oklch(0.938 0.008 248 / 78%);
+  --muted-foreground: oklch(0.46 0.016 252);
+  --accent: oklch(0.925 0.012 248 / 85%);
+  --accent-foreground: oklch(0.16 0.014 254);
+  --border: oklch(0.84 0.012 250 / 48%);
+  --input: oklch(0.82 0.014 250 / 54%);
+  --ring: #2563eb;
+  --sidebar: oklch(0.985 0.004 248 / 82%);
+  --sidebar-border: oklch(0.84 0.012 250 / 42%);
   --studio-canvas: transparent;
-  --studio-surface: oklch(0.99 0.01 320 / 56%);
-  --studio-user-bg: oklch(0.99 0.022 340 / 80%);
-  --studio-user-border: oklch(0.64 0.16 345 / 26%);
-  --live-accent: #db2777;
-  --live-accent-soft: rgba(219, 39, 119, 0.11);
-  --live-accent-border: rgba(219, 39, 119, 0.3);
+  --studio-surface: oklch(0.995 0.002 248 / 76%);
+  --studio-user-bg: oklch(0.995 0.004 248 / 90%);
+  --studio-user-border: oklch(0.82 0.018 250 / 55%);
+  --live-accent: #2563eb;
+  --live-accent-soft: rgba(37, 99, 235, 0.11);
+  --live-accent-border: rgba(37, 99, 235, 0.28);
 }
 
 html.dark[data-ui-theme="dock"] {
-  --background: oklch(0.135 0.032 295);
-  --foreground: oklch(0.97 0.012 320);
-  --card: oklch(0.195 0.036 295 / 62%);
-  --card-foreground: oklch(0.97 0.012 320);
-  --popover: oklch(0.185 0.035 295 / 92%);
-  --popover-foreground: oklch(0.97 0.012 320);
-  --primary: oklch(0.75 0.18 345);
-  --primary-foreground: oklch(0.13 0.03 295);
-  --secondary: oklch(0.24 0.04 295 / 68%);
-  --secondary-foreground: oklch(0.94 0.014 320);
-  --muted: oklch(0.23 0.036 295 / 62%);
-  --muted-foreground: oklch(0.73 0.028 310);
-  --accent: oklch(0.28 0.055 320 / 68%);
-  --accent-foreground: oklch(0.98 0.01 330);
-  --border: oklch(0.86 0.05 330 / 17%);
-  --input: oklch(0.86 0.05 330 / 22%);
-  --ring: oklch(0.75 0.18 345);
-  --sidebar: oklch(0.175 0.034 295 / 80%);
-  --sidebar-border: oklch(0.88 0.05 330 / 18%);
+  --background: oklch(0.128 0.01 254);
+  --foreground: oklch(0.96 0.005 246);
+  --card: oklch(0.175 0.012 254 / 76%);
+  --card-foreground: oklch(0.96 0.005 246);
+  --popover: oklch(0.195 0.013 254 / 94%);
+  --popover-foreground: oklch(0.96 0.005 246);
+  --primary: oklch(0.96 0.006 246);
+  --primary-foreground: oklch(0.13 0.01 254);
+  --secondary: oklch(0.22 0.014 254 / 76%);
+  --secondary-foreground: oklch(0.93 0.006 246);
+  --muted: oklch(0.21 0.013 254 / 74%);
+  --muted-foreground: oklch(0.69 0.012 248);
+  --accent: oklch(0.245 0.016 254 / 80%);
+  --accent-foreground: oklch(0.98 0.004 246);
+  --border: oklch(0.92 0.012 248 / 14%);
+  --input: oklch(0.92 0.012 248 / 18%);
+  --ring: #60a5fa;
+  --sidebar: oklch(0.155 0.012 254 / 78%);
+  --sidebar-border: oklch(0.92 0.012 248 / 13%);
   --studio-canvas: transparent;
-  --studio-surface: oklch(0.17 0.032 295 / 50%);
-  --studio-user-bg: oklch(0.26 0.065 330 / 58%);
-  --studio-user-border: oklch(0.75 0.17 345 / 32%);
-  --live-accent: #f472b6;
-  --live-accent-soft: rgba(244, 114, 182, 0.15);
-  --live-accent-border: rgba(244, 114, 182, 0.36);
-}
-
-html[data-ui-theme="dock"] .workspace-shell {
-  background: transparent !important;
-}
-
-html[data-ui-theme="dock"] .workspace-main {
-  background: transparent;
-}
-
-html[data-ui-theme="dock"] .workspace-header {
-  width: auto;
-  max-width: calc(100% - 1rem);
-  margin: 0.45rem 0.5rem 0;
-  border-radius: 1rem;
-  border: 1px solid var(--border);
-  background: color-mix(in oklab, var(--card) 78%, transparent);
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
-    0 12px 32px -18px rgba(15, 23, 42, 0.35);
-}
-
-html[data-ui-theme="dock"] .composer-shell {
-  background: color-mix(in oklab, var(--card) 82%, transparent);
-  backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 26%, var(--border));
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 40%, transparent),
-    0 18px 46px -18px color-mix(in oklab, var(--live-accent) 32%, transparent);
+  --studio-surface: oklch(0.162 0.012 254 / 72%);
+  --studio-user-bg: oklch(0.225 0.016 254 / 82%);
+  --studio-user-border: oklch(0.92 0.015 248 / 20%);
+  --live-accent: #60a5fa;
+  --live-accent-soft: rgba(96, 165, 250, 0.14);
+  --live-accent-border: rgba(96, 165, 250, 0.32);
 }
 
 /* ==========================================================================
-   5. TOP-NAV COMMAND BAR (data-ui-theme="topbar")
-   Zero left sidebar! Flex-column global top bar with horizontal project tabs,
-   full-width workspace stage, right-side slide-over session drawer.
+   6. SWISS POSTER (data-ui-theme="brutalist")
+   Flat architectural paper & ink, zero gradients, exposed rules, vermilion mark
    ========================================================================== */
-html[data-ui-theme="topbar"] {
-  --radius: 0.625rem;
-  --background: oklch(0.975 0.008 265);
-  --foreground: oklch(0.155 0.02 265);
-  --card: oklch(1 0.004 265);
-  --card-foreground: oklch(0.155 0.02 265);
-  --popover: oklch(1 0.004 265);
-  --popover-foreground: oklch(0.155 0.02 265);
-  --primary: oklch(0.5 0.21 268);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.945 0.014 265);
-  --secondary-foreground: oklch(0.22 0.024 265);
-  --muted: oklch(0.948 0.012 265);
-  --muted-foreground: oklch(0.47 0.02 265);
-  --accent: oklch(0.935 0.026 268);
-  --accent-foreground: oklch(0.17 0.025 268);
-  --border: oklch(0.86 0.018 265 / 65%);
-  --input: oklch(0.84 0.02 265 / 75%);
-  --ring: oklch(0.54 0.21 268);
-  --sidebar: oklch(0.99 0.006 265);
-  --sidebar-border: oklch(0.86 0.018 265 / 65%);
-  --studio-canvas: oklch(0.968 0.009 265);
-  --studio-surface: oklch(0.99 0.005 265);
-  --studio-user-bg: oklch(0.945 0.026 268);
-  --studio-user-border: oklch(0.56 0.18 268 / 28%);
-  --live-accent: #4f46e5;
-  --live-accent-soft: rgba(79, 70, 229, 0.1);
-  --live-accent-border: rgba(79, 70, 229, 0.28);
+html[data-ui-theme="brutalist"] {
+  --radius: 0.2rem;
+  --background: #f7f7f4;
+  --foreground: #0e0e10;
+  --card: #ffffff;
+  --card-foreground: #0e0e10;
+  --popover: #ffffff;
+  --popover-foreground: #0e0e10;
+  --primary: #0e0e10;
+  --primary-foreground: #f7f7f4;
+  --secondary: #ededeb;
+  --secondary-foreground: #0e0e10;
+  --muted: #efefef;
+  --muted-foreground: #52525b;
+  --accent: #e5e5e2;
+  --accent-foreground: #0e0e10;
+  --border: #18181b;
+  --input: #18181b;
+  --ring: #dc2626;
+  --sidebar: #f0f0ec;
+  --sidebar-foreground: #0e0e10;
+  --sidebar-accent: #e4e4df;
+  --sidebar-border: #18181b;
+  --studio-canvas: #f7f7f4;
+  --studio-surface: #ffffff;
+  --studio-user-bg: #ffffff;
+  --studio-user-border: #18181b;
+  --live-accent: #dc2626;
+  --live-accent-soft: rgba(220, 38, 38, 0.1);
+  --live-accent-border: #18181b;
 }
 
-html.dark[data-ui-theme="topbar"] {
-  --background: oklch(0.12 0.018 265);
-  --foreground: oklch(0.96 0.008 265);
-  --card: oklch(0.158 0.022 265);
-  --card-foreground: oklch(0.96 0.008 265);
-  --popover: oklch(0.175 0.024 265);
-  --popover-foreground: oklch(0.96 0.008 265);
-  --primary: oklch(0.68 0.18 268);
-  --primary-foreground: oklch(0.12 0.02 265);
-  --secondary: oklch(0.21 0.026 265);
-  --secondary-foreground: oklch(0.93 0.01 265);
-  --muted: oklch(0.195 0.022 265);
-  --muted-foreground: oklch(0.68 0.02 265);
-  --accent: oklch(0.24 0.042 268);
-  --accent-foreground: oklch(0.97 0.008 268);
-  --border: oklch(0.82 0.03 265 / 14%);
-  --input: oklch(0.82 0.03 265 / 20%);
-  --ring: oklch(0.68 0.18 268);
-  --sidebar: oklch(0.145 0.02 265);
-  --sidebar-border: oklch(0.82 0.03 265 / 14%);
-  --studio-canvas: oklch(0.105 0.016 265);
-  --studio-surface: oklch(0.13 0.018 265);
-  --studio-user-bg: oklch(0.22 0.048 268 / 80%);
-  --studio-user-border: oklch(0.68 0.18 268 / 34%);
-  --live-accent: #818cf8;
-  --live-accent-soft: rgba(129, 140, 248, 0.14);
-  --live-accent-border: rgba(129, 140, 248, 0.34);
+html.dark[data-ui-theme="brutalist"] {
+  --background: #0e0e10;
+  --foreground: #f5f5f2;
+  --card: #161619;
+  --card-foreground: #f5f5f2;
+  --popover: #1a1a1e;
+  --popover-foreground: #f5f5f2;
+  --primary: #f5f5f2;
+  --primary-foreground: #0e0e10;
+  --secondary: #222226;
+  --secondary-foreground: #f5f5f2;
+  --muted: #1e1e22;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272c;
+  --accent-foreground: #ffffff;
+  --border: rgba(245, 245, 242, 0.28);
+  --input: rgba(245, 245, 242, 0.34);
+  --ring: #ef4444;
+  --sidebar: #121215;
+  --sidebar-foreground: #f5f5f2;
+  --sidebar-accent: #222226;
+  --sidebar-border: rgba(245, 245, 242, 0.24);
+  --studio-canvas: #0e0e10;
+  --studio-surface: #161619;
+  --studio-user-bg: #1c1c20;
+  --studio-user-border: rgba(245, 245, 242, 0.38);
+  --live-accent: #ef4444;
+  --live-accent-soft: rgba(239, 68, 68, 0.16);
+  --live-accent-border: rgba(239, 68, 68, 0.48);
 }
-
-html[data-ui-theme="topbar"] .workspace-shell {
-  flex-direction: column;
-}
-
-/* ==========================================================================
-   6. RIGHT-RAIL BENTO COCKPIT (data-ui-theme="bento")
-   Mirrored horizontal layout! Left full main stage + Right Control Tower,
-   electric violet kinetic beams & radial ring telemetry.
-   ========================================================================== */
-html[data-ui-theme="bento"] {
-  --radius: 0.9rem;
-  --background: oklch(0.968 0.014 290);
-  --foreground: oklch(0.17 0.025 288);
-  --card: oklch(0.994 0.007 290);
-  --card-foreground: oklch(0.17 0.025 288);
-  --popover: oklch(0.996 0.006 290);
-  --popover-foreground: oklch(0.17 0.025 288);
-  --primary: oklch(0.52 0.22 292);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.022 290);
-  --secondary-foreground: oklch(0.23 0.03 290);
-  --muted: oklch(0.942 0.018 290);
-  --muted-foreground: oklch(0.47 0.026 288);
-  --accent: oklch(0.928 0.035 292);
-  --accent-foreground: oklch(0.18 0.03 290);
-  --border: oklch(0.76 0.04 290 / 34%);
-  --input: oklch(0.76 0.04 290 / 42%);
-  --ring: oklch(0.56 0.22 292);
-  --sidebar: oklch(0.954 0.018 290);
-  --sidebar-border: oklch(0.76 0.04 290 / 32%);
-  --studio-canvas: oklch(0.96 0.015 290);
-  --studio-surface: oklch(0.985 0.01 290);
-  --studio-user-bg: oklch(0.94 0.03 292);
-  --studio-user-border: oklch(0.56 0.2 292 / 28%);
-  --live-accent: #7c3aed;
-  --live-accent-soft: rgba(124, 58, 237, 0.11);
-  --live-accent-border: rgba(124, 58, 237, 0.3);
-}
-
-html.dark[data-ui-theme="bento"] {
-  --background: oklch(0.122 0.028 290);
-  --foreground: oklch(0.96 0.014 290);
-  --card: oklch(0.162 0.032 290);
-  --card-foreground: oklch(0.96 0.014 290);
-  --popover: oklch(0.18 0.034 290);
-  --popover-foreground: oklch(0.96 0.014 290);
-  --primary: oklch(0.74 0.19 292);
-  --primary-foreground: oklch(0.12 0.03 290);
-  --secondary: oklch(0.215 0.038 290);
-  --secondary-foreground: oklch(0.93 0.016 290);
-  --muted: oklch(0.2 0.032 290);
-  --muted-foreground: oklch(0.7 0.028 290);
-  --accent: oklch(0.25 0.055 292);
-  --accent-foreground: oklch(0.97 0.012 290);
-  --border: oklch(0.8 0.06 292 / 18%);
-  --input: oklch(0.8 0.06 292 / 24%);
-  --ring: oklch(0.74 0.19 292);
-  --sidebar: oklch(0.14 0.032 290);
-  --sidebar-border: oklch(0.8 0.06 292 / 18%);
-  --studio-canvas: oklch(0.105 0.025 290);
-  --studio-surface: oklch(0.13 0.028 290);
-  --studio-user-bg: oklch(0.23 0.06 292 / 76%);
-  --studio-user-border: oklch(0.74 0.18 292 / 34%);
-  --live-accent: #a78bfa;
-  --live-accent-soft: rgba(167, 139, 250, 0.15);
-  --live-accent-border: rgba(167, 139, 250, 0.36);
-}
-
-@media (min-width: 768px) {
-  html[data-ui-theme="bento"] .workspace-shell {
-    flex-direction: row-reverse;
-  }
-
-  html[data-ui-theme="bento"] .workspace-sidebar {
-    border-right: none;
-    border-left: 1px solid var(--sidebar-border);
-  }
-}
-
-html[data-ui-theme="bento"] .composer-shell:focus-within {
-  border-color: var(--live-accent);
-  box-shadow:
-    0 0 0 2px color-mix(in oklab, var(--live-accent) 22%, transparent),
-    0 18px 44px -18px color-mix(in oklab, var(--live-accent) 36%, transparent);
-}
-
 
 /* ==========================================================================
    Universal Layout-Mode Structural Rules (driven by data-ui-layout)
+   Supports all 6 built-in themes + third-party plugins cleanly.
    ========================================================================== */
 html[data-ui-theme]:not([data-ui-theme="studio"]) .workspace-shell {
   position: relative;
@@ -766,14 +432,14 @@ html[data-ui-layout="dock"] .workspace-header {
   width: auto;
   max-width: calc(100% - 1rem);
   margin: 0.45rem 0.5rem 0;
-  border-radius: 1rem;
+  border-radius: 0.95rem;
   border: 1px solid var(--border);
-  background: color-mix(in oklab, var(--card) 78%, transparent);
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
   box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 30%, transparent),
-    0 12px 32px -18px rgba(15, 23, 42, 0.35);
+    inset 0 1px 0 color-mix(in oklab, #ffffff 28%, transparent),
+    0 12px 28px -18px rgba(15, 23, 42, 0.24);
 }
 
 @media (min-width: 640px) {
@@ -794,1178 +460,6 @@ html[data-ui-layout="dock"] .workspace-header {
   }
 }
 
-/* ==========================================================================
-   7. NEO-BRUTALISM (data-ui-theme="brutalist")
-   Bold 2px ink borders, hard offset drop shadows, tactile physical press
-   ========================================================================== */
-html[data-ui-theme="brutalist"] {
-  --radius: 0.25rem;
-  --background: #fff8d6;
-  --foreground: #09090b;
-  --card: #ffffff;
-  --card-foreground: #09090b;
-  --popover: #ffffff;
-  --popover-foreground: #09090b;
-  --primary: #09090b;
-  --primary-foreground: #facc15;
-  --secondary: #fde047;
-  --secondary-foreground: #09090b;
-  --muted: #fef08a;
-  --muted-foreground: #3f3f46;
-  --accent: #facc15;
-  --accent-foreground: #09090b;
-  --border: #09090b;
-  --input: #09090b;
-  --ring: #09090b;
-  --sidebar: #fef08a;
-  --sidebar-border: #09090b;
-  --studio-canvas: #fff8d6;
-  --studio-surface: #fffbeb;
-  --studio-user-bg: #fde047;
-  --studio-user-border: #09090b;
-  --live-accent: #ef4444;
-  --live-accent-soft: rgba(239, 68, 68, 0.14);
-  --live-accent-border: #09090b;
-}
-
-html.dark[data-ui-theme="brutalist"] {
-  --background: #121212;
-  --foreground: #fef9c3;
-  --card: #1c1c1e;
-  --card-foreground: #fef9c3;
-  --popover: #1c1c1e;
-  --popover-foreground: #fef9c3;
-  --primary: #facc15;
-  --primary-foreground: #09090b;
-  --secondary: #27272a;
-  --secondary-foreground: #fef08a;
-  --muted: #242426;
-  --muted-foreground: #d4d4d8;
-  --accent: #3f3f46;
-  --accent-foreground: #facc15;
-  --border: #facc15;
-  --input: #facc15;
-  --ring: #facc15;
-  --sidebar: #18181b;
-  --sidebar-border: #facc15;
-  --studio-canvas: #121212;
-  --studio-surface: #161618;
-  --studio-user-bg: #2e2a14;
-  --studio-user-border: #facc15;
-  --live-accent: #facc15;
-  --live-accent-soft: rgba(250, 204, 21, 0.18);
-  --live-accent-border: #facc15;
-}
-
-html[data-ui-theme="brutalist"] .composer-shell,
-html[data-ui-theme="brutalist"] .event-card-user {
-  border: 2px solid var(--border) !important;
-  border-radius: 0.35rem !important;
-  box-shadow: 4px 4px 0 0 var(--border) !important;
-}
-
-html[data-ui-theme="brutalist"] .brutal-card {
-  border: 2px solid var(--border);
-  box-shadow: 4px 4px 0 0 var(--border);
-  transition: transform 140ms ease, box-shadow 140ms ease;
-}
-
-html[data-ui-theme="brutalist"] .brutal-card:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 0 var(--border);
-}
-
-html[data-ui-theme="brutalist"] .brutal-card:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 0 var(--border);
-}
-
-/* ==========================================================================
-   8. SOFT CLAYMORPHISM (data-ui-theme="clay")
-   3D pillowy extruded surfaces with dual inner highlight & soft outer shadow
-   ========================================================================== */
-html[data-ui-theme="clay"] {
-  --radius: 1.35rem;
-  --background: #efecfa;
-  --foreground: #271b45;
-  --card: #f8f6ff;
-  --card-foreground: #271b45;
-  --popover: #faf9ff;
-  --popover-foreground: #271b45;
-  --primary: #7c3aed;
-  --primary-foreground: #ffffff;
-  --secondary: #e7e1fa;
-  --secondary-foreground: #3b2667;
-  --muted: #e9e4f8;
-  --muted-foreground: #66588a;
-  --accent: #e5ddfb;
-  --accent-foreground: #271b45;
-  --border: rgba(124, 58, 237, 0.16);
-  --input: rgba(124, 58, 237, 0.22);
-  --ring: #8b5cf6;
-  --sidebar: #f3f0fc;
-  --sidebar-border: rgba(124, 58, 237, 0.14);
-  --studio-canvas: transparent;
-  --studio-surface: #f7f4ff;
-  --studio-user-bg: #efeaff;
-  --studio-user-border: rgba(124, 58, 237, 0.2);
-  --live-accent: #7c3aed;
-  --live-accent-soft: rgba(124, 58, 237, 0.12);
-  --live-accent-border: rgba(124, 58, 237, 0.28);
-}
-
-html.dark[data-ui-theme="clay"] {
-  --background: #1b1927;
-  --foreground: #f2edff;
-  --card: #262338;
-  --card-foreground: #f2edff;
-  --popover: #2a273d;
-  --popover-foreground: #f2edff;
-  --primary: #a78bfa;
-  --primary-foreground: #1b1927;
-  --secondary: #312d47;
-  --secondary-foreground: #ede9fe;
-  --muted: #2c2840;
-  --muted-foreground: #b2a8d1;
-  --accent: #363150;
-  --accent-foreground: #f5f3ff;
-  --border: rgba(196, 181, 253, 0.16);
-  --input: rgba(196, 181, 253, 0.22);
-  --ring: #a78bfa;
-  --sidebar: #221f32;
-  --sidebar-border: rgba(196, 181, 253, 0.14);
-  --studio-canvas: transparent;
-  --studio-surface: #232033;
-  --studio-user-bg: #322c4d;
-  --studio-user-border: rgba(196, 181, 253, 0.22);
-  --live-accent: #c4b5fd;
-  --live-accent-soft: rgba(196, 181, 253, 0.16);
-  --live-accent-border: rgba(196, 181, 253, 0.34);
-}
-
-@media (min-width: 640px) {
-  html[data-ui-theme="clay"] .workspace-shell {
-    padding: 0.7rem;
-    gap: 0.75rem;
-    background: transparent !important;
-  }
-
-  html[data-ui-theme="clay"] .workspace-sidebar,
-  html[data-ui-theme="clay"] .workspace-main {
-    border-radius: 1.65rem;
-    box-shadow:
-      inset 0 2px 2px rgba(255, 255, 255, 0.55),
-      inset 0 -3px 6px rgba(91, 33, 182, 0.08),
-      0 18px 38px -18px rgba(76, 29, 149, 0.24);
-  }
-
-  html.dark[data-ui-theme="clay"] .workspace-sidebar,
-  html.dark[data-ui-theme="clay"] .workspace-main {
-    box-shadow:
-      inset 0 1px 1px rgba(255, 255, 255, 0.14),
-      inset 0 -4px 8px rgba(0, 0, 0, 0.35),
-      0 20px 44px -18px rgba(0, 0, 0, 0.6);
-  }
-}
-
-html[data-ui-theme="clay"] .composer-shell,
-html[data-ui-theme="clay"] .event-card-user {
-  border-radius: 1.5rem !important;
-  box-shadow:
-    inset 0 2px 2px rgba(255, 255, 255, 0.45),
-    inset 0 -2px 5px rgba(91, 33, 182, 0.1),
-    0 12px 28px -14px rgba(76, 29, 149, 0.26) !important;
-}
-
-/* ==========================================================================
-   9. SYNTHWAVE 84 (data-ui-theme="vaporwave")
-   ========================================================================== */
-html[data-ui-theme="vaporwave"] {
-  --radius: 0.9rem;
-  --background: #fdf2fa;
-  --foreground: #2e0a3c;
-  --card: rgba(255, 255, 255, 0.78);
-  --card-foreground: #2e0a3c;
-  --popover: rgba(255, 250, 254, 0.94);
-  --popover-foreground: #2e0a3c;
-  --primary: #db2777;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(244, 114, 182, 0.14);
-  --secondary-foreground: #4a0d5c;
-  --muted: rgba(244, 114, 182, 0.12);
-  --muted-foreground: #7a3e8c;
-  --accent: rgba(6, 182, 212, 0.16);
-  --accent-foreground: #2e0a3c;
-  --border: rgba(219, 39, 119, 0.28);
-  --input: rgba(219, 39, 119, 0.34);
-  --ring: #ec4899;
-  --sidebar: rgba(255, 245, 252, 0.85);
-  --sidebar-border: rgba(219, 39, 119, 0.25);
-  --studio-user-bg: rgba(244, 114, 182, 0.16);
-  --studio-user-border: rgba(219, 39, 119, 0.35);
-  --live-accent: #e11d48;
-  --live-accent-soft: rgba(225, 29, 72, 0.12);
-  --live-accent-border: rgba(225, 29, 72, 0.34);
-}
-
-html.dark[data-ui-theme="vaporwave"] {
-  --background: #120621;
-  --foreground: #fdf2ff;
-  --card: rgba(34, 12, 58, 0.68);
-  --card-foreground: #fdf2ff;
-  --popover: rgba(28, 10, 48, 0.94);
-  --popover-foreground: #fdf2ff;
-  --primary: #ff2e93;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(255, 46, 147, 0.16);
-  --secondary-foreground: #fce7f3;
-  --muted: rgba(139, 92, 246, 0.18);
-  --muted-foreground: #d8b4fe;
-  --accent: rgba(0, 240, 255, 0.16);
-  --accent-foreground: #ecfeff;
-  --border: rgba(255, 46, 147, 0.34);
-  --input: rgba(0, 240, 255, 0.36);
-  --ring: #00f0ff;
-  --sidebar: rgba(24, 9, 44, 0.82);
-  --sidebar-border: rgba(255, 46, 147, 0.32);
-  --studio-user-bg: rgba(255, 46, 147, 0.18);
-  --studio-user-border: rgba(0, 240, 255, 0.42);
-  --live-accent: #ff2e93;
-  --live-accent-soft: rgba(255, 46, 147, 0.2);
-  --live-accent-border: rgba(0, 240, 255, 0.48);
-}
-
-html.dark[data-ui-theme="vaporwave"] .composer-shell:focus-within {
-  border-color: #00f0ff;
-  box-shadow: 0 0 28px -6px rgba(255, 46, 147, 0.55), 0 0 0 1px rgba(0, 240, 255, 0.65);
-}
-
-/* ==========================================================================
-   10. RETRO CRT AMBER (data-ui-theme="crt-amber")
-   ========================================================================== */
-html[data-ui-theme="crt-amber"] {
-  --radius: 0.3rem;
-  --background: #fbf3e0;
-  --foreground: #2e1d06;
-  --card: #fffaf0;
-  --card-foreground: #2e1d06;
-  --popover: #fffaf0;
-  --popover-foreground: #2e1d06;
-  --primary: #b45309;
-  --primary-foreground: #fffbeb;
-  --secondary: #f3e4c2;
-  --secondary-foreground: #3b2508;
-  --muted: #f2e5c6;
-  --muted-foreground: #785521;
-  --accent: #ebd4a2;
-  --accent-foreground: #2e1d06;
-  --border: rgba(180, 83, 9, 0.3);
-  --input: rgba(180, 83, 9, 0.38);
-  --ring: #d97706;
-  --sidebar: #f5ebd2;
-  --sidebar-border: rgba(180, 83, 9, 0.26);
-  --studio-user-bg: #f5e5be;
-  --studio-user-border: rgba(180, 83, 9, 0.42);
-  --live-accent: #d97706;
-  --live-accent-soft: rgba(217, 119, 6, 0.14);
-  --live-accent-border: rgba(217, 119, 6, 0.38);
-}
-
-html.dark[data-ui-theme="crt-amber"] {
-  --background: #0b0803;
-  --foreground: #fcd34d;
-  --card: #151006;
-  --card-foreground: #fde68a;
-  --popover: #191307;
-  --popover-foreground: #fde68a;
-  --primary: #f59e0b;
-  --primary-foreground: #0b0803;
-  --secondary: #221909;
-  --secondary-foreground: #fde68a;
-  --muted: #1e1608;
-  --muted-foreground: #b48a3e;
-  --accent: #2c200b;
-  --accent-foreground: #fef3c7;
-  --border: rgba(245, 158, 11, 0.28);
-  --input: rgba(245, 158, 11, 0.36);
-  --ring: #f59e0b;
-  --sidebar: #100c04;
-  --sidebar-border: rgba(245, 158, 11, 0.26);
-  --studio-user-bg: rgba(245, 158, 11, 0.14);
-  --studio-user-border: rgba(245, 158, 11, 0.42);
-  --live-accent: #f59e0b;
-  --live-accent-soft: rgba(245, 158, 11, 0.16);
-  --live-accent-border: rgba(245, 158, 11, 0.45);
-}
-
-html.dark[data-ui-theme="crt-amber"] .studio-display {
-  text-shadow: 0 0 18px rgba(245, 158, 11, 0.38);
-}
-
-html[data-ui-theme="crt-amber"] .event-card-user {
-  border-radius: 0.3rem !important;
-  border-left: 3px solid var(--live-accent) !important;
-}
-
-/* ==========================================================================
-   11. ART DECO OBSIDIAN GOLD (data-ui-theme="obsidian-gold")
-   ========================================================================== */
-html[data-ui-theme="obsidian-gold"] {
-  --radius: 0.55rem;
-  --font-display: "Songti SC", "Noto Serif SC", Georgia, serif;
-  --background: #faf6ee;
-  --foreground: #1c1810;
-  --card: #fffdf8;
-  --card-foreground: #1c1810;
-  --popover: #fffdf8;
-  --popover-foreground: #1c1810;
-  --primary: #9a7420;
-  --primary-foreground: #fffdf8;
-  --secondary: #f2ead8;
-  --secondary-foreground: #2b2314;
-  --muted: #f3ecdd;
-  --muted-foreground: #6e5f41;
-  --accent: #efe4cb;
-  --accent-foreground: #1c1810;
-  --border: rgba(154, 116, 32, 0.28);
-  --input: rgba(154, 116, 32, 0.36);
-  --ring: #b88b26;
-  --sidebar: #f5efe2;
-  --sidebar-border: rgba(154, 116, 32, 0.24);
-  --studio-user-bg: #f5ecd6;
-  --studio-user-border: rgba(184, 139, 38, 0.42);
-  --live-accent: #b88b26;
-  --live-accent-soft: rgba(184, 139, 38, 0.12);
-  --live-accent-border: rgba(184, 139, 38, 0.38);
-}
-
-html.dark[data-ui-theme="obsidian-gold"] {
-  --background: #0b0a08;
-  --foreground: #f6eed8;
-  --card: #15130f;
-  --card-foreground: #f6eed8;
-  --popover: #1a1712;
-  --popover-foreground: #f6eed8;
-  --primary: #d4af37;
-  --primary-foreground: #0b0a08;
-  --secondary: #221e16;
-  --secondary-foreground: #f0e3bf;
-  --muted: #1e1b14;
-  --muted-foreground: #a89872;
-  --accent: #2a2419;
-  --accent-foreground: #fbf4e2;
-  --border: rgba(212, 175, 55, 0.26);
-  --input: rgba(212, 175, 55, 0.34);
-  --ring: #d4af37;
-  --sidebar: #110f0c;
-  --sidebar-border: rgba(212, 175, 55, 0.24);
-  --studio-user-bg: rgba(212, 175, 55, 0.12);
-  --studio-user-border: rgba(212, 175, 55, 0.4);
-  --live-accent: #d4af37;
-  --live-accent-soft: rgba(212, 175, 55, 0.15);
-  --live-accent-border: rgba(212, 175, 55, 0.42);
-}
-
-html[data-ui-theme="obsidian-gold"] .studio-display {
-  font-family: var(--font-display);
-}
-
-/* ==========================================================================
-   12. NEON TOKYO (data-ui-theme="neon-tokyo")
-   ========================================================================== */
-html[data-ui-theme="neon-tokyo"] {
-  --radius: 0.45rem;
-  --background: #f4f3ff;
-  --foreground: #14112b;
-  --card: #ffffff;
-  --card-foreground: #14112b;
-  --popover: #ffffff;
-  --popover-foreground: #14112b;
-  --primary: #0891b2;
-  --primary-foreground: #ffffff;
-  --secondary: #ebe8ff;
-  --secondary-foreground: #1e1842;
-  --muted: #ece9fc;
-  --muted-foreground: #585082;
-  --accent: rgba(236, 72, 153, 0.12);
-  --accent-foreground: #14112b;
-  --border: rgba(8, 145, 178, 0.24);
-  --input: rgba(8, 145, 178, 0.32);
-  --ring: #06b6d4;
-  --sidebar: #f8f7ff;
-  --sidebar-border: rgba(8, 145, 178, 0.22);
-  --studio-user-bg: rgba(8, 145, 178, 0.1);
-  --studio-user-border: rgba(236, 72, 153, 0.34);
-  --live-accent: #0891b2;
-  --live-accent-soft: rgba(8, 145, 178, 0.12);
-  --live-accent-border: rgba(8, 145, 178, 0.34);
-}
-
-html.dark[data-ui-theme="neon-tokyo"] {
-  --background: #080712;
-  --foreground: #ecfeff;
-  --card: #121024;
-  --card-foreground: #ecfeff;
-  --popover: #16142c;
-  --popover-foreground: #ecfeff;
-  --primary: #06b6d4;
-  --primary-foreground: #080712;
-  --secondary: #1e1938;
-  --secondary-foreground: #cffafe;
-  --muted: #191630;
-  --muted-foreground: #94a3c8;
-  --accent: rgba(236, 72, 153, 0.2);
-  --accent-foreground: #fdf2f8;
-  --border: rgba(6, 182, 212, 0.26);
-  --input: rgba(236, 72, 153, 0.34);
-  --ring: #06b6d4;
-  --sidebar: #0e0c1d;
-  --sidebar-border: rgba(6, 182, 212, 0.24);
-  --studio-user-bg: rgba(236, 72, 153, 0.14);
-  --studio-user-border: rgba(6, 182, 212, 0.4);
-  --live-accent: #22d3ee;
-  --live-accent-soft: rgba(34, 211, 238, 0.16);
-  --live-accent-border: rgba(236, 72, 153, 0.44);
-}
-
-/* ==========================================================================
-   13. MIDNIGHT COSMOS (data-ui-theme="cosmos")
-   ========================================================================== */
-html[data-ui-theme="cosmos"] {
-  --radius: 1rem;
-  --background: #eef3ff;
-  --foreground: #0f172a;
-  --card: rgba(255, 255, 255, 0.78);
-  --card-foreground: #0f172a;
-  --popover: rgba(255, 255, 255, 0.94);
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(37, 99, 235, 0.1);
-  --secondary-foreground: #1e3a8a;
-  --muted: rgba(37, 99, 235, 0.08);
-  --muted-foreground: #475569;
-  --accent: rgba(59, 130, 246, 0.14);
-  --accent-foreground: #0f172a;
-  --border: rgba(59, 130, 246, 0.22);
-  --input: rgba(59, 130, 246, 0.3);
-  --ring: #3b82f6;
-  --sidebar: rgba(244, 247, 255, 0.84);
-  --sidebar-border: rgba(59, 130, 246, 0.2);
-  --studio-user-bg: rgba(37, 99, 235, 0.1);
-  --studio-user-border: rgba(37, 99, 235, 0.28);
-  --live-accent: #2563eb;
-  --live-accent-soft: rgba(37, 99, 235, 0.12);
-  --live-accent-border: rgba(37, 99, 235, 0.3);
-}
-
-html.dark[data-ui-theme="cosmos"] {
-  --background: #040712;
-  --foreground: #eff6ff;
-  --card: rgba(14, 22, 46, 0.66);
-  --card-foreground: #eff6ff;
-  --popover: rgba(13, 20, 42, 0.94);
-  --popover-foreground: #eff6ff;
-  --primary: #60a5fa;
-  --primary-foreground: #040712;
-  --secondary: rgba(96, 165, 250, 0.14);
-  --secondary-foreground: #dbeafe;
-  --muted: rgba(59, 130, 246, 0.14);
-  --muted-foreground: #93a8cc;
-  --accent: rgba(96, 165, 250, 0.18);
-  --accent-foreground: #eff6ff;
-  --border: rgba(147, 197, 253, 0.18);
-  --input: rgba(147, 197, 253, 0.24);
-  --ring: #60a5fa;
-  --sidebar: rgba(10, 16, 36, 0.8);
-  --sidebar-border: rgba(147, 197, 253, 0.18);
-  --studio-user-bg: rgba(59, 130, 246, 0.18);
-  --studio-user-border: rgba(147, 197, 253, 0.34);
-  --live-accent: #60a5fa;
-  --live-accent-soft: rgba(96, 165, 250, 0.16);
-  --live-accent-border: rgba(147, 197, 253, 0.36);
-}
-
-/* ==========================================================================
-   14. LIQUID PRISM (data-ui-theme="liquid-prism")
-   ========================================================================== */
-html[data-ui-theme="liquid-prism"] {
-  --radius: 1.1rem;
-  --background: #f5f5ff;
-  --foreground: #171429;
-  --card: rgba(255, 255, 255, 0.72);
-  --card-foreground: #171429;
-  --popover: rgba(255, 255, 255, 0.94);
-  --popover-foreground: #171429;
-  --primary: #9333ea;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(147, 51, 234, 0.1);
-  --secondary-foreground: #3b0764;
-  --muted: rgba(147, 51, 234, 0.08);
-  --muted-foreground: #5b5177;
-  --accent: rgba(6, 182, 212, 0.14);
-  --accent-foreground: #171429;
-  --border: rgba(168, 85, 247, 0.26);
-  --input: rgba(168, 85, 247, 0.32);
-  --ring: #a855f7;
-  --sidebar: rgba(255, 255, 255, 0.64);
-  --sidebar-border: rgba(168, 85, 247, 0.24);
-  --studio-canvas: transparent;
-  --studio-surface: rgba(255, 255, 255, 0.56);
-  --studio-user-bg: rgba(255, 255, 255, 0.78);
-  --studio-user-border: rgba(168, 85, 247, 0.3);
-  --live-accent: #9333ea;
-  --live-accent-soft: rgba(147, 51, 234, 0.12);
-  --live-accent-border: rgba(147, 51, 234, 0.32);
-}
-
-html.dark[data-ui-theme="liquid-prism"] {
-  --background: #0a0c18;
-  --foreground: #faf5ff;
-  --card: rgba(24, 22, 46, 0.62);
-  --card-foreground: #faf5ff;
-  --popover: rgba(20, 18, 40, 0.92);
-  --popover-foreground: #faf5ff;
-  --primary: #c084fc;
-  --primary-foreground: #0a0c18;
-  --secondary: rgba(192, 132, 252, 0.16);
-  --secondary-foreground: #f3e8ff;
-  --muted: rgba(192, 132, 252, 0.14);
-  --muted-foreground: #bfb6db;
-  --accent: rgba(34, 211, 238, 0.16);
-  --accent-foreground: #ecfeff;
-  --border: rgba(232, 121, 249, 0.24);
-  --input: rgba(34, 211, 238, 0.28);
-  --ring: #e879f9;
-  --sidebar: rgba(20, 18, 40, 0.56);
-  --sidebar-border: rgba(232, 121, 249, 0.22);
-  --studio-canvas: transparent;
-  --studio-surface: rgba(20, 18, 40, 0.52);
-  --studio-user-bg: rgba(192, 132, 252, 0.18);
-  --studio-user-border: rgba(34, 211, 238, 0.34);
-  --live-accent: #e879f9;
-  --live-accent-soft: rgba(232, 121, 249, 0.16);
-  --live-accent-border: rgba(34, 211, 238, 0.38);
-}
-
-@media (min-width: 640px) {
-  html[data-ui-theme="liquid-prism"] .workspace-shell {
-    padding: 0.6rem;
-    gap: 0.6rem;
-    background: transparent !important;
-  }
-  html[data-ui-theme="liquid-prism"] .workspace-sidebar,
-  html[data-ui-theme="liquid-prism"] .workspace-main {
-    border-radius: 1.25rem;
-    border: 1px solid var(--border);
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-  }
-}
-
-/* ==========================================================================
-   15. MATCHA WABI-SABI (data-ui-theme="matcha")
-   ========================================================================== */
-html[data-ui-theme="matcha"] {
-  --radius: 0.75rem;
-  --font-display: "Songti SC", "Noto Serif SC", Georgia, serif;
-  --background: #f1f5ec;
-  --foreground: #1c2915;
-  --card: #f9fbf6;
-  --card-foreground: #1c2915;
-  --popover: #fcfdf9;
-  --popover-foreground: #1c2915;
-  --primary: #4d7c0f;
-  --primary-foreground: #f7fee7;
-  --secondary: #e4edd9;
-  --secondary-foreground: #273c17;
-  --muted: #e6eee0;
-  --muted-foreground: #556b47;
-  --accent: #dde8d2;
-  --accent-foreground: #1c2915;
-  --border: rgba(77, 124, 15, 0.2);
-  --input: rgba(77, 124, 15, 0.26);
-  --ring: #65a30d;
-  --sidebar: #e9f0e2;
-  --sidebar-border: rgba(77, 124, 15, 0.18);
-  --studio-user-bg: #e4eed8;
-  --studio-user-border: rgba(77, 124, 15, 0.28);
-  --live-accent: #4d7c0f;
-  --live-accent-soft: rgba(77, 124, 15, 0.1);
-  --live-accent-border: rgba(77, 124, 15, 0.28);
-}
-
-html.dark[data-ui-theme="matcha"] {
-  --background: #0f1611;
-  --foreground: #e6f0df;
-  --card: #172119;
-  --card-foreground: #e6f0df;
-  --popover: #1b271e;
-  --popover-foreground: #e6f0df;
-  --primary: #a3e635;
-  --primary-foreground: #0f1611;
-  --secondary: #223025;
-  --secondary-foreground: #d9f99d;
-  --muted: #1e2b21;
-  --muted-foreground: #96ad8f;
-  --accent: #27382b;
-  --accent-foreground: #ecfccb;
-  --border: rgba(163, 230, 53, 0.18);
-  --input: rgba(163, 230, 53, 0.24);
-  --ring: #a3e635;
-  --sidebar: #131c15;
-  --sidebar-border: rgba(163, 230, 53, 0.16);
-  --studio-user-bg: rgba(163, 230, 53, 0.12);
-  --studio-user-border: rgba(163, 230, 53, 0.28);
-  --live-accent: #a3e635;
-  --live-accent-soft: rgba(163, 230, 53, 0.14);
-  --live-accent-border: rgba(163, 230, 53, 0.34);
-}
-
-html[data-ui-theme="matcha"] .studio-display {
-  font-family: var(--font-display);
-}
-
-html[data-ui-theme="matcha"] .event-card-user {
-  border-radius: 0.35rem 0.9rem 0.9rem 0.35rem !important;
-  border: none !important;
-  border-left: 3px solid var(--live-accent) !important;
-}
-
-/* ==========================================================================
-   16. SAKURA MIST (data-ui-theme="sakura")
-   ========================================================================== */
-html[data-ui-theme="sakura"] {
-  --radius: 1.15rem;
-  --background: #fff2f6;
-  --foreground: #3f1021;
-  --card: rgba(255, 255, 255, 0.78);
-  --card-foreground: #3f1021;
-  --popover: rgba(255, 250, 252, 0.95);
-  --popover-foreground: #3f1021;
-  --primary: #e11d48;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(244, 114, 182, 0.16);
-  --secondary-foreground: #881337;
-  --muted: rgba(244, 114, 182, 0.12);
-  --muted-foreground: #8c4860;
-  --accent: rgba(251, 113, 133, 0.18);
-  --accent-foreground: #3f1021;
-  --border: rgba(244, 114, 182, 0.3);
-  --input: rgba(244, 114, 182, 0.36);
-  --ring: #f43f5e;
-  --sidebar: rgba(255, 245, 248, 0.84);
-  --sidebar-border: rgba(244, 114, 182, 0.28);
-  --studio-user-bg: rgba(251, 113, 133, 0.15);
-  --studio-user-border: rgba(244, 63, 94, 0.3);
-  --live-accent: #e11d48;
-  --live-accent-soft: rgba(225, 29, 72, 0.11);
-  --live-accent-border: rgba(225, 29, 72, 0.3);
-}
-
-html.dark[data-ui-theme="sakura"] {
-  --background: #1a0f16;
-  --foreground: #ffe4ee;
-  --card: rgba(42, 22, 34, 0.68);
-  --card-foreground: #ffe4ee;
-  --popover: rgba(36, 19, 30, 0.94);
-  --popover-foreground: #ffe4ee;
-  --primary: #fb7185;
-  --primary-foreground: #1a0f16;
-  --secondary: rgba(251, 113, 133, 0.18);
-  --secondary-foreground: #ffe4e6;
-  --muted: rgba(244, 114, 182, 0.14);
-  --muted-foreground: #d6a2b6;
-  --accent: rgba(251, 113, 133, 0.22);
-  --accent-foreground: #fff1f2;
-  --border: rgba(251, 113, 133, 0.26);
-  --input: rgba(251, 113, 133, 0.32);
-  --ring: #fb7185;
-  --sidebar: rgba(32, 17, 26, 0.82);
-  --sidebar-border: rgba(251, 113, 133, 0.24);
-  --studio-user-bg: rgba(251, 113, 133, 0.18);
-  --studio-user-border: rgba(251, 113, 133, 0.36);
-  --live-accent: #fb7185;
-  --live-accent-soft: rgba(251, 113, 133, 0.18);
-  --live-accent-border: rgba(251, 113, 133, 0.4);
-}
-
-/* ==========================================================================
-   17. ABYSSAL OCEAN (data-ui-theme="ocean")
-   ========================================================================== */
-html[data-ui-theme="ocean"] {
-  --radius: 0.9rem;
-  --background: #ecfeff;
-  --foreground: #083344;
-  --card: #f8feff;
-  --card-foreground: #083344;
-  --popover: #ffffff;
-  --popover-foreground: #083344;
-  --primary: #0e7490;
-  --primary-foreground: #ecfeff;
-  --secondary: #cffafe;
-  --secondary-foreground: #155e75;
-  --muted: #ddf8fb;
-  --muted-foreground: #3b6f7e;
-  --accent: #cceef4;
-  --accent-foreground: #083344;
-  --border: rgba(14, 116, 144, 0.22);
-  --input: rgba(14, 116, 144, 0.3);
-  --ring: #06b6d4;
-  --sidebar: #e4f9fc;
-  --sidebar-border: rgba(14, 116, 144, 0.2);
-  --studio-user-bg: #d7f5f9;
-  --studio-user-border: rgba(14, 116, 144, 0.32);
-  --live-accent: #0891b2;
-  --live-accent-soft: rgba(8, 145, 178, 0.12);
-  --live-accent-border: rgba(8, 145, 178, 0.32);
-}
-
-html.dark[data-ui-theme="ocean"] {
-  --background: #04121d;
-  --foreground: #e0f7fa;
-  --card: #082032;
-  --card-foreground: #e0f7fa;
-  --popover: #0b263b;
-  --popover-foreground: #e0f7fa;
-  --primary: #22d3ee;
-  --primary-foreground: #04121d;
-  --secondary: #0f324a;
-  --secondary-foreground: #cffafe;
-  --muted: #0d2b40;
-  --muted-foreground: #7fb2c4;
-  --accent: #133b56;
-  --accent-foreground: #ecfeff;
-  --border: rgba(34, 211, 238, 0.22);
-  --input: rgba(34, 211, 238, 0.3);
-  --ring: #22d3ee;
-  --sidebar: #061826;
-  --sidebar-border: rgba(34, 211, 238, 0.2);
-  --studio-user-bg: rgba(34, 211, 238, 0.14);
-  --studio-user-border: rgba(34, 211, 238, 0.34);
-  --live-accent: #22d3ee;
-  --live-accent-soft: rgba(34, 211, 238, 0.16);
-  --live-accent-border: rgba(34, 211, 238, 0.38);
-}
-
-/* ==========================================================================
-   18. SWISS EDITORIAL PRINT (data-ui-theme="swiss-print")
-   ========================================================================== */
-html[data-ui-theme="swiss-print"] {
-  --radius: 0.15rem;
-  --background: #f5f3ec;
-  --foreground: #111111;
-  --card: #ffffff;
-  --card-foreground: #111111;
-  --popover: #ffffff;
-  --popover-foreground: #111111;
-  --primary: #dc2626;
-  --primary-foreground: #ffffff;
-  --secondary: #eae7de;
-  --secondary-foreground: #111111;
-  --muted: #ece9e0;
-  --muted-foreground: #525252;
-  --accent: #e5e2d8;
-  --accent-foreground: #111111;
-  --border: rgba(17, 17, 17, 0.24);
-  --input: rgba(17, 17, 17, 0.32);
-  --ring: #dc2626;
-  --sidebar: #eeebe2;
-  --sidebar-border: rgba(17, 17, 17, 0.24);
-  --studio-user-bg: #f3f1ea;
-  --studio-user-border: rgba(220, 38, 38, 0.45);
-  --live-accent: #dc2626;
-  --live-accent-soft: rgba(220, 38, 38, 0.1);
-  --live-accent-border: rgba(220, 38, 38, 0.35);
-}
-
-html.dark[data-ui-theme="swiss-print"] {
-  --background: #111111;
-  --foreground: #f5f3ec;
-  --card: #191919;
-  --card-foreground: #f5f3ec;
-  --popover: #1e1e1e;
-  --popover-foreground: #f5f3ec;
-  --primary: #ef4444;
-  --primary-foreground: #ffffff;
-  --secondary: #262626;
-  --secondary-foreground: #f5f3ec;
-  --muted: #222222;
-  --muted-foreground: #a3a3a3;
-  --accent: #2c2c2c;
-  --accent-foreground: #ffffff;
-  --border: rgba(245, 243, 236, 0.2);
-  --input: rgba(245, 243, 236, 0.28);
-  --ring: #ef4444;
-  --sidebar: #161616;
-  --sidebar-border: rgba(245, 243, 236, 0.2);
-  --studio-user-bg: rgba(239, 68, 68, 0.14);
-  --studio-user-border: rgba(239, 68, 68, 0.44);
-  --live-accent: #ef4444;
-  --live-accent-soft: rgba(239, 68, 68, 0.16);
-  --live-accent-border: rgba(239, 68, 68, 0.42);
-}
-
-/* ==========================================================================
-   19. SOLAR FLARE (data-ui-theme="solar")
-   ========================================================================== */
-html[data-ui-theme="solar"] {
-  --radius: 0.75rem;
-  --background: #fff7ed;
-  --foreground: #2b1306;
-  --card: #fffcf8;
-  --card-foreground: #2b1306;
-  --popover: #ffffff;
-  --popover-foreground: #2b1306;
-  --primary: #ea580c;
-  --primary-foreground: #ffffff;
-  --secondary: #ffedd5;
-  --secondary-foreground: #431407;
-  --muted: #fed7aa;
-  --muted-foreground: #7c3f1d;
-  --accent: #ffedd5;
-  --accent-foreground: #2b1306;
-  --border: rgba(234, 88, 12, 0.24);
-  --input: rgba(234, 88, 12, 0.32);
-  --ring: #f97316;
-  --sidebar: #fff1e0;
-  --sidebar-border: rgba(234, 88, 12, 0.22);
-  --studio-user-bg: #ffedd5;
-  --studio-user-border: rgba(234, 88, 12, 0.35);
-  --live-accent: #ea580c;
-  --live-accent-soft: rgba(234, 88, 12, 0.12);
-  --live-accent-border: rgba(234, 88, 12, 0.34);
-}
-
-html.dark[data-ui-theme="solar"] {
-  --background: #120905;
-  --foreground: #ffedd5;
-  --card: #1d1009;
-  --card-foreground: #ffedd5;
-  --popover: #24130b;
-  --popover-foreground: #ffedd5;
-  --primary: #fb923c;
-  --primary-foreground: #120905;
-  --secondary: #2e190e;
-  --secondary-foreground: #fed7aa;
-  --muted: #26150c;
-  --muted-foreground: #c49678;
-  --accent: #361d10;
-  --accent-foreground: #fff7ed;
-  --border: rgba(251, 146, 60, 0.24);
-  --input: rgba(251, 146, 60, 0.32);
-  --ring: #fb923c;
-  --sidebar: #170d07;
-  --sidebar-border: rgba(251, 146, 60, 0.22);
-  --studio-user-bg: rgba(249, 115, 22, 0.16);
-  --studio-user-border: rgba(251, 146, 60, 0.38);
-  --live-accent: #fb923c;
-  --live-accent-soft: rgba(251, 146, 60, 0.16);
-  --live-accent-border: rgba(251, 146, 60, 0.42);
-}
-
-/* Additional ambient animations: CRT scanlines, Starfield twinkle, Orbital rotate */
-@keyframes omni-star-twinkle {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 0.9;
-  }
-}
-
-@keyframes omni-orbit-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.omni-star-twinkle {
-  animation: omni-star-twinkle 4.5s ease-in-out infinite;
-}
-
-.omni-orbit-spin {
-  animation: omni-orbit-spin 36s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .omni-star-twinkle,
-  .omni-orbit-spin {
-    animation: none !important;
-  }
-}
-
-/* ==========================================================================
-   CINEMATIC STAGE & LIVE MATERIAL ENGINE (All 20 Themes — Home + Active Chat)
-   Lets live 60fps generative canvas worlds shine cleanly through both Home and
-   Chat Workspace while keeping crisp foreground readability and distinct tactile
-   materials per theme.
-   ========================================================================== */
-
-@property --omni-prism-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes omni-prism-spin {
-  to {
-    --omni-prism-angle: 360deg;
-  }
-}
-
-@keyframes omni-gold-sheen {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-/* 1. Reveal live generative canvas & atmospheric textures behind Workspace Shell & Main */
-html[data-ui-theme]:not([data-ui-theme="studio"]) .workspace-shell,
-html[data-ui-theme]:not([data-ui-theme="studio"]) .workspace-main {
-  background: transparent !important;
-}
-
-html[data-ui-theme]:not([data-ui-theme="studio"]) .composer-dock {
-  background: linear-gradient(
-    to top,
-    color-mix(in oklab, var(--background) 52%, transparent) 30%,
-    transparent 100%
-  ) !important;
-}
-
-/* Crisp frosted translucent header & sidebar so live canvas glides beneath without hurting contrast */
-html[data-ui-theme="cosmos"] .workspace-header,
-html[data-ui-theme="vaporwave"] .workspace-header,
-html[data-ui-theme="sakura"] .workspace-header,
-html[data-ui-theme="ocean"] .workspace-header,
-html[data-ui-theme="solar"] .workspace-header,
-html[data-ui-theme="liquid-prism"] .workspace-header,
-html[data-ui-theme="neon-tokyo"] .workspace-header,
-html[data-ui-theme="obsidian-gold"] .workspace-header,
-html[data-ui-theme="cyber"] .workspace-header,
-html[data-ui-theme="crt-amber"] .workspace-header {
-  background: color-mix(in oklab, var(--card) 74%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-}
-
-html[data-ui-theme="cosmos"] .workspace-sidebar,
-html[data-ui-theme="vaporwave"] .workspace-sidebar,
-html[data-ui-theme="sakura"] .workspace-sidebar,
-html[data-ui-theme="ocean"] .workspace-sidebar,
-html[data-ui-theme="solar"] .workspace-sidebar,
-html[data-ui-theme="liquid-prism"] .workspace-sidebar,
-html[data-ui-theme="neon-tokyo"] .workspace-sidebar,
-html[data-ui-theme="obsidian-gold"] .workspace-sidebar {
-  background: color-mix(in oklab, var(--sidebar) 76%, transparent) !important;
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-}
-
-/* 2. LIQUID PRISM — Rotating Apple-Intelligence-style Holographic Conic Halo */
-html[data-ui-theme="liquid-prism"] .composer-shell {
-  position: relative;
-  background:
-    linear-gradient(color-mix(in oklab, var(--card) 86%, transparent), color-mix(in oklab, var(--card) 86%, transparent)) padding-box,
-    conic-gradient(from var(--omni-prism-angle), #e879f9, #38bdf8, #34d399, #fbbf24, #f472b6, #e879f9) border-box !important;
-  border: 1.5px solid transparent !important;
-  backdrop-filter: blur(24px) saturate(185%);
-  -webkit-backdrop-filter: blur(24px) saturate(185%);
-  animation: omni-prism-spin 7s linear infinite;
-  box-shadow:
-    0 18px 46px -18px rgba(192, 132, 252, 0.36),
-    0 0 28px -10px rgba(56, 189, 248, 0.28);
-}
-
-html[data-ui-theme="liquid-prism"] .event-card-user {
-  background:
-    linear-gradient(color-mix(in oklab, var(--studio-user-bg) 82%, transparent), color-mix(in oklab, var(--studio-user-bg) 82%, transparent)) padding-box,
-    linear-gradient(135deg, rgba(232, 121, 249, 0.65), rgba(34, 211, 238, 0.65)) border-box !important;
-  border: 1px solid transparent !important;
-  backdrop-filter: blur(16px);
-}
-
-html[data-ui-theme="liquid-prism"] .studio-display {
-  background: linear-gradient(115deg, #c084fc 0%, #38bdf8 48%, #f472b6 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* 3. VAPORWAVE & NEON TOKYO — True Multi-Layer Neon Tube Glow & Cyber-Glass */
-html.dark[data-ui-theme="vaporwave"] .studio-display {
-  background: linear-gradient(100deg, #fde047 0%, #ff2e93 52%, #00f0ff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 18px rgba(255, 46, 147, 0.35));
-}
-
-html.dark[data-ui-theme="neon-tokyo"] .studio-display {
-  background: linear-gradient(105deg, #06b6d4 0%, #f472b6 55%, #a855f7 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 14px rgba(6, 182, 212, 0.32));
-}
-
-html[data-ui-theme="vaporwave"] .composer-shell,
-html[data-ui-theme="neon-tokyo"] .composer-shell {
-  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
-  backdrop-filter: blur(22px) saturate(180%);
-  border: 1.5px solid color-mix(in oklab, var(--live-accent) 62%, transparent) !important;
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--live-accent) 22%, transparent),
-    0 0 30px -8px color-mix(in oklab, var(--live-accent) 55%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-}
-
-html[data-ui-theme="vaporwave"] .event-card-user,
-html[data-ui-theme="neon-tokyo"] .event-card-user {
-  backdrop-filter: blur(14px);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 55%, transparent) !important;
-  box-shadow:
-    0 0 22px -10px color-mix(in oklab, var(--live-accent) 58%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-/* 4. CRT AMBER — Authentic Glowing Phosphor Oscilloscope Terminal */
-html.dark[data-ui-theme="crt-amber"] .studio-display,
-html.dark[data-ui-theme="crt-amber"] .workspace-header {
-  text-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
-}
-
-html[data-ui-theme="crt-amber"] .composer-shell {
-  border-radius: 0.3rem !important;
-  border: 1.5px solid color-mix(in oklab, var(--live-accent) 68%, transparent) !important;
-  background: color-mix(in oklab, var(--card) 88%, transparent) !important;
-  box-shadow:
-    0 0 26px -10px rgba(245, 158, 11, 0.45),
-    inset 0 0 18px -12px rgba(245, 158, 11, 0.35);
-}
-
-html[data-ui-theme="crt-amber"] .event-card-user {
-  border-radius: 0.25rem !important;
-  border: 1px solid color-mix(in oklab, var(--live-accent) 50%, transparent) !important;
-  border-left: 3px solid var(--live-accent) !important;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  box-shadow: 0 0 18px -12px rgba(245, 158, 11, 0.45);
-}
-
-/* 5. OBSIDIAN GOLD — Shimmering Brushed Champagne-Gold Luxury Art Deco */
-html.dark[data-ui-theme="obsidian-gold"] .studio-display {
-  background: linear-gradient(110deg, #b88a28 0%, #f6e29c 32%, #d4af37 58%, #fff1be 82%, #b88a28 100%);
-  background-size: 220% 220%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: omni-gold-sheen 8s ease-in-out infinite;
-}
-
-html[data-ui-theme="obsidian-gold"] .composer-shell {
-  background: color-mix(in oklab, var(--card) 84%, transparent) !important;
-  backdrop-filter: blur(20px);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 52%, transparent) !important;
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--live-accent) 18%, transparent),
-    0 20px 44px -22px rgba(212, 175, 55, 0.35);
-}
-
-html[data-ui-theme="obsidian-gold"] .event-card-user {
-  border: 1px solid color-mix(in oklab, var(--live-accent) 44%, transparent) !important;
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #fff4cc 20%, transparent),
-    0 12px 28px -18px rgba(212, 175, 55, 0.32);
-}
-
-/* 6. COSMOS / OCEAN / SAKURA / SOLAR — Translucent Glass Chat Cards Over Live Canvas */
-html[data-ui-theme="cosmos"] .composer-shell,
-html[data-ui-theme="ocean"] .composer-shell,
-html[data-ui-theme="sakura"] .composer-shell,
-html[data-ui-theme="solar"] .composer-shell {
-  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
-  backdrop-filter: blur(22px) saturate(175%);
-  -webkit-backdrop-filter: blur(22px) saturate(175%);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 36%, var(--border)) !important;
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 28%, transparent),
-    0 18px 44px -18px color-mix(in oklab, var(--live-accent) 36%, transparent);
-}
-
-html[data-ui-theme="cosmos"] .event-card-user,
-html[data-ui-theme="ocean"] .event-card-user,
-html[data-ui-theme="sakura"] .event-card-user,
-html[data-ui-theme="solar"] .event-card-user {
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in oklab, #ffffff 24%, transparent),
-    0 10px 26px -16px color-mix(in oklab, var(--live-accent) 34%, transparent);
-}
-
-/* 7. SOFT CLAY — Plump Extruded 3D Pillowy Chat Stage & Composer */
-html[data-ui-theme="clay"] .composer-shell,
-html[data-ui-theme="clay"] .event-card-user {
-  border-radius: 1.5rem !important;
-  border: 1px solid rgba(255, 255, 255, 0.55) !important;
-  box-shadow:
-    inset 3px 3px 6px rgba(255, 255, 255, 0.72),
-    inset -3px -3px 7px rgba(109, 40, 217, 0.1),
-    0 14px 28px -12px rgba(109, 40, 217, 0.24) !important;
-}
-
-html.dark[data-ui-theme="clay"] .composer-shell,
-html.dark[data-ui-theme="clay"] .event-card-user {
-  border-color: rgba(196, 181, 253, 0.2) !important;
-  box-shadow:
-    inset 2px 2px 5px rgba(255, 255, 255, 0.12),
-    inset -3px -3px 7px rgba(0, 0, 0, 0.45),
-    0 16px 32px -12px rgba(0, 0, 0, 0.55) !important;
-}
-
-/* 8. SWISS PRINT — Museum-Grade Bauhaus Sharp Architectural Lines */
-html[data-ui-theme="swiss-print"] .composer-shell,
-html[data-ui-theme="swiss-print"] .markdown-code-block {
-  border-radius: 0 !important;
-  border: 1.5px solid var(--border) !important;
-  box-shadow: none !important;
-}
-
-html[data-ui-theme="swiss-print"] .event-card-user {
-  border-radius: 0 !important;
-  border: 1px solid var(--border) !important;
-  border-left: 4px solid var(--live-accent) !important;
-  box-shadow: none !important;
-}
-
-/* 9. NEO-BRUTALISM — Chunky Comic-Zine Code Blocks & Buttons */
-html[data-ui-theme="brutalist"] .markdown-code-block {
-  border: 2px solid var(--border) !important;
-  border-radius: 0.35rem !important;
-  box-shadow: 4px 4px 0 0 var(--border) !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html[data-ui-theme="liquid-prism"] .composer-shell,
-  html.dark[data-ui-theme="obsidian-gold"] .studio-display {
-    animation: none !important;
-  }
-}
-
-/* ==========================================================================
-   UNIVERSAL LAYOUT MODES: zen-focus & command-split
-   ========================================================================== */
 html[data-ui-layout="zen-focus"] .workspace-header {
   border-bottom-color: transparent !important;
   background: transparent !important;
@@ -1973,48 +467,41 @@ html[data-ui-layout="zen-focus"] .workspace-header {
 }
 
 html[data-ui-layout="command-split"] .workspace-sidebar {
-  border-right: 1px solid var(--live-accent-border);
+  border-right: 1px solid var(--sidebar-border);
 }
 
 /* ==========================================================================
-   UNIVERSAL DEEP CHAT-STAGE MORPHOLOGIES (driven by data-ui-chat)
-   Transforms the active conversation timeline & composer for all 30 themes
-   and any third-party theme plugin!
+   Universal Chat-Stage Morphologies (driven by data-ui-chat)
    ========================================================================== */
 html[data-ui-chat="terminal"] .event-card-user {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  border-radius: 0.25rem !important;
-  border: 1px solid var(--live-accent-border) !important;
-  border-left: 3px solid var(--live-accent) !important;
-  background: color-mix(in oklab, var(--card) 86%, transparent) !important;
+  border-radius: 0.35rem !important;
+  border: 1px solid var(--border) !important;
+  border-left: 2.5px solid var(--live-accent) !important;
+  background: var(--studio-user-bg) !important;
 }
 
 html[data-ui-chat="terminal"] .composer-shell {
-  border-radius: 0.35rem !important;
-  border: 1.5px solid var(--live-accent-border) !important;
-  background: color-mix(in oklab, var(--card) 88%, transparent) !important;
+  border-radius: 0.45rem !important;
+  border: 1px solid var(--border) !important;
 }
 
 html[data-ui-chat="messenger"] .event-card-user {
-  border-radius: 1.35rem 1.35rem 0.35rem 1.35rem !important;
-  background: color-mix(in oklab, var(--studio-user-bg) 82%, transparent) !important;
-  border: 1px solid color-mix(in oklab, var(--live-accent) 34%, var(--border)) !important;
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 12px 30px -16px color-mix(in oklab, var(--live-accent) 38%, rgba(0, 0, 0, 0.28));
+  border-radius: 1.25rem 1.25rem 0.35rem 1.25rem !important;
+  background: color-mix(in oklab, var(--studio-user-bg) 88%, transparent) !important;
+  border: 1px solid var(--studio-user-border) !important;
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
 }
 
 html[data-ui-chat="messenger"] .composer-shell {
-  border-radius: 1.45rem !important;
-  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 32%, var(--border)) !important;
+  border-radius: 1.35rem !important;
+  background: color-mix(in oklab, var(--card) 84%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--border) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 20px 48px -20px rgba(0, 0, 0, 0.32);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 18px 42px -22px rgba(15, 23, 42, 0.26);
 }
 
 html[data-ui-chat="magazine"] .studio-display,
@@ -2029,655 +516,22 @@ html[data-ui-chat="magazine"] .chat-content-width {
 }
 
 html[data-ui-chat="magazine"] .event-card-user {
-  border-radius: 0.2rem !important;
-  border: none !important;
+  border-radius: 0.25rem !important;
+  border: 1px solid var(--studio-user-border) !important;
   border-left: 3px solid var(--live-accent) !important;
-  background: color-mix(in oklab, var(--card) 80%, transparent) !important;
-  backdrop-filter: blur(12px);
+  background: var(--studio-user-bg) !important;
 }
 
 html[data-ui-chat="brutal-zine"] .composer-shell,
 html[data-ui-chat="brutal-zine"] .event-card-user,
 html[data-ui-chat="brutal-zine"] .markdown-code-block {
-  border: 2px solid var(--border) !important;
-  border-radius: 0.3rem !important;
-  box-shadow: 4px 4px 0 0 var(--border) !important;
+  border: 1.5px solid var(--border) !important;
+  border-radius: 0.2rem !important;
+  box-shadow: 3px 3px 0 0 var(--border) !important;
 }
 
 html[data-ui-chat="cyber-hud"] .event-card-user {
   border-radius: 0.35rem !important;
   border: 1px solid var(--live-accent-border) !important;
   border-left: 3px solid var(--live-accent) !important;
-  backdrop-filter: blur(14px);
-  box-shadow: 0 0 22px -12px color-mix(in oklab, var(--live-accent) 55%, transparent);
-}
-
-/* ==========================================================================
-   21. MATRIX CORE (data-ui-theme="matrix-core")
-   ========================================================================== */
-html[data-ui-theme="matrix-core"] {
-  --radius: 0.25rem;
-  --background: #ecf8f0;
-  --foreground: #052e16;
-  --card: rgba(246, 254, 249, 0.88);
-  --card-foreground: #052e16;
-  --popover: #f6fef9;
-  --popover-foreground: #052e16;
-  --primary: #15803d;
-  --primary-foreground: #f0fdf4;
-  --secondary: #dcfce7;
-  --secondary-foreground: #14532d;
-  --muted: #dcfce7;
-  --muted-foreground: #166534;
-  --accent: #bbf7d0;
-  --accent-foreground: #052e16;
-  --border: rgba(22, 163, 74, 0.32);
-  --input: rgba(22, 163, 74, 0.42);
-  --ring: #16a34a;
-  --sidebar: rgba(236, 253, 245, 0.86);
-  --sidebar-border: rgba(22, 163, 74, 0.28);
-  --studio-user-bg: rgba(187, 247, 208, 0.72);
-  --studio-user-border: rgba(22, 163, 74, 0.45);
-  --live-accent: #16a34a;
-  --live-accent-soft: rgba(22, 163, 74, 0.14);
-  --live-accent-border: rgba(22, 163, 74, 0.44);
-}
-
-html.dark[data-ui-theme="matrix-core"] {
-  --background: #020a04;
-  --foreground: #dcfce7;
-  --card: rgba(4, 18, 8, 0.82);
-  --card-foreground: #dcfce7;
-  --popover: #061b0b;
-  --popover-foreground: #dcfce7;
-  --primary: #22c55e;
-  --primary-foreground: #021206;
-  --secondary: #082711;
-  --secondary-foreground: #bbf7d0;
-  --muted: #07200e;
-  --muted-foreground: #86efac;
-  --accent: #0d3618;
-  --accent-foreground: #f0fdf4;
-  --border: rgba(34, 197, 94, 0.28);
-  --input: rgba(34, 197, 94, 0.38);
-  --ring: #22c55e;
-  --sidebar: rgba(3, 14, 6, 0.84);
-  --sidebar-border: rgba(34, 197, 94, 0.28);
-  --studio-user-bg: rgba(6, 36, 15, 0.84);
-  --studio-user-border: rgba(34, 197, 94, 0.5);
-  --live-accent: #22c55e;
-  --live-accent-soft: rgba(34, 197, 94, 0.18);
-  --live-accent-border: rgba(34, 197, 94, 0.48);
-}
-
-html.dark[data-ui-theme="matrix-core"] .studio-display,
-html.dark[data-ui-theme="matrix-core"] .workspace-header {
-  text-shadow: 0 0 12px rgba(34, 197, 94, 0.55);
-}
-
-/* ==========================================================================
-   22. NORDIC FROST (data-ui-theme="nordic-frost")
-   ========================================================================== */
-html[data-ui-theme="nordic-frost"] {
-  --radius: 1.25rem;
-  --background: #eef6fc;
-  --foreground: #0c2d48;
-  --card: rgba(255, 255, 255, 0.72);
-  --card-foreground: #0c2d48;
-  --popover: rgba(255, 255, 255, 0.94);
-  --popover-foreground: #0c2d48;
-  --primary: #0284c7;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(224, 242, 254, 0.76);
-  --secondary-foreground: #0c4a6e;
-  --muted: rgba(224, 242, 254, 0.65);
-  --muted-foreground: #476c8a;
-  --accent: rgba(186, 230, 253, 0.72);
-  --accent-foreground: #0c2d48;
-  --border: rgba(14, 165, 233, 0.24);
-  --input: rgba(14, 165, 233, 0.3);
-  --ring: #0ea5e9;
-  --sidebar: rgba(240, 249, 255, 0.8);
-  --sidebar-border: rgba(14, 165, 233, 0.22);
-  --studio-user-bg: rgba(224, 242, 254, 0.8);
-  --studio-user-border: rgba(14, 165, 233, 0.36);
-  --live-accent: #0284c7;
-  --live-accent-soft: rgba(2, 132, 199, 0.13);
-  --live-accent-border: rgba(2, 132, 199, 0.34);
-}
-
-html.dark[data-ui-theme="nordic-frost"] {
-  --background: #0a1520;
-  --foreground: #f0f9ff;
-  --card: rgba(16, 32, 48, 0.68);
-  --card-foreground: #f0f9ff;
-  --popover: rgba(14, 29, 44, 0.94);
-  --popover-foreground: #f0f9ff;
-  --primary: #38bdf8;
-  --primary-foreground: #082032;
-  --secondary: rgba(24, 48, 72, 0.72);
-  --secondary-foreground: #e0f2fe;
-  --muted: rgba(20, 40, 62, 0.66);
-  --muted-foreground: #94b8d3;
-  --accent: rgba(30, 62, 92, 0.74);
-  --accent-foreground: #ffffff;
-  --border: rgba(186, 230, 253, 0.2);
-  --input: rgba(186, 230, 253, 0.26);
-  --ring: #38bdf8;
-  --sidebar: rgba(12, 25, 38, 0.8);
-  --sidebar-border: rgba(186, 230, 253, 0.18);
-  --studio-user-bg: rgba(26, 56, 84, 0.74);
-  --studio-user-border: rgba(56, 189, 248, 0.38);
-  --live-accent: #7dd3fc;
-  --live-accent-soft: rgba(125, 211, 252, 0.16);
-  --live-accent-border: rgba(125, 211, 252, 0.36);
-}
-
-/* ==========================================================================
-   23. INK WASH (data-ui-theme="ink-shan")
-   ========================================================================== */
-html[data-ui-theme="ink-shan"] {
-  --radius: 0.35rem;
-  --background: #f5f2ea;
-  --foreground: #1c1917;
-  --card: rgba(250, 248, 242, 0.84);
-  --card-foreground: #1c1917;
-  --popover: #faf8f2;
-  --popover-foreground: #1c1917;
-  --primary: #1c1917;
-  --primary-foreground: #faf8f2;
-  --secondary: #ebe6da;
-  --secondary-foreground: #292524;
-  --muted: #ebe6da;
-  --muted-foreground: #57534e;
-  --accent: #e5dfd1;
-  --accent-foreground: #1c1917;
-  --border: rgba(28, 25, 23, 0.18);
-  --input: rgba(28, 25, 23, 0.24);
-  --ring: #b91c1c;
-  --sidebar: rgba(240, 236, 226, 0.86);
-  --sidebar-border: rgba(28, 25, 23, 0.15);
-  --studio-user-bg: rgba(235, 230, 218, 0.8);
-  --studio-user-border: rgba(185, 28, 28, 0.42);
-  --live-accent: #b91c1c;
-  --live-accent-soft: rgba(185, 28, 28, 0.1);
-  --live-accent-border: rgba(185, 28, 28, 0.32);
-}
-
-html.dark[data-ui-theme="ink-shan"] {
-  --background: #121314;
-  --foreground: #f2efe9;
-  --card: rgba(24, 25, 27, 0.82);
-  --card-foreground: #f2efe9;
-  --popover: #1b1c1e;
-  --popover-foreground: #f2efe9;
-  --primary: #ef4444;
-  --primary-foreground: #faf8f2;
-  --secondary: #222326;
-  --secondary-foreground: #e7e5e4;
-  --muted: #1f2023;
-  --muted-foreground: #a8a29e;
-  --accent: #292a2e;
-  --accent-foreground: #fafaf9;
-  --border: rgba(231, 229, 228, 0.14);
-  --input: rgba(231, 229, 228, 0.2);
-  --ring: #ef4444;
-  --sidebar: rgba(18, 19, 21, 0.86);
-  --sidebar-border: rgba(231, 229, 228, 0.12);
-  --studio-user-bg: rgba(34, 35, 38, 0.82);
-  --studio-user-border: rgba(239, 68, 68, 0.42);
-  --live-accent: #ef4444;
-  --live-accent-soft: rgba(239, 68, 68, 0.15);
-  --live-accent-border: rgba(239, 68, 68, 0.38);
-}
-
-/* ==========================================================================
-   24. RAINY LO-FI (data-ui-theme="rainy-lo-fi")
-   ========================================================================== */
-html[data-ui-theme="rainy-lo-fi"] {
-  --radius: 1.15rem;
-  --background: #f5efe6;
-  --foreground: #29201a;
-  --card: rgba(255, 251, 245, 0.78);
-  --card-foreground: #29201a;
-  --popover: rgba(255, 251, 245, 0.94);
-  --popover-foreground: #29201a;
-  --primary: #d97706;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(243, 232, 216, 0.78);
-  --secondary-foreground: #443123;
-  --muted: rgba(240, 230, 216, 0.7);
-  --muted-foreground: #786252;
-  --accent: rgba(254, 243, 199, 0.8);
-  --accent-foreground: #29201a;
-  --border: rgba(180, 120, 60, 0.22);
-  --input: rgba(180, 120, 60, 0.28);
-  --ring: #d97706;
-  --sidebar: rgba(248, 241, 231, 0.84);
-  --sidebar-border: rgba(180, 120, 60, 0.2);
-  --studio-user-bg: rgba(254, 243, 199, 0.76);
-  --studio-user-border: rgba(217, 119, 6, 0.34);
-  --live-accent: #d97706;
-  --live-accent-soft: rgba(217, 119, 6, 0.13);
-  --live-accent-border: rgba(217, 119, 6, 0.32);
-}
-
-html.dark[data-ui-theme="rainy-lo-fi"] {
-  --background: #0e1118;
-  --foreground: #fef3c7;
-  --card: rgba(24, 26, 38, 0.72);
-  --card-foreground: #fef3c7;
-  --popover: rgba(22, 24, 35, 0.94);
-  --popover-foreground: #fef3c7;
-  --primary: #f59e0b;
-  --primary-foreground: #140f08;
-  --secondary: rgba(36, 38, 54, 0.75);
-  --secondary-foreground: #fde68a;
-  --muted: rgba(30, 32, 46, 0.7);
-  --muted-foreground: #b8a894;
-  --accent: rgba(54, 44, 34, 0.76);
-  --accent-foreground: #fffbeb;
-  --border: rgba(251, 191, 36, 0.2);
-  --input: rgba(251, 191, 36, 0.28);
-  --ring: #f59e0b;
-  --sidebar: rgba(18, 20, 30, 0.82);
-  --sidebar-border: rgba(251, 191, 36, 0.18);
-  --studio-user-bg: rgba(58, 44, 28, 0.76);
-  --studio-user-border: rgba(245, 158, 11, 0.38);
-  --live-accent: #f59e0b;
-  --live-accent-soft: rgba(245, 158, 11, 0.16);
-  --live-accent-border: rgba(245, 158, 11, 0.38);
-}
-
-/* ==========================================================================
-   25. WARP HYPERDRIVE (data-ui-theme="warp-hyper")
-   ========================================================================== */
-html[data-ui-theme="warp-hyper"] {
-  --radius: 0.5rem;
-  --background: #eef2ff;
-  --foreground: #0f172a;
-  --card: rgba(255, 255, 255, 0.82);
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --secondary: #e0e7ff;
-  --secondary-foreground: #1e3a8a;
-  --muted: #e0e7ff;
-  --muted-foreground: #475569;
-  --accent: #dbeafe;
-  --accent-foreground: #0f172a;
-  --border: rgba(59, 130, 246, 0.28);
-  --input: rgba(59, 130, 246, 0.36);
-  --ring: #3b82f6;
-  --sidebar: rgba(238, 242, 255, 0.84);
-  --sidebar-border: rgba(59, 130, 246, 0.24);
-  --studio-user-bg: rgba(219, 234, 254, 0.82);
-  --studio-user-border: rgba(37, 99, 235, 0.4);
-  --live-accent: #2563eb;
-  --live-accent-soft: rgba(37, 99, 235, 0.13);
-  --live-accent-border: rgba(37, 99, 235, 0.38);
-}
-
-html.dark[data-ui-theme="warp-hyper"] {
-  --background: #040614;
-  --foreground: #e0f2fe;
-  --card: rgba(11, 16, 44, 0.76);
-  --card-foreground: #e0f2fe;
-  --popover: #0b102c;
-  --popover-foreground: #e0f2fe;
-  --primary: #38bdf8;
-  --primary-foreground: #04081a;
-  --secondary: rgba(24, 32, 78, 0.76);
-  --secondary-foreground: #bae6fd;
-  --muted: rgba(18, 25, 62, 0.72);
-  --muted-foreground: #93b5e1;
-  --accent: rgba(38, 48, 112, 0.76);
-  --accent-foreground: #f0f9ff;
-  --border: rgba(56, 189, 248, 0.28);
-  --input: rgba(56, 189, 248, 0.36);
-  --ring: #38bdf8;
-  --sidebar: rgba(8, 12, 34, 0.84);
-  --sidebar-border: rgba(56, 189, 248, 0.26);
-  --studio-user-bg: rgba(22, 36, 86, 0.78);
-  --studio-user-border: rgba(56, 189, 248, 0.46);
-  --live-accent: #38bdf8;
-  --live-accent-soft: rgba(56, 189, 248, 0.18);
-  --live-accent-border: rgba(56, 189, 248, 0.44);
-}
-
-html.dark[data-ui-theme="warp-hyper"] .studio-display {
-  background: linear-gradient(95deg, #e0f2fe 0%, #38bdf8 48%, #818cf8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* ==========================================================================
-   26. EMERALD FOREST (data-ui-theme="emerald-forest")
-   ========================================================================== */
-html[data-ui-theme="emerald-forest"] {
-  --radius: 1.1rem;
-  --background: #edf7f1;
-  --foreground: #062c1c;
-  --card: rgba(250, 255, 252, 0.8);
-  --card-foreground: #062c1c;
-  --popover: #fafffc;
-  --popover-foreground: #062c1c;
-  --primary: #059669;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(209, 250, 229, 0.76);
-  --secondary-foreground: #065f46;
-  --muted: rgba(209, 250, 229, 0.65);
-  --muted-foreground: #3f765d;
-  --accent: rgba(167, 243, 208, 0.74);
-  --accent-foreground: #062c1c;
-  --border: rgba(5, 150, 105, 0.22);
-  --input: rgba(5, 150, 105, 0.3);
-  --ring: #10b981;
-  --sidebar: rgba(236, 253, 245, 0.82);
-  --sidebar-border: rgba(5, 150, 105, 0.2);
-  --studio-user-bg: rgba(209, 250, 229, 0.78);
-  --studio-user-border: rgba(5, 150, 105, 0.34);
-  --live-accent: #059669;
-  --live-accent-soft: rgba(5, 150, 105, 0.13);
-  --live-accent-border: rgba(5, 150, 105, 0.32);
-}
-
-html.dark[data-ui-theme="emerald-forest"] {
-  --background: #06140e;
-  --foreground: #ecfdf5;
-  --card: rgba(12, 34, 24, 0.72);
-  --card-foreground: #ecfdf5;
-  --popover: rgba(10, 28, 20, 0.94);
-  --popover-foreground: #ecfdf5;
-  --primary: #34d399;
-  --primary-foreground: #041c12;
-  --secondary: rgba(18, 48, 34, 0.74);
-  --secondary-foreground: #d1fae5;
-  --muted: rgba(14, 38, 27, 0.7);
-  --muted-foreground: #86bfa4;
-  --accent: rgba(24, 62, 44, 0.76);
-  --accent-foreground: #f0fdf4;
-  --border: rgba(52, 211, 153, 0.22);
-  --input: rgba(52, 211, 153, 0.3);
-  --ring: #34d399;
-  --sidebar: rgba(9, 25, 18, 0.8);
-  --sidebar-border: rgba(52, 211, 153, 0.2);
-  --studio-user-bg: rgba(20, 56, 39, 0.76);
-  --studio-user-border: rgba(52, 211, 153, 0.38);
-  --live-accent: #34d399;
-  --live-accent-soft: rgba(52, 211, 153, 0.16);
-  --live-accent-border: rgba(52, 211, 153, 0.38);
-}
-
-/* ==========================================================================
-   27. APPLE VISION / SPATIAL VISION (data-ui-theme="apple-vision")
-   ========================================================================== */
-html[data-ui-theme="apple-vision"] {
-  --radius: 1.5rem;
-  --background: #eef2f8;
-  --foreground: #111827;
-  --card: rgba(255, 255, 255, 0.68);
-  --card-foreground: #111827;
-  --popover: rgba(255, 255, 255, 0.92);
-  --popover-foreground: #111827;
-  --primary: #111827;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(243, 244, 246, 0.72);
-  --secondary-foreground: #1f2937;
-  --muted: rgba(243, 244, 246, 0.65);
-  --muted-foreground: #4b5563;
-  --accent: rgba(255, 255, 255, 0.85);
-  --accent-foreground: #111827;
-  --border: rgba(255, 255, 255, 0.65);
-  --input: rgba(255, 255, 255, 0.72);
-  --ring: #38bdf8;
-  --sidebar: rgba(255, 255, 255, 0.72);
-  --sidebar-border: rgba(255, 255, 255, 0.6);
-  --studio-user-bg: rgba(255, 255, 255, 0.82);
-  --studio-user-border: rgba(255, 255, 255, 0.85);
-  --live-accent: #2563eb;
-  --live-accent-soft: rgba(37, 99, 235, 0.12);
-  --live-accent-border: rgba(255, 255, 255, 0.75);
-}
-
-html.dark[data-ui-theme="apple-vision"] {
-  --background: #10131a;
-  --foreground: #ffffff;
-  --card: rgba(255, 255, 255, 0.11);
-  --card-foreground: #ffffff;
-  --popover: rgba(26, 30, 42, 0.92);
-  --popover-foreground: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #0f172a;
-  --secondary: rgba(255, 255, 255, 0.14);
-  --secondary-foreground: #f8fafc;
-  --muted: rgba(255, 255, 255, 0.1);
-  --muted-foreground: rgba(255, 255, 255, 0.7);
-  --accent: rgba(255, 255, 255, 0.2);
-  --accent-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.26);
-  --input: rgba(255, 255, 255, 0.3);
-  --ring: #ffffff;
-  --sidebar: rgba(255, 255, 255, 0.1);
-  --sidebar-border: rgba(255, 255, 255, 0.24);
-  --studio-user-bg: rgba(255, 255, 255, 0.17);
-  --studio-user-border: rgba(255, 255, 255, 0.38);
-  --live-accent: #e2e8f0;
-  --live-accent-soft: rgba(255, 255, 255, 0.16);
-  --live-accent-border: rgba(255, 255, 255, 0.42);
-}
-
-html[data-ui-theme="apple-vision"] .composer-shell,
-html[data-ui-theme="apple-vision"] .workspace-header {
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.45),
-    0 24px 54px -22px rgba(0, 0, 0, 0.42) !important;
-}
-
-/* ==========================================================================
-   28. EDITORIAL VOGUE NOIR (data-ui-theme="vogue-noir")
-   ========================================================================== */
-html[data-ui-theme="vogue-noir"] {
-  --radius: 0rem;
-  --background: #faf9f6;
-  --foreground: #0a0a0a;
-  --card: #ffffff;
-  --card-foreground: #0a0a0a;
-  --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
-  --primary: #0a0a0a;
-  --primary-foreground: #ffffff;
-  --secondary: #f2f1ed;
-  --secondary-foreground: #171717;
-  --muted: #f2f1ed;
-  --muted-foreground: #525252;
-  --accent: #e8e6df;
-  --accent-foreground: #0a0a0a;
-  --border: rgba(10, 10, 10, 0.22);
-  --input: rgba(10, 10, 10, 0.28);
-  --ring: #0a0a0a;
-  --sidebar: #f5f4f0;
-  --sidebar-border: rgba(10, 10, 10, 0.18);
-  --studio-user-bg: #f4f2ec;
-  --studio-user-border: #0a0a0a;
-  --live-accent: #a16207;
-  --live-accent-soft: rgba(161, 98, 7, 0.1);
-  --live-accent-border: rgba(161, 98, 7, 0.35);
-}
-
-html.dark[data-ui-theme="vogue-noir"] {
-  --background: #090909;
-  --foreground: #fafafa;
-  --card: rgba(20, 20, 20, 0.86);
-  --card-foreground: #fafafa;
-  --popover: #141414;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #090909;
-  --secondary: #1c1c1c;
-  --secondary-foreground: #e5e5e5;
-  --muted: #181818;
-  --muted-foreground: #a3a3a3;
-  --accent: #262626;
-  --accent-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.2);
-  --input: rgba(255, 255, 255, 0.28);
-  --ring: #d4af37;
-  --sidebar: rgba(14, 14, 14, 0.88);
-  --sidebar-border: rgba(255, 255, 255, 0.16);
-  --studio-user-bg: rgba(28, 28, 28, 0.86);
-  --studio-user-border: rgba(212, 175, 55, 0.45);
-  --live-accent: #d4af37;
-  --live-accent-soft: rgba(212, 175, 55, 0.16);
-  --live-accent-border: rgba(212, 175, 55, 0.42);
-}
-
-/* ==========================================================================
-   29. RETRO ARCADE 8-BIT (data-ui-theme="arcade-8bit")
-   ========================================================================== */
-html[data-ui-theme="arcade-8bit"] {
-  --radius: 0.15rem;
-  --background: #f5f0ff;
-  --foreground: #1e1038;
-  --card: #ffffff;
-  --card-foreground: #1e1038;
-  --popover: #ffffff;
-  --popover-foreground: #1e1038;
-  --primary: #db2777;
-  --primary-foreground: #ffffff;
-  --secondary: #ede9fe;
-  --secondary-foreground: #3b0764;
-  --muted: #ede9fe;
-  --muted-foreground: #5b21b6;
-  --accent: #fef08a;
-  --accent-foreground: #1e1038;
-  --border: #4c1d95;
-  --input: #4c1d95;
-  --ring: #db2777;
-  --sidebar: #efe8ff;
-  --sidebar-border: #4c1d95;
-  --studio-user-bg: #fef08a;
-  --studio-user-border: #4c1d95;
-  --live-accent: #db2777;
-  --live-accent-soft: rgba(219, 39, 119, 0.15);
-  --live-accent-border: #4c1d95;
-}
-
-html.dark[data-ui-theme="arcade-8bit"] {
-  --background: #0c061c;
-  --foreground: #fef9c3;
-  --card: rgba(25, 12, 56, 0.86);
-  --card-foreground: #fef9c3;
-  --popover: #190c38;
-  --popover-foreground: #fef9c3;
-  --primary: #facc15;
-  --primary-foreground: #13082c;
-  --secondary: #281354;
-  --secondary-foreground: #fde047;
-  --muted: #211046;
-  --muted-foreground: #c4b5fd;
-  --accent: #3b176e;
-  --accent-foreground: #fef08a;
-  --border: #ec4899;
-  --input: #06b6d4;
-  --ring: #facc15;
-  --sidebar: rgba(18, 8, 42, 0.88);
-  --sidebar-border: #ec4899;
-  --studio-user-bg: rgba(45, 16, 84, 0.88);
-  --studio-user-border: #06b6d4;
-  --live-accent: #facc15;
-  --live-accent-soft: rgba(250, 204, 21, 0.2);
-  --live-accent-border: #ec4899;
-}
-
-/* ==========================================================================
-   30. DUNE ARRAKIS (data-ui-theme="dune-sand")
-   ========================================================================== */
-html[data-ui-theme="dune-sand"] {
-  --radius: 0.35rem;
-  --background: #f6ede0;
-  --foreground: #2b1a0e;
-  --card: rgba(252, 246, 236, 0.82);
-  --card-foreground: #2b1a0e;
-  --popover: #fcf6ec;
-  --popover-foreground: #2b1a0e;
-  --primary: #b45309;
-  --primary-foreground: #fffbeb;
-  --secondary: #ecdcc4;
-  --secondary-foreground: #452814;
-  --muted: #ede0cc;
-  --muted-foreground: #78553a;
-  --accent: #e6d1b1;
-  --accent-foreground: #2b1a0e;
-  --border: rgba(146, 94, 48, 0.26);
-  --input: rgba(146, 94, 48, 0.34);
-  --ring: #b45309;
-  --sidebar: rgba(242, 230, 211, 0.86);
-  --sidebar-border: rgba(146, 94, 48, 0.22);
-  --studio-user-bg: rgba(236, 220, 196, 0.82);
-  --studio-user-border: rgba(180, 83, 9, 0.38);
-  --live-accent: #b45309;
-  --live-accent-soft: rgba(180, 83, 9, 0.13);
-  --live-accent-border: rgba(180, 83, 9, 0.36);
-}
-
-html.dark[data-ui-theme="dune-sand"] {
-  --background: #150e08;
-  --foreground: #fde68a;
-  --card: rgba(34, 21, 12, 0.78);
-  --card-foreground: #fde68a;
-  --popover: #22150c;
-  --popover-foreground: #fde68a;
-  --primary: #d97706;
-  --primary-foreground: #140c06;
-  --secondary: #2e1d10;
-  --secondary-foreground: #fcd34d;
-  --muted: #26180d;
-  --muted-foreground: #c49b6c;
-  --accent: #3a2414;
-  --accent-foreground: #fef3c7;
-  --border: rgba(217, 119, 6, 0.26);
-  --input: rgba(217, 119, 6, 0.34);
-  --ring: #f59e0b;
-  --sidebar: rgba(26, 16, 9, 0.84);
-  --sidebar-border: rgba(217, 119, 6, 0.22);
-  --studio-user-bg: rgba(46, 28, 15, 0.82);
-  --studio-user-border: rgba(217, 119, 6, 0.44);
-  --live-accent: #f59e0b;
-  --live-accent-soft: rgba(245, 158, 11, 0.16);
-  --live-accent-border: rgba(245, 158, 11, 0.42);
-}
-
-/* Ensure Wave-2 frosted glass headers & sidebars stay translucent over live canvas */
-html[data-ui-theme="matrix-core"] .workspace-header,
-html[data-ui-theme="nordic-frost"] .workspace-header,
-html[data-ui-theme="ink-shan"] .workspace-header,
-html[data-ui-theme="rainy-lo-fi"] .workspace-header,
-html[data-ui-theme="warp-hyper"] .workspace-header,
-html[data-ui-theme="emerald-forest"] .workspace-header,
-html[data-ui-theme="apple-vision"] .workspace-header,
-html[data-ui-theme="vogue-noir"] .workspace-header,
-html[data-ui-theme="arcade-8bit"] .workspace-header,
-html[data-ui-theme="dune-sand"] .workspace-header {
-  background: color-mix(in oklab, var(--card) 74%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-}
-
-html[data-ui-theme="matrix-core"] .workspace-sidebar,
-html[data-ui-theme="nordic-frost"] .workspace-sidebar,
-html[data-ui-theme="ink-shan"] .workspace-sidebar,
-html[data-ui-theme="rainy-lo-fi"] .workspace-sidebar,
-html[data-ui-theme="warp-hyper"] .workspace-sidebar,
-html[data-ui-theme="emerald-forest"] .workspace-sidebar,
-html[data-ui-theme="apple-vision"] .workspace-sidebar,
-html[data-ui-theme="vogue-noir"] .workspace-sidebar,
-html[data-ui-theme="arcade-8bit"] .workspace-sidebar,
-html[data-ui-theme="dune-sand"] .workspace-sidebar {
-  background: color-mix(in oklab, var(--sidebar) 78%, transparent) !important;
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
 }

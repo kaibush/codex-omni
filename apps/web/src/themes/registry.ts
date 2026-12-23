@@ -2,38 +2,13 @@ import { flushSync } from "react-dom";
 
 export type BuiltinUiThemeId =
   | "studio"
-  | "dock"
-  | "topbar"
-  | "bento"
-  | "aurora"
-  | "cyber"
+  | "cool-mist"
+  | "instrument"
   | "zen"
-  | "brutalist"
-  | "clay"
-  | "vaporwave"
-  | "crt-amber"
-  | "obsidian-gold"
-  | "neon-tokyo"
-  | "cosmos"
-  | "liquid-prism"
-  | "matcha"
-  | "sakura"
-  | "ocean"
-  | "swiss-print"
-  | "solar"
-  // Wave 2 — 10 Deep Transformative Flagship Suites (#21-#30)
-  | "matrix-core"
-  | "nordic-frost"
-  | "ink-shan"
-  | "rainy-lo-fi"
-  | "warp-hyper"
-  | "emerald-forest"
-  | "apple-vision"
-  | "vogue-noir"
-  | "arcade-8bit"
-  | "dune-sand";
+  | "dock"
+  | "brutalist";
 
-/** Supports all 30 built-in themes plus any third-party installed theme plugin ID. */
+/** Supports all curated built-in themes plus any third-party installed theme plugin ID. */
 export type UiThemeId = BuiltinUiThemeId | (string & {});
 
 export type UiLayoutMode =
@@ -46,11 +21,9 @@ export type UiLayoutMode =
 
 export type UiThemeCategory =
   | "all"
-  | "spatial"
-  | "glass"
-  | "scifi"
-  | "avant"
   | "minimal"
+  | "editorial"
+  | "spatial"
   | "custom";
 
 export type UiHomeStyle =
@@ -160,787 +133,198 @@ export type ThemePluginManifest = {
 
 export const UI_THEME_CATEGORIES: ReadonlyArray<{ id: UiThemeCategory; label: string }> = [
   { id: "all", label: "全部" },
-  { id: "spatial", label: "空间布局" },
-  { id: "glass", label: "流光拟态" },
-  { id: "scifi", label: "赛博科幻" },
-  { id: "avant", label: "先锋艺术" },
-  { id: "minimal", label: "人文极简" },
+  { id: "minimal", label: "极简秩序" },
+  { id: "editorial", label: "仪器与阅读" },
+  { id: "spatial", label: "空间与先锋" },
   { id: "custom", label: "我的插件" }
 ];
 
 export const DEFAULT_UI_THEME: BuiltinUiThemeId = "studio";
 export const UI_THEME_COOKIE_NAME = "codex-omni-ui-theme";
 
+/**
+ * Six curated high-craft themes engineered for long coding sessions:
+ * perceptual OKLCH neutral ladders, 1px hairline separation, zero neon/rainbow noise.
+ */
 export const UI_THEMES: readonly UiThemeMeta[] = [
   {
     id: "studio",
     name: "极简工作室",
     enName: "Swiss Studio",
-    badge: "默认",
+    badge: "默认旗舰",
     category: "minimal",
     layoutMode: "left-rail",
     homeStyle: "studio",
     chatStyle: "editorial",
     scene: "none",
-    description: "瑞士单色秩序、去框排版与克制微动效",
-    layoutHint: "经典左栏 · 去框排版",
+    description: "纯白与碳灰精密三阶平面、1px 发丝线秩序与去框沉浸排版",
+    layoutHint: "经典左栏 · 纯净无噪",
     themeColorLight: "#ffffff",
-    themeColorDark: "#161618",
+    themeColorDark: "#141416",
     preview: {
-      canvas: "#f7f7f8",
+      canvas: "#f5f5f7",
       surface: "#ffffff",
-      sidebar: "#f1f2f4",
-      accent: "#111215",
-      accentSoft: "rgba(17,18,21,0.08)",
+      sidebar: "#fafafa",
+      accent: "#0f766e",
+      accentSoft: "rgba(15,118,110,0.1)",
       text: "#18181b",
-      border: "rgba(24,24,27,0.14)"
+      border: "rgba(24,24,27,0.12)"
     }
   },
   {
-    id: "dock",
-    name: "浮岛桌面 OS",
-    enName: "Floating Dock OS",
-    badge: "底部灵动坞",
-    category: "spatial",
-    layoutMode: "dock",
-    homeStyle: "dock",
-    chatStyle: "messenger",
-    scene: "dock",
-    liveFxLabel: "✦ 暮光流丝",
-    description: "零侧栏全幅视口、底部 macOS 磁吸放大玻璃 Dock 与 Spotlight 桌面",
-    layoutHint: "零侧栏 · 底部磁吸 Dock",
-    themeColorLight: "#f6effa",
-    themeColorDark: "#120c24",
-    preview: {
-      canvas: "linear-gradient(135deg, #1b1138 0%, #311548 52%, #132a46 100%)",
-      surface: "rgba(255,255,255,0.14)",
-      sidebar: "rgba(255,255,255,0.12)",
-      accent: "#f472b6",
-      accentSoft: "rgba(244,114,182,0.24)",
-      text: "#fdf4ff",
-      border: "rgba(255,255,255,0.26)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "topbar",
-    name: "顶栏工作台",
-    enName: "Top-Nav Shell",
-    badge: "顶部双层栏",
-    category: "spatial",
-    layoutMode: "topbar",
-    homeStyle: "topbar",
+    id: "cool-mist",
+    name: "冷雾编辑室",
+    enName: "Cool Mist",
+    badge: "日间耐看",
+    category: "minimal",
+    layoutMode: "left-rail",
+    homeStyle: "studio",
     chatStyle: "editorial",
     scene: "none",
-    description: "零左侧栏全宽视图，顶部直接横向切工程，右侧滑出式会话抽屉",
-    layoutHint: "顶部工程栏 · 右滑抽屉",
-    themeColorLight: "#f4f6fb",
-    themeColorDark: "#0b0e17",
+    description: "冷银雾灰基底搭配深靛炭墨与钢蓝信号色，长时间代码审查极度舒适",
+    layoutHint: "经典左栏 · 冷雾低疲劳",
+    themeColorLight: "#f1f4f9",
+    themeColorDark: "#10151e",
     preview: {
-      canvas: "#f4f6fb",
+      canvas: "#edf1f7",
       surface: "#ffffff",
-      sidebar: "#eef2ff",
-      accent: "#4f46e5",
-      accentSoft: "rgba(79,70,229,0.14)",
+      sidebar: "#f4f7fb",
+      accent: "#2563eb",
+      accentSoft: "rgba(37,99,235,0.11)",
       text: "#0f172a",
-      border: "rgba(79,70,229,0.22)"
+      border: "rgba(15,23,42,0.12)"
     }
   },
   {
-    id: "bento",
-    name: "右栏驾驶舱",
-    enName: "Right-Rail Cockpit",
-    badge: "右侧反转栏",
-    category: "spatial",
-    layoutMode: "right-rail",
-    homeStyle: "bento",
-    chatStyle: "editorial",
+    id: "instrument",
+    name: "阳极氧化仪器",
+    enName: "Anodized Instrument",
+    badge: "硬件工程",
+    category: "editorial",
+    layoutMode: "command-split",
+    homeStyle: "terminal-os",
+    chatStyle: "terminal",
     scene: "none",
-    description: "左右完全镜像反转，左全幅主舞台 + 右侧控制塔 + 极光紫流光环表",
-    layoutHint: "左主舞台 · 右侧控制塔",
-    themeColorLight: "#f5f3ff",
-    themeColorDark: "#0e0a1a",
+    headerPreset: "telemetry",
+    description: "哑光金属灰度阶梯、精密等宽遥测与单一工业信号橙，致敬专业音频与硬件控制台",
+    layoutHint: "指令双栏 · 精密仪表",
+    themeColorLight: "#ededef",
+    themeColorDark: "#131417",
     preview: {
-      canvas: "#0e0a1a",
-      surface: "#17112b",
-      sidebar: "#130e24",
-      accent: "#a78bfa",
-      accentSoft: "rgba(167,139,250,0.22)",
-      text: "#f3e8ff",
-      border: "rgba(167,139,250,0.32)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "aurora",
-    name: "空间流光",
-    enName: "Spatial Glass",
-    badge: "悬浮玻璃",
-    category: "glass",
-    layoutMode: "left-rail",
-    homeStyle: "aurora",
-    chatStyle: "messenger",
-    scene: "aurora",
-    liveFxLabel: "✦ 流动极光",
-    description: "流动极光底幕、磨砂悬浮孤岛与折射高光",
-    layoutHint: "悬浮孤岛 · Bento 首页",
-    themeColorLight: "#eef4ff",
-    themeColorDark: "#0b1120",
-    preview: {
-      canvas: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 48%, #0f2942 100%)",
-      surface: "rgba(255,255,255,0.14)",
-      sidebar: "rgba(255,255,255,0.1)",
-      accent: "#38bdf8",
-      accentSoft: "rgba(56,189,248,0.22)",
-      text: "#f8fafc",
-      border: "rgba(255,255,255,0.24)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "cyber",
-    name: "战术控制台",
-    enName: "Tactical HUD",
-    badge: "赛博仪表",
-    category: "scifi",
-    layoutMode: "left-rail",
-    homeStyle: "cyber",
-    chatStyle: "cyber-hud",
-    scene: "cyber",
-    liveFxLabel: "✦ 数字光雨",
-    description: "战术网格、数字光雨、雷达扫描微光与 LED 仪表面板",
-    layoutHint: "硬核 HUD 框 · 遥测总控台",
-    themeColorLight: "#ebf4f5",
-    themeColorDark: "#070b0f",
-    preview: {
-      canvas: "#080c10",
-      surface: "#0d141b",
-      sidebar: "#0a1016",
-      accent: "#10b981",
-      accentSoft: "rgba(16,185,129,0.2)",
-      text: "#d1fae5",
-      border: "rgba(16,185,129,0.36)",
+      canvas: "#141518",
+      surface: "#1c1e22",
+      sidebar: "#101114",
+      accent: "#f26b3a",
+      accentSoft: "rgba(242,107,58,0.16)",
+      text: "#f4f4f6",
+      border: "rgba(255,255,255,0.12)",
       isDarkBias: true
     }
   },
   {
     id: "zen",
-    name: "静谧纸墨",
-    enName: "Zen Paper",
-    badge: "书卷专注",
-    category: "minimal",
+    name: "静谧宣纸",
+    enName: "Archival Paper",
+    badge: "深度阅读",
+    category: "editorial",
     layoutMode: "left-rail",
     homeStyle: "zen",
     chatStyle: "magazine",
     scene: "none",
-    description: "暖宣纸质感、衬线标题、宽适阅读栏与留白书签",
-    layoutHint: "专注单栏 · 日志首页",
-    themeColorLight: "#f7f3eb",
-    themeColorDark: "#151210",
+    headerPreset: "minimal",
+    description: "低饱和档案棉纸底色、衬线标题韵律与松烟绿注脚，专为长文架构讨论设计",
+    layoutHint: "经典左栏 · 纸墨衬线",
+    themeColorLight: "#f7f5f0",
+    themeColorDark: "#161513",
     preview: {
-      canvas: "#f7f3eb",
-      surface: "#fcfaf5",
-      sidebar: "#f1ebe0",
-      accent: "#b45309",
-      accentSoft: "rgba(180,83,9,0.12)",
-      text: "#29221c",
-      border: "rgba(87,70,52,0.18)"
+      canvas: "#f7f5f0",
+      surface: "#fdfcf9",
+      sidebar: "#f2efe8",
+      accent: "#2f6b55",
+      accentSoft: "rgba(47,107,85,0.12)",
+      text: "#221f1a",
+      border: "rgba(34,31,26,0.13)"
+    }
+  },
+  {
+    id: "dock",
+    name: "空间浮岛",
+    enName: "Spatial Dock",
+    badge: "底部灵动坞",
+    category: "spatial",
+    layoutMode: "dock",
+    homeStyle: "dock",
+    chatStyle: "messenger",
+    scene: "none",
+    description: "零侧栏全幅视口与底部磁吸磨砂 Dock，去除多余紫粉霓虹，保持通透高对比",
+    layoutHint: "零侧栏 · 底部磁吸坞",
+    themeColorLight: "#eef2f6",
+    themeColorDark: "#11141c",
+    preview: {
+      canvas: "#e9eef5",
+      surface: "rgba(255,255,255,0.88)",
+      sidebar: "rgba(255,255,255,0.78)",
+      accent: "#2563eb",
+      accentSoft: "rgba(37,99,235,0.13)",
+      text: "#0f172a",
+      border: "rgba(15,23,42,0.14)"
     }
   },
   {
     id: "brutalist",
-    name: "新野兽主义",
-    enName: "Neo-Brutalism",
-    badge: "粗边硬影",
-    category: "avant",
+    name: "瑞士海报",
+    enName: "Swiss Poster",
+    badge: "先锋网格",
+    category: "spatial",
     layoutMode: "topbar",
     homeStyle: "brutalist",
     chatStyle: "brutal-zine",
     scene: "none",
-    description: "2px 粗黑描边、硬派偏移投影、实体按压位移与高饱和电黄撞色",
-    layoutHint: "顶部双栏 · 海报风首页",
-    themeColorLight: "#fff8d6",
-    themeColorDark: "#141414",
+    description: "纯平色面、外露结构线与国际主义朱红强调，零渐变与干脆反色交互",
+    layoutHint: "顶栏切换 · 国际网格",
+    themeColorLight: "#f7f7f4",
+    themeColorDark: "#0e0e10",
     preview: {
-      canvas: "#fff7cc",
+      canvas: "#f7f7f4",
       surface: "#ffffff",
-      sidebar: "#facc15",
-      accent: "#ef4444",
-      accentSoft: "rgba(250,204,21,0.5)",
-      text: "#09090b",
-      border: "#09090b"
-    }
-  },
-  {
-    id: "clay",
-    name: "拟态陶土",
-    enName: "Soft Clay",
-    badge: "3D 浮雕",
-    category: "glass",
-    layoutMode: "left-rail",
-    homeStyle: "aurora",
-    chatStyle: "messenger",
-    scene: "none",
-    description: "柔和 3D 陶土浮雕内外双阴影、奶油柔和渐层与弹性圆润触感",
-    layoutHint: "柔和浮雕岛 · 奶油触感",
-    themeColorLight: "#f2effa",
-    themeColorDark: "#1b1a24",
-    preview: {
-      canvas: "linear-gradient(135deg, #ede9fe 0%, #fce7f3 52%, #e0f2fe 100%)",
-      surface: "#f8f7ff",
-      sidebar: "#f3f0ff",
-      accent: "#8b5cf6",
-      accentSoft: "rgba(139,92,246,0.16)",
-      text: "#2e1065",
-      border: "rgba(139,92,246,0.22)"
-    }
-  },
-  {
-    id: "vaporwave",
-    name: "落日合成波",
-    enName: "Synthwave 84",
-    badge: "复古霓虹",
-    category: "scifi",
-    layoutMode: "dock",
-    homeStyle: "dock",
-    chatStyle: "cyber-hud",
-    scene: "vaporwave",
-    liveFxLabel: "✦ 3D 霓虹网格",
-    description: "80 年代复古电音霓虹洋红/电光青、3D 推进落日地平线与底部 Dock",
-    layoutHint: "零侧栏 · 落日霓虹 Dock",
-    themeColorLight: "#fdf2f8",
-    themeColorDark: "#130720",
-    preview: {
-      canvas: "linear-gradient(180deg, #1b0731 0%, #3a0b4a 58%, #0a1b34 100%)",
-      surface: "rgba(38,14,66,0.78)",
-      sidebar: "rgba(28,10,50,0.8)",
-      accent: "#ff2e93",
-      accentSoft: "rgba(0,240,255,0.22)",
-      text: "#fdf4ff",
-      border: "rgba(255,46,147,0.45)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "crt-amber",
-    name: "琥珀终端",
-    enName: "Retro CRT Amber",
-    badge: "磷光扫描",
-    category: "scifi",
-    layoutMode: "left-rail",
-    homeStyle: "cyber",
-    chatStyle: "terminal",
-    scene: "none",
-    description: "复古示波器琥珀磷光、细微 CRT 扫描线与硬核黑金终端对话流",
-    layoutHint: "等宽扫描线 · 磷光指令台",
-    themeColorLight: "#fef6e4",
-    themeColorDark: "#0d0904",
-    preview: {
-      canvas: "#0e0a04",
-      surface: "#171107",
-      sidebar: "#120d05",
-      accent: "#f59e0b",
-      accentSoft: "rgba(245,158,11,0.22)",
-      text: "#fef3c7",
-      border: "rgba(245,158,11,0.38)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "obsidian-gold",
-    name: "黑金奢华",
-    enName: "Art Deco Gold",
-    badge: "装饰艺术",
-    category: "avant",
-    layoutMode: "right-rail",
-    homeStyle: "bento",
-    chatStyle: "magazine",
-    scene: "obsidian-gold",
-    liveFxLabel: "✦ 浮金流光",
-    description: "哑光曜石黑 + 拉丝香槟金流光 + 浮金微尘，右侧反转尊贵布局",
-    layoutHint: "右栏反转 · 香槟金辉光",
-    themeColorLight: "#faf6ee",
-    themeColorDark: "#0c0b09",
-    preview: {
-      canvas: "#0d0c0a",
-      surface: "#171511",
-      sidebar: "#12100d",
-      accent: "#d4af37",
-      accentSoft: "rgba(212,175,55,0.2)",
-      text: "#f8f1dc",
-      border: "rgba(212,175,55,0.36)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "neon-tokyo",
-    name: "霓虹东京",
-    enName: "Neon Tokyo",
-    badge: "赛博夜雨",
-    category: "scifi",
-    layoutMode: "topbar",
-    homeStyle: "cyber",
-    chatStyle: "cyber-hud",
-    scene: "neon-tokyo",
-    liveFxLabel: "✦ 涩谷霓虹雨",
-    description: "雨夜涩谷电光樱粉与青蓝霓虹光雨，顶栏横向工程速切",
-    layoutHint: "顶部工程栏 · 赛博双光晕",
-    themeColorLight: "#f5f3ff",
-    themeColorDark: "#090814",
-    preview: {
-      canvas: "linear-gradient(135deg, #090814 0%, #1b0b28 55%, #07192a 100%)",
-      surface: "#121124",
-      sidebar: "#0e0d1d",
-      accent: "#06b6d4",
-      accentSoft: "rgba(236,72,153,0.24)",
-      text: "#ecfeff",
-      border: "rgba(6,182,212,0.4)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "cosmos",
-    name: "深空星海",
-    enName: "Midnight Cosmos",
-    badge: "星轨脉冲",
-    category: "spatial",
-    layoutMode: "dock",
-    homeStyle: "cosmos",
-    chatStyle: "messenger",
-    scene: "cosmos",
-    liveFxLabel: "✦ 实时星海流星",
-    description: "动态星海流星与交互星座连线、底部悬浮玻璃 Dock 与居中星际指令台",
-    layoutHint: "零侧栏 · 星海轨道首页",
-    themeColorLight: "#eef2ff",
-    themeColorDark: "#050814",
-    preview: {
-      canvas: "radial-gradient(circle at 30% 20%, #1d2b53 0%, #070b18 65%, #03050c 100%)",
-      surface: "rgba(17,24,48,0.72)",
-      sidebar: "rgba(12,18,38,0.78)",
-      accent: "#60a5fa",
-      accentSoft: "rgba(96,165,250,0.22)",
-      text: "#eff6ff",
-      border: "rgba(147,197,253,0.28)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "liquid-prism",
-    name: "液态棱镜",
-    enName: "Liquid Prism",
-    badge: "全息虹彩",
-    category: "glass",
-    layoutMode: "left-rail",
-    homeStyle: "aurora",
-    chatStyle: "messenger",
-    scene: "liquid-prism",
-    liveFxLabel: "✦ 旋转虹彩光环",
-    description: "360° 旋转全息虹彩输入框光环、液态流动光斑与棱镜玻璃气泡",
-    layoutHint: "全息孤岛 · 折射光晕",
-    themeColorLight: "#f5f7ff",
-    themeColorDark: "#0c0f1d",
-    preview: {
-      canvas: "linear-gradient(125deg, #10162f 0%, #24153d 38%, #0e2d3b 72%, #291834 100%)",
-      surface: "rgba(255,255,255,0.13)",
-      sidebar: "rgba(255,255,255,0.09)",
-      accent: "#c084fc",
-      accentSoft: "rgba(34,211,238,0.22)",
-      text: "#faf5ff",
-      border: "rgba(232,121,249,0.34)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "matcha",
-    name: "侘寂抹茶",
-    enName: "Matcha Wabi-Sabi",
-    badge: "东方自然",
-    category: "minimal",
-    layoutMode: "left-rail",
-    homeStyle: "zen",
-    chatStyle: "magazine",
-    scene: "none",
-    description: "日式竹青与抹茶纸感、自然松弛留白、衬线阅读与温润绿意",
-    layoutHint: "极简书卷 · 自然禅意",
-    themeColorLight: "#f2f5ee",
-    themeColorDark: "#101712",
-    preview: {
-      canvas: "#f1f5ec",
-      surface: "#f9fbf6",
-      sidebar: "#e7eee0",
-      accent: "#4d7c0f",
-      accentSoft: "rgba(77,124,15,0.14)",
-      text: "#1a2e05",
-      border: "rgba(77,124,15,0.2)"
-    }
-  },
-  {
-    id: "sakura",
-    name: "樱吹雪雾",
-    enName: "Sakura Mist",
-    badge: "柔雾粉霞",
-    category: "glass",
-    layoutMode: "dock",
-    homeStyle: "dock",
-    chatStyle: "messenger",
-    scene: "sakura",
-    liveFxLabel: "✦ 实时落樱",
-    description: "3D 翻转飘落樱花花瓣雨、柔雾浅樱毛玻璃与底部灵动 Dock",
-    layoutHint: "零侧栏 · 樱雾浮岛",
-    themeColorLight: "#fff1f5",
-    themeColorDark: "#1b1016",
-    preview: {
-      canvas: "linear-gradient(135deg, #fff1f5 0%, #fce7f3 50%, #f5f3ff 100%)",
-      surface: "rgba(255,255,255,0.78)",
-      sidebar: "rgba(255,241,245,0.8)",
-      accent: "#e11d48",
-      accentSoft: "rgba(244,63,94,0.16)",
-      text: "#4c0519",
-      border: "rgba(244,114,182,0.32)"
-    }
-  },
-  {
-    id: "ocean",
-    name: "深海极渊",
-    enName: "Abyssal Ocean",
-    badge: "生物荧光",
-    category: "spatial",
-    layoutMode: "right-rail",
-    homeStyle: "cosmos",
-    chatStyle: "messenger",
-    scene: "ocean",
-    liveFxLabel: "✦ 深海光柱",
-    description: "水下体积丁达尔光柱、深海生物荧光青蓝浮游，右栏反转沉浸驾驶舱",
-    layoutHint: "右栏反转 · 深海星环",
-    themeColorLight: "#ecfeff",
-    themeColorDark: "#04111a",
-    preview: {
-      canvas: "linear-gradient(160deg, #041524 0%, #07293c 55%, #03101b 100%)",
-      surface: "#092133",
-      sidebar: "#061a29",
-      accent: "#22d3ee",
-      accentSoft: "rgba(34,211,238,0.22)",
-      text: "#cffafe",
-      border: "rgba(34,211,238,0.3)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "swiss-print",
-    name: "瑞士平面刊",
-    enName: "Editorial Print",
-    badge: "国际网格",
-    category: "minimal",
-    layoutMode: "topbar",
-    homeStyle: "brutalist",
-    chatStyle: "brutal-zine",
-    scene: "none",
-    description: "经典国际主义平面排版：包豪斯正红、0 圆角锐利细线网格与超大标题",
-    layoutHint: "顶栏网格 · 刊物版式",
-    themeColorLight: "#f6f5f0",
-    themeColorDark: "#121212",
-    preview: {
-      canvas: "#f6f4ee",
-      surface: "#ffffff",
-      sidebar: "#ebe8e0",
+      sidebar: "#efefea",
       accent: "#dc2626",
       accentSoft: "rgba(220,38,38,0.12)",
-      text: "#111111",
-      border: "rgba(17,17,17,0.24)"
-    }
-  },
-  {
-    id: "solar",
-    name: "熔岩赤日",
-    enName: "Solar Flare",
-    badge: "高能日冕",
-    category: "avant",
-    layoutMode: "right-rail",
-    homeStyle: "bento",
-    chatStyle: "cyber-hud",
-    scene: "solar",
-    liveFxLabel: "✦ 熔岩余烬",
-    description: "炽热熔岩橙日冕辉光、上浮发光火星余烬与右栏控制塔",
-    layoutHint: "右栏反转 · 熔岩光环",
-    themeColorLight: "#fff7ed",
-    themeColorDark: "#130b07",
-    preview: {
-      canvas: "linear-gradient(135deg, #170b06 0%, #2a1207 55%, #120906 100%)",
-      surface: "#21120b",
-      sidebar: "#1a0e08",
-      accent: "#f97316",
-      accentSoft: "rgba(249,115,22,0.24)",
-      text: "#ffedd5",
-      border: "rgba(251,146,60,0.35)",
-      isDarkBias: true
-    }
-  },
-
-  // =========================================================================
-  // WAVE 2 — 10 Deep Transformative Flagship Suites (#21 - #30)
-  // Introducing zen-focus & command-split architectures, 3 new bespoke Home
-  // views (terminal-os, canvas-spatial, gallery-magazine), 6 Chat stage modes,
-  // and 6 brand-new 60fps procedural Canvas scenes.
-  // =========================================================================
-  {
-    id: "matrix-core",
-    name: "矩阵母体",
-    enName: "Matrix Core",
-    badge: "黑客终端",
-    category: "scifi",
-    layoutMode: "command-split",
-    homeStyle: "terminal-os",
-    chatStyle: "terminal",
-    scene: "matrix",
-    liveFxLabel: "✦ 矩阵代码雨",
-    description: "黑客帝国绿色片假名/十六进制代码瀑布 + 交互式 Unix 命令行 OS 首页与 CLI 对话流",
-    layoutHint: "指令双栏 · 终端 OS 首页",
-    themeColorLight: "#ecf8f0",
-    themeColorDark: "#020a04",
-    preview: {
-      canvas: "#020b04",
-      surface: "#06190a",
-      sidebar: "#041207",
-      accent: "#22c55e",
-      accentSoft: "rgba(34,197,94,0.24)",
-      text: "#bbf7d0",
-      border: "rgba(34,197,94,0.42)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "nordic-frost",
-    name: "北欧极雪",
-    enName: "Nordic Frost",
-    badge: "极地冰晶",
-    category: "spatial",
-    layoutMode: "zen-focus",
-    homeStyle: "canvas-spatial",
-    chatStyle: "messenger",
-    scene: "snowfall",
-    liveFxLabel: "✦ 3D 景深飘雪",
-    description: "零常驻侧栏聚焦画布、3D 景深冬日飘雪、冰川雾面玻璃浮窗与冰晶对话气泡",
-    layoutHint: "极简无框 · 空间冰窗",
-    themeColorLight: "#eef6fc",
-    themeColorDark: "#0a1520",
-    preview: {
-      canvas: "linear-gradient(155deg, #dbeeff 0%, #eef6ff 50%, #e0f2fe 100%)",
-      surface: "rgba(255,255,255,0.72)",
-      sidebar: "rgba(240,249,255,0.78)",
-      accent: "#0284c7",
-      accentSoft: "rgba(2,132,199,0.16)",
-      text: "#0c2d48",
-      border: "rgba(56,189,248,0.34)"
-    }
-  },
-  {
-    id: "ink-shan",
-    name: "水墨丹青",
-    enName: "Ink Wash",
-    badge: "东方画卷",
-    category: "minimal",
-    layoutMode: "zen-focus",
-    homeStyle: "gallery-magazine",
-    chatStyle: "magazine",
-    scene: "ink-wash",
-    liveFxLabel: "✦ 水墨烟云",
-    description: "宣纸留白无框聚焦、流动水墨云烟晕染、朱砂印章徽记与画册封面式典雅排版",
-    layoutHint: "无框禅意 · 东方画册",
-    themeColorLight: "#f5f2ea",
-    themeColorDark: "#121314",
-    preview: {
-      canvas: "#f4f1e8",
-      surface: "#faf8f2",
-      sidebar: "#ebe6da",
-      accent: "#b91c1c",
-      accentSoft: "rgba(185,28,28,0.14)",
-      text: "#1c1917",
-      border: "rgba(28,25,23,0.18)"
-    }
-  },
-  {
-    id: "rainy-lo-fi",
-    name: "雨夜爵士",
-    enName: "Rainy Lo-Fi",
-    badge: "窗景咖啡",
-    category: "glass",
-    layoutMode: "dock",
-    homeStyle: "canvas-spatial",
-    chatStyle: "messenger",
-    scene: "rain-glass",
-    liveFxLabel: "✦ 玻璃雨痕散景",
-    description: "深夜落地窗雨滴滑落与暖琥珀街灯散景，空间玻璃桌面卡片 + 温暖气泡对话",
-    layoutHint: "零侧栏 · 雨夜浮窗",
-    themeColorLight: "#f5efe6",
-    themeColorDark: "#0e1118",
-    preview: {
-      canvas: "linear-gradient(160deg, #0d1321 0%, #1c1b29 55%, #241914 100%)",
-      surface: "rgba(28,31,44,0.72)",
-      sidebar: "rgba(18,21,31,0.78)",
-      accent: "#f59e0b",
-      accentSoft: "rgba(245,158,11,0.22)",
-      text: "#fef3c7",
-      border: "rgba(251,191,36,0.28)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "warp-hyper",
-    name: "星际跃迁",
-    enName: "Hyperdrive",
-    badge: "曲速舰桥",
-    category: "scifi",
-    layoutMode: "command-split",
-    homeStyle: "cosmos",
-    chatStyle: "cyber-hud",
-    scene: "warp-speed",
-    liveFxLabel: "✦ 曲速星束穿梭",
-    description: "实时 3D 曲速光束迎面跃迁、舰桥指挥双栏+底态仪表条与蓝紫高能战术 HUD 对话",
-    layoutHint: "指令双栏 · 曲速舰桥",
-    themeColorLight: "#eef2ff",
-    themeColorDark: "#040614",
-    preview: {
-      canvas: "radial-gradient(circle at 50% 50%, #1e1b4b 0%, #07091e 65%, #02030a 100%)",
-      surface: "rgba(15,20,52,0.76)",
-      sidebar: "rgba(10,14,38,0.82)",
-      accent: "#38bdf8",
-      accentSoft: "rgba(99,102,241,0.28)",
-      text: "#e0f2fe",
-      border: "rgba(56,189,248,0.42)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "emerald-forest",
-    name: "萤火秘境",
-    enName: "Firefly Glade",
-    badge: "幽林呼吸",
-    category: "glass",
-    layoutMode: "right-rail",
-    homeStyle: "aurora",
-    chatStyle: "messenger",
-    scene: "fireflies",
-    liveFxLabel: "✦ 森林萤火虫群",
-    description: "深林苔绿暮雾中漫舞的呼吸萤火虫光点、右栏反转布局与柔光翡翠玻璃气泡",
-    layoutHint: "右栏反转 · 秘境浮岛",
-    themeColorLight: "#edf7f1",
-    themeColorDark: "#06140e",
-    preview: {
-      canvas: "radial-gradient(circle at 60% 30%, #123624 0%, #071911 60%, #040d09 100%)",
-      surface: "rgba(16,42,30,0.72)",
-      sidebar: "rgba(10,28,20,0.78)",
-      accent: "#34d399",
-      accentSoft: "rgba(163,230,53,0.22)",
-      text: "#d1fae5",
-      border: "rgba(52,211,153,0.34)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "apple-vision",
-    name: "空间视界",
-    enName: "Spatial Vision",
-    badge: "空间计算",
-    category: "spatial",
-    layoutMode: "dock",
-    homeStyle: "canvas-spatial",
-    chatStyle: "messenger",
-    scene: "aurora",
-    liveFxLabel: "✦ 空间光折射",
-    description: "VisionOS 灵感立体高光玻璃浮窗、极细白色折射镜边、底部磁吸 Dock 与胶囊消息流",
-    layoutHint: "零侧栏 · 空间浮窗 OS",
-    themeColorLight: "#eef2f8",
-    themeColorDark: "#10131a",
-    preview: {
-      canvas: "linear-gradient(135deg, #1b2234 0%, #2a243d 48%, #152b38 100%)",
-      surface: "rgba(255,255,255,0.18)",
-      sidebar: "rgba(255,255,255,0.12)",
-      accent: "#ffffff",
-      accentSoft: "rgba(255,255,255,0.22)",
-      text: "#ffffff",
-      border: "rgba(255,255,255,0.38)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "vogue-noir",
-    name: "时尚大刊",
-    enName: "Editorial Vogue",
-    badge: "高定画报",
-    category: "avant",
-    layoutMode: "topbar",
-    homeStyle: "gallery-magazine",
-    chatStyle: "magazine",
-    scene: "obsidian-gold",
-    liveFxLabel: "✦ 鎏金暗房",
-    description: "奢侈品大刊级高对比黑白摄影美学、超大衬线刊头封面首页与细金分栏排版",
-    layoutHint: "顶栏刊头 · 封面故事首页",
-    themeColorLight: "#faf9f6",
-    themeColorDark: "#090909",
-    preview: {
-      canvas: "#0a0a0a",
-      surface: "#141414",
-      sidebar: "#101010",
-      accent: "#e5e5e5",
-      accentSoft: "rgba(255,255,255,0.14)",
-      text: "#fafafa",
-      border: "rgba(255,255,255,0.22)",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "arcade-8bit",
-    name: "像素街机",
-    enName: "Retro Arcade",
-    badge: "8-BIT 电玩",
-    category: "avant",
-    layoutMode: "command-split",
-    homeStyle: "terminal-os",
-    chatStyle: "brutal-zine",
-    scene: "vaporwave",
-    liveFxLabel: "✦ 霓虹街机格",
-    description: "80 年代霓虹电玩厅能量条、硬派像素双层彩影、指令双栏与街机任务大厅首页",
-    layoutHint: "指令双栏 · 街机控制台",
-    themeColorLight: "#f5f0ff",
-    themeColorDark: "#0c061c",
-    preview: {
-      canvas: "#0d0620",
-      surface: "#190c38",
-      sidebar: "#13082c",
-      accent: "#facc15",
-      accentSoft: "rgba(236,72,153,0.3)",
-      text: "#fef08a",
-      border: "#ec4899",
-      isDarkBias: true
-    }
-  },
-  {
-    id: "dune-sand",
-    name: "沙丘赤漠",
-    enName: "Dune Arrakis",
-    badge: "史诗电影",
-    category: "minimal",
-    layoutMode: "zen-focus",
-    homeStyle: "gallery-magazine",
-    chatStyle: "magazine",
-    scene: "solar",
-    liveFxLabel: "✦ 香料金沙飘移",
-    description: "维伦纽瓦电影级赭石暖沙调色、漫天香料微粒、无框宽幅聚焦与史诗海报首页",
-    layoutHint: "无框史诗 · 电影画报",
-    themeColorLight: "#f6ede0",
-    themeColorDark: "#150e08",
-    preview: {
-      canvas: "linear-gradient(155deg, #27170b 0%, #1a0f08 55%, #0f0905 100%)",
-      surface: "#23150c",
-      sidebar: "#1b1008",
-      accent: "#d97706",
-      accentSoft: "rgba(217,119,6,0.24)",
-      text: "#fde68a",
-      border: "rgba(217,119,6,0.34)",
-      isDarkBias: true
+      text: "#0e0e10",
+      border: "#18181b"
     }
   }
 ];
+
+/** Smooth migration map for users who previously saved one of the retired 24 legacy skins. */
+export const LEGACY_UI_THEME_ALIASES: Readonly<Record<string, BuiltinUiThemeId>> = {
+  aurora: "cool-mist",
+  "nordic-frost": "cool-mist",
+  ocean: "cool-mist",
+  "apple-vision": "cool-mist",
+  "liquid-prism": "cool-mist",
+  clay: "cool-mist",
+  cyber: "instrument",
+  "crt-amber": "instrument",
+  "matrix-core": "instrument",
+  "warp-hyper": "instrument",
+  "neon-tokyo": "instrument",
+  cosmos: "instrument",
+  bento: "instrument",
+  solar: "instrument",
+  "obsidian-gold": "instrument",
+  matcha: "zen",
+  sakura: "zen",
+  "ink-shan": "zen",
+  "rainy-lo-fi": "zen",
+  "emerald-forest": "zen",
+  "dune-sand": "zen",
+  "vogue-noir": "zen",
+  vaporwave: "dock",
+  "swiss-print": "brutalist",
+  topbar: "brutalist",
+  "arcade-8bit": "brutalist"
+};
 
 const BUILTIN_THEME_MAP = new Map<string, UiThemeMeta>(UI_THEMES.map((item) => [item.id, item]));
 const CUSTOM_THEME_PLUGINS = new Map<string, { meta: UiThemeMeta; manifest: ThemePluginManifest }>();
@@ -991,10 +375,20 @@ export function isValidUiTheme(value: string | null | undefined): value is UiThe
   );
 }
 
+export function resolveUiThemeId(value: string | null | undefined): UiThemeId {
+  if (typeof value !== "string" || !value.trim()) return DEFAULT_UI_THEME;
+  const trimmed = value.trim();
+  if (BUILTIN_THEME_MAP.has(trimmed) || CUSTOM_THEME_PLUGINS.has(trimmed)) {
+    return trimmed;
+  }
+  return LEGACY_UI_THEME_ALIASES[trimmed] ?? DEFAULT_UI_THEME;
+}
+
 export function getUiThemeMeta(id: UiThemeId): UiThemeMeta {
+  const resolved = resolveUiThemeId(id);
   return (
-    BUILTIN_THEME_MAP.get(id) ??
-    CUSTOM_THEME_PLUGINS.get(id)?.meta ??
+    BUILTIN_THEME_MAP.get(resolved) ??
+    CUSTOM_THEME_PLUGINS.get(resolved)?.meta ??
     UI_THEMES[0]!
   );
 }
@@ -1063,7 +457,7 @@ export function runThemeTransition(
             ]
           },
           {
-            duration: 520,
+            duration: 380,
             easing: "cubic-bezier(0.22, 1, 0.36, 1)",
             pseudoElement: "::view-transition-new(root)"
           }

@@ -8,7 +8,7 @@ const MATRIX_GLYPHS = "01アイウエオカキクケコサシスセソタチツ�
 
 /**
  * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 17 distinct
- * procedural worlds — available to both all 30 built-in themes and third-party plugins.
+ * procedural worlds — available to custom theme plugins and spatial scenes.
  */
 export function ThemeSceneCanvas({
   scene,

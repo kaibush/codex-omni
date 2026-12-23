@@ -3485,6 +3485,43 @@ export function Workspace() {
       throw error;
     }
   };
+  const mergedOutlineItems = useMemo(
+    () => mergeSessionOutline(outlineQuery.data?.items ?? [], events),
+    [events, outlineQuery.data?.items]
+  );
+  const respondApprovalFromWorkbench = useCallback(
+    (approvalId: string, decision: "accept" | "decline") => {
+      if (socket.current?.readyState !== WebSocket.OPEN) {
+        setSendNotice("连接已断开，恢复连接后再提交确认");
+        return;
+      }
+      socket.current.send(
+        JSON.stringify({
+          type: "approval.respond",
+          sessionId,
+          requestId: approvalId,
+          decision
+        })
+      );
+      setEvents((current) =>
+        current.map((event) =>
+          event.id === `approval-${approvalId}`
+            ? {
+                ...event,
+                kind: "approval" as const,
+                text: decision === "decline" ? "已拒绝该命令" : "已允许本次命令",
+                data: {
+                  ...event.data,
+                  decision,
+                  status: decision === "decline" ? "declined" : "accepted"
+                }
+              }
+            : event
+        )
+      );
+    },
+    [sessionId, socket]
+  );
   const cancelTurn = () => {
     if (socket.current?.readyState === WebSocket.OPEN) {
       socket.current.send(
@@ -3799,7 +3836,7 @@ export function Workspace() {
                         threadGoal={detail.data?.threadGoal ?? null}
                         clearingGoal={clearingGoal}
                         onClearThreadGoal={() => void clearThreadGoal()}
-                        outlineItems={mergeSessionOutline(outlineQuery.data?.items ?? [], events)}
+                        outlineItems={mergedOutlineItems}
                         onJumpOutline={(id) => void jumpToOutlineMessage(id)}
                         offloadLiveStream={Boolean(sessionId && (workbenchOpen || !isWideDesktop))}
                       />
@@ -3900,12 +3937,20 @@ export function Workspace() {
                         onWidthChange={setWorkbenchWidth}
                         activeTab={workbenchTab}
                         onTabChange={setWorkbenchTab}
+                        projectId={projectId}
+                        gitSummary={gitSummaryQuery.data ?? null}
+                        outlineItems={mergedOutlineItems}
+                        contextEstimate={contextEstimate}
                         events={events}
                         runState={runState}
                         clientType={activeSession?.clientType ?? composerClient}
                         runTokenLabel={runTokenLabel ?? undefined}
                         runFirstResponse={runFirstResponse ?? undefined}
                         onOpenFile={requestOpenFile}
+                        onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
+                        onOpenGitTab={() => changeWorkspaceView("git")}
+                        onOpenTaskBoard={() => setTaskBoardOpen(true)}
+                        onRespondApproval={respondApprovalFromWorkbench}
                         agentProps={{
                           agents,
                           liveStreams: subagentStreams,
@@ -3945,12 +3990,20 @@ export function Workspace() {
                       onModeChange={setWorkbenchMode}
                       activeTab={workbenchTab}
                       onTabChange={setWorkbenchTab}
+                      projectId={projectId}
+                      gitSummary={gitSummaryQuery.data ?? null}
+                      outlineItems={mergedOutlineItems}
+                      contextEstimate={contextEstimate}
                       events={events}
                       runState={runState}
                       clientType={activeSession?.clientType ?? composerClient}
                       runTokenLabel={runTokenLabel ?? undefined}
                       runFirstResponse={runFirstResponse ?? undefined}
                       onOpenFile={requestOpenFile}
+                      onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
+                      onOpenGitTab={() => changeWorkspaceView("git")}
+                      onOpenTaskBoard={() => setTaskBoardOpen(true)}
+                      onRespondApproval={respondApprovalFromWorkbench}
                       agentProps={{
                         agents,
                         liveStreams: subagentStreams,

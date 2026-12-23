@@ -7,7 +7,7 @@ import type { UiThemeId } from "./registry";
 
 /**
  * Interactive Third-Party Theme Plugin Creator & Importer panel.
- * Allows theme authors to fork any of the 30 built-in themes into a JSON plugin
+ * Allows theme authors to fork any built-in theme into a JSON plugin
  * manifest, customize layoutMode/homeStyle/chatStyle/scene/tokens/customCss,
  * install it at runtime with zero backend changes, or export `.omni-theme.json`.
  */

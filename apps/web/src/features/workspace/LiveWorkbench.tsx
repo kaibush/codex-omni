@@ -1,5 +1,6 @@
-import type { AgentEntry, ClientType } from "@codex-omni/protocol";
+import type { AgentEntry, ClientType, GitStatusSummary } from "@codex-omni/protocol";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -8,23 +9,38 @@ import {
 } from "react";
 import { Drawer } from "vaul";
 import {
+  Activity,
+  ArrowLeftRight,
   Brain,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Circle,
   CircleAlert,
   Copy,
   ExternalLink,
   FileCode2,
+  Filter,
+  GitBranch,
+  GitCompare,
+  ListOrdered,
+  ListTodo,
   LoaderCircle,
+  LocateFixed,
   Maximize2,
+  Minus,
   Network,
   PanelRight,
   PanelRightClose,
+  Plus,
+  Search,
+  ShieldAlert,
   SlidersHorizontal,
   SquareTerminal,
-  Wrench
+  Wrench,
+  X
 } from "lucide-react";
 import { toast } from "sonner";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -50,9 +66,12 @@ import {
   SheetTitle
 } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { api } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { readSavedGitRepository } from "@/lib/realtime-ws";
+import type { PlanItem } from "@/lib/tool-event";
 import { cn, formatMessageTime } from "@/lib/utils";
-import type { TimelineItem } from "@/types";
+import type { SessionOutlineItem, TimelineItem } from "@/types";
 import { AgentTeamPanel, type AgentTeamSharedProps } from "./AgentTeam";
 import { isAgentAlive } from "./agent-team";
 import { GitDiffView } from "./GitDiffView";
@@ -60,6 +79,10 @@ import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {
   clampLiveWorkbenchWidth,
   extractLiveTurnSummary,
+  filterStepOutput,
+  LIVE_WORKBENCH_DEFAULT_WIDTH,
+  LIVE_WORKBENCH_WIDE_WIDTH,
+  type LivePendingApproval,
   type LiveReasoningSegment,
   type LiveWorkbenchFileSummary,
   type LiveWorkbenchMode,
@@ -120,13 +143,15 @@ function ReasoningSegmentRow({
   isLatest,
   forceOpen,
   manualOpen,
-  onToggle
+  onToggle,
+  onJumpToMessage
 }: {
   segment: LiveReasoningSegment;
   isLatest: boolean;
   forceOpen: boolean;
   manualOpen: boolean | undefined;
   onToggle: () => void;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
 }) {
   const expanded = forceOpen ? true : (manualOpen ?? (segment.streaming || isLatest));
   const badgeNumber = String(segment.index).padStart(2, "0");
@@ -189,6 +214,20 @@ function ReasoningSegmentRow({
             </>
           )}
         </button>
+        {expanded && onJumpToMessage && segment.messageId ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onJumpToMessage(segment.messageId!);
+            }}
+            title="定位到主对话流"
+            aria-label="定位到主对话流"
+            className="grid size-6 shrink-0 place-items-center rounded-md border border-border/70 bg-background/80 text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <LocateFixed className="size-3" />
+          </button>
+        ) : null}
         {expanded ? <CopyMiniButton text={segment.text} /> : null}
       </div>
       {expanded ? (
@@ -204,11 +243,13 @@ function ReasoningSegmentRow({
 function ReasoningSegmentsCard({
   segments,
   totalText,
-  streaming
+  streaming,
+  onJumpToMessage
 }: {
   segments: LiveReasoningSegment[];
   totalText: string;
   streaming: boolean;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
 }) {
   const [expandAll, setExpandAll] = useState(false);
   const [showAllRows, setShowAllRows] = useState(false);
@@ -264,6 +305,7 @@ function ReasoningSegmentsCard({
             isLatest={segment.id === latestId}
             forceOpen={expandAll}
             manualOpen={toggled[segment.id]}
+            onJumpToMessage={onJumpToMessage}
             onToggle={() => {
               if (expandAll) {
                 setExpandAll(false);
@@ -302,24 +344,176 @@ function ReasoningSegmentsCard({
   );
 }
 
+function PendingApprovalsStrip({
+  approvals,
+  onRespondApproval,
+  onJumpToMessage
+}: {
+  approvals: LivePendingApproval[];
+  onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
+}) {
+  if (!approvals.length) return null;
+  return (
+    <section className="shrink-0 overflow-hidden rounded-xl border border-amber-500/40 bg-amber-500/8">
+      <div className="flex items-center justify-between gap-2 border-b border-amber-500/25 px-3 py-1.5">
+        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-700 dark:text-amber-300">
+          <ShieldAlert className="size-3.5 shrink-0" />
+          待审批操作 · {approvals.length}
+        </span>
+      </div>
+      <div className="divide-y divide-amber-500/20">
+        {approvals.slice(0, 3).map((item) => (
+          <div key={item.id} className="space-y-1.5 px-3 py-2">
+            <p className="line-clamp-2 font-mono text-[11px] leading-relaxed text-foreground">
+              {item.command}
+            </p>
+            <div className="flex items-center gap-1.5">
+              {onRespondApproval ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onRespondApproval(item.approvalId, "accept")}
+                    className="inline-flex h-6 items-center gap-1 rounded-md bg-foreground px-2 text-[11px] font-medium text-background transition-opacity hover:opacity-90"
+                  >
+                    <Check className="size-3" /> 允许
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRespondApproval(item.approvalId, "decline")}
+                    className="inline-flex h-6 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    <X className="size-3" /> 拒绝
+                  </button>
+                </>
+              ) : null}
+              {onJumpToMessage && item.messageId ? (
+                <button
+                  type="button"
+                  onClick={() => onJumpToMessage(item.messageId!)}
+                  className="ml-auto inline-flex h-6 items-center gap-1 rounded-md border border-border/70 bg-background/80 px-1.5 text-[10.5px] text-muted-foreground hover:text-foreground"
+                >
+                  <LocateFixed className="size-3" /> 定位
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PlanChecklistCard({
+  items,
+  completedCount,
+  onOpenTaskBoard
+}: {
+  items: PlanItem[];
+  completedCount: number;
+  onOpenTaskBoard?: (() => void) | undefined;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  if (!items.length) return null;
+  const percent = Math.round((completedCount / items.length) * 100);
+
+  return (
+    <section className="shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          <ChevronRight
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform",
+              !collapsed && "rotate-90"
+            )}
+          />
+          <ListTodo className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="text-xs font-semibold text-foreground">执行计划</span>
+          <span className="font-mono text-[10.5px] text-muted-foreground tabular-nums">
+            {completedCount}/{items.length}
+          </span>
+        </button>
+        {onOpenTaskBoard ? (
+          <button
+            type="button"
+            onClick={onOpenTaskBoard}
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/70 bg-background/80 px-1.5 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            任务看板
+          </button>
+        ) : null}
+      </div>
+      <div className="h-0.5 w-full bg-muted">
+        <div
+          className="h-full transition-[width] duration-300"
+          style={{ width: `${percent}%`, backgroundColor: "var(--live-accent)" }}
+        />
+      </div>
+      {!collapsed ? (
+        <ul className="divide-y divide-border/60">
+          {items.map((item, idx) => (
+            <li
+              key={`${idx}:${item.text}`}
+              className="flex items-start gap-2 px-3 py-1.5 text-[11.5px] leading-snug"
+            >
+              {item.status === "completed" ? (
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-[var(--live-accent)]" />
+              ) : item.status === "in_progress" ? (
+                <LoaderCircle className="mt-0.5 size-3.5 shrink-0 animate-spin text-foreground" />
+              ) : (
+                <Circle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/60" />
+              )}
+              <span
+                className={cn(
+                  "min-w-0 flex-1",
+                  item.status === "completed"
+                    ? "text-muted-foreground line-through"
+                    : item.status === "in_progress"
+                      ? "font-medium text-foreground"
+                      : "text-foreground/85"
+                )}
+              >
+                {item.text}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 function LiveExecutionTab({
   events,
   runState,
   clientType,
   runTokenLabel,
   runFirstResponse,
+  contextEstimate,
   runningAgents,
   onSwitchToAgents,
-  onOpenFile
+  onOpenFile,
+  onJumpToMessage,
+  onOpenTaskBoard,
+  onRespondApproval
 }: {
   events: TimelineItem[];
   runState: RunState | null;
   clientType?: ClientType | undefined;
   runTokenLabel?: string | undefined;
   runFirstResponse?: string | undefined;
+  contextEstimate?: string | null | undefined;
   runningAgents: AgentEntry[];
   onSwitchToAgents: () => void;
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
+  onOpenTaskBoard?: (() => void) | undefined;
+  onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
 }) {
   const isRunning = runState?.status === "running";
   const now = useLiveNow(isRunning);
@@ -328,6 +522,9 @@ function LiveExecutionTab({
   const [outputCollapsed, setOutputCollapsed] = useState(false);
   const [stepsCollapsed, setStepsCollapsed] = useState(false);
   const [showAllSteps, setShowAllSteps] = useState(false);
+  const [logFilterOpen, setLogFilterOpen] = useState(false);
+  const [logQuery, setLogQuery] = useState("");
+  const [logErrorsOnly, setLogErrorsOnly] = useState(false);
   const outputBoxRef = useRef<HTMLPreElement | null>(null);
 
   const selectedStep: LiveWorkbenchStep | null = useMemo(() => {
@@ -338,12 +535,26 @@ function LiveExecutionTab({
     return summary.activeStep;
   }, [selectedStepId, summary.activeStep, summary.steps]);
 
+  const filteredOutput = useMemo(
+    () =>
+      filterStepOutput(selectedStep?.output ?? "", {
+        query: logQuery,
+        errorsOnly: logErrorsOnly
+      }),
+    [selectedStep?.output, logQuery, logErrorsOnly]
+  );
+
   // Follow the latest running step automatically when a new step starts
   useEffect(() => {
     if (summary.activeStep?.running) {
       setSelectedStepId(null);
     }
   }, [summary.activeStep?.id, summary.activeStep?.running]);
+
+  useEffect(() => {
+    setLogQuery("");
+    setLogErrorsOnly(false);
+  }, [selectedStep?.id]);
 
   useEffect(() => {
     if (!selectedStep?.running) return;
@@ -369,12 +580,12 @@ function LiveExecutionTab({
       ? "最近一轮执行"
       : "等待任务";
 
-  const watchKey = `${summary.reasoningCount}:${summary.reasoningText.length}:${summary.steps.length}:${selectedStepId ?? ""}:${outputCollapsed ? 1 : 0}:${stepsCollapsed ? 1 : 0}:${showAllSteps ? 1 : 0}:${runningAgents.length}`;
+  const watchKey = `${summary.reasoningCount}:${summary.reasoningText.length}:${summary.steps.length}:${summary.planItems.length}:${summary.pendingApprovals.length}:${selectedStepId ?? ""}:${outputCollapsed ? 1 : 0}:${stepsCollapsed ? 1 : 0}:${showAllSteps ? 1 : 0}:${runningAgents.length}`;
 
   return (
     <ScrollableWorkbenchPane hintLabel="向下滚动查看更多执行内容" watchKey={watchKey}>
       {/* Compact Run Status Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           {isRunning ? (
             <span className="omni-pulse-dot live-accent-dot size-2 shrink-0 rounded-full" />
@@ -397,8 +608,25 @@ function LiveExecutionTab({
           ) : null}
           {runFirstResponse ? <span>首响 {runFirstResponse}</span> : null}
           {runTokenLabel ? <span>{runTokenLabel}</span> : null}
+          {!runTokenLabel && contextEstimate ? (
+            <span className="opacity-80">{contextEstimate}</span>
+          ) : null}
         </div>
       </div>
+
+      {/* Pending Approvals Direct Action Strip */}
+      <PendingApprovalsStrip
+        approvals={summary.pendingApprovals}
+        onRespondApproval={onRespondApproval}
+        onJumpToMessage={onJumpToMessage}
+      />
+
+      {/* Plan Progress Checklist */}
+      <PlanChecklistCard
+        items={summary.planItems}
+        completedCount={summary.planCompletedCount}
+        onOpenTaskBoard={onOpenTaskBoard}
+      />
 
       {/* Empty State */}
       {!summary.hasActivity && !isRunning && !runningAgents.length ? (
@@ -408,7 +636,7 @@ function LiveExecutionTab({
           </span>
           <p className="text-xs font-semibold text-foreground">实时执行区已就绪</p>
           <p className="mx-auto mt-1 max-w-[16rem] text-[11.5px] leading-relaxed text-muted-foreground">
-            发送指令后，思考流、命令输出与文件改动会在这里实时呈现，主对话流不再原地闪现跳动。
+            发送指令后，思考流、计划进度、命令输出与文件改动会在这里实时呈现；空闲时也可切到「变更 / 大纲」查看仓库状态与对话结构。
           </p>
         </div>
       ) : null}
@@ -419,6 +647,7 @@ function LiveExecutionTab({
           segments={summary.reasoningSegments}
           totalText={summary.reasoningText}
           streaming={summary.reasoningStreaming}
+          onJumpToMessage={onJumpToMessage}
         />
       ) : null}
 
@@ -474,7 +703,7 @@ function LiveExecutionTab({
                 </span>
               ) : null}
             </button>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               {selectedStep.running ? (
                 <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-medium text-muted-foreground">
                   <LoaderCircle className="size-3 animate-spin text-foreground" />
@@ -486,6 +715,34 @@ function LiveExecutionTab({
                   失败
                 </span>
               ) : null}
+              {selectedStep.kind !== "file" && selectedStep.output ? (
+                <button
+                  type="button"
+                  onClick={() => setLogFilterOpen((value) => !value)}
+                  title="过滤日志 / 只看错误"
+                  aria-label="过滤日志"
+                  aria-pressed={logFilterOpen || Boolean(logQuery) || logErrorsOnly}
+                  className={cn(
+                    "grid size-6 shrink-0 place-items-center rounded-md border text-muted-foreground transition-colors",
+                    logFilterOpen || logQuery || logErrorsOnly
+                      ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                      : "border-border/70 bg-background/80 hover:text-foreground"
+                  )}
+                >
+                  <Filter className="size-3" />
+                </button>
+              ) : null}
+              {onJumpToMessage && selectedStep.messageId ? (
+                <button
+                  type="button"
+                  onClick={() => onJumpToMessage(selectedStep.messageId!)}
+                  title="定位到主对话流"
+                  aria-label="定位到主对话流"
+                  className="grid size-6 shrink-0 place-items-center rounded-md border border-border/70 bg-background/80 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <LocateFixed className="size-3" />
+                </button>
+              ) : null}
               <CopyMiniButton text={selectedStep.output || selectedStep.request} />
             </div>
           </div>
@@ -495,6 +752,48 @@ function LiveExecutionTab({
               {selectedStep.request ? (
                 <div className="no-scrollbar max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {selectedStep.command ? `$ ${selectedStep.request}` : selectedStep.request}
+                </div>
+              ) : null}
+
+              {selectedStep.kind !== "file" &&
+              selectedStep.output &&
+              (logFilterOpen || logQuery || logErrorsOnly) ? (
+                <div className="flex items-center gap-1.5 border-b border-border/60 bg-background/70 px-2.5 py-1.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border border-border/75 bg-background px-2 py-0.5">
+                    <Search className="size-3 shrink-0 text-muted-foreground" />
+                    <input
+                      value={logQuery}
+                      onChange={(event) => setLogQuery(event.target.value)}
+                      placeholder="过滤输出关键词…"
+                      className="min-w-0 flex-1 bg-transparent font-mono text-[11px] outline-none"
+                    />
+                    {logQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setLogQuery("")}
+                        aria-label="清空日志筛选"
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLogErrorsOnly((value) => !value)}
+                    aria-pressed={logErrorsOnly}
+                    className={cn(
+                      "inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-2 font-mono text-[10.5px] transition-colors",
+                      logErrorsOnly
+                        ? "border-destructive/40 bg-destructive/10 text-destructive"
+                        : "border-border/75 bg-background text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    只看错误
+                  </button>
+                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                    {filteredOutput.matchedLines}/{filteredOutput.totalLines}
+                  </span>
                 </div>
               ) : null}
 
@@ -521,12 +820,18 @@ function LiveExecutionTab({
                   ))}
                 </div>
               ) : selectedStep.output ? (
-                <pre
-                  ref={outputBoxRef}
-                  className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
-                >
-                  {selectedStep.output}
-                </pre>
+                filteredOutput.text ? (
+                  <pre
+                    ref={outputBoxRef}
+                    className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                  >
+                    {filteredOutput.text}
+                  </pre>
+                ) : (
+                  <div className="bg-muted/30 px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
+                    没有匹配当前筛选条件的日志行
+                  </div>
+                )
               ) : (
                 <div className="bg-muted/30 px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
                   {selectedStep.running ? "正在等待输出…" : "无输出内容"}
@@ -611,44 +916,59 @@ function LiveExecutionTab({
                   (step) => {
                     const isSelected = selectedStep?.id === step.id;
                     return (
-                      <button
+                      <div
                         key={step.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedStepId(step.id);
-                          setOutputCollapsed(false);
-                        }}
                         className={cn(
-                          "live-workbench-step-enter flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] transition-colors",
+                          "live-workbench-step-enter flex w-full items-center gap-1 px-2 py-1.5 text-[11.5px] transition-colors",
                           step.running || isSelected
                             ? "bg-muted/65 text-foreground"
                             : "hover:bg-muted/40"
                         )}
                       >
-                        {step.running ? (
-                          <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
-                        ) : step.failed ? (
-                          <CircleAlert className="size-3 shrink-0 text-destructive" />
-                        ) : (
-                          <Check className="size-3 shrink-0 text-muted-foreground" />
-                        )}
-                        <span
-                          className={cn(
-                            "min-w-0 flex-1 truncate font-mono",
-                            isSelected || step.running
-                              ? "font-medium text-foreground"
-                              : "text-foreground/80"
-                          )}
-                          title={step.request || step.title}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedStepId(step.id);
+                            setOutputCollapsed(false);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-2 px-1 py-0.5 text-left"
                         >
-                          {step.title}
-                        </span>
-                        {step.createdAt ? (
-                          <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
-                            {formatMessageTime(step.createdAt)}
+                          {step.running ? (
+                            <LoaderCircle className="size-3 shrink-0 animate-spin text-foreground" />
+                          ) : step.failed ? (
+                            <CircleAlert className="size-3 shrink-0 text-destructive" />
+                          ) : (
+                            <Check className="size-3 shrink-0 text-muted-foreground" />
+                          )}
+                          <span
+                            className={cn(
+                              "min-w-0 flex-1 truncate font-mono",
+                              isSelected || step.running
+                                ? "font-medium text-foreground"
+                                : "text-foreground/80"
+                            )}
+                            title={step.request || step.title}
+                          >
+                            {step.title}
                           </span>
+                          {step.createdAt ? (
+                            <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+                              {formatMessageTime(step.createdAt)}
+                            </span>
+                          ) : null}
+                        </button>
+                        {onJumpToMessage && step.messageId ? (
+                          <button
+                            type="button"
+                            onClick={() => onJumpToMessage(step.messageId!)}
+                            title="定位到主对话流"
+                            aria-label={`定位步骤 ${step.title}`}
+                            className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                          >
+                            <LocateFixed className="size-3" />
+                          </button>
                         ) : null}
-                      </button>
+                      </div>
                     );
                   }
                 )}
@@ -670,100 +990,474 @@ function LiveExecutionTab({
   );
 }
 
+type WorkbenchGitFile = {
+  path: string;
+  indexStatus: string;
+  worktreeStatus: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+  conflict: boolean;
+};
+
+type WorkbenchGitStatus = {
+  isRepository: boolean;
+  branch?: string;
+  ahead?: number;
+  behind?: number;
+  hasUpstream?: boolean;
+  files: WorkbenchGitFile[];
+};
+
+function gitBadgeCode(file: WorkbenchGitFile): string {
+  if (file.conflict) return "C";
+  if (file.untracked) return "?";
+  const code = (file.worktreeStatus !== " " ? file.worktreeStatus : file.indexStatus).trim();
+  return code || "M";
+}
+
 function LiveChangesTab({
+  projectId,
+  gitSummary,
   files,
   totalAdded,
   totalRemoved,
-  onOpenFile
+  onOpenFile,
+  onJumpToMessage,
+  onOpenGitTab
 }: {
+  projectId?: string | undefined;
+  gitSummary?: GitStatusSummary | null | undefined;
   files: LiveWorkbenchFileSummary[];
   totalAdded: number;
   totalRemoved: number;
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
+  onOpenGitTab?: (() => void) | undefined;
 }) {
+  const [scope, setScope] = useState<"turn" | "git">(() =>
+    files.length === 0 && (gitSummary?.changedCount ?? 0) > 0 ? "git" : "turn"
+  );
   const [openPaths, setOpenPaths] = useState<Record<string, boolean>>({});
-  if (!files.length) {
+  const [gitStatus, setGitStatus] = useState<WorkbenchGitStatus | null>(null);
+  const [gitLoading, setGitLoading] = useState(false);
+  const [gitDiffs, setGitDiffs] = useState<Record<string, string>>({});
+  const [gitOpenPaths, setGitOpenPaths] = useState<Record<string, boolean>>({});
+  const [busyPath, setBusyPath] = useState("");
+
+  const gitRepo = gitSummary?.repository || (projectId ? readSavedGitRepository(projectId) : undefined);
+
+  const gitApiUrl = useCallback(
+    (endpoint: string, extraParams?: Record<string, string>) => {
+      if (!projectId) return "";
+      const params = new URLSearchParams(extraParams);
+      if (gitRepo) params.set("repository", gitRepo);
+      const query = params.toString();
+      return `/api/projects/${projectId}/git/${endpoint}${query ? `?${query}` : ""}`;
+    },
+    [gitRepo, projectId]
+  );
+
+  const loadGitStatus = useCallback(async () => {
+    if (!projectId) return;
+    setGitLoading(true);
+    try {
+      const next = await api<WorkbenchGitStatus>(gitApiUrl("status"));
+      setGitStatus(next);
+    } catch {
+      // Keep previous list on transient error.
+    } finally {
+      setGitLoading(false);
+    }
+  }, [gitApiUrl, projectId]);
+
+  useEffect(() => {
+    if (scope !== "git" || !projectId) return;
+    void loadGitStatus();
+  }, [scope, projectId, gitSummary?.signature, loadGitStatus]);
+
+  const toggleGitDiff = async (file: WorkbenchGitFile) => {
+    const key = file.path;
+    const nextOpen = !gitOpenPaths[key];
+    setGitOpenPaths((current) => ({ ...current, [key]: nextOpen }));
+    if (!nextOpen || !projectId) return;
+    try {
+      const res = await api<{ diff: string }>(
+        gitApiUrl("diff", {
+          path: file.path,
+          staged: file.staged && !file.unstaged ? "true" : "false"
+        })
+      );
+      setGitDiffs((current) => ({ ...current, [key]: res.diff || "暂无文本差异" }));
+    } catch {
+      setGitDiffs((current) => ({ ...current, [key]: "读取差异失败" }));
+    }
+  };
+
+  const toggleStage = async (file: WorkbenchGitFile) => {
+    if (!projectId || busyPath) return;
+    const action = file.staged && !file.unstaged ? "unstage" : "stage";
+    setBusyPath(file.path);
+    try {
+      await api(gitApiUrl(action), {
+        method: "POST",
+        body: JSON.stringify({ paths: [file.path] })
+      });
+      await loadGitStatus();
+      toast.success(action === "stage" ? `已暂存 ${file.path}` : `已取消暂存 ${file.path}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "操作失败");
+    } finally {
+      setBusyPath("");
+    }
+  };
+
+  const gitCount = gitSummary?.changedCount ?? gitStatus?.files.length ?? 0;
+  const gitFiles = gitStatus?.files ?? [];
+  const watchKey = `${scope}:${files.length}:${gitFiles.length}:${gitSummary?.signature ?? ""}:${Object.keys(openPaths).length}:${Object.keys(gitOpenPaths).length}`;
+
+  return (
+    <ScrollableWorkbenchPane hintLabel="向下滚动查看更多文件变更" watchKey={watchKey}>
+      {projectId ? (
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg border border-border/75 bg-muted/50 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setScope("turn")}
+              className={cn(
+                "inline-flex h-6 items-center gap-1 rounded-md px-2 font-medium transition-colors",
+                scope === "turn"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <span>本轮改动</span>
+              {files.length > 0 ? (
+                <span className="font-mono text-[10px] opacity-75 tabular-nums">{files.length}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope("git")}
+              className={cn(
+                "inline-flex h-6 items-center gap-1 rounded-md px-2 font-medium transition-colors",
+                scope === "git"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <GitCompare className="size-3" />
+              <span>仓库 Git</span>
+              {gitCount > 0 ? (
+                <span className="font-mono text-[10px] text-[var(--live-accent)] tabular-nums">
+                  {gitCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
+          {onOpenGitTab ? (
+            <button
+              type="button"
+              onClick={onOpenGitTab}
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/75 bg-card px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              前往提交
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {scope === "git" && projectId ? (
+        <>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-medium text-foreground">
+              <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{gitSummary?.branch || gitStatus?.branch || "工作区"}</span>
+              {(gitSummary?.ahead ?? 0) > 0 ? (
+                <span className="text-[10px] text-[var(--live-accent)] tabular-nums">
+                  ↑{gitSummary!.ahead}
+                </span>
+              ) : null}
+              {(gitSummary?.behind ?? 0) > 0 ? (
+                <span className="text-[10px] text-amber-600 tabular-nums dark:text-amber-400">
+                  ↓{gitSummary!.behind}
+                </span>
+              ) : null}
+            </span>
+            <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground tabular-nums">
+              {gitLoading ? "同步中…" : `${gitFiles.length} 个未提交`}
+            </span>
+          </div>
+
+          {!gitLoading && gitStatus && !gitStatus.isRepository ? (
+            <div className="rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center text-xs text-muted-foreground">
+              当前工程目录不是 Git 仓库
+            </div>
+          ) : !gitLoading && gitFiles.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center">
+              <CheckCircle2 className="mx-auto mb-2 size-5 text-[var(--live-accent)]" />
+              <p className="text-xs font-semibold text-foreground">工作区干净</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                有文件改动时会通过实时通道自动刷新此处列表。
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {gitFiles.map((file) => {
+                const expanded = Boolean(gitOpenPaths[file.path]);
+                const badge = gitBadgeCode(file);
+                const fullyStaged = file.staged && !file.unstaged;
+                return (
+                  <div
+                    key={file.path}
+                    className="overflow-hidden rounded-xl border border-border/80 bg-card"
+                  >
+                    <div className="flex items-center gap-1.5 px-2.5 py-2">
+                      <button
+                        type="button"
+                        onClick={() => void toggleGitDiff(file)}
+                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                      >
+                        <ChevronRight
+                          className={cn(
+                            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                            expanded && "rotate-90"
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            "inline-grid size-4 shrink-0 place-items-center rounded font-mono text-[10px] font-semibold",
+                            file.conflict
+                              ? "bg-destructive/15 text-destructive"
+                              : fullyStaged
+                                ? "bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                                : "bg-muted text-foreground"
+                          )}
+                        >
+                          {badge}
+                        </span>
+                        <span
+                          className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground"
+                          title={file.path}
+                        >
+                          {file.path}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyPath === file.path}
+                        onClick={() => void toggleStage(file)}
+                        title={fullyStaged ? "取消暂存" : "暂存文件"}
+                        aria-label={fullyStaged ? `取消暂存 ${file.path}` : `暂存 ${file.path}`}
+                        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                      >
+                        {fullyStaged ? <Minus className="size-3" /> : <Plus className="size-3" />}
+                      </button>
+                      {onOpenFile ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenFile(file.path, null)}
+                          title="在文件面板打开"
+                          aria-label={`打开 ${file.path}`}
+                          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          <ExternalLink className="size-3" />
+                        </button>
+                      ) : null}
+                    </div>
+                    {expanded ? (
+                      <div className="border-t border-border/70 p-2">
+                        {gitDiffs[file.path] ? (
+                          <GitDiffView diff={gitDiffs[file.path]!} path={file.path} />
+                        ) : (
+                          <div className="py-3 text-center font-mono text-[11px] text-muted-foreground">
+                            正在加载差异…
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : !files.length ? (
+        <div className="flex flex-1 items-center justify-center py-6">
+          <div className="w-full rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center">
+            <FileCode2 className="mx-auto mb-2.5 size-6 text-muted-foreground/70" />
+            <p className="text-xs font-semibold text-foreground">当前对话暂无文件改动</p>
+            <p className="mt-1 text-[11.5px] text-muted-foreground">
+              {gitCount > 0
+                ? `仓库当前有 ${gitCount} 个未提交改动，可切换到上方「仓库 Git」查看。`
+                : "编辑或新建文件后，这里会自动汇总变更列表与 Diff 预览。"}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card px-3 py-2 text-xs">
+            <span className="font-medium text-foreground">共 {files.length} 个文件</span>
+            {totalAdded > 0 || totalRemoved > 0 ? (
+              <span className="font-mono text-[11px] tabular-nums">
+                <span className="text-[var(--live-accent)]">+{totalAdded}</span>
+                <span className="mx-1 text-muted-foreground">/</span>
+                <span className="text-destructive">-{totalRemoved}</span>
+              </span>
+            ) : null}
+          </div>
+          <div className="space-y-2">
+            {files.map((file) => {
+              const expanded = openPaths[file.path] ?? files.length <= 2;
+              return (
+                <div
+                  key={file.path}
+                  className="overflow-hidden rounded-xl border border-border/80 bg-card"
+                >
+                  <div className="flex items-center gap-1.5 px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenPaths((current) => ({ ...current, [file.path]: !expanded }))
+                      }
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <ChevronRight
+                        className={cn(
+                          "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                          expanded && "rotate-90"
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-foreground">
+                        {file.path}
+                      </span>
+                    </button>
+                    {file.added > 0 || file.removed > 0 ? (
+                      <span className="shrink-0 font-mono text-[10.5px] tabular-nums">
+                        <span className="text-[var(--live-accent)]">+{file.added}</span>{" "}
+                        <span className="text-destructive">-{file.removed}</span>
+                      </span>
+                    ) : null}
+                    {onJumpToMessage && file.messageId ? (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToMessage(file.messageId!)}
+                        title="定位到主对话流"
+                        aria-label={`定位 ${file.path}`}
+                        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <LocateFixed className="size-3" />
+                      </button>
+                    ) : null}
+                    {onOpenFile ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenFile(file.path, null)}
+                        title="在文件面板打开"
+                        aria-label={`打开 ${file.path}`}
+                        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <ExternalLink className="size-3" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {expanded && file.diff ? (
+                    <div className="border-t border-border/70 p-2">
+                      <GitDiffView diff={file.diff} path={file.path} />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </ScrollableWorkbenchPane>
+  );
+}
+
+function LiveOutlineTab({
+  items,
+  onJumpToMessage
+}: {
+  items: SessionOutlineItem[];
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
+}) {
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items
+      .map((item, idx) => ({ item, turnNumber: idx + 1 }))
+      .filter(({ item }) => !q || item.title.toLowerCase().includes(q));
+  }, [items, query]);
+
+  if (!items.length) {
     return (
       <div className="flex flex-1 items-center justify-center p-4">
         <div className="w-full rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center">
-          <FileCode2 className="mx-auto mb-2.5 size-6 text-muted-foreground/70" />
-          <p className="text-xs font-semibold text-foreground">当前对话暂无文件改动</p>
+          <ListOrdered className="mx-auto mb-2.5 size-6 text-muted-foreground/70" />
+          <p className="text-xs font-semibold text-foreground">暂无对话大纲</p>
           <p className="mt-1 text-[11.5px] text-muted-foreground">
-            编辑或新建文件后，这里会自动汇总变更列表与 Diff 预览。
+            发送第一条消息后，这里会自动生成按轮次索引的快捷目录。
           </p>
         </div>
       </div>
     );
   }
-  const watchKey = `${files.length}:${Object.entries(openPaths)
-    .filter(([, value]) => value)
-    .map(([key]) => key)
-    .join(",")}`;
+
   return (
-    <ScrollableWorkbenchPane hintLabel="向下滚动查看更多文件变更" watchKey={watchKey}>
-      <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card px-3 py-2 text-xs">
-        <span className="font-medium text-foreground">共 {files.length} 个文件</span>
-        {totalAdded > 0 || totalRemoved > 0 ? (
-          <span className="font-mono text-[11px] tabular-nums">
-            <span className="text-[var(--live-accent)]">+{totalAdded}</span>
-            <span className="mx-1 text-muted-foreground">/</span>
-            <span className="text-destructive">-{totalRemoved}</span>
-          </span>
+    <ScrollableWorkbenchPane
+      hintLabel="向下滚动查看更多轮次"
+      watchKey={`${items.length}:${filtered.length}`}
+    >
+      <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1.5">
+        <Search className="size-3.5 shrink-0 text-muted-foreground" />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={`搜索 ${items.length} 条对话轮次…`}
+          className="min-w-0 flex-1 bg-transparent text-xs outline-none"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            aria-label="清空大纲搜索"
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
         ) : null}
       </div>
-      <div className="space-y-2">
-        {files.map((file) => {
-          const expanded = openPaths[file.path] ?? files.length <= 2;
-          return (
-            <div
-              key={file.path}
-              className="overflow-hidden rounded-xl border border-border/80 bg-card"
+
+      {filtered.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-6 text-center text-xs text-muted-foreground">
+          没有匹配的轮次
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
+          {filtered.map(({ item, turnNumber }) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onJumpToMessage?.(item.id)}
+              className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/45"
             >
-              <div className="flex items-center gap-2 px-3 py-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenPaths((current) => ({ ...current, [file.path]: !expanded }))
-                  }
-                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                >
-                  <ChevronRight
-                    className={cn(
-                      "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                      expanded && "rotate-90"
-                    )}
-                  />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] font-medium text-foreground">
-                    {file.path}
-                  </span>
-                </button>
-                {file.added > 0 || file.removed > 0 ? (
-                  <span className="shrink-0 font-mono text-[10.5px] tabular-nums">
-                    <span className="text-[var(--live-accent)]">+{file.added}</span>{" "}
-                    <span className="text-destructive">-{file.removed}</span>
-                  </span>
-                ) : null}
-                {onOpenFile ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenFile(file.path, null)}
-                    title="在文件面板打开"
-                    aria-label={`打开 ${file.path}`}
-                    className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                  >
-                    <ExternalLink className="size-3" />
-                  </button>
-                ) : null}
-              </div>
-              {expanded && file.diff ? (
-                <div className="border-t border-border/70 p-2">
-                  <GitDiffView diff={file.diff} path={file.path} />
-                </div>
+              <span className="mt-0.5 inline-flex h-4 shrink-0 items-center rounded bg-muted px-1 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
+                #{String(turnNumber).padStart(2, "0")}
+              </span>
+              <span className="min-w-0 flex-1 line-clamp-2 text-xs leading-snug text-foreground/90">
+                {item.title}
+              </span>
+              {item.createdAt ? (
+                <span className="mt-0.5 shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                  {formatMessageTime(item.createdAt)}
+                </span>
               ) : null}
-            </div>
-          );
-        })}
-      </div>
+            </button>
+          ))}
+        </div>
+      )}
     </ScrollableWorkbenchPane>
   );
 }
@@ -777,6 +1471,10 @@ export type LiveWorkbenchProps = {
   onWidthChange: (width: number) => void;
   activeTab: LiveWorkbenchTab;
   onTabChange: (tab: LiveWorkbenchTab) => void;
+  projectId?: string | undefined;
+  gitSummary?: GitStatusSummary | null | undefined;
+  outlineItems?: SessionOutlineItem[] | undefined;
+  contextEstimate?: string | null | undefined;
   events: TimelineItem[];
   runState: RunState | null;
   clientType?: ClientType | undefined;
@@ -784,6 +1482,10 @@ export type LiveWorkbenchProps = {
   runFirstResponse?: string | undefined;
   agentProps: AgentTeamSharedProps;
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
+  onOpenGitTab?: (() => void) | undefined;
+  onOpenTaskBoard?: (() => void) | undefined;
+  onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
 };
 
 function WorkbenchInner({
@@ -792,6 +1494,12 @@ function WorkbenchInner({
   mode,
   onModeChange,
   onCollapse,
+  width,
+  onToggleWideWidth,
+  projectId,
+  gitSummary,
+  outlineItems = [],
+  contextEstimate,
   events,
   runState,
   clientType,
@@ -799,6 +1507,10 @@ function WorkbenchInner({
   runFirstResponse,
   agentProps,
   onOpenFile,
+  onJumpToMessage,
+  onOpenGitTab,
+  onOpenTaskBoard,
+  onRespondApproval,
   isOverlay = false
 }: {
   activeTab: LiveWorkbenchTab;
@@ -806,6 +1518,12 @@ function WorkbenchInner({
   mode: LiveWorkbenchMode;
   onModeChange: (mode: LiveWorkbenchMode) => void;
   onCollapse?: (() => void) | undefined;
+  width?: number | undefined;
+  onToggleWideWidth?: (() => void) | undefined;
+  projectId?: string | undefined;
+  gitSummary?: GitStatusSummary | null | undefined;
+  outlineItems?: SessionOutlineItem[] | undefined;
+  contextEstimate?: string | null | undefined;
   events: TimelineItem[];
   runState: RunState | null;
   clientType?: ClientType | undefined;
@@ -813,6 +1531,10 @@ function WorkbenchInner({
   runFirstResponse?: string | undefined;
   agentProps: AgentTeamSharedProps;
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
+  onJumpToMessage?: ((messageId: string) => void) | undefined;
+  onOpenGitTab?: (() => void) | undefined;
+  onOpenTaskBoard?: (() => void) | undefined;
+  onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
   isOverlay?: boolean;
 }) {
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
@@ -820,10 +1542,19 @@ function WorkbenchInner({
     () => agentProps.agents.filter(isAgentAlive),
     [agentProps.agents]
   );
+  const changesBadge = Math.max(summary.files.length, gitSummary?.changedCount ?? 0) || null;
+  const isWide = (width ?? LIVE_WORKBENCH_DEFAULT_WIDTH) >= LIVE_WORKBENCH_WIDE_WIDTH - 24;
+
+  const jumpAndCloseOverlay = onJumpToMessage
+    ? (messageId: string) => {
+        onJumpToMessage(messageId);
+        if (isOverlay) onCollapse?.();
+      }
+    : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-sidebar">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-background px-3 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-border/80 bg-background px-2.5 py-2">
         <SlidingSegmentedControl
           ariaLabel="实时工作台视图"
           size="sm"
@@ -833,25 +1564,44 @@ function WorkbenchInner({
           options={[
             {
               value: "live",
-              label: "实时执行",
+              label: "实时",
               shortLabel: "实时",
-              badge: runState?.status === "running" ? "•" : null
+              badge: runState?.status === "running" ? "•" : summary.pendingApprovals.length || null
             },
             {
               value: "agents",
               label: "子代理",
-              shortLabel: "子代理",
+              shortLabel: "代理",
               badge: runningAgents.length || agentProps.agents.length || null
             },
             {
               value: "changes",
               label: "变更",
               shortLabel: "变更",
-              badge: summary.files.length || null
+              badge: changesBadge
+            },
+            {
+              value: "outline",
+              label: "大纲",
+              shortLabel: "大纲",
+              badge: outlineItems.length || null
             }
           ]}
         />
         <div className="flex shrink-0 items-center gap-0.5">
+          {!isOverlay && onToggleWideWidth ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
+              aria-label={isWide ? "恢复标准宽度" : "加宽工作台"}
+              title={isWide ? "恢复标准宽度 (388px)" : "加宽工作台看 Diff/日志 (560px)"}
+              onClick={onToggleWideWidth}
+            >
+              <ArrowLeftRight className="size-3.5" />
+            </Button>
+          ) : null}
           {!isOverlay ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -896,7 +1646,7 @@ function WorkbenchInner({
               size="icon"
               className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
               aria-label="收起工作台"
-              title="收起工作台"
+              title="收起为右侧状态轨"
               onClick={onCollapse}
             >
               <PanelRightClose className="size-3.5" />
@@ -912,9 +1662,13 @@ function WorkbenchInner({
           clientType={clientType}
           runTokenLabel={runTokenLabel}
           runFirstResponse={runFirstResponse}
+          contextEstimate={contextEstimate}
           runningAgents={runningAgents}
           onSwitchToAgents={() => onTabChange("agents")}
           onOpenFile={onOpenFile}
+          onJumpToMessage={jumpAndCloseOverlay}
+          onOpenTaskBoard={onOpenTaskBoard}
+          onRespondApproval={onRespondApproval}
         />
       ) : activeTab === "agents" ? (
         <AgentTeamPanel
@@ -922,8 +1676,10 @@ function WorkbenchInner({
           active
           onCloseOverlay={isOverlay ? onCollapse : undefined}
         />
-      ) : (
+      ) : activeTab === "changes" ? (
         <LiveChangesTab
+          projectId={projectId}
+          gitSummary={gitSummary}
           files={summary.files}
           totalAdded={summary.totalAdded}
           totalRemoved={summary.totalRemoved}
@@ -931,7 +1687,14 @@ function WorkbenchInner({
             onOpenFile?.(path, line);
             if (isOverlay) onCollapse?.();
           }}
+          onJumpToMessage={jumpAndCloseOverlay}
+          onOpenGitTab={() => {
+            onOpenGitTab?.();
+            if (isOverlay) onCollapse?.();
+          }}
         />
+      ) : (
+        <LiveOutlineTab items={outlineItems} onJumpToMessage={jumpAndCloseOverlay} />
       )}
     </div>
   );
@@ -1004,7 +1767,7 @@ export function LiveWorkbenchTrigger({
   );
 }
 
-/** Desktop docked resizable Live Workbench (>= 1280px) */
+/** Desktop docked resizable Live Workbench (>= 1280px) with 40px collapsed icon rail */
 export function LiveWorkbenchDesktopPanel({
   open,
   onOpenChange,
@@ -1014,15 +1777,37 @@ export function LiveWorkbenchDesktopPanel({
   onWidthChange,
   activeTab,
   onTabChange,
+  projectId,
+  gitSummary,
+  outlineItems = [],
+  contextEstimate,
   events,
   runState,
   clientType,
   runTokenLabel,
   runFirstResponse,
   agentProps,
-  onOpenFile
+  onOpenFile,
+  onJumpToMessage,
+  onOpenGitTab,
+  onOpenTaskBoard,
+  onRespondApproval
 }: LiveWorkbenchProps) {
   const [dragging, setDragging] = useState(false);
+  const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
+  const runningAgentsCount = useMemo(
+    () => agentProps.agents.filter(isAgentAlive).length,
+    [agentProps.agents]
+  );
+  const changesCount = Math.max(summary.files.length, gitSummary?.changedCount ?? 0);
+
+  const toggleWideWidth = () => {
+    onWidthChange(
+      width >= LIVE_WORKBENCH_WIDE_WIDTH - 24
+        ? LIVE_WORKBENCH_DEFAULT_WIDTH
+        : LIVE_WORKBENCH_WIDE_WIDTH
+    );
+  };
 
   const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -1043,7 +1828,87 @@ export function LiveWorkbenchDesktopPanel({
     window.addEventListener("pointercancel", onUp);
   };
 
-  if (!open) return null;
+  if (!open) {
+    const railItems: Array<{
+      tab: LiveWorkbenchTab;
+      label: string;
+      icon: typeof Activity;
+      badge: number | null;
+      pulse?: boolean;
+    }> = [
+      {
+        tab: "live",
+        label: "实时执行",
+        icon: Activity,
+        badge: summary.pendingApprovals.length || null,
+        pulse: runState?.status === "running"
+      },
+      {
+        tab: "agents",
+        label: "子代理",
+        icon: Network,
+        badge: runningAgentsCount || agentProps.agents.length || null
+      },
+      {
+        tab: "changes",
+        label: "变更与 Git",
+        icon: GitCompare,
+        badge: changesCount || null
+      },
+      {
+        tab: "outline",
+        label: "对话大纲",
+        icon: ListOrdered,
+        badge: outlineItems.length || null
+      }
+    ];
+    return (
+      <aside
+        aria-label="右侧工作台快捷轨"
+        className="hidden w-10 shrink-0 flex-col items-center gap-1.5 border-l border-border/80 bg-sidebar/80 py-2.5 xl:flex"
+      >
+        {railItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Tooltip key={item.tab}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTabChange(item.tab);
+                    onOpenChange(true);
+                  }}
+                  aria-label={`打开${item.label}`}
+                  className={cn(
+                    "relative grid size-7 shrink-0 place-items-center rounded-lg border transition-colors",
+                    item.pulse
+                      ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                      : "border-transparent text-muted-foreground hover:border-border/75 hover:bg-muted/65 hover:text-foreground"
+                  )}
+                >
+                  <Icon className="size-3.5 shrink-0" />
+                  {item.pulse ? (
+                    <span
+                      aria-hidden="true"
+                      className="omni-pulse-dot live-accent-dot absolute -top-0.5 -right-0.5 size-1.5 rounded-full"
+                    />
+                  ) : item.badge ? (
+                    <span className="absolute -top-1 -right-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-foreground px-1 font-mono text-[8.5px] font-semibold text-background tabular-nums">
+                      {item.badge > 99 ? "99+" : item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="left">
+                {item.label}
+                {item.badge ? ` (${item.badge})` : ""}
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -1054,8 +1919,10 @@ export function LiveWorkbenchDesktopPanel({
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="调整工作台宽度"
+        aria-label="调整工作台宽度（双击切换宽窄视图）"
+        title="拖拽调整宽度，双击切换标准/宽视图"
         onPointerDown={onResizeStart}
+        onDoubleClick={toggleWideWidth}
         className={cn("live-workbench-resize", dragging && "is-dragging")}
       />
       <WorkbenchInner
@@ -1064,6 +1931,12 @@ export function LiveWorkbenchDesktopPanel({
         mode={mode}
         onModeChange={onModeChange}
         onCollapse={() => onOpenChange(false)}
+        width={width}
+        onToggleWideWidth={toggleWideWidth}
+        projectId={projectId}
+        gitSummary={gitSummary}
+        outlineItems={outlineItems}
+        contextEstimate={contextEstimate}
         events={events}
         runState={runState}
         clientType={clientType}
@@ -1071,6 +1944,10 @@ export function LiveWorkbenchDesktopPanel({
         runFirstResponse={runFirstResponse}
         agentProps={agentProps}
         onOpenFile={onOpenFile}
+        onJumpToMessage={onJumpToMessage}
+        onOpenGitTab={onOpenGitTab}
+        onOpenTaskBoard={onOpenTaskBoard}
+        onRespondApproval={onRespondApproval}
       />
     </aside>
   );
@@ -1085,13 +1962,21 @@ export function LiveWorkbenchOverlay({
   onModeChange,
   activeTab,
   onTabChange,
+  projectId,
+  gitSummary,
+  outlineItems,
+  contextEstimate,
   events,
   runState,
   clientType,
   runTokenLabel,
   runFirstResponse,
   agentProps,
-  onOpenFile
+  onOpenFile,
+  onJumpToMessage,
+  onOpenGitTab,
+  onOpenTaskBoard,
+  onRespondApproval
 }: Omit<LiveWorkbenchProps, "width" | "onWidthChange"> & { isMobile: boolean }) {
   if (isMobile) {
     return (
@@ -1103,7 +1988,7 @@ export function LiveWorkbenchOverlay({
               <div className="h-1 w-9 rounded-full bg-border" />
               <Drawer.Title className="sr-only">实时工作台</Drawer.Title>
               <Drawer.Description className="sr-only">
-                查看实时思考流、命令输出、子代理协作与文件变更
+                查看实时思考流、命令输出、子代理协作、仓库变更与对话大纲
               </Drawer.Description>
             </div>
             <WorkbenchInner
@@ -1112,6 +1997,10 @@ export function LiveWorkbenchOverlay({
               mode={mode}
               onModeChange={onModeChange}
               onCollapse={() => onOpenChange(false)}
+              projectId={projectId}
+              gitSummary={gitSummary}
+              outlineItems={outlineItems}
+              contextEstimate={contextEstimate}
               events={events}
               runState={runState}
               clientType={clientType}
@@ -1119,6 +2008,10 @@ export function LiveWorkbenchOverlay({
               runFirstResponse={runFirstResponse}
               agentProps={agentProps}
               onOpenFile={onOpenFile}
+              onJumpToMessage={onJumpToMessage}
+              onOpenGitTab={onOpenGitTab}
+              onOpenTaskBoard={onOpenTaskBoard}
+              onRespondApproval={onRespondApproval}
               isOverlay
             />
           </Drawer.Content>
@@ -1135,7 +2028,7 @@ export function LiveWorkbenchOverlay({
       >
         <SheetHeader className="sr-only">
           <SheetTitle>实时工作台</SheetTitle>
-          <SheetDescription>查看实时思考流、命令输出、子代理协作与文件变更</SheetDescription>
+          <SheetDescription>查看实时思考流、命令输出、子代理协作、仓库变更与对话大纲</SheetDescription>
         </SheetHeader>
         <WorkbenchInner
           activeTab={activeTab}
@@ -1143,6 +2036,10 @@ export function LiveWorkbenchOverlay({
           mode={mode}
           onModeChange={onModeChange}
           onCollapse={() => onOpenChange(false)}
+          projectId={projectId}
+          gitSummary={gitSummary}
+          outlineItems={outlineItems}
+          contextEstimate={contextEstimate}
           events={events}
           runState={runState}
           clientType={clientType}
@@ -1150,6 +2047,10 @@ export function LiveWorkbenchOverlay({
           runFirstResponse={runFirstResponse}
           agentProps={agentProps}
           onOpenFile={onOpenFile}
+          onJumpToMessage={onJumpToMessage}
+          onOpenGitTab={onOpenGitTab}
+          onOpenTaskBoard={onOpenTaskBoard}
+          onRespondApproval={onRespondApproval}
           isOverlay
         />
       </SheetContent>

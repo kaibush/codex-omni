@@ -53,7 +53,14 @@ function compactToolName(tool: string) {
 function planSource(data: unknown): unknown[] {
   const record = asRecord(data);
   const nested = asRecord(record?.input);
-  const candidates = [record?.items, record?.steps, nested?.items, nested?.steps, nested?.plan];
+  const candidates = [
+    record?.items,
+    record?.steps,
+    record?.plan,
+    nested?.items,
+    nested?.steps,
+    nested?.plan
+  ];
   return candidates.find(Array.isArray) ?? [];
 }
 

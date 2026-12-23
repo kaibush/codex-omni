@@ -479,8 +479,8 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
       </div>
       <div className="flex flex-1 flex-col justify-between p-1.5" style={{ background: preview.surface }}>
         <div className="space-y-1">
-          <span className="block h-1.5 w-2/3 rounded-full bg-black/75" />
-          <span className="block h-1 w-4/5 rounded-full bg-black/20" />
+          <span className="block h-1.5 w-2/3 rounded-full" style={{ background: preview.text, opacity: 0.8 }} />
+          <span className="block h-1 w-4/5 rounded-full" style={{ background: preview.text, opacity: 0.24 }} />
         </div>
         <span className="block h-2.5 w-full rounded-md border" style={{ background: preview.canvas, borderColor: preview.border }} />
       </div>
@@ -688,7 +688,7 @@ export function ThemeGallery({
           className={
             compact
               ? "grid grid-cols-2 gap-2"
-              : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+              : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
           }
         >
           {filteredThemes.map((meta) => {

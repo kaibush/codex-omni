@@ -1,22 +1,26 @@
 import {
   isCommandTool,
+  isPlanTool,
   isRuntimePlaceholder,
+  parsePlanItems,
   toolCallOutput,
   toolCallRequest,
-  toolCallTitle
+  toolCallTitle,
+  type PlanItem
 } from "@/lib/tool-event";
 import type { TimelineItem } from "@/types";
 import { fileChangeEntries, type FileChangeEntry } from "./file-change";
 
-export type LiveWorkbenchTab = "live" | "agents" | "changes";
+export type LiveWorkbenchTab = "live" | "agents" | "changes" | "outline";
 export type LiveWorkbenchMode = "always" | "running" | "manual";
 
 export const LIVE_WORKBENCH_OPEN_KEY = "codex-omni:live-workbench:open";
 export const LIVE_WORKBENCH_MODE_KEY = "codex-omni:live-workbench:mode";
 export const LIVE_WORKBENCH_WIDTH_KEY = "codex-omni:live-workbench:width";
 export const LIVE_WORKBENCH_MIN_WIDTH = 320;
-export const LIVE_WORKBENCH_MAX_WIDTH = 520;
+export const LIVE_WORKBENCH_MAX_WIDTH = 640;
 export const LIVE_WORKBENCH_DEFAULT_WIDTH = 388;
+export const LIVE_WORKBENCH_WIDE_WIDTH = 560;
 
 export function clampLiveWorkbenchWidth(value: number) {
   return Math.min(
@@ -82,6 +86,7 @@ export function persistLiveWorkbenchWidth(width: number) {
 
 export type LiveReasoningSegment = {
   id: string;
+  messageId?: string | undefined;
   index: number;
   title: string;
   text: string;
@@ -93,6 +98,7 @@ export type LiveReasoningSegment = {
 
 export type LiveWorkbenchStep = {
   id: string;
+  messageId?: string | undefined;
   kind: "tool" | "file";
   title: string;
   request: string;
@@ -111,6 +117,15 @@ export type LiveWorkbenchFileSummary = {
   removed: number;
   diff?: string | undefined;
   updatedAt?: number | undefined;
+  messageId?: string | undefined;
+};
+
+export type LivePendingApproval = {
+  id: string;
+  approvalId: string;
+  command: string;
+  messageId?: string | undefined;
+  createdAt?: number | undefined;
 };
 
 export type LiveTurnSummary = {
@@ -124,8 +139,36 @@ export type LiveTurnSummary = {
   files: LiveWorkbenchFileSummary[];
   totalAdded: number;
   totalRemoved: number;
+  planItems: PlanItem[];
+  planCompletedCount: number;
+  pendingApprovals: LivePendingApproval[];
   hasActivity: boolean;
 };
+
+const ERROR_LINE_PATTERN =
+  /\b(error|err|fail(?:ed|ure)?|exception|panic|fatal|enoent|eacces|typeerror|referenceerror|syntaxerror|assertionerror)\b|error TS\d+|FAIL\s|✕|✗|×\s|exit(?:ed)? with code [1-9]/i;
+
+export function filterStepOutput(
+  output: string,
+  options: { query: string; errorsOnly: boolean }
+): { text: string; matchedLines: number; totalLines: number } {
+  if (!output) return { text: "", matchedLines: 0, totalLines: 0 };
+  const lines = output.split("\n");
+  const normalizedQuery = options.query.trim().toLowerCase();
+  if (!normalizedQuery && !options.errorsOnly) {
+    return { text: output, matchedLines: lines.length, totalLines: lines.length };
+  }
+  const filtered = lines.filter((line) => {
+    if (options.errorsOnly && !ERROR_LINE_PATTERN.test(line)) return false;
+    if (normalizedQuery && !line.toLowerCase().includes(normalizedQuery)) return false;
+    return true;
+  });
+  return {
+    text: filtered.join("\n"),
+    matchedLines: filtered.length,
+    totalLines: lines.length
+  };
+}
 
 function summarizeReasoningTitle(text: string, index: number): string {
   const firstLine =
@@ -199,6 +242,7 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
         const index = reasoningSegments.length + 1;
         reasoningSegments.push({
           id: item.id,
+          messageId: item.messageId ?? item.id,
           index,
           title: summarizeReasoningTitle(text, index),
           text,
@@ -223,6 +267,7 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
       }
       steps.push({
         id: item.id,
+        messageId: item.messageId ?? item.id,
         kind: "tool",
         title,
         request,
@@ -250,6 +295,7 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
       const running = item.streaming === true;
       steps.push({
         id: item.id,
+        messageId: item.messageId ?? item.id,
         kind: "file",
         title,
         request: "",
@@ -269,7 +315,8 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
           added: counts.added || existing?.added || 0,
           removed: counts.removed || existing?.removed || 0,
           diff: entry.diff ?? existing?.diff,
-          updatedAt: item.createdAt ?? existing?.updatedAt
+          updatedAt: item.createdAt ?? existing?.updatedAt,
+          messageId: item.messageId ?? item.id
         });
       }
     }
@@ -289,10 +336,39 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
           added: counts.added || existing?.added || 0,
           removed: counts.removed || existing?.removed || 0,
           diff: entry.diff ?? existing?.diff,
-          updatedAt: item.createdAt ?? existing?.updatedAt
+          updatedAt: item.createdAt ?? existing?.updatedAt,
+          messageId: item.messageId ?? item.id
         });
       }
     }
+  }
+
+  let planItems: PlanItem[] = [];
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const item = events[index];
+    if (!item || item.kind !== "tool" || !isPlanTool(item.data)) continue;
+    const parsed = parsePlanItems(item.data);
+    if (parsed.length > 0) {
+      planItems = parsed;
+      break;
+    }
+  }
+  const planCompletedCount = planItems.filter((item) => item.status === "completed").length;
+
+  const pendingApprovals: LivePendingApproval[] = [];
+  for (const item of events) {
+    if (item.kind !== "approval") continue;
+    const status = typeof item.data?.status === "string" ? item.data.status : "pending";
+    if (status !== "pending") continue;
+    const approvalId = String(item.data?.approvalId ?? item.id.replace(/^approval-/, ""));
+    if (!approvalId) continue;
+    pendingApprovals.push({
+      id: item.id,
+      approvalId,
+      command: String(item.data?.command ?? item.text ?? "待审批操作"),
+      messageId: item.messageId ?? item.id,
+      createdAt: item.createdAt
+    });
   }
 
   const runningStep = [...steps].reverse().find((step) => step.running) ?? null;
@@ -320,6 +396,15 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
     files,
     totalAdded,
     totalRemoved,
-    hasActivity: Boolean(reasoningSegments.length || steps.length || files.length)
+    planItems,
+    planCompletedCount,
+    pendingApprovals,
+    hasActivity: Boolean(
+      reasoningSegments.length ||
+        steps.length ||
+        files.length ||
+        planItems.length ||
+        pendingApprovals.length
+    )
   };
 }

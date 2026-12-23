@@ -26,8 +26,9 @@ afterEach(() => {
 
 describe("pluggable header-config engine & HeaderCustomizerDialog", () => {
   it("resolves theme-aware default header presets cleanly", () => {
+    expect(resolveThemeDefaultHeaderPreset("instrument")).toBe("telemetry");
     expect(resolveThemeDefaultHeaderPreset("matrix-core")).toBe("telemetry");
-    expect(resolveThemeDefaultHeaderPreset("nordic-frost")).toBe("minimal");
+    expect(resolveThemeDefaultHeaderPreset("zen")).toBe("minimal");
     expect(resolveThemeDefaultHeaderPreset("studio")).toBe("strip");
   });
 

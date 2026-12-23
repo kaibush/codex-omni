@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "@/types";
-import { clampLiveWorkbenchWidth, extractLiveTurnSummary } from "./live-workbench";
+import {
+  clampLiveWorkbenchWidth,
+  extractLiveTurnSummary,
+  filterStepOutput
+} from "./live-workbench";
 
 describe("live-workbench helpers", () => {
   it("clamps workbench width within desktop ergonomics bounds", () => {
     expect(clampLiveWorkbenchWidth(120)).toBe(320);
     expect(clampLiveWorkbenchWidth(400)).toBe(400);
-    expect(clampLiveWorkbenchWidth(900)).toBe(520);
+    expect(clampLiveWorkbenchWidth(900)).toBe(640);
   });
 
   it("extracts latest turn reasoning, active tool step, and deduplicated file changes", () => {
@@ -79,5 +83,43 @@ describe("live-workbench helpers", () => {
     ];
     const summary = extractLiveTurnSummary(events);
     expect(summary.steps.map((step) => step.id)).toEqual(["t-1"]);
+  });
+
+  it("extracts latest plan checklist, pending approvals, and filters error lines", () => {
+    const events: TimelineItem[] = [
+      {
+        id: "plan-1",
+        kind: "tool",
+        data: {
+          tool: "update_plan",
+          plan: [
+            { step: "Audit WS hub", status: "completed" },
+            { step: "Upgrade workbench", status: "in_progress" },
+            { step: "Run tests", status: "pending" }
+          ]
+        }
+      },
+      {
+        id: "approval-a1",
+        kind: "approval",
+        text: "rm -rf build",
+        data: { approvalId: "a1", command: "rm -rf build", status: "pending" }
+      }
+    ];
+    const summary = extractLiveTurnSummary(events);
+    expect(summary.planItems).toHaveLength(3);
+    expect(summary.planCompletedCount).toBe(1);
+    expect(summary.pendingApprovals).toHaveLength(1);
+    expect(summary.pendingApprovals[0]?.approvalId).toBe("a1");
+
+    const log = "ok line\nerror TS2304: Cannot find name\nPASS test 1\nFAIL test 2";
+    const errorsOnly = filterStepOutput(log, { query: "", errorsOnly: true });
+    expect(errorsOnly.matchedLines).toBe(2);
+    expect(errorsOnly.text).toContain("TS2304");
+    expect(errorsOnly.text).toContain("FAIL test 2");
+
+    const queried = filterStepOutput(log, { query: "pass", errorsOnly: false });
+    expect(queried.matchedLines).toBe(1);
+    expect(queried.text).toBe("PASS test 1");
   });
 });
