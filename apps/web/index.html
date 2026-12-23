@@ -7,8 +7,14 @@
       name="description"
       content="Codex Omni — 远程多客户端 AI 工程工作台，集成实时思考流、代码编辑、Git 变更与交互式终端。"
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Codex Omni — Remote Engineering Workbench" />
+    <meta
+      property="og:description"
+      content="Codex 与 Claude Code 双引擎远程工程工作台：实时推理流、空间标本桌台、代码树、Git 差异与交互式终端。"
+    />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#141518" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Codex Omni" />
@@ -19,6 +25,26 @@
     <link rel="shortcut icon" href="/favicon.ico?v=2" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      (function () {
+        try {
+          var seg = (window.location.pathname || "/").split("/").filter(Boolean)[0] || "";
+          var reserved = { projects: 1, settings: 1, desktop: 1, login: 1, api: 1 };
+          var scope = seg && !reserved[seg] ? "/" + seg : "/";
+          var modeKey = scope === "/" ? "codex-omni-theme-mode" : "codex-omni-theme-mode::" + scope;
+          var uiKey = scope === "/" ? "codex-omni-ui-theme" : "codex-omni-ui-theme::" + scope;
+          var mode = localStorage.getItem(modeKey) || localStorage.getItem("codex-omni-theme-mode") || "system";
+          var uiTheme = localStorage.getItem(uiKey) || localStorage.getItem("codex-omni-ui-theme") || "studio";
+          var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var resolved = mode === "dark" || (mode === "system" && sysDark) ? "dark" : "light";
+          var root = document.documentElement;
+          root.classList.remove("light", "dark");
+          root.classList.add(resolved);
+          root.dataset.uiTheme = uiTheme;
+          root.style.colorScheme = resolved;
+        } catch (_e) {}
+      })();
+    </script>
     <script>
       (function () {
         var site = "%VITE_VISORA_SITE_ID%";

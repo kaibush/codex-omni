@@ -241,7 +241,7 @@ export function WorkspaceHeader({
           <Button
             size="icon"
             variant="ghost"
-            className="size-8 shrink-0 rounded-full text-foreground/85 hover:bg-muted"
+            className="size-8 shrink-0 rounded-md text-foreground/85 hover:bg-muted"
             aria-label="打开项目侧栏"
             onClick={() => setSidebar(true)}
           >
@@ -362,7 +362,7 @@ export function WorkspaceHeader({
               <button
                 type="button"
                 aria-label="切换工作区视图"
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground active:scale-[0.97]"
               >
                 <CurrentViewIcon className="size-3.5" />
                 <span>{currentViewLabel}</span>
@@ -400,7 +400,7 @@ export function WorkspaceHeader({
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"
-          className="shrink-0 border border-border/70 bg-card/85 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md"
+          className="shrink-0 border border-border/85 bg-muted/55"
           value={workspaceView === "terminal" ? ("" as WorkspaceView) : workspaceView}
           onChange={(value) => changeWorkspaceView(value)}
           options={[
@@ -445,7 +445,7 @@ export function WorkspaceHeader({
         />
         {workspaceView === "terminal" ? (
           <span
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-xs font-medium text-background shadow-2xs"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-foreground px-3 text-xs font-medium text-background"
             aria-current="page"
           >
             <TerminalSquare className="size-3.5" />
@@ -464,10 +464,10 @@ export function WorkspaceHeader({
             onClick={onOpenRunningCenter}
             aria-label={liveTotalCount > 0 ? `${liveTotalCount} 个运行中任务` : "运行中心"}
             title="运行中心（查看所有运行中的会话、子代理与进程）"
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2 font-mono text-[11px] font-medium transition-colors ${
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 font-mono text-[11px] font-medium transition-colors ${
               liveTotalCount > 0
-                ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
-                : "border-border/70 bg-muted/45 text-muted-foreground hover:text-foreground"
+                ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-[var(--live-accent)] hover:opacity-90"
+                : "border-border/80 bg-muted/45 text-muted-foreground hover:text-foreground"
             }`}
           >
             <span
@@ -489,7 +489,7 @@ export function WorkspaceHeader({
         {showHostMetricsWidget ? (
           <HostResourceStatus
             host={host}
-            className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
+            className="hidden h-7 rounded-md border border-border/80 bg-muted/45 px-2.5 md:inline-flex"
           />
         ) : null}
         {showTerminalWidget && onOpenTerminalProcesses ? (
@@ -520,7 +520,7 @@ export function WorkspaceHeader({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="relative size-8 shrink-0 rounded-full"
+                className="relative size-8 shrink-0 rounded-md"
                 aria-label="Session 更多操作"
               >
                 <MoreHorizontal className="size-4" />
@@ -709,10 +709,10 @@ export function WorkspaceHeader({
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => changeWorkspaceView(item.id)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
                   active
                     ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                    : "border-transparent bg-card/65 text-muted-foreground hover:text-foreground"
+                    : "border-transparent bg-card/75 text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <Icon className="size-3 shrink-0" />

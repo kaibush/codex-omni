@@ -641,7 +641,7 @@ function LiveExecutionTab({
   return (
     <ScrollableWorkbenchPane hintLabel="向下滚动查看更多执行内容" watchKey={watchKey}>
       {/* Mission Control Live Telemetry HUD */}
-      <section className="relative shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card p-3">
+      <section className="relative shrink-0 overflow-hidden rounded-md border border-border bg-card p-3">
         {isRunning ? <BorderBeam active duration={4.5} /> : null}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -768,16 +768,20 @@ function LiveExecutionTab({
         onOpenTaskBoard={onOpenTaskBoard}
       />
 
-      {/* Empty State */}
+      {/* Compact Architectural Standby Readout */}
       {!summary.hasActivity && !isRunning && !runningAgents.length ? (
-        <div className="rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center">
-          <span className="mx-auto mb-2.5 grid size-9 place-items-center rounded-xl border border-border/75 bg-background text-foreground">
+        <div className="flex items-start gap-3 border border-border bg-card px-3.5 py-3">
+          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-[3px] border border-border bg-muted/50 text-foreground">
             <ClientIcon client={clientType} />
           </span>
-          <p className="text-xs font-semibold text-foreground">实时执行区已就绪</p>
-          <p className="mx-auto mt-1 max-w-[16rem] text-[11.5px] leading-relaxed text-muted-foreground">
-            发送指令后，思考流、计划进度、命令输出与文件改动会在这里实时呈现；空闲时也可切到「变更 / 大纲」查看仓库状态与对话结构。
-          </p>
+          <div className="min-w-0">
+            <p className="font-mono text-[11px] font-semibold tracking-[0.06em] text-foreground uppercase">
+              实时执行区已就绪
+            </p>
+            <p className="mt-1 text-[11px] leading-[1.6] text-muted-foreground">
+              发送指令后，思考流、计划进度、命令输出与文件改动会在此逐帧呈现；也可切到「变更 / 终端 / 大纲」检视仓库。
+            </p>
+          </div>
         </div>
       ) : null}
 
@@ -1127,14 +1131,14 @@ function LiveExecutionTab({
         </section>
       ) : null}
 
-      {/* Quick Engineering Macro Launchpad */}
+      {/* Quick Engineering Macro Launchpad (Architectural 1px Grid) */}
       {onInsertPrompt ? (
         <section className="shrink-0 space-y-1.5">
-          <div className="flex items-center gap-1.5 px-0.5 font-mono text-[10.5px] font-medium tracking-wider text-muted-foreground uppercase">
+          <div className="flex items-center gap-1.5 px-0.5 font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
             <Zap className="size-3 text-[var(--live-accent)]" />
             <span>快捷工程指令</span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-px border border-border bg-border">
             {QUICK_ENGINEERING_MACROS.map((macro) => (
               <button
                 key={macro.id}
@@ -1143,7 +1147,7 @@ function LiveExecutionTab({
                   onInsertPrompt(macro.prompt);
                   toast.success(`已填入「${macro.label}」指令`);
                 }}
-                className="group flex flex-col items-start gap-0.5 rounded-xl border border-border/75 bg-card px-2.5 py-2 text-left transition-colors hover:border-[var(--live-accent-border)] hover:bg-muted/45"
+                className="group flex flex-col items-start gap-0.5 bg-card px-2.5 py-2 text-left transition-colors hover:bg-[var(--studio-canvas)]"
               >
                 <span className="text-[11.5px] font-semibold text-foreground group-hover:text-[var(--live-accent)]">
                   {macro.label}
@@ -2333,14 +2337,14 @@ export function LiveWorkbenchTrigger({
           aria-pressed={open}
           aria-label={`工作台与代理协作，${runningAgentsCount} 个运行中，共 ${totalAgentsCount} 个`}
           className={cn(
-            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs font-medium transition-colors active:scale-[0.97] sm:h-7 sm:px-2.5",
+            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors active:scale-[0.97] sm:h-7 sm:px-2.5",
             stale
               ? "border-destructive/35 bg-destructive/8 text-destructive"
               : open
-                ? "border-foreground/20 bg-muted text-foreground"
+                ? "border-foreground/25 bg-muted text-foreground"
                 : isLive
                   ? "border-border/80 bg-card text-foreground hover:bg-muted"
-                  : "border-border/70 bg-muted/45 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  : "border-border/80 bg-muted/45 text-muted-foreground hover:bg-muted hover:text-foreground"
           )}
         >
           {isLive && !stale ? (

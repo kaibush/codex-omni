@@ -332,24 +332,24 @@ input[type="checkbox"] {
 }
 .composer-shell {
   position: relative;
-  border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
-  border-radius: 1.35rem;
+  border: 1px solid color-mix(in oklab, var(--foreground) 13%, transparent);
+  border-radius: 0.625rem;
   background: var(--card);
   box-shadow:
-    0 2px 8px -4px oklch(0 0 0 / 0.07),
-    0 12px 28px -16px oklch(0 0 0 / 0.14);
+    inset 0 1px 0 color-mix(in oklab, var(--background) 80%, white),
+    0 4px 14px -10px oklch(0 0 0 / 0.12);
   transition:
-    border-color 160ms ease,
-    box-shadow 180ms ease;
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .composer-shell.is-running {
-  border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
+  border-color: color-mix(in oklab, var(--live-accent) 42%, var(--border));
 }
 .composer-shell:focus-within {
-  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 32%, transparent);
   box-shadow:
-    0 2px 10px -4px oklch(0 0 0 / 0.08),
-    0 14px 32px -16px oklch(0 0 0 / 0.16);
+    0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent),
+    0 10px 24px -16px oklch(0 0 0 / 0.16);
 }
 
 /* Keep the compact button surface and give fingers a separate 44px target. */
@@ -1486,14 +1486,15 @@ button.user-attachment-path {
   border-radius: 0 0.5rem 0.5rem 0;
   padding: 0.35rem 0.85rem;
 }
-/* Full-width Architectural Editorial Chapter Prompt (replaces right-aligned chat bubble) */
+/* Full-width Architectural Editorial Chapter Prompt (sculpted plate with 2.5px structural spine) */
 .event-card-user {
   width: 100%;
   max-width: 100%;
   margin-left: 0;
-  margin-top: 0.5rem;
+  margin-top: 0.55rem;
   border: 1px solid var(--studio-user-border, var(--border));
-  border-radius: 1rem;
+  border-left: 2.5px solid var(--foreground);
+  border-radius: 0.45rem;
   background: var(--studio-user-bg, var(--muted));
   color: var(--foreground);
   padding: 0.78rem 1rem 0.85rem;
@@ -2339,23 +2340,23 @@ button.user-attachment-path {
 }
 .timeline-view-toggle {
   display: inline-flex;
-  height: 2rem;
+  height: 1.95rem;
   align-items: center;
-  gap: 0.12rem;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--card) 92%, transparent);
-  padding: 0.16rem;
-  box-shadow: 0 6px 20px -6px color-mix(in oklab, var(--foreground) 12%, transparent);
-  backdrop-filter: blur(16px);
+  gap: 2px;
+  border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+  border-radius: 0.45rem;
+  background: color-mix(in oklab, var(--card) 94%, transparent);
+  padding: 2px;
+  box-shadow: 0 4px 14px -8px color-mix(in oklab, var(--foreground) 14%, transparent);
+  backdrop-filter: blur(12px);
 }
 .timeline-view-toggle button {
   flex: none;
-  height: 1.64rem;
-  border-radius: 999px;
-  padding: 0 0.68rem;
+  height: 1.62rem;
+  border-radius: 0.3rem;
+  padding: 0 0.62rem;
   color: var(--muted-foreground);
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -2375,12 +2376,12 @@ button.user-attachment-path {
   position: static;
   z-index: 32;
   flex: none;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--card) 92%, transparent);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 6px 20px -6px color-mix(in oklab, var(--foreground) 12%, transparent);
+  width: 1.95rem;
+  height: 1.95rem;
+  border-radius: 0.45rem;
+  background: color-mix(in oklab, var(--card) 94%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 14px -8px color-mix(in oklab, var(--foreground) 14%, transparent);
 }
 .timeline-outline-toggle.is-open {
   background: var(--foreground);
@@ -2715,14 +2716,14 @@ button.user-attachment-path {
   }
   .timeline-view-toggle {
     height: 1.85rem;
-    border-radius: 999px;
-    padding: 0.12rem;
+    border-radius: 0.42rem;
+    padding: 2px;
     max-width: 100%;
-    box-shadow: 0 4px 16px -6px oklch(0 0 0 / 0.18);
+    box-shadow: 0 4px 14px -8px oklch(0 0 0 / 0.16);
   }
   .timeline-view-toggle button {
     height: 1.55rem;
-    border-radius: 999px;
+    border-radius: 0.28rem;
     padding: 0 0.52rem;
     font-size: 0.7rem;
   }
@@ -3291,7 +3292,87 @@ button.user-attachment-path {
 }
 .omni-split-char {
   display: inline-block;
-  animation: omni-split-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: omni-split-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Creative Web Craft — Diagonal Fractured-Word Kinetic Display Primitive */
+.omni-fractured-word {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+}
+.omni-fractured-base {
+  display: inline-block;
+  transition: opacity var(--fracture-duration, 240ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.omni-fractured-slice {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition:
+    transform var(--fracture-duration, 240ms) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease;
+}
+.omni-fractured-slice.is-upper {
+  clip-path: polygon(0 0, 100% 0, 100% 47%, 0 56%);
+}
+.omni-fractured-slice.is-lower {
+  clip-path: polygon(0 56%, 100% 47%, 100% 100%, 0 100%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .omni-fractured-word[data-state="active"] .omni-fractured-base,
+  .omni-fractured-word:hover .omni-fractured-base {
+    opacity: 0;
+  }
+  .omni-fractured-word[data-state="active"] .omni-fractured-slice,
+  .omni-fractured-word:hover .omni-fractured-slice {
+    opacity: 1;
+  }
+  .omni-fractured-word[data-state="active"] .omni-fractured-slice.is-upper,
+  .omni-fractured-word:hover .omni-fractured-slice.is-upper {
+    transform: translate3d(var(--fracture-shift, 4px), -0.5px, 0);
+  }
+  .omni-fractured-word[data-state="active"] .omni-fractured-slice.is-lower,
+  .omni-fractured-word:hover .omni-fractured-slice.is-lower {
+    transform: translate3d(calc(var(--fracture-shift, 4px) * -1), 0.5px, 0);
+    color: var(--live-accent);
+  }
+}
+
+/* Architectural Vertical Colophon Rail & Calibrated Spatial Drafting Desk */
+.omni-vertical-spine {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+.omni-spatial-desk-plane {
+  background-color: var(--studio-canvas);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--ink) 5.5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ink) 5.5%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.omni-specimen-window {
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  background: var(--card);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--background) 80%, white),
+    0 10px 26px -18px oklch(0 0 0 / 0.24);
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.omni-specimen-window[data-focused="true"] {
+  border-color: color-mix(in srgb, var(--ink) 32%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--background) 85%, white),
+    0 18px 40px -20px oklch(0 0 0 / 0.3);
+}
+.omni-specimen-window[data-dragging="true"] {
+  border-color: var(--live-accent);
+  box-shadow:
+    0 0 0 1px var(--live-accent-border),
+    0 24px 48px -20px oklch(0 0 0 / 0.36);
 }
 
 .omni-shimmer-btn {
@@ -3331,14 +3412,12 @@ button.user-attachment-path {
 }
 @keyframes omni-split-in {
   0% {
-    opacity: 0;
-    transform: translateY(5px);
-    filter: blur(3px);
+    opacity: 1;
+    transform: translate3d(0, 0.14em, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 @keyframes omni-ping-soft {
@@ -3390,11 +3469,11 @@ button.user-attachment-path {
   z-index: 1;
   margin-top: 0.42rem;
   display: grid;
-  width: 0.9rem;
-  height: 0.9rem;
+  width: 0.88rem;
+  height: 0.88rem;
   flex: none;
   place-items: center;
-  border-radius: 999px;
+  border-radius: 0.22rem;
   border: 1px solid var(--border);
   background: var(--background);
 }
@@ -3452,13 +3531,13 @@ button.user-attachment-path {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
-  background: color-mix(in oklab, var(--muted) 75%, transparent);
+  padding: 2px;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  background: color-mix(in oklab, var(--muted) 72%, transparent);
 }
 .omni-segmented.is-sm {
-  height: 2rem;
+  height: 1.95rem;
 }
 .omni-segmented.is-compact {
   height: 1.75rem;
@@ -3469,7 +3548,7 @@ button.user-attachment-path {
   font-size: 0.7rem;
 }
 .omni-segmented.is-md {
-  height: 2.3rem;
+  height: 2.25rem;
 }
 .omni-segmented-btn {
   position: relative;
@@ -3477,13 +3556,13 @@ button.user-attachment-path {
   height: 100%;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
-  padding: 0 0.72rem;
-  font-size: 0.74rem;
+  border-radius: 0.32rem;
+  padding: 0 0.68rem;
+  font-size: 0.73rem;
   font-weight: 500;
   color: var(--muted-foreground);
   white-space: nowrap;
-  transition: color 150ms ease;
+  transition: color 140ms ease;
 }
 .omni-segmented-btn:hover:not(.is-active) {
   color: var(--foreground);
@@ -3496,11 +3575,12 @@ button.user-attachment-path {
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: 999px;
+  border-radius: 0.3rem;
   background: var(--card);
   box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--background) 80%, white),
     0 1px 2px oklch(0 0 0 / 0.08),
-    0 0 0 1px color-mix(in oklab, var(--border) 70%, transparent);
+    0 0 0 1px color-mix(in oklab, var(--border) 82%, transparent);
 }
 .omni-segmented-badge {
   display: inline-flex;
@@ -3508,7 +3588,7 @@ button.user-attachment-path {
   height: 1rem;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: 0.25rem;
   background: color-mix(in oklab, var(--foreground) 10%, transparent);
   padding: 0 0.28rem;
   font-family: var(--font-mono), monospace;
@@ -3582,12 +3662,12 @@ button.user-attachment-path {
   min-height: 2rem;
   align-items: center;
   gap: 0.35rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
-  padding: 0 0.65rem;
+  border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+  border-radius: 0.42rem;
+  background: color-mix(in oklab, var(--muted) 58%, var(--background));
+  padding: 0 0.6rem;
   color: var(--foreground);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -3596,15 +3676,16 @@ button.user-attachment-path {
     transform 120ms ease;
 }
 .omni-mobile-chip:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--foreground) 8.5%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
+  background: var(--muted);
 }
 .omni-mobile-chip.is-open {
-  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 34%, transparent);
+  background: var(--accent);
 }
 .omni-mobile-chip:active {
-  transform: scale(0.97);
-  background: color-mix(in oklab, var(--foreground) 11%, transparent);
+  transform: scale(0.98);
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
 }
 
 /* Live Workbench Inspector — Pure Neutral Surface + Single Quiet Teal Live Accent */
@@ -3718,7 +3799,16 @@ button.user-attachment-path {
     animation: none;
   }
   .omni-magnetic,
-  .live-workbench-panel {
+  .live-workbench-panel,
+  .omni-fractured-slice,
+  .omni-fractured-base {
     transition: none;
+  }
+  .omni-fractured-word .omni-fractured-base {
+    opacity: 1 !important;
+  }
+  .omni-fractured-word .omni-fractured-slice {
+    opacity: 0 !important;
+    transform: none !important;
   }
 }

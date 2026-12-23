@@ -836,7 +836,7 @@ export function WorkspaceComposer({
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="size-8 rounded-full"
+                    className="size-8 rounded-md"
                     aria-label="添加附件"
                     title="添加附件，也可拖入或粘贴图片"
                     disabled={preparingAttachments}
@@ -849,7 +849,7 @@ export function WorkspaceComposer({
                     size="icon"
                     variant="ghost"
                     className={
-                      input.trim() ? "inline-flex size-8 rounded-full" : "hidden size-8 rounded-full sm:inline-flex"
+                      input.trim() ? "inline-flex size-8 rounded-md" : "hidden size-8 rounded-md sm:inline-flex"
                     }
                     aria-label="强化提示词"
                     title="强化提示词，让请求更具体"
@@ -870,10 +870,10 @@ export function WorkspaceComposer({
                     aria-expanded={activeSheet === "tools"}
                     title={`${workspaceSettings.executionMode === "plan" ? "Plan：只读规划" : "Execute：按当前权限执行"} · ${permissionSummary}`}
                     onClick={() => openPanel(activeSheet === "tools" ? "none" : "tools")}
-                    className={`relative inline-flex h-8 shrink-0 items-center justify-center rounded-full text-foreground transition-all sm:gap-1.5 sm:px-2.5 ${
+                    className={`relative inline-flex h-8 shrink-0 items-center justify-center rounded-md border text-foreground transition-all sm:gap-1.5 sm:px-2.5 ${
                       activeSheet === "tools"
                         ? "omni-mobile-chip is-open w-8 sm:w-auto"
-                        : "w-8 hover:bg-muted sm:w-auto sm:bg-foreground/[0.05] sm:hover:bg-foreground/[0.085]"
+                        : "w-8 border-transparent hover:bg-muted sm:w-auto sm:border-border/80 sm:bg-muted/55 sm:hover:border-foreground/25 sm:hover:bg-muted"
                     }`}
                   >
                     <SlidersHorizontal className="size-4 sm:hidden" />
@@ -897,7 +897,7 @@ export function WorkspaceComposer({
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="size-8 rounded-full text-destructive hover:bg-destructive/10"
+                      className="size-8 rounded-md text-destructive hover:bg-destructive/10"
                       aria-label="停止当前任务"
                       onClick={cancelTurn}
                     >

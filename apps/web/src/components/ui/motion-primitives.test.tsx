@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AuroraGridBackdrop,
   BorderBeam,
+  FracturedWord,
   MagneticPull,
   SlidingSegmentedControl,
   SplitTextReveal,
@@ -59,6 +60,31 @@ describe("motion-primitives", () => {
     const latin = renderToStaticMarkup(<SplitTextReveal text="Codex Omni" />);
     expect(latin).toContain(">Codex<");
     expect(latin).toContain(">Omni<");
+  });
+
+  it("renders FracturedWord with accessible label, clip slices, and pointer state", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    act(() => {
+      root?.render(<FracturedWord text="OMNI DESK" shiftPx={5} durationMs={220} />);
+    });
+
+    const node = container.querySelector(".omni-fractured-word") as HTMLSpanElement;
+    expect(node).toBeTruthy();
+    expect(node.getAttribute("aria-label")).toBe("OMNI DESK");
+    expect(node.getAttribute("data-state")).toBe("idle");
+    expect(node.style.getPropertyValue("--fracture-shift")).toBe("5px");
+    expect(node.style.getPropertyValue("--fracture-duration")).toBe("220ms");
+    expect(node.querySelectorAll(".omni-fractured-slice")).toHaveLength(2);
+
+    act(() => {
+      const enter = new MouseEvent("pointerover", { bubbles: true });
+      Object.defineProperty(enter, "pointerType", { value: "mouse" });
+      node.dispatchEvent(enter);
+    });
+    expect(node.getAttribute("data-state")).toBe("active");
   });
 
   it("updates spotlight CSS variables on pointer move and hides on pointer leave", () => {
@@ -183,5 +209,35 @@ describe("motion-primitives", () => {
       buttons[1]?.click();
     });
     expect(selected).toBe("files");
+  });
+
+  it("renders FracturedWord with accessible label, custom dials, and hover state transitions", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+
+    act(() => {
+      root?.render(<FracturedWord text="SPATIAL DESK" shiftPx={5} durationMs={220} />);
+    });
+
+    const word = container.querySelector(".omni-fractured-word") as HTMLSpanElement;
+    expect(word).toBeTruthy();
+    expect(word.getAttribute("aria-label")).toBe("SPATIAL DESK");
+    expect(word.getAttribute("data-state")).toBe("idle");
+    expect(word.style.getPropertyValue("--fracture-shift")).toBe("5px");
+    expect(word.style.getPropertyValue("--fracture-duration")).toBe("220ms");
+    expect(word.querySelectorAll(".omni-fractured-slice")).toHaveLength(2);
+
+    act(() => {
+      const enter = new MouseEvent("pointerover", { bubbles: true });
+      Object.defineProperty(enter, "pointerType", { value: "mouse" });
+      word.dispatchEvent(enter);
+    });
+    expect(word.getAttribute("data-state")).toBe("active");
+
+    act(() => {
+      word.dispatchEvent(new MouseEvent("pointerout", { bubbles: true }));
+    });
+    expect(word.getAttribute("data-state")).toBe("idle");
   });
 });

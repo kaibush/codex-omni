@@ -29,12 +29,11 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  AuroraGridBackdrop,
+  FracturedWord,
   KOKONUT_EASE,
-  MagneticPull,
-  SplitTextReveal,
-  SpotlightCard
+  MagneticPull
 } from "@/components/ui/motion-primitives";
+import { playShutterSnap } from "@/lib/tactile-audio";
 import { SessionIcon } from "@/components/SessionIcon";
 import {
   liveFollowActionFromScroll,
@@ -829,29 +828,36 @@ export function WorkspaceTimeline({
                 />
               </TimelineErrorBoundary>
             ) : !activeSession ? (
-              <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:px-8 sm:py-14">
-                <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
-                <div className="relative z-[1] text-center">
-                  <p className="font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-                    WORKSPACE SESSIONS
-                  </p>
-                  <h2 className="studio-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-                    <SplitTextReveal text="选择对话继续工作" delayStepMs={24} />
+              <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-1 py-6 sm:px-2 sm:py-10">
+                <div className="border-b border-border pb-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] tracking-[0.18em] text-muted-foreground uppercase">
+                    <span>REPOSITORY // SESSIONS</span>
+                    {projectDisplayPath ? (
+                      <span className="max-w-[20rem] truncate text-[10px] normal-case tracking-normal opacity-80">
+                        {projectDisplayPath}
+                      </span>
+                    ) : null}
+                  </div>
+                  <h2 className="studio-display mt-3 text-[clamp(1.6rem,2.6vw,2.25rem)] leading-[1.1] font-bold tracking-[-0.03em] text-foreground">
+                    选择对话
                   </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                  <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
                     {sessionsPending
                       ? "正在读取这个工程的对话记录…"
                       : latestSession
-                        ? "直达最近一次会话，或开启一条全新工程对话。"
+                        ? "直达最近一次会话继续推进，或开启一条全新工程对话。"
                         : "这个工程还没有对话，开启你的第一条实时工程会话。"}
                   </p>
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                  <div className="mt-5 flex flex-wrap items-center gap-2">
                     {latestSession ? (
                       <MagneticPull>
                         <Button
                           size="lg"
-                          className="omni-shimmer-btn rounded-full px-5"
-                          onClick={() => onOpenSession(latestSession.id)}
+                          className="h-9 rounded-md px-4"
+                          onClick={() => {
+                            playShutterSnap();
+                            onOpenSession(latestSession.id);
+                          }}
                           disabled={startSessionPending}
                         >
                           <SessionIcon
@@ -866,9 +872,12 @@ export function WorkspaceTimeline({
                     <MagneticPull>
                       <Button
                         size="lg"
-                        className={latestSession ? "rounded-full px-4" : "omni-shimmer-btn rounded-full px-5"}
+                        className="h-9 rounded-md px-4"
                         variant={latestSession ? "outline" : "default"}
-                        onClick={beginNewSession}
+                        onClick={() => {
+                          playShutterSnap();
+                          beginNewSession();
+                        }}
                         disabled={startSessionPending}
                       >
                         <MessageSquarePlus className="size-4" />
@@ -876,7 +885,12 @@ export function WorkspaceTimeline({
                       </Button>
                     </MagneticPull>
                     {onShowRecent ? (
-                      <Button variant="ghost" size="lg" className="rounded-full px-4" onClick={onShowRecent}>
+                      <Button
+                        variant="ghost"
+                        size="lg"
+                        className="h-9 rounded-md px-3.5 text-muted-foreground hover:text-foreground"
+                        onClick={onShowRecent}
+                      >
                         <History className="size-4" />
                         全部最近对话
                       </Button>
@@ -884,28 +898,33 @@ export function WorkspaceTimeline({
                   </div>
                 </div>
                 {sessionsPending ? (
-                  <div className="relative z-[1] flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                    <LoaderCircle className="size-4 animate-spin" />
-                    正在读取对话
+                  <div className="flex items-center gap-2 border border-border bg-card px-4 py-6 font-mono text-xs text-muted-foreground">
+                    <LoaderCircle className="size-3.5 animate-spin" />
+                    正在读取对话记录…
                   </div>
                 ) : recentSessions.length ? (
-                  <div className="relative z-[1] space-y-2">
-                    <div className="flex items-center justify-between px-1">
-                      <p className="font-mono text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                        RECENT · {recentSessions.length}
-                      </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                      <span>RECENT LEDGER</span>
+                      <span className="tabular-nums">
+                        [{String(recentSessions.length).padStart(2, "0")}]
+                      </span>
                     </div>
-                    {recentSessions.map((session) => (
-                      <SpotlightCard
-                        key={session.id}
-                        className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
-                      >
+                    <div className="divide-y divide-border border-y border-border">
+                      {recentSessions.map((session, idx) => (
                         <button
+                          key={session.id}
                           type="button"
-                          onClick={() => onOpenSession(session.id)}
-                          className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
+                          onClick={() => {
+                            playShutterSnap();
+                            onOpenSession(session.id);
+                          }}
+                          className="group flex w-full items-center gap-3 bg-card px-3 py-2.5 text-left transition-colors hover:bg-[var(--studio-canvas)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/55 text-foreground">
+                          <span className="hidden w-5 shrink-0 font-mono text-[10px] text-muted-foreground/75 tabular-nums sm:inline">
+                            {String(idx + 1).padStart(2, "0")}
+                          </span>
+                          <span className="grid size-7 shrink-0 place-items-center rounded-[3px] border border-border bg-muted/50 text-foreground">
                             <SessionIcon session={session} labelled />
                           </span>
                           <span className="min-w-0 flex-1">
@@ -913,11 +932,11 @@ export function WorkspaceTimeline({
                               {session.pinnedAt ? (
                                 <Pin className="size-3 shrink-0 text-foreground/70" />
                               ) : null}
-                              <span className="truncate text-sm font-semibold text-foreground">
+                              <span className="truncate text-[13.5px] font-semibold text-foreground">
                                 {session.title}
                               </span>
                             </span>
-                            <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+                            <span className="mt-0.5 block truncate font-mono text-[10.5px] text-muted-foreground">
                               {[
                                 formatCompactDateTime(session.lastMessageAt ?? session.updatedAt),
                                 session.providerId ? providerNames.get(session.providerId) : null
@@ -926,62 +945,70 @@ export function WorkspaceTimeline({
                                 .join(" · ")}
                             </span>
                           </span>
-                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
+                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/55 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
                         </button>
-                      </SpotlightCard>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 ) : null}
               </div>
             ) : (
-              <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:min-h-[55vh] sm:px-8">
-                <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
-                <div className="relative z-[1] mx-auto w-full max-w-2xl text-center">
-                  <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/85 px-3 py-1 font-mono text-[10.5px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
-                    OMNI STUDIO · READY
+              <div className="mx-auto flex min-h-[42dvh] w-full max-w-2xl flex-col justify-center px-1 py-6 sm:min-h-[52vh] sm:px-2 sm:py-10">
+                <div className="border-b border-border pb-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] tracking-[0.16em] text-muted-foreground uppercase">
+                    <span className="inline-flex items-center gap-1.5 text-foreground">
+                      <span
+                        className="size-1.5 rounded-[1px]"
+                        style={{ backgroundColor: "var(--live-accent)" }}
+                      />
+                      SESSION READY // DISPATCH
+                    </span>
+                    {projectDisplayPath ? (
+                      <span className="max-w-[18rem] truncate text-[10px] normal-case tracking-normal opacity-80">
+                        {projectDisplayPath}
+                      </span>
+                    ) : null}
                   </div>
-                  <h2 className="studio-display mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-                    <SplitTextReveal text="开始处理这个工程" delayStepMs={22} />
+                  <h2 className="studio-display mt-3 text-[clamp(1.6rem,2.7vw,2.3rem)] leading-[1.1] font-bold tracking-[-0.03em] text-foreground">
+                    <FracturedWord text="开始处理这个工程" />
                   </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                    实时呈现思考过程、命令执行流与代码改动，完成后自动折叠不占屏。
+                  <p className="mt-1.5 max-w-lg text-xs leading-[1.7] text-muted-foreground sm:text-sm">
+                    发送指令或从下方工程入口直接切入；思考链、命令流与文件改动将沿左侧执行轨实时展开。
                   </p>
-                  <div className="mt-7 grid gap-2.5 text-left sm:grid-cols-2">
-                    {QUICK_START_PROMPTS.map(({ icon: Icon, title, description, prompt }, idx) => (
-                      <SpotlightCard
-                        key={title}
-                        className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setInput(prompt);
-                            requestAnimationFrame(() => inputRef.current?.focus());
-                          }}
-                          className="flex h-full w-full items-start gap-3.5 p-4 text-left"
-                        >
-                          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/60 text-foreground transition-colors duration-150 group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
-                            <Icon className="size-4" />
+                </div>
+
+                {/* Razor-sharp 2×2 Architectural Dispatch Matrix (zero puffy rounded-2xl bubbles) */}
+                <div className="mt-5 grid grid-cols-1 gap-px border border-border bg-border sm:grid-cols-2">
+                  {QUICK_START_PROMPTS.map(({ icon: Icon, title, description, prompt }, idx) => (
+                    <button
+                      key={title}
+                      type="button"
+                      onClick={() => {
+                        playShutterSnap();
+                        setInput(prompt);
+                        requestAnimationFrame(() => inputRef.current?.focus());
+                      }}
+                      className="group flex h-full w-full items-start gap-3 bg-card p-4 text-left transition-colors hover:bg-[var(--studio-canvas)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-[3px] border border-border bg-muted/50 text-foreground transition-colors duration-150 group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
+                        <Icon className="size-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="studio-display truncate text-[13.5px] font-semibold text-foreground">
+                            {title}
                           </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2">
-                              <span className="studio-display truncate text-sm font-semibold text-foreground">
-                                {title}
-                              </span>
-                              <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground/60">
-                                0{idx + 1}
-                                <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                              </span>
-                            </span>
-                            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                              {description}
-                            </span>
+                          <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground/70 tabular-nums">
+                            0{idx + 1}
+                            <ArrowUpRight className="size-3 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
                           </span>
-                        </button>
-                      </SpotlightCard>
-                    ))}
-                  </div>
+                        </span>
+                        <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                          {description}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
