@@ -19,6 +19,8 @@ import {
   Eraser,
   Keyboard,
   LoaderCircle,
+  Maximize2,
+  Minus,
   Plus,
   RefreshCw,
   Search,
@@ -58,15 +60,26 @@ const controlCharacter = (key: string) => {
 
 function TerminalViewport({
   terminal,
+  compact = false,
   onTerminalChange
 }: {
   terminal: ProjectTerminal;
+  compact?: boolean;
   onTerminalChange: (terminalId: string, next: Partial<ProjectTerminal>) => void;
 }) {
   const { resolvedTheme } = useTheme();
   const host = useRef<HTMLDivElement | null>(null);
   const xterm = useRef<Terminal | null>(null);
+  const fitAddonRef = useRef<FitAddon | null>(null);
   const socket = useRef<WebSocket | null>(null);
+  const [fontSize, setFontSize] = useState(() =>
+    compact ? 11 : window.innerWidth < 640 ? 12 : 13
+  );
+  const fontSizeRef = useRef(fontSize);
+  fontSizeRef.current = fontSize;
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
+  const [touchBarOpen, setTouchBarOpen] = useState(() => !compact || isCoarsePointer());
   const lastSeq = useRef(0);
   const pendingInput = useRef("");
   const reconnectTimer = useRef<number | null>(null);
@@ -181,13 +194,14 @@ function TerminalViewport({
       cursorStyle: "bar",
       convertEol: false,
       fontFamily: '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace',
-      fontSize: window.innerWidth < 640 ? 12 : 13,
-      lineHeight: 1.2,
+      fontSize: fontSizeRef.current,
+      lineHeight: compactRef.current ? 1.18 : 1.2,
       scrollback: 2_000,
       allowTransparency: false,
       theme: xtermTheme(resolvedTheme)
     });
     const fit = new FitAddon();
+    fitAddonRef.current = fit;
     instance.loadAddon(fit);
     instance.open(element);
     xterm.current = instance;
@@ -570,59 +584,185 @@ function TerminalViewport({
     );
   };
 
+  useEffect(() => {
+    const instance = xterm.current;
+    if (!instance) return;
+    instance.options.fontSize = fontSize;
+    try {
+      fitAddonRef.current?.fit();
+      const ws = socket.current;
+      if (ws?.readyState === WebSocket.OPEN && instance.cols >= 20 && instance.rows >= 5) {
+        ws.send(
+          JSON.stringify({
+            type: "terminal.resize",
+            terminalId: terminal.id,
+            cols: instance.cols,
+            rows: instance.rows
+          })
+        );
+      }
+    } catch {
+      // ignore if momentarily hidden
+    }
+  }, [fontSize, terminal.id]);
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-background dark:bg-[#090d14]">
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-border bg-muted px-3 text-[11px] text-muted-foreground dark:border-white/10 dark:bg-slate-950 dark:text-slate-300">
-        <span
-          className={`size-2 rounded-full ${
-            connection === "connected"
-              ? "bg-emerald-400"
+      <div
+        className={
+          compact
+            ? "flex h-7 shrink-0 items-center justify-between gap-1 border-b border-border/80 bg-muted/65 px-2 text-[10.5px] text-muted-foreground dark:border-white/10 dark:bg-slate-950 dark:text-slate-300"
+            : "flex min-h-10 shrink-0 items-center gap-2 border-b border-border bg-muted px-3 text-[11px] text-muted-foreground dark:border-white/10 dark:bg-slate-950 dark:text-slate-300"
+        }
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={`size-1.5 shrink-0 rounded-full ${
+              connection === "connected"
+                ? "bg-emerald-500"
+                : connection === "disconnected"
+                  ? "bg-red-400"
+                  : "animate-pulse bg-amber-400"
+            }`}
+          />
+          <span className="truncate font-mono">
+            {connection === "connected"
+              ? compact
+                ? `PID ${terminal.pid ?? "—"}`
+                : `已连接 · PID ${terminal.pid ?? "—"}`
               : connection === "disconnected"
-                ? "bg-red-400"
-                : "animate-pulse bg-amber-400"
-          }`}
-        />
-        <span>
-          {connection === "connected"
-            ? `已连接 · PID ${terminal.pid ?? "—"}`
-            : connection === "disconnected"
-              ? "连接暂未恢复，仍会自动重试"
-              : "正在恢复终端连接"}
-        </span>
-        <span
-          className="ml-auto hidden truncate font-mono text-muted-foreground sm:block dark:text-slate-500"
-          title={terminal.cwd}
-        >
-          {terminal.cwd}
-        </span>
-        <button
-          type="button"
-          className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-accent dark:text-slate-300 dark:hover:bg-white/10"
-          aria-label="搜索终端输出"
-          {...chromeActivateProps(() => setSearchOpen((value) => !value))}
-        >
-          <Search className="size-3.5" />
-        </button>
-        <button
-          type="button"
-          className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-accent dark:text-slate-300 dark:hover:bg-white/10"
-          aria-label="下载终端输出"
-          {...chromeActivateProps(() => {
-            const blob = new Blob([readBufferLines().join("\n")], {
-              type: "text/plain;charset=utf-8"
-            });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `${terminal.name || "terminal"}.log`;
-            document.body.append(link);
-            link.click();
-            link.remove();
-            URL.revokeObjectURL(url);
-          })}
-        >
-          <Download className="size-3.5" />
-        </button>
+                ? "重连中"
+                : "连接中"}
+          </span>
+        </div>
+        {!compact ? (
+          <span
+            className="ml-auto hidden truncate font-mono text-muted-foreground sm:block dark:text-slate-500"
+            title={terminal.cwd}
+          >
+            {terminal.cwd}
+          </span>
+        ) : null}
+        <div className="flex shrink-0 items-center gap-0.5">
+          {compact ? (
+            <>
+              <button
+                type="button"
+                className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="缩小字号"
+                aria-label="缩小终端字号"
+                onClick={() => setFontSize((s) => Math.max(9, s - 1))}
+              >
+                <Minus className="size-3" />
+              </button>
+              <span className="min-w-4 text-center font-mono text-[10px] tabular-nums">
+                {fontSize}
+              </span>
+              <button
+                type="button"
+                className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="放大字号"
+                aria-label="放大终端字号"
+                onClick={() => setFontSize((s) => Math.min(16, s + 1))}
+              >
+                <Plus className="size-3" />
+              </button>
+              <span aria-hidden="true" className="mx-0.5 h-3 w-px bg-border" />
+              <button
+                type="button"
+                className="rounded px-1 py-0.5 font-mono text-[10px] text-muted-foreground hover:bg-destructive/12 hover:text-destructive"
+                title="发送 Ctrl+C 中断"
+                aria-label="发送 Ctrl+C"
+                {...chromeActivateProps(() => {
+                  sendInput(controlCharacter("C"), false);
+                  focusTerminalIfAppropriate();
+                })}
+              >
+                ^C
+              </button>
+              <button
+                type="button"
+                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="清屏（Ctrl+L）"
+                aria-label="清屏"
+                {...chromeActivateProps(() => {
+                  sendInput("\x0c", false);
+                  focusTerminalIfAppropriate();
+                })}
+              >
+                <Eraser className="size-3" />
+              </button>
+              <button
+                type="button"
+                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="复制"
+                aria-label="复制终端内容"
+                {...chromeActivateProps(copyFromTerminal)}
+              >
+                <Copy className="size-3" />
+              </button>
+              <button
+                type="button"
+                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                title="粘贴"
+                aria-label="粘贴"
+                {...chromeActivateProps(pasteIntoTerminal)}
+              >
+                <Clipboard className="size-3" />
+              </button>
+              <button
+                type="button"
+                aria-pressed={touchBarOpen}
+                className={`grid size-6 place-items-center rounded transition-colors ${
+                  touchBarOpen
+                    ? "bg-primary/15 text-primary"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                }`}
+                title={touchBarOpen ? "收起虚拟快捷键栏" : "展开虚拟快捷键栏"}
+                aria-label="切换虚拟快捷键栏"
+                onClick={() => setTouchBarOpen((v) => !v)}
+              >
+                <Keyboard className="size-3" />
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className={
+              compact
+                ? "grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                : "grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-accent dark:text-slate-300 dark:hover:bg-white/10"
+            }
+            aria-label="搜索终端输出"
+            {...chromeActivateProps(() => setSearchOpen((value) => !value))}
+          >
+            <Search className={compact ? "size-3" : "size-3.5"} />
+          </button>
+          <button
+            type="button"
+            className={
+              compact
+                ? "grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                : "grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-accent dark:text-slate-300 dark:hover:bg-white/10"
+            }
+            aria-label="下载终端输出"
+            {...chromeActivateProps(() => {
+              const blob = new Blob([readBufferLines().join("\n")], {
+                type: "text/plain;charset=utf-8"
+              });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = `${terminal.name || "terminal"}.log`;
+              document.body.append(link);
+              link.click();
+              link.remove();
+              URL.revokeObjectURL(url);
+            })}
+          >
+            <Download className={compact ? "size-3" : "size-3.5"} />
+          </button>
+        </div>
       </div>
       {searchOpen ? (
         <div className="flex items-center gap-2 border-b border-border bg-muted px-3 py-2 dark:border-white/10 dark:bg-slate-950">
@@ -706,19 +846,38 @@ function TerminalViewport({
           </div>
         ) : null}
       </div>
-      <div className="shrink-0 border-t border-border bg-muted px-2 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-slate-950">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            className={modifierClass(keyboardOpen)}
-            aria-pressed={keyboardOpen}
-            title={keyboardOpen ? "收起输入键盘" : "打开输入键盘"}
-            aria-label={keyboardOpen ? "收起输入键盘" : "打开输入键盘"}
-            {...chromeActivateProps(() => setKeyboardOpen((value) => !value))}
+      {touchBarOpen ? (
+        <div
+          className={
+            compact
+              ? "shrink-0 border-t border-border bg-muted/75 px-2 py-1.5 dark:border-white/10 dark:bg-slate-950"
+              : "shrink-0 border-t border-border bg-muted px-2 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-slate-950"
+          }
+        >
+          <div
+            className={
+              compact
+                ? "flex flex-wrap items-center gap-1 [&_button]:h-7 [&_button]:min-w-0 [&_button]:px-2 [&_button]:text-[11px]"
+                : "flex items-center gap-1.5"
+            }
           >
-            <Keyboard className="size-3.5" /> {keyboardOpen ? "收起" : "输入"}
-          </button>
-          <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x pb-1 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden">
+            <button
+              type="button"
+              className={modifierClass(keyboardOpen)}
+              aria-pressed={keyboardOpen}
+              title={keyboardOpen ? "收起输入键盘" : "打开输入键盘"}
+              aria-label={keyboardOpen ? "收起输入键盘" : "打开输入键盘"}
+              {...chromeActivateProps(() => setKeyboardOpen((value) => !value))}
+            >
+              <Keyboard className="size-3.5" /> {keyboardOpen ? "收起" : "输入"}
+            </button>
+            <div
+              className={
+                compact
+                  ? "contents"
+                  : "flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x pb-1 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden"
+              }
+            >
             <button
               type="button"
               className={modifierClass(ctrl)}
@@ -831,16 +990,21 @@ function TerminalViewport({
           </form>
         ) : null}
       </div>
+      ) : null}
     </div>
   );
 }
 
 export function TerminalPanel({
   project,
-  requestedTerminalId
+  requestedTerminalId,
+  compact = false,
+  onOpenFullTerminal
 }: {
   project: Project;
   requestedTerminalId?: string;
+  compact?: boolean;
+  onOpenFullTerminal?: (() => void) | undefined;
 }) {
   const queryClient = useQueryClient();
   const wsConnected = useRealtimeWsConnected();
@@ -909,13 +1073,21 @@ export function TerminalPanel({
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
-        <SquareTerminal className="ml-1 size-4 shrink-0 text-primary" />
+      <div
+        className={
+          compact
+            ? "flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-2"
+            : "flex h-11 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3"
+        }
+      >
+        <SquareTerminal className={compact ? "size-3.5 shrink-0 text-primary" : "ml-1 size-4 shrink-0 text-primary"} />
         <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((terminal) => (
             <div
               key={terminal.id}
-              className={`flex h-8 shrink-0 items-center rounded-lg border text-xs ${
+              className={`flex shrink-0 items-center rounded-lg border text-xs ${
+                compact ? "h-6.5 text-[11px]" : "h-8"
+              } ${
                 selected?.id === terminal.id
                   ? "border-primary/30 bg-primary/10 text-foreground"
                   : "border-transparent text-muted-foreground hover:bg-accent"
@@ -931,11 +1103,13 @@ export function TerminalPanel({
                     terminal.status === "running" ? "bg-emerald-500" : "bg-muted-foreground"
                   }`}
                 />
-                <span className="max-w-28 truncate">{terminal.name}</span>
+                <span className="max-w-24 truncate">{terminal.name}</span>
               </button>
               <button
                 type="button"
-                className="grid size-7 place-items-center rounded-r-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                className={`grid place-items-center rounded-r-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive ${
+                  compact ? "size-6" : "size-7"
+                }`}
                 aria-label={`关闭 ${terminal.name}`}
                 onClick={() => {
                   if (
@@ -955,27 +1129,44 @@ export function TerminalPanel({
           type="button"
           size="icon"
           variant="ghost"
-          className="size-8 shrink-0"
+          className={compact ? "size-6.5 shrink-0" : "size-8 shrink-0"}
           onClick={() => create.mutate()}
           disabled={create.isPending}
           aria-label="新建终端"
+          title="新建终端"
         >
           {create.isPending ? (
-            <LoaderCircle className="size-4 animate-spin" />
+            <LoaderCircle className="size-3.5 animate-spin" />
           ) : (
-            <Plus className="size-4" />
+            <Plus className={compact ? "size-3.5" : "size-4"} />
           )}
         </Button>
         <Button
           type="button"
           size="icon"
           variant="ghost"
-          className="size-8 shrink-0"
+          className={compact ? "size-6.5 shrink-0" : "size-8 shrink-0"}
           onClick={() => void terminals.refetch()}
           aria-label="刷新终端列表"
+          title="刷新终端列表"
         >
-          <RefreshCw className={`size-4 ${terminals.isFetching ? "animate-spin" : ""}`} />
+          <RefreshCw
+            className={`${compact ? "size-3.5" : "size-4"} ${terminals.isFetching ? "animate-spin" : ""}`}
+          />
         </Button>
+        {compact && onOpenFullTerminal ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-6.5 shrink-0"
+            onClick={onOpenFullTerminal}
+            aria-label="全屏终端"
+            title="在全屏终端页签打开"
+          >
+            <Maximize2 className="size-3.5" />
+          </Button>
+        ) : null}
       </div>
       {terminals.isPending ? (
         <div className="grid min-h-0 flex-1 place-items-center text-sm text-muted-foreground">
@@ -984,7 +1175,12 @@ export function TerminalPanel({
           </span>
         </div>
       ) : selected ? (
-        <TerminalViewport key={selected.id} terminal={selected} onTerminalChange={updateTerminal} />
+        <TerminalViewport
+          key={selected.id}
+          terminal={selected}
+          compact={compact}
+          onTerminalChange={updateTerminal}
+        />
       ) : (
         <div className="grid min-h-0 flex-1 place-items-center px-6 text-center">
           <div>

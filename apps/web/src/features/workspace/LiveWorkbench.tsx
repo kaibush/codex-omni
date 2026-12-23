@@ -1878,36 +1878,22 @@ function LiveTerminalTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/75 bg-card/75 px-3 py-1.5 text-[11px]">
-        <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
-          <Terminal className="size-3.5 shrink-0 text-[var(--live-accent)]" />
-          <span className="truncate text-foreground">{project.name}</span>
-          <span className="opacity-70">· 侧栏并排终端</span>
-        </span>
-        {onOpenTerminalTab ? (
-          <button
-            type="button"
-            onClick={onOpenTerminalTab}
-            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/75 bg-background px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <Maximize2 className="size-3" />
-            <span>全屏终端</span>
-          </button>
-        ) : null}
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <Suspense
-          fallback={
-            <div className="grid h-full place-items-center text-xs text-muted-foreground">
-              <span className="inline-flex items-center gap-2">
-                <LoaderCircle className="size-3.5 animate-spin" /> 正在连接并排终端…
-              </span>
-            </div>
-          }
-        >
-          <EmbeddedTerminalPanel key={`workbench-term:${project.id}:${project.realPath}`} project={project} />
-        </Suspense>
-      </div>
+      <Suspense
+        fallback={
+          <div className="grid h-full place-items-center text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-2">
+              <LoaderCircle className="size-3.5 animate-spin" /> 正在连接并排终端…
+            </span>
+          </div>
+        }
+      >
+        <EmbeddedTerminalPanel
+          key={`workbench-term:${project.id}:${project.realPath}`}
+          project={project}
+          compact
+          onOpenFullTerminal={onOpenTerminalTab}
+        />
+      </Suspense>
     </div>
   );
 }
