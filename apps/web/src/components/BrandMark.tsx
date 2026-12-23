@@ -29,7 +29,13 @@ export function BrandMark({
       )}
     >
       {iconUrl ? (
-        <img src={iconUrl} alt={alt} className="size-full object-contain" />
+        <img
+          src={iconUrl}
+          alt={alt}
+          width={32}
+          height={32}
+          className="size-full aspect-square object-contain"
+        />
       ) : (
         <Bot className={cn("shrink-0", iconClassName)} />
       )}

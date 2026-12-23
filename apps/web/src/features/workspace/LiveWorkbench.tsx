@@ -24,6 +24,7 @@ import {
   FileCode2,
   Filter,
   GitBranch,
+  GitCommitHorizontal,
   GitCompare,
   ListOrdered,
   ListTodo,
@@ -35,9 +36,11 @@ import {
   PanelRight,
   PanelRightClose,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  Sparkles,
   SquareTerminal,
   Wrench,
   X
@@ -1044,6 +1047,8 @@ function LiveChangesTab({
   const [gitDiffs, setGitDiffs] = useState<Record<string, string>>({});
   const [gitOpenPaths, setGitOpenPaths] = useState<Record<string, boolean>>({});
   const [busyPath, setBusyPath] = useState("");
+  const [gitAction, setGitAction] = useState<"" | "stage-all" | "commit" | "suggest">("");
+  const [commitMessage, setCommitMessage] = useState("");
 
   const gitRepo = gitSummary?.repository || (projectId ? readSavedGitRepository(projectId) : undefined);
 
@@ -1095,7 +1100,7 @@ function LiveChangesTab({
   };
 
   const toggleStage = async (file: WorkbenchGitFile) => {
-    if (!projectId || busyPath) return;
+    if (!projectId || busyPath || gitAction) return;
     const action = file.staged && !file.unstaged ? "unstage" : "stage";
     setBusyPath(file.path);
     try {
@@ -1112,8 +1117,103 @@ function LiveChangesTab({
     }
   };
 
+  const discardFile = async (file: WorkbenchGitFile) => {
+    if (!projectId || busyPath || gitAction) return;
+    if (!window.confirm(`丢弃 ${file.path} 的本地修改？此操作不可恢复。`)) return;
+    setBusyPath(file.path);
+    try {
+      await api(gitApiUrl("discard"), {
+        method: "POST",
+        body: JSON.stringify({ paths: [file.path] })
+      });
+      setGitDiffs((current) => {
+        if (!(file.path in current)) return current;
+        const next = { ...current };
+        delete next[file.path];
+        return next;
+      });
+      setGitOpenPaths((current) => {
+        if (!current[file.path]) return current;
+        const next = { ...current };
+        delete next[file.path];
+        return next;
+      });
+      await loadGitStatus();
+      toast.success(`已丢弃修改 ${file.path}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "丢弃失败");
+    } finally {
+      setBusyPath("");
+    }
+  };
+
+  const stageAllUnstaged = async (paths: string[]) => {
+    if (!projectId || !paths.length || busyPath || gitAction) return;
+    setGitAction("stage-all");
+    try {
+      await api(gitApiUrl("stage"), {
+        method: "POST",
+        body: JSON.stringify({ paths })
+      });
+      await loadGitStatus();
+      toast.success(`已暂存全部 ${paths.length} 个文件`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "暂存失败");
+    } finally {
+      setGitAction("");
+    }
+  };
+
+  const suggestCommit = async () => {
+    if (!projectId || busyPath || gitAction) return;
+    setGitAction("suggest");
+    try {
+      const result = await api<{ message: string }>(gitApiUrl("suggest-message"), {
+        method: "POST",
+        body: JSON.stringify({ kind: "commit" })
+      });
+      if (result.message?.trim()) {
+        setCommitMessage(result.message.trim());
+      } else {
+        toast.info("未生成提交说明，请手动填写");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "生成提交说明失败");
+    } finally {
+      setGitAction("");
+    }
+  };
+
+  const quickCommit = async (stagedCount: number) => {
+    const trimmed = commitMessage.trim();
+    if (!projectId || !trimmed || stagedCount === 0 || busyPath || gitAction) return;
+    setGitAction("commit");
+    try {
+      const result = await api<{ ok: boolean; output: string; hash: string }>(
+        gitApiUrl("commit"),
+        {
+          method: "POST",
+          body: JSON.stringify({ message: trimmed })
+        }
+      );
+      setCommitMessage("");
+      setGitDiffs({});
+      setGitOpenPaths({});
+      await loadGitStatus();
+      toast.success(`提交完成 · ${result.hash}`, {
+        description: result.output || undefined
+      });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "提交失败");
+    } finally {
+      setGitAction("");
+    }
+  };
+
   const gitCount = gitSummary?.changedCount ?? gitStatus?.files.length ?? 0;
   const gitFiles = gitStatus?.files ?? [];
+  const stagedGitFiles = gitFiles.filter((file) => file.staged);
+  const unstagedGitFiles = gitFiles.filter((file) => file.unstaged && !file.conflict);
   const watchKey = `${scope}:${files.length}:${gitFiles.length}:${gitSummary?.signature ?? ""}:${Object.keys(openPaths).length}:${Object.keys(gitOpenPaths).length}`;
 
   return (
@@ -1202,84 +1302,174 @@ function LiveChangesTab({
               </p>
             </div>
           ) : (
-            <div className="space-y-1.5">
-              {gitFiles.map((file) => {
-                const expanded = Boolean(gitOpenPaths[file.path]);
-                const badge = gitBadgeCode(file);
-                const fullyStaged = file.staged && !file.unstaged;
-                return (
-                  <div
-                    key={file.path}
-                    className="overflow-hidden rounded-xl border border-border/80 bg-card"
-                  >
-                    <div className="flex items-center gap-1.5 px-2.5 py-2">
+            <>
+              <div className="space-y-2 rounded-xl border border-border/80 bg-card p-2.5">
+                <textarea
+                  rows={2}
+                  value={commitMessage}
+                  onChange={(event) => setCommitMessage(event.target.value)}
+                  onKeyDown={(event) => {
+                    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                      event.preventDefault();
+                      void quickCommit(stagedGitFiles.length);
+                    }
+                  }}
+                  placeholder={
+                    stagedGitFiles.length > 0
+                      ? "输入提交说明（⌘/Ctrl + Enter 快速提交）…"
+                      : "先点击 + 暂存文件，或点下方「暂存全部」后提交…"
+                  }
+                  className="w-full resize-none rounded-lg border border-border/75 bg-background px-2.5 py-1.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground/70 focus:border-[var(--live-accent-border)] focus:outline-none"
+                />
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
+                    <span className="font-mono tabular-nums">
+                      已暂存 {stagedGitFiles.length}/{gitFiles.length}
+                    </span>
+                    {unstagedGitFiles.length > 0 ? (
                       <button
                         type="button"
-                        onClick={() => void toggleGitDiff(file)}
-                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                        disabled={Boolean(busyPath) || Boolean(gitAction)}
+                        onClick={() =>
+                          void stageAllUnstaged(unstagedGitFiles.map((file) => file.path))
+                        }
+                        className="rounded-md border border-border/75 bg-background px-1.5 py-0.5 font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
                       >
-                        <ChevronRight
-                          className={cn(
-                            "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                            expanded && "rotate-90"
-                          )}
-                        />
-                        <span
-                          className={cn(
-                            "inline-grid size-4 shrink-0 place-items-center rounded font-mono text-[10px] font-semibold",
-                            file.conflict
-                              ? "bg-destructive/15 text-destructive"
-                              : fullyStaged
-                                ? "bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                                : "bg-muted text-foreground"
-                          )}
-                        >
-                          {badge}
-                        </span>
-                        <span
-                          className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground"
-                          title={file.path}
-                        >
-                          {file.path}
-                        </span>
+                        {gitAction === "stage-all" ? "暂存中…" : "暂存全部"}
                       </button>
-                      <button
-                        type="button"
-                        disabled={busyPath === file.path}
-                        onClick={() => void toggleStage(file)}
-                        title={fullyStaged ? "取消暂存" : "暂存文件"}
-                        aria-label={fullyStaged ? `取消暂存 ${file.path}` : `暂存 ${file.path}`}
-                        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                      >
-                        {fullyStaged ? <Minus className="size-3" /> : <Plus className="size-3" />}
-                      </button>
-                      {onOpenFile ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenFile(file.path, null)}
-                          title="在文件面板打开"
-                          aria-label={`打开 ${file.path}`}
-                          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          <ExternalLink className="size-3" />
-                        </button>
-                      ) : null}
-                    </div>
-                    {expanded ? (
-                      <div className="border-t border-border/70 p-2">
-                        {gitDiffs[file.path] ? (
-                          <GitDiffView diff={gitDiffs[file.path]!} path={file.path} />
-                        ) : (
-                          <div className="py-3 text-center font-mono text-[11px] text-muted-foreground">
-                            正在加载差异…
-                          </div>
-                        )}
-                      </div>
                     ) : null}
                   </div>
-                );
-              })}
-            </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={
+                        stagedGitFiles.length === 0 || Boolean(busyPath) || Boolean(gitAction)
+                      }
+                      onClick={() => void suggestCommit()}
+                      title="AI 根据已暂存改动生成提交说明"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-border/75 bg-background px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-45"
+                    >
+                      {gitAction === "suggest" ? (
+                        <LoaderCircle className="size-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="size-3" />
+                      )}
+                      <span>AI 生成</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        stagedGitFiles.length === 0 ||
+                        !commitMessage.trim() ||
+                        Boolean(busyPath) ||
+                        Boolean(gitAction)
+                      }
+                      onClick={() => void quickCommit(stagedGitFiles.length)}
+                      className="inline-flex h-6 items-center gap-1 rounded-md bg-foreground px-2.5 text-[10.5px] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-40"
+                    >
+                      {gitAction === "commit" ? (
+                        <LoaderCircle className="size-3 animate-spin" />
+                      ) : (
+                        <GitCommitHorizontal className="size-3" />
+                      )}
+                      <span>提交</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {gitFiles.map((file) => {
+                  const expanded = Boolean(gitOpenPaths[file.path]);
+                  const badge = gitBadgeCode(file);
+                  const fullyStaged = file.staged && !file.unstaged;
+                  const canDiscard = file.unstaged && !file.conflict;
+                  return (
+                    <div
+                      key={file.path}
+                      className="overflow-hidden rounded-xl border border-border/80 bg-card"
+                    >
+                      <div className="flex items-center gap-1 px-2.5 py-2">
+                        <button
+                          type="button"
+                          onClick={() => void toggleGitDiff(file)}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                        >
+                          <ChevronRight
+                            className={cn(
+                              "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                              expanded && "rotate-90"
+                            )}
+                          />
+                          <span
+                            className={cn(
+                              "inline-grid size-4 shrink-0 place-items-center rounded font-mono text-[10px] font-semibold",
+                              file.conflict
+                                ? "bg-destructive/15 text-destructive"
+                                : fullyStaged
+                                  ? "bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                                  : "bg-muted text-foreground"
+                            )}
+                          >
+                            {badge}
+                          </span>
+                          <span
+                            className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground"
+                            title={file.path}
+                          >
+                            {file.path}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyPath === file.path || Boolean(gitAction)}
+                          onClick={() => void toggleStage(file)}
+                          title={fullyStaged ? "取消暂存" : "暂存文件"}
+                          aria-label={fullyStaged ? `取消暂存 ${file.path}` : `暂存 ${file.path}`}
+                          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                        >
+                          {fullyStaged ? <Minus className="size-3" /> : <Plus className="size-3" />}
+                        </button>
+                        {canDiscard ? (
+                          <button
+                            type="button"
+                            disabled={busyPath === file.path || Boolean(gitAction)}
+                            onClick={() => void discardFile(file)}
+                            title="丢弃本地修改"
+                            aria-label={`丢弃修改 ${file.path}`}
+                            className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                          >
+                            <RotateCcw className="size-3" />
+                          </button>
+                        ) : null}
+                        {onOpenFile ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenFile(file.path, null)}
+                            title="在文件面板打开"
+                            aria-label={`打开 ${file.path}`}
+                            className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                          >
+                            <ExternalLink className="size-3" />
+                          </button>
+                        ) : null}
+                      </div>
+                      {expanded ? (
+                        <div className="border-t border-border/70 p-2">
+                          {gitDiffs[file.path] ? (
+                            <GitDiffView diff={gitDiffs[file.path]!} path={file.path} />
+                          ) : (
+                            <div className="py-3 text-center font-mono text-[11px] text-muted-foreground">
+                              正在加载差异…
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </>
       ) : !files.length ? (

@@ -115,7 +115,7 @@ export const BUILTIN_HEADER_WIDGETS: ReadonlyArray<{
   {
     id: "theme-studio",
     label: "主题工坊与插件入口",
-    description: "一键呼出 30+ 主题画廊与第三方 JSON 插件创作面板"
+    description: "一键呼出精选主题画廊与第三方 JSON 插件创作面板"
   }
 ];
 
