@@ -252,7 +252,7 @@ export function CommandPalette({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="command-palette-dialog top-[10%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        className="command-palette-dialog top-[10%] sm:top-[10%] translate-y-0 gap-0 overflow-hidden rounded-md p-0 sm:max-w-2xl"
         onKeyDownCapture={(event) => {
           if (event.key !== "Tab") return;
           event.preventDefault();
