@@ -67,7 +67,7 @@ export function SettingsSidebar({
                       />
                     </button>
                     {open ? (
-                      <div className="ms-3.5 space-y-0.5 border-l py-0.5 pl-2">
+                      <div className="ms-3.5 space-y-0.5 border-l border-border py-0.5 pl-2">
                         {item.items.map((leaf) => {
                           const active = leaf.id === activeId;
                           return (
@@ -75,10 +75,10 @@ export function SettingsSidebar({
                               key={leaf.id}
                               type="button"
                               className={cn(
-                                "flex h-8 w-full items-center rounded-lg px-2 text-sm",
+                                "flex h-8 w-full items-center rounded-md border px-2 text-sm transition-colors",
                                 active
-                                  ? "bg-primary/10 font-medium text-primary"
-                                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                                  ? "border-border bg-card font-semibold text-foreground"
+                                  : "border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                               )}
                               onClick={() => {
                                 navigate(leaf.href);
@@ -108,7 +108,7 @@ export function SettingsMobileNav({ activeId }: { activeId: SettingsSectionId })
   const navigate = useNavigate();
   const active = findSettingsSection(activeId);
   return (
-    <div className="flex gap-2 overflow-x-auto px-3 py-2 lg:hidden">
+    <div className="flex gap-1.5 overflow-x-auto border-b border-border px-3 py-2 lg:hidden">
       {settingsNavGroups
         .flatMap((group) => group.items.flatMap((item) => item.items))
         .map((leaf) => (
@@ -116,10 +116,10 @@ export function SettingsMobileNav({ activeId }: { activeId: SettingsSectionId })
             key={leaf.id}
             type="button"
             className={cn(
-              "shrink-0 rounded-full px-3 py-1 text-xs",
+              "shrink-0 rounded-md border px-2.5 py-1 font-mono text-xs transition-colors",
               leaf.id === active.id
-                ? "bg-primary/10 font-medium text-primary"
-                : "bg-muted text-muted-foreground"
+                ? "border-foreground bg-foreground font-semibold text-background"
+                : "border-border bg-card text-muted-foreground hover:text-foreground"
             )}
             onClick={() => navigate(leaf.href)}
           >

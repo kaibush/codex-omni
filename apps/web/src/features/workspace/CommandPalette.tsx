@@ -11,6 +11,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SessionIcon } from "@/components/SessionIcon";
 import { api } from "@/lib/api";
+import { playDetentClick } from "@/lib/tactile-audio";
 import { cn } from "@/lib/utils";
 import type { Session } from "@/types";
 import {
@@ -276,7 +277,18 @@ export function CommandPalette({
         <DialogDescription className="sr-only">
           按全部、命令、工程、会话、消息、文件或 Git 搜索
         </DialogDescription>
-        <div className="flex items-center gap-2 px-3">
+        <div className="flex items-center justify-between border-b border-border/80 bg-[var(--studio-canvas)]/70 px-3 py-1.5 font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase">
+          <span className="inline-flex items-center gap-1.5 text-foreground">
+            <span
+              aria-hidden="true"
+              className="size-1.5 rounded-[1px]"
+              style={{ backgroundColor: "var(--live-accent)" }}
+            />
+            COMMAND PALETTE // {paletteScopeLabel(scope)}
+          </span>
+          <span className="tabular-nums">[{String(flat.length).padStart(2, "0")}]</span>
+        </div>
+        <div className="flex items-center gap-2 border-b border-border/70 px-3">
           <Search className="size-4 text-muted-foreground" />
           <input
             ref={inputRef}
@@ -287,9 +299,9 @@ export function CommandPalette({
                 ? "搜索命令、会话、消息、文件、提交…"
                 : `搜索${paletteScopeLabel(scope)}`
             }
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
           />
-          {loading ? <span className="text-[10px] text-muted-foreground">搜索中</span> : null}
+          {loading ? <span className="font-mono text-[10px] text-muted-foreground">SEARCHING…</span> : null}
           <kbd className="command-kbd">ESC</kbd>
         </div>
         <div className="command-palette-tabs" role="tablist" aria-label="搜索范围">
@@ -301,6 +313,7 @@ export function CommandPalette({
               aria-selected={scope === item.id}
               className={`command-palette-tab ${scope === item.id ? "is-active" : ""}`}
               onClick={() => {
+                playDetentClick();
                 setScope(item.id);
                 inputRef.current?.focus();
               }}

@@ -66,6 +66,57 @@ const FRICTION = 7.2;
 const STOP_SPEED = 6;
 const MAX_TILT_DEG = 3.5;
 const STAGE_MIN_HEIGHT = 356;
+const DESK_LAYOUT_STORAGE_KEY = "codex-omni:spatial-desk-layout:v1";
+
+type SavedPaneCoords = Record<string, { x: number; y: number }>;
+
+function loadSavedDeskCoords(): SavedPaneCoords {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(DESK_LAYOUT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    const result: SavedPaneCoords = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (
+        val &&
+        typeof val === "object" &&
+        typeof (val as { x?: unknown }).x === "number" &&
+        typeof (val as { y?: unknown }).y === "number" &&
+        Number.isFinite((val as { x: number }).x) &&
+        Number.isFinite((val as { y: number }).y)
+      ) {
+        result[key] = { x: (val as { x: number }).x, y: (val as { y: number }).y };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function saveDeskCoords(panes: Record<string, PanePhysics>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const payload: SavedPaneCoords = {};
+    for (const [id, phys] of Object.entries(panes)) {
+      payload[id] = { x: Math.round(phys.x), y: Math.round(phys.y) };
+    }
+    window.localStorage.setItem(DESK_LAYOUT_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function clearSavedDeskCoords(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(DESK_LAYOUT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -248,18 +299,29 @@ export function SpatialWorkbenchStage({
   const [panes, setPanes] = useState<Record<string, PanePhysics>>({});
   const panesRef = useRef<Record<string, PanePhysics>>({});
   panesRef.current = panes;
+  const savedCoordsRef = useRef<SavedPaneCoords>(loadSavedDeskCoords());
 
-  // Synchronize newly arriving specs while preserving user-dragged coordinates for existing panes
+  // Synchronize newly arriving specs while preserving user-dragged / persisted coordinates
   useEffect(() => {
     setPanes((prev) => {
       const next: Record<string, PanePhysics> = {};
       specs.forEach((spec, idx) => {
         const existing = prev[spec.id];
+        const saved = savedCoordsRef.current[spec.id];
         if (existing) {
           next[spec.id] = {
             ...existing,
             x: clamp(existing.x, 12, Math.max(12, stageSize.width - spec.w - 12)),
             y: clamp(existing.y, 12, Math.max(12, stageSize.height - spec.h - 12))
+          };
+        } else if (saved) {
+          next[spec.id] = {
+            x: clamp(saved.x, 12, Math.max(12, stageSize.width - spec.w - 12)),
+            y: clamp(saved.y, 12, Math.max(12, stageSize.height - spec.h - 12)),
+            vx: 0,
+            vy: 0,
+            tilt: 0,
+            z: idx + 1
           };
         } else {
           next[spec.id] = {
@@ -362,6 +424,7 @@ export function SpatialWorkbenchStage({
       } else {
         rafRef.current = 0;
         setStageState("idle");
+        saveDeskCoords(panesRef.current);
       }
     };
 
@@ -384,6 +447,8 @@ export function SpatialWorkbenchStage({
   const snapAllToGrid = useCallback(() => {
     stopInertiaLoop();
     playShutterSnap();
+    clearSavedDeskCoords();
+    savedCoordsRef.current = {};
     setStageState("idle");
     setPanes((prev) => {
       const next: Record<string, PanePhysics> = {};
@@ -489,7 +554,9 @@ export function SpatialWorkbenchStage({
         setPanes((prev) => {
           const curr = prev[spec.id];
           if (!curr) return prev;
-          return { ...prev, [spec.id]: { ...curr, vx: 0, vy: 0, tilt: 0 } };
+          const next = { ...prev, [spec.id]: { ...curr, vx: 0, vy: 0, tilt: 0 } };
+          if (moved) saveDeskCoords(next);
+          return next;
         });
         setStageState("idle");
       }
@@ -517,7 +584,7 @@ export function SpatialWorkbenchStage({
           if (!curr) return prev;
           const maxX = Math.max(12, stageSize.width - spec.w - 12);
           const maxY = Math.max(12, stageSize.height - spec.h - 12);
-          return {
+          const next = {
             ...prev,
             [spec.id]: {
               ...curr,
@@ -525,6 +592,8 @@ export function SpatialWorkbenchStage({
               y: clamp(curr.y + delta[1], 12, maxY)
             }
           };
+          saveDeskCoords(next);
+          return next;
         });
         return;
       }
@@ -624,13 +693,37 @@ export function SpatialWorkbenchStage({
           {stageSize.width}×{stageSize.height} // {stageState.toUpperCase()}
         </span>
 
-        {/* Live Orthogonal Hairline Coordinate Connectors linking Telemetry Hub -> Project Plates */}
+        {/* Live Orthogonal Hairline Coordinate Connectors + Active Axis Guides */}
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 size-full"
           viewBox={`0 0 ${stageSize.width} ${stageSize.height}`}
           preserveAspectRatio="none"
         >
+          {draggingId && panes[draggingId] ? (
+            <g>
+              <line
+                x1={panes[draggingId]!.x}
+                y1={0}
+                x2={panes[draggingId]!.x}
+                y2={stageSize.height}
+                stroke="var(--live-accent)"
+                strokeWidth="0.75"
+                strokeDasharray="2 4"
+                opacity="0.55"
+              />
+              <line
+                x1={0}
+                y1={panes[draggingId]!.y}
+                x2={stageSize.width}
+                y2={panes[draggingId]!.y}
+                stroke="var(--live-accent)"
+                strokeWidth="0.75"
+                strokeDasharray="2 4"
+                opacity="0.55"
+              />
+            </g>
+          ) : null}
           {telemetryPane
             ? specs
                 .filter((spec) => spec.kind === "project")

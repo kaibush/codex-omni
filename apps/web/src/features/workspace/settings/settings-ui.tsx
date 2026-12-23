@@ -33,10 +33,10 @@ export function SettingsCard({
   className?: string;
 }) {
   return (
-    <Card className={cn("shadow-none", className)}>
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
-        {description ? <CardDescription>{description}</CardDescription> : null}
+    <Card className={cn("rounded-md border-border shadow-none", className)}>
+      <CardHeader className="border-b border-border/70 pb-4">
+        <CardTitle className="studio-display text-[15px] font-bold tracking-tight">{title}</CardTitle>
+        {description ? <CardDescription className="text-xs leading-relaxed">{description}</CardDescription> : null}
         {actions ? <CardAction>{actions}</CardAction> : null}
       </CardHeader>
       {children ? <CardContent>{children}</CardContent> : null}
@@ -204,20 +204,33 @@ export function SettingsUsageBar({
   detail: string;
   value: number;
 }) {
-  const percent = Math.max(0, Math.min(100, value));
+  const percent = Math.max(0, Math.min(100, Math.round(value)));
+  const lit = Math.round((percent / 100) * 20);
   return (
     <div className="grid min-w-0 gap-1.5">
       <div className="flex items-center justify-between gap-3">
-        <Label className="text-sm font-medium">{label}</Label>
-        <span className="text-xs tabular-nums text-muted-foreground">{percent}%</span>
+        <Label className="font-mono text-xs font-semibold tracking-[0.06em] uppercase">{label}</Label>
+        <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+          {percent}%
+        </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full bg-primary transition-[width]"
-          style={{ width: `${percent}%` }}
-        />
+      <div className="flex items-center gap-[2px]" aria-label={`${label} ${percent}%`}>
+        {Array.from({ length: 20 }).map((_, idx) => (
+          <span
+            key={idx}
+            className="h-2 flex-1 rounded-[1px]"
+            style={{
+              backgroundColor:
+                idx < lit
+                  ? idx >= 16
+                    ? "var(--live-accent)"
+                    : "var(--foreground)"
+                  : "color-mix(in srgb, var(--ink) 12%, transparent)"
+            }}
+          />
+        ))}
       </div>
-      <p className="min-w-0 break-all text-sm leading-6 text-foreground">{detail}</p>
+      <p className="min-w-0 break-all font-mono text-xs leading-5 text-muted-foreground">{detail}</p>
     </div>
   );
 }

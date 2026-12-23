@@ -29,9 +29,10 @@ describe("SpatialWorkbenchStage", () => {
     }
     container?.remove();
     container = null;
+    window.localStorage.clear();
   });
 
-  it("renders telemetry and repository specimen panes with scale slider and snap reset", () => {
+  it("renders telemetry and repository specimen panes with scale slider, persistence, and snap reset", () => {
     const onOpenProject = vi.fn();
     container = document.createElement("div");
     document.body.append(container);
@@ -56,14 +57,15 @@ describe("SpatialWorkbenchStage", () => {
     expect(repoPane).toBeTruthy();
     expect(repoPane.textContent).toContain("codex-omni");
 
-    // Keyboard arrow nudge updates transform coordinates
+    // Keyboard arrow nudge updates transform coordinates and persists to localStorage
     const beforeTransform = repoPane.style.transform;
     act(() => {
       repoPane.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
     expect(repoPane.style.transform).not.toBe(beforeTransform);
+    expect(window.localStorage.getItem("codex-omni:spatial-desk-layout:v1")).toContain("project:p1");
 
-    // Click snap reset restores home alignment
+    // Click snap reset restores home alignment and clears persisted offsets
     const snapBtn = Array.from(container.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("整理归位")
     );
@@ -72,6 +74,7 @@ describe("SpatialWorkbenchStage", () => {
       snapBtn?.click();
     });
     expect(repoPane.style.transform).toBe(beforeTransform);
+    expect(window.localStorage.getItem("codex-omni:spatial-desk-layout:v1")).toBeNull();
 
     // Enter project action opens the selected repository
     const enterBtn = Array.from(repoPane.querySelectorAll("button")).find((b) =>

@@ -1286,7 +1286,7 @@ button.user-attachment-path {
 .tool-shell {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: 0.42rem;
   background: var(--muted);
 }
 .tool-shell-output {
@@ -1337,11 +1337,12 @@ button.user-attachment-path {
   justify-content: center;
   gap: 0.25rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 0.28rem;
   background: var(--card);
-  padding: 0 0.55rem;
+  padding: 0 0.48rem;
   color: var(--muted-foreground);
-  font-size: 0.65rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.64rem;
   line-height: 1;
 }
 .tool-copy-btn svg {
@@ -1710,8 +1711,8 @@ button.user-attachment-path {
   overflow: hidden;
   margin: 0.85rem 0;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: color-mix(in oklab, var(--muted) 58%, var(--card));
+  border-radius: 0.42rem;
+  background: color-mix(in oklab, var(--muted) 52%, var(--card));
   color: var(--foreground);
 }
 .markdown-code-inline-block {
@@ -1722,8 +1723,8 @@ button.user-attachment-path {
   gap: 0.5rem;
   margin: 0.65rem 0;
   border: 1px solid var(--border);
-  border-radius: 0.65rem;
-  background: color-mix(in oklab, var(--muted) 58%, var(--card));
+  border-radius: 0.38rem;
+  background: color-mix(in oklab, var(--muted) 52%, var(--card));
   padding: 0.25rem 0.35rem 0.25rem 0.7rem;
   color: var(--foreground);
 }
@@ -1792,12 +1793,13 @@ button.user-attachment-path {
 }
 .copy-button-code {
   min-width: 3rem;
-  height: 1.45rem;
+  height: 1.42rem;
   gap: 0.25rem;
   border: 1px solid var(--border);
-  border-radius: 0.45rem;
+  border-radius: 0.28rem;
   background: var(--background);
   padding: 0 0.45rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
   color: var(--muted-foreground);
 }
 .copy-button-code:hover,
@@ -2221,7 +2223,8 @@ button.user-attachment-path {
   display: flex;
   gap: 0.25rem;
   overflow-x: auto;
-  padding: 0.2rem 0.75rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.35rem 0.75rem 0.5rem;
   scrollbar-width: none;
 }
 .command-palette-tabs::-webkit-scrollbar {
@@ -2229,15 +2232,26 @@ button.user-attachment-path {
 }
 .command-palette-tab {
   flex: 0 0 auto;
-  height: 1.75rem;
-  border-radius: 999px;
-  padding: 0 0.7rem;
-  font-size: 0.75rem;
+  height: 1.68rem;
+  border: 1px solid transparent;
+  border-radius: 0.32rem;
+  padding: 0 0.62rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.71rem;
   color: var(--muted-foreground);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.command-palette-tab:hover:not(.is-active) {
+  border-color: var(--border);
+  color: var(--foreground);
 }
 .command-palette-tab.is-active {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
   font-weight: 600;
 }
 .command-palette-list {
@@ -3453,8 +3467,7 @@ button.user-attachment-path {
   top: 0.65rem;
   bottom: 0.65rem;
   left: 0.68rem;
-  width: 1.5px;
-  border-radius: 999px;
+  width: 1px;
   background: var(--border);
 }
 .exec-rail-step {
@@ -3473,15 +3486,16 @@ button.user-attachment-path {
   height: 0.88rem;
   flex: none;
   place-items: center;
-  border-radius: 0.22rem;
+  border-radius: 0.2rem;
   border: 1px solid var(--border);
   background: var(--background);
 }
 .exec-rail-step.is-live .exec-rail-node {
-  border-color: var(--foreground);
+  border-color: var(--live-accent);
+  background: var(--live-accent-soft);
 }
 .exec-rail-step.is-done .exec-rail-node {
-  border-color: color-mix(in oklab, var(--success) 45%, var(--border));
+  border-color: color-mix(in oklab, var(--live-accent) 45%, var(--border));
 }
 .exec-rail-step.is-failed .exec-rail-node {
   border-color: color-mix(in oklab, var(--destructive) 50%, var(--border));
