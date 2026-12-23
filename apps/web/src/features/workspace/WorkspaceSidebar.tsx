@@ -689,7 +689,7 @@ export function WorkspaceSidebar({
                       disabled={!projectId || startSessionPending}
                       aria-label="新建对话"
                       title="新建对话"
-                      className="grid size-7 shrink-0 place-items-center rounded-md bg-foreground text-background transition-transform hover:opacity-90 active:scale-95 disabled:opacity-35"
+                      className="grid size-8 shrink-0 place-items-center rounded-xl bg-foreground text-background shadow-2xs transition-transform hover:opacity-90 active:scale-95 disabled:opacity-35"
                     >
                       <MessageSquarePlus className="size-4" />
                     </button>
@@ -700,7 +700,7 @@ export function WorkspaceSidebar({
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-7 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+                className="size-8 shrink-0 rounded-xl text-muted-foreground hover:text-foreground"
                 aria-label={isCollapsedRail ? "展开项目侧栏" : "折叠项目侧栏"}
                 onClick={() => {
                   if (isMobile) setSidebar(false);
@@ -953,12 +953,12 @@ export function WorkspaceSidebar({
             </div>
           ) : (
             <>
-              {/* Unified Architectural Command Strip */}
+              {/* Unified Raycast-Style Command Strip (replaces 4 stacked old rows!) */}
               <div className="shrink-0 px-3 pb-2.5 pt-1">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border/85 bg-background px-2.5 text-left text-xs text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+                    className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border/75 bg-background/85 px-2.5 text-left text-xs text-muted-foreground shadow-2xs transition-colors hover:border-foreground/25 hover:text-foreground"
                     onClick={() => setPaletteOpen(true)}
                   >
                     <Search className="size-3.5 shrink-0" />
@@ -973,17 +973,17 @@ export function WorkspaceSidebar({
                     <TooltipTrigger asChild>
                       <button
                         type="button"
-                        className={`grid size-8 shrink-0 place-items-center rounded-md border transition-colors disabled:pointer-events-none disabled:opacity-35 ${
+                        className={`grid size-9 shrink-0 place-items-center rounded-xl border transition-colors disabled:pointer-events-none disabled:opacity-35 ${
                           workspaceView === "terminal"
                             ? "border-foreground bg-foreground text-background"
-                            : "border-border/85 bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                            : "border-border/75 bg-background/85 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                         }`}
                         disabled={!projectId}
                         aria-label="打开终端"
                         title="打开终端"
                         onClick={openTerminal}
                       >
-                        <TerminalSquare className="size-3.5" />
+                        <TerminalSquare className="size-4" />
                       </button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom">终端</TooltipContent>
@@ -992,10 +992,10 @@ export function WorkspaceSidebar({
                     <TooltipTrigger asChild>
                       <button
                         type="button"
-                        className={`relative grid size-8 shrink-0 place-items-center rounded-md border transition-colors ${
+                        className={`relative grid size-9 shrink-0 place-items-center rounded-xl border transition-colors ${
                           showArchived
                             ? "border-foreground bg-foreground text-background"
-                            : "border-border/85 bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                            : "border-border/75 bg-background/85 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
                         }`}
                         aria-label={showArchived ? "隐藏归档" : "显示归档"}
                         aria-pressed={showArchived}
@@ -1007,13 +1007,13 @@ export function WorkspaceSidebar({
                         onClick={() => setShowArchived((value) => !value)}
                       >
                         {showArchived ? (
-                          <ArchiveRestore className="size-3.5" />
+                          <ArchiveRestore className="size-4" />
                         ) : (
-                          <Archive className="size-3.5" />
+                          <Archive className="size-4" />
                         )}
                         {archivedCount > 0 ? (
                           <span
-                            className={`absolute -right-1 -top-1 rounded-[3px] px-1 font-mono text-[9px] font-semibold tabular-nums ${
+                            className={`absolute -right-1 -top-1 rounded-full px-1 font-mono text-[9px] font-semibold tabular-nums ${
                               showArchived
                                 ? "bg-background text-foreground ring-1 ring-border"
                                 : "bg-muted text-muted-foreground"
@@ -2086,21 +2086,18 @@ export function WorkspaceSidebar({
                 </div>
               ) : null}
 
-              {/* Bottom Architectural Studio Utility Dock (3 Primary Entries per AGENTS.md) */}
-              <div className="shrink-0 border-t border-border/80 bg-sidebar/95 px-2.5 pt-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
-                <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-border bg-border">
+              {/* Bottom Tactile Studio Utility Dock (3-Tile Grid + Single-Line Telemetry Footer) */}
+              <div className="shrink-0 border-t border-border/65 bg-sidebar/95 px-2.5 pt-2.5 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
+                <div className="grid grid-cols-3 gap-1 rounded-2xl border border-border/70 bg-muted/50 p-1">
                   <button
                     type="button"
                     onClick={() => setRunningCenterOpen(true)}
-                    className="group relative flex flex-col items-center justify-center gap-1 bg-background/80 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    className="group relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-all hover:bg-background hover:text-foreground hover:shadow-2xs"
                   >
                     <span className="relative">
-                      <Activity className="size-3.5" />
+                      <Activity className="size-4" />
                       {activeRunsCount > 0 ? (
-                        <span
-                          className="absolute -right-2.5 -top-1.5 rounded-[3px] px-1 font-mono text-[9px] font-bold leading-3.5 text-white tabular-nums"
-                          style={{ backgroundColor: "var(--live-accent)" }}
-                        >
+                        <span className="absolute -right-2.5 -top-1.5 rounded-full bg-emerald-500 px-1 font-mono text-[9px] font-bold leading-3.5 text-white tabular-nums">
                           {activeRunsCount}
                         </span>
                       ) : null}
@@ -2111,12 +2108,12 @@ export function WorkspaceSidebar({
                     type="button"
                     onClick={() => setProviderManager(true)}
                     aria-label="供应商"
-                    className="group relative flex flex-col items-center justify-center gap-1 bg-background/80 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    className="group relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-all hover:bg-background hover:text-foreground hover:shadow-2xs"
                   >
                     <span className="relative">
-                      <KeyRound className="size-3.5" />
+                      <KeyRound className="size-4" />
                       {providersCount > 0 ? (
-                        <span className="absolute -right-2.5 -top-1.5 rounded-[3px] bg-foreground/10 px-1 font-mono text-[9px] font-semibold leading-3.5 text-foreground tabular-nums">
+                        <span className="absolute -right-2.5 -top-1.5 rounded-full bg-foreground/10 px-1 font-mono text-[9px] font-semibold leading-3.5 text-foreground tabular-nums">
                           {providersCount}
                         </span>
                       ) : null}
@@ -2134,7 +2131,7 @@ export function WorkspaceSidebar({
                   >
                     <button
                       type="button"
-                      className="group flex flex-col items-center justify-center gap-1 bg-background/80 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                      className="group flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium text-muted-foreground transition-all hover:bg-background hover:text-foreground hover:shadow-2xs"
                     >
                       <Settings className="size-4" />
                       <span>系统设置</span>

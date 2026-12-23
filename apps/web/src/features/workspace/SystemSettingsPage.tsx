@@ -260,7 +260,7 @@ export function SystemSettingsPage() {
   const defaultProvider = providers.find((item) => item.isDefault) ?? providers[0];
 
   return (
-    <div className="flex min-h-svh bg-background text-foreground">
+    <div className="settings-surface-scope relative z-[1] flex min-h-svh bg-background text-foreground">
       <aside className="hidden w-60 shrink-0 border-r lg:block">
         <SettingsSidebar activeId={active.id} />
       </aside>

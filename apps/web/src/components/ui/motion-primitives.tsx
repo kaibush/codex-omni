@@ -2,7 +2,6 @@ import {
   useCallback,
   useId,
   useRef,
-  useState,
   type CSSProperties,
   type HTMLAttributes,
   type PointerEvent,
@@ -12,10 +11,10 @@ import { ArrowUp, ListPlus, LoaderCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 
-export const KOKONUT_EASE = [0.22, 1, 0.36, 1] as const;
+export const KOKONUT_EASE = [0.23, 1, 0.32, 1] as const;
 
 /**
- * 1px animated conic light beam (reserved strictly for active execution steps).
+ * Magic UI-style 1px animated conic light beam (reserved strictly for dark hero showcase panels).
  */
 export function BorderBeam({
   active = true,
@@ -40,7 +39,7 @@ export function BorderBeam({
 }
 
 /**
- * Cursor-following radial spotlight plate.
+ * Aceternity UI / React Bits-inspired cursor-following radial spotlight card.
  * Writes CSS custom properties directly to the DOM node so pointer movement
  * triggers zero React re-renders.
  */
@@ -99,7 +98,7 @@ export function SpotlightCard({
 }
 
 /**
- * Architectural drafting grid backdrop (restrained monochrome hairline coordinate matrix).
+ * Subtle dot-grid backdrop (restrained monochrome editorial texture).
  */
 export function AuroraGridBackdrop({
   className,
@@ -125,12 +124,12 @@ export function AuroraGridBackdrop({
 }
 
 /**
- * Crisp baseline-settle text reveal — passes the Frozen-Frame Test (never hides or blurs text at frame 0).
+ * React Bits-inspired staggered blur-to-sharp text reveal for hero headings.
  */
 export function SplitTextReveal({
   text,
   className,
-  delayStepMs = 20
+  delayStepMs = 24
 }: {
   text: string;
   className?: string;
@@ -142,7 +141,7 @@ export function SplitTextReveal({
     <span className={cn("omni-split-text", className)}>
       {segments.map((segment, index) => {
         if (!segment.trim()) return <span key={index}>{segment}</span>;
-        const delay = `${Math.min(visibleIndex * delayStepMs, 360)}ms`;
+        const delay = `${Math.min(visibleIndex * delayStepMs, 420)}ms`;
         visibleIndex += 1;
         return (
           <span key={index} className="omni-split-char" style={{ animationDelay: delay }}>
@@ -155,52 +154,7 @@ export function SplitTextReveal({
 }
 
 /**
- * Diagonal Fractured-Word Kinetic Display Primitive (creative-web-craft signature effect):
- * What moves: upper & lower clip-path slices offset along opposite horizontal vectors on fine-pointer hover/focus.
- * Single easing: cubic-bezier(0.22, 1, 0.36, 1) (taut architectural brake).
- * Invariants: real accessible text remains unclipped for screen readers & reduced-motion; slices settle back to 0px at rest.
- */
-export function FracturedWord({
-  text,
-  className,
-  shiftPx = 4,
-  durationMs = 240
-}: {
-  text: string;
-  className?: string;
-  shiftPx?: number;
-  durationMs?: number;
-}) {
-  const [active, setActive] = useState(false);
-  const style = {
-    "--fracture-shift": `${shiftPx}px`,
-    "--fracture-duration": `${durationMs}ms`
-  } as CSSProperties;
-
-  return (
-    <span
-      data-state={active ? "active" : "idle"}
-      aria-label={text}
-      onPointerEnter={(event) => {
-        if (event.pointerType !== "touch") setActive(true);
-      }}
-      onPointerLeave={() => setActive(false)}
-      className={cn("omni-fractured-word", className)}
-      style={style}
-    >
-      <span className="omni-fractured-base">{text}</span>
-      <span aria-hidden="true" className="omni-fractured-slice is-upper">
-        {text}
-      </span>
-      <span aria-hidden="true" className="omni-fractured-slice is-lower">
-        {text}
-      </span>
-    </span>
-  );
-}
-
-/**
- * Magnetic pull wrapper for desktop primary actions (fine pointers only).
+ * React Bits-inspired magnetic pull wrapper for desktop flagship actions.
  */
 export function MagneticPull({
   children,
@@ -247,7 +201,7 @@ export function MagneticPull({
 }
 
 /**
- * Spring-physics Sliding Segmented Control using motion/react layoutId.
+ * Animate UI / Kokonut UI 2.0 spring-physics Sliding Segmented Control using motion/react layoutId.
  */
 export function SlidingSegmentedControl<T extends string>({
   value,
@@ -296,7 +250,7 @@ export function SlidingSegmentedControl<T extends string>({
                 layoutId={`omni-seg-${layoutGroupId}`}
                 aria-hidden="true"
                 className="omni-segmented-pill"
-                transition={{ type: "spring", stiffness: 480, damping: 38, mass: 0.72 }}
+                transition={{ type: "spring", stiffness: 460, damping: 36, mass: 0.75 }}
               />
             ) : null}
             <span className="relative z-[1] inline-flex items-center gap-1.5">
@@ -315,7 +269,7 @@ export function SlidingSegmentedControl<T extends string>({
 }
 
 /**
- * Crisp letter-by-letter opacity wave for live streaming states.
+ * Kokonut UI 2.0 `ai-text-loading` inspired crisp letter-by-letter opacity wave.
  */
 export function KokonutWaveText({
   text,
@@ -344,7 +298,7 @@ export function KokonutWaveText({
 }
 
 /**
- * Spring-height collapsible container powered by motion/react.
+ * Animate UI-inspired spring-height collapsible container powered by motion/react.
  */
 export function SmoothCollapse({
   open,
@@ -373,7 +327,7 @@ export function SmoothCollapse({
 }
 
 /**
- * Architectural chamfered Send / Stop actuator button with crisp state morph.
+ * Kokonut UI 2.0 `ai-prompt` monochrome circular Send / Stop button with blur crossfade.
  */
 export function KokonutSendButton({
   responding,
@@ -397,7 +351,7 @@ export function KokonutSendButton({
   const showStop = responding && !canSend && Boolean(onStop);
   const active = showStop || canSend;
   const face =
-    "absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]";
+    "absolute inset-0 flex items-center justify-center transition-[opacity,filter,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]";
 
   return (
     <button
@@ -406,16 +360,16 @@ export function KokonutSendButton({
       disabled={!active}
       onClick={showStop ? onStop : onSend}
       className={cn(
-        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md border transition-[background-color,color,transform,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 disabled:pointer-events-none",
+        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95 disabled:pointer-events-none",
         active
-          ? "border-foreground bg-foreground text-background hover:opacity-88"
-          : "border-border/80 bg-muted/60 text-foreground/30",
+          ? "bg-foreground text-background hover:opacity-85"
+          : "bg-foreground/[0.07] text-foreground/30",
         className
       )}
     >
       <span
         aria-hidden="true"
-        className={cn(face, showStop ? "scale-75 opacity-0" : "scale-100 opacity-100")}
+        className={cn(face, showStop ? "scale-75 opacity-0 blur-[2px]" : "scale-100 opacity-100 blur-0")}
       >
         {preparing ? (
           <LoaderCircle className="size-4 animate-spin" />
@@ -427,9 +381,9 @@ export function KokonutSendButton({
       </span>
       <span
         aria-hidden="true"
-        className={cn(face, showStop ? "scale-100 opacity-100" : "scale-75 opacity-0")}
+        className={cn(face, showStop ? "scale-100 opacity-100 blur-0" : "scale-75 opacity-0 blur-[2px]")}
       >
-        <span className="size-2.5 rounded-[1.5px] bg-current" />
+        <span className="size-2.5 rounded-[2px] bg-current" />
       </span>
     </button>
   );

@@ -2036,6 +2036,29 @@ html[data-ui-chat="magazine"] .event-card-user {
   backdrop-filter: blur(12px);
 }
 
+html[data-ui-chat="architectural"] .event-card-user {
+  border-radius: 0.85rem !important;
+  border: 1px solid var(--studio-user-border, var(--border)) !important;
+  border-left: 3px solid var(--live-accent) !important;
+  background: var(--studio-user-bg, var(--card)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 10px 26px -18px rgba(15, 23, 42, 0.14) !important;
+}
+
+html.dark[data-ui-chat="architectural"] .event-card-user {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 30px -18px rgba(0, 0, 0, 0.45) !important;
+}
+
+html[data-ui-chat="architectural"] .markdown-code-block,
+html[data-ui-chat="architectural"] .markdown-code-inline-block,
+html[data-ui-chat="architectural"] .tool-shell {
+  border-radius: 0.75rem !important;
+  border: 1px solid var(--border) !important;
+}
+
 html[data-ui-chat="brutal-zine"] .composer-shell,
 html[data-ui-chat="brutal-zine"] .event-card-user,
 html[data-ui-chat="brutal-zine"] .markdown-code-block {
@@ -2851,4 +2874,229 @@ html[data-ui-theme="kyoto-editorial"] .session-row.is-active-session {
   box-shadow:
     inset 3px 0 0 var(--live-accent),
     0 0 0 1px var(--border) !important;
+}
+
+/* ==========================================================================
+   33. KINETIC ATELIER (data-ui-theme="kinetic-draft")
+   Gallery Porcelain & Leica Titanium Ultramarine — 100% isolated Theme Engine suite.
+   Sculptural specular surfaces, 60fps magnetic vector canvas, 3D tilt plates & constellation.
+   ========================================================================== */
+html[data-ui-theme="kinetic-draft"] {
+  --radius: 0.85rem;
+  --background: #f6f8fc;
+  --foreground: #0b1120;
+  --card: rgba(255, 255, 255, 0.92);
+  --card-foreground: #0b1120;
+  --popover: #ffffff;
+  --popover-foreground: #0b1120;
+  --primary: #0f172a;
+  --primary-foreground: #ffffff;
+  --secondary: #edf2f9;
+  --secondary-foreground: #1e293b;
+  --muted: #eef2f8;
+  --muted-foreground: #526178;
+  --accent: #e6eef9;
+  --accent-foreground: #0b1120;
+  --border: rgba(15, 23, 42, 0.095);
+  --input: rgba(15, 23, 42, 0.13);
+  --ring: #2563eb;
+  --sidebar: rgba(255, 255, 255, 0.84);
+  --sidebar-foreground: #0f172a;
+  --sidebar-accent: rgba(37, 99, 235, 0.08);
+  --sidebar-accent-foreground: #0b1120;
+  --sidebar-border: rgba(15, 23, 42, 0.085);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(255, 255, 255, 0.88);
+  --studio-user-bg: rgba(255, 255, 255, 0.95);
+  --studio-user-border: rgba(37, 99, 235, 0.22);
+  --live-accent: #2563eb;
+  --live-accent-soft: rgba(37, 99, 235, 0.095);
+  --live-accent-border: rgba(37, 99, 235, 0.28);
+}
+
+html.dark[data-ui-theme="kinetic-draft"] {
+  --background: #090c12;
+  --foreground: #f1f5f9;
+  --card: rgba(17, 22, 33, 0.84);
+  --card-foreground: #f1f5f9;
+  --popover: #131926;
+  --popover-foreground: #f1f5f9;
+  --primary: #f8fafc;
+  --primary-foreground: #090c12;
+  --secondary: rgba(27, 35, 51, 0.82);
+  --secondary-foreground: #e2e8f0;
+  --muted: rgba(24, 31, 45, 0.8);
+  --muted-foreground: #8b9bb4;
+  --accent: rgba(37, 99, 235, 0.16);
+  --accent-foreground: #ffffff;
+  --border: rgba(148, 163, 184, 0.13);
+  --input: rgba(148, 163, 184, 0.18);
+  --ring: #60a5fa;
+  --sidebar: rgba(13, 17, 26, 0.84);
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-accent: rgba(96, 165, 250, 0.14);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(148, 163, 184, 0.12);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(14, 18, 27, 0.78);
+  --studio-user-bg: rgba(20, 28, 44, 0.88);
+  --studio-user-border: rgba(96, 165, 250, 0.3);
+  --live-accent: #60a5fa;
+  --live-accent-soft: rgba(96, 165, 250, 0.14);
+  --live-accent-border: rgba(96, 165, 250, 0.34);
+}
+
+html[data-ui-theme="kinetic-draft"] .workspace-shell,
+html[data-ui-theme="kinetic-draft"] .workspace-main {
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
+}
+
+html[data-ui-theme="kinetic-draft"] .composer-shell {
+  background: var(--card) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--border) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 65%, transparent),
+    0 20px 46px -22px rgba(15, 23, 42, 0.16);
+}
+
+html.dark[data-ui-theme="kinetic-draft"] .composer-shell {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 50px -22px rgba(0, 0, 0, 0.55);
+}
+
+html[data-ui-theme="kinetic-draft"] .composer-shell:focus-within {
+  border-color: var(--live-accent-border) !important;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 70%, transparent),
+    0 0 0 3px var(--live-accent-soft),
+    0 24px 52px -20px rgba(37, 99, 235, 0.22);
+}
+
+/* Sculpted Gallery Plates & Interactive Constellation Nodes */
+.kinetic-gallery-plate {
+  position: relative;
+  border: 1px solid var(--border);
+  background: var(--card);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 75%, transparent),
+    0 14px 36px -20px rgba(15, 23, 42, 0.12);
+  transition:
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark .kinetic-gallery-plate {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 42px -20px rgba(0, 0, 0, 0.5);
+}
+
+.kinetic-gallery-plate:hover {
+  border-color: var(--live-accent-border);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 85%, transparent),
+    0 22px 48px -20px rgba(37, 99, 235, 0.18);
+}
+
+html.dark .kinetic-gallery-plate:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 24px 52px -20px rgba(37, 99, 235, 0.28);
+}
+
+.omni-vertical-spine {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+.omni-specimen-window {
+  border: 1px solid var(--border);
+  background: var(--card);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 72%, transparent),
+    0 16px 38px -20px rgba(15, 23, 42, 0.16);
+  transition:
+    border-color 160ms ease,
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark .omni-specimen-window {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 20px 44px -20px rgba(0, 0, 0, 0.58);
+}
+
+.omni-specimen-window[data-focused="true"],
+.omni-specimen-window[data-dragging="true"] {
+  border-color: var(--live-accent);
+  box-shadow:
+    0 0 0 3px var(--live-accent-soft),
+    0 26px 54px -20px rgba(37, 99, 235, 0.24);
+}
+
+.omni-fractured-word {
+  position: relative;
+  display: inline-block;
+  vertical-align: baseline;
+}
+.omni-fractured-base {
+  display: inline-block;
+  transition: opacity var(--fracture-duration, 240ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.omni-fractured-slice {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition:
+    transform var(--fracture-duration, 240ms) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease;
+}
+.omni-fractured-slice.is-upper {
+  clip-path: polygon(0 0, 100% 0, 100% 47%, 0 56%);
+}
+.omni-fractured-slice.is-lower {
+  clip-path: polygon(0 56%, 100% 47%, 100% 100%, 0 100%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .omni-fractured-word[data-state="active"] .omni-fractured-base,
+  .omni-fractured-word:hover .omni-fractured-base {
+    opacity: 0;
+  }
+  .omni-fractured-word[data-state="active"] .omni-fractured-slice,
+  .omni-fractured-word:hover .omni-fractured-slice {
+    opacity: 1;
+  }
+  .omni-fractured-word[data-state="active"] .omni-fractured-slice.is-upper,
+  .omni-fractured-word:hover .omni-fractured-slice.is-upper {
+    transform: translate3d(var(--fracture-shift, 4px), -0.5px, 0);
+  }
+  .omni-fractured-word[data-state="active"] .omni-fractured-slice.is-lower,
+  .omni-fractured-word:hover .omni-fractured-slice.is-lower {
+    transform: translate3d(calc(var(--fracture-shift, 4px) * -1), 0.5px, 0);
+    color: var(--live-accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .omni-fractured-slice,
+  .omni-fractured-base {
+    transition: none;
+  }
+  .omni-fractured-word .omni-fractured-base {
+    opacity: 1 !important;
+  }
+  .omni-fractured-word .omni-fractured-slice {
+    opacity: 0 !important;
+    transform: none !important;
+  }
 }

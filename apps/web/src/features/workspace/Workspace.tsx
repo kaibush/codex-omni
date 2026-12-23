@@ -4158,7 +4158,7 @@ export function Workspace() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="size-8 shrink-0 rounded-md"
+                      className="size-8 shrink-0 rounded-full"
                       aria-label="打开项目侧栏"
                       onClick={() => setSidebar(true)}
                     >
@@ -4180,7 +4180,7 @@ export function Workspace() {
                 <div className="flex shrink-0 items-center gap-1.5">
                   <HostResourceStatus
                     host={runtime.data?.host}
-                    className="inline-flex h-7 rounded-md border border-border/80 bg-muted/45 px-2.5"
+                    className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
                   />
                   <TerminalProcessesButton
                     summary={terminalProcesses.data?.summary}

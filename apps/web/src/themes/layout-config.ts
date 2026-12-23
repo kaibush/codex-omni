@@ -7,7 +7,10 @@ import {
 import {
   getUiThemeMeta,
   type UiChatStyle,
+  type UiEmptyStageStyle,
+  type UiHomeStyle,
   type UiLayoutMode,
+  type UiLoginStyle,
   type UiThemeId
 } from "./registry";
 
@@ -29,8 +32,18 @@ export type ChatWidthMode = "narrow" | "standard" | "wide" | "full";
 export type ConcreteComposerStyle = "floating" | "docked" | "minimal" | "sharp";
 export type ComposerStyleMode = "theme-auto" | ConcreteComposerStyle;
 
+export type ConcreteSettingsSurface = "classic" | "glass" | "console" | "editorial";
+export type SettingsSurfaceMode = "theme-auto" | ConcreteSettingsSurface;
+
+export type HomeSurfaceMode = "theme-auto" | UiHomeStyle;
+export type LoginSurfaceMode = "theme-auto" | UiLoginStyle;
+export type EmptyStageSurfaceMode = "theme-auto" | UiEmptyStageStyle;
+
 export type ThemeLayoutPreferences = {
   layoutMode: "theme-auto" | UiLayoutMode;
+  homeStyle: HomeSurfaceMode;
+  loginStyle: LoginSurfaceMode;
+  emptyStageStyle: EmptyStageSurfaceMode;
   sidebarSurface: SidebarSurfaceMode;
   sidebarDensity: SidebarDensityMode;
   headerSurface: HeaderSurfaceMode;
@@ -40,6 +53,7 @@ export type ThemeLayoutPreferences = {
   chatStyle: "theme-auto" | UiChatStyle;
   chatWidth: ChatWidthMode;
   composerStyle: ComposerStyleMode;
+  settingsSurface: SettingsSurfaceMode;
 };
 
 /** Optional layout defaults that any built-in theme or third-party JSON plugin can declare. */
@@ -52,10 +66,14 @@ export type ThemePluginLayoutDefaults = {
   workbenchDensity?: WorkbenchDensityMode | undefined;
   chatWidth?: ChatWidthMode | undefined;
   composerStyle?: ConcreteComposerStyle | undefined;
+  settingsSurface?: ConcreteSettingsSurface | undefined;
 };
 
 export type ResolvedLayoutState = {
   layoutMode: UiLayoutMode;
+  homeStyle: UiHomeStyle;
+  loginStyle: UiLoginStyle;
+  emptyStageStyle: UiEmptyStageStyle;
   sidebarSurface: ConcreteSidebarSurface;
   sidebarDensity: SidebarDensityMode;
   headerSurface: ConcreteHeaderSurface;
@@ -65,6 +83,7 @@ export type ResolvedLayoutState = {
   chatStyle: UiChatStyle;
   chatWidth: ChatWidthMode;
   composerStyle: ConcreteComposerStyle;
+  settingsSurface: ConcreteSettingsSurface;
 };
 
 export const LAYOUT_CONFIG_STORAGE_KEY = "codex-omni-layout-config-v1";
@@ -72,6 +91,9 @@ const LAYOUT_CONFIG_CHANGE_EVENT = "omni:layout-config-change";
 
 export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   layoutMode: "theme-auto",
+  homeStyle: "theme-auto",
+  loginStyle: "theme-auto",
+  emptyStageStyle: "theme-auto",
   sidebarSurface: "theme-auto",
   sidebarDensity: "comfortable",
   headerSurface: "theme-auto",
@@ -80,7 +102,8 @@ export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   workbenchDensity: "comfortable",
   chatStyle: "theme-auto",
   chatWidth: "standard",
-  composerStyle: "theme-auto"
+  composerStyle: "theme-auto",
+  settingsSurface: "theme-auto"
 };
 
 const VALID_LAYOUT_MODES = new Set<ThemeLayoutPreferences["layoutMode"]>([
@@ -137,6 +160,7 @@ const VALID_WORKBENCH_DENSITIES = new Set<WorkbenchDensityMode>(["compact", "com
 const VALID_CHAT_STYLES = new Set<ThemeLayoutPreferences["chatStyle"]>([
   "theme-auto",
   "editorial",
+  "architectural",
   "terminal",
   "messenger",
   "magazine",
@@ -154,15 +178,35 @@ const VALID_COMPOSER_STYLES = new Set<ComposerStyleMode>([
   "sharp"
 ]);
 
+const VALID_SETTINGS_SURFACES = new Set<SettingsSurfaceMode>([
+  "theme-auto",
+  "classic",
+  "glass",
+  "console",
+  "editorial"
+]);
+
+const SAFE_SURFACE_ID = /^[a-z][a-z0-9-]{1,35}$/;
+
 export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ...DEFAULT_LAYOUT_PREFERENCES };
   }
   const obj = raw as Record<string, unknown>;
+  const sanitizeSurfaceId = <T extends string>(val: unknown, fallback: T): T =>
+    val === "theme-auto" || (typeof val === "string" && SAFE_SURFACE_ID.test(val))
+      ? (val as T)
+      : fallback;
   return {
     layoutMode: VALID_LAYOUT_MODES.has(obj.layoutMode as ThemeLayoutPreferences["layoutMode"])
       ? (obj.layoutMode as ThemeLayoutPreferences["layoutMode"])
       : DEFAULT_LAYOUT_PREFERENCES.layoutMode,
+    homeStyle: sanitizeSurfaceId(obj.homeStyle, DEFAULT_LAYOUT_PREFERENCES.homeStyle),
+    loginStyle: sanitizeSurfaceId(obj.loginStyle, DEFAULT_LAYOUT_PREFERENCES.loginStyle),
+    emptyStageStyle: sanitizeSurfaceId(
+      obj.emptyStageStyle,
+      DEFAULT_LAYOUT_PREFERENCES.emptyStageStyle
+    ),
     sidebarSurface: VALID_SIDEBAR_SURFACES.has(obj.sidebarSurface as SidebarSurfaceMode)
       ? (obj.sidebarSurface as SidebarSurfaceMode)
       : DEFAULT_LAYOUT_PREFERENCES.sidebarSurface,
@@ -189,7 +233,10 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
       : DEFAULT_LAYOUT_PREFERENCES.chatWidth,
     composerStyle: VALID_COMPOSER_STYLES.has(obj.composerStyle as ComposerStyleMode)
       ? (obj.composerStyle as ComposerStyleMode)
-      : DEFAULT_LAYOUT_PREFERENCES.composerStyle
+      : DEFAULT_LAYOUT_PREFERENCES.composerStyle,
+    settingsSurface: VALID_SETTINGS_SURFACES.has(obj.settingsSurface as SettingsSurfaceMode)
+      ? (obj.settingsSurface as SettingsSurfaceMode)
+      : DEFAULT_LAYOUT_PREFERENCES.settingsSurface
   };
 }
 
@@ -249,6 +296,13 @@ export function sanitizeThemePluginLayoutDefaults(
   ) {
     out.composerStyle = obj.composerStyle as ConcreteComposerStyle;
   }
+  if (
+    typeof obj.settingsSurface === "string" &&
+    obj.settingsSurface !== "theme-auto" &&
+    VALID_SETTINGS_SURFACES.has(obj.settingsSurface as SettingsSurfaceMode)
+  ) {
+    out.settingsSurface = obj.settingsSurface as ConcreteSettingsSurface;
+  }
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -271,8 +325,10 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
 
   const isConsoleTheme =
     meta.layoutMode === "command-split" ||
+    meta.chatStyle === "architectural" ||
     meta.chatStyle === "terminal" ||
     meta.chatStyle === "cyber-hud" ||
+    meta.homeStyle === "kinetic-draft" ||
     meta.homeStyle === "cyber" ||
     meta.homeStyle === "terminal-os";
 
@@ -289,6 +345,9 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
 
   return {
     layoutMode: meta.layoutMode,
+    homeStyle: meta.homeStyle,
+    loginStyle: meta.loginStyle ?? "studio",
+    emptyStageStyle: meta.emptyStageStyle ?? "studio",
     sidebarSurface:
       declared?.sidebarSurface ??
       (isGlassTheme ? "glass" : isEditorialTheme ? "minimal" : "solid"),
@@ -323,7 +382,18 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
     chatWidth: declared?.chatWidth ?? (isEditorialTheme ? "narrow" : "standard"),
     composerStyle:
       declared?.composerStyle ??
-      (isBrutalTheme || isConsoleTheme ? "sharp" : "floating")
+      (isBrutalTheme || isConsoleTheme ? "sharp" : "floating"),
+    settingsSurface:
+      declared?.settingsSurface ??
+      (uiTheme === "studio"
+        ? "classic"
+        : isConsoleTheme || isBrutalTheme
+          ? "console"
+          : isEditorialTheme
+            ? "editorial"
+            : isGlassTheme
+              ? "glass"
+              : "classic")
   };
 }
 
@@ -334,6 +404,10 @@ export function resolveEffectiveLayout(
   const base = resolveThemeDefaultLayout(uiTheme);
   return {
     layoutMode: prefs.layoutMode === "theme-auto" ? base.layoutMode : prefs.layoutMode,
+    homeStyle: prefs.homeStyle === "theme-auto" ? base.homeStyle : prefs.homeStyle,
+    loginStyle: prefs.loginStyle === "theme-auto" ? base.loginStyle : prefs.loginStyle,
+    emptyStageStyle:
+      prefs.emptyStageStyle === "theme-auto" ? base.emptyStageStyle : prefs.emptyStageStyle,
     sidebarSurface:
       prefs.sidebarSurface === "theme-auto" ? base.sidebarSurface : prefs.sidebarSurface,
     sidebarDensity: prefs.sidebarDensity,
@@ -349,7 +423,9 @@ export function resolveEffectiveLayout(
     chatStyle: prefs.chatStyle === "theme-auto" ? base.chatStyle : prefs.chatStyle,
     chatWidth: prefs.chatWidth,
     composerStyle:
-      prefs.composerStyle === "theme-auto" ? base.composerStyle : prefs.composerStyle
+      prefs.composerStyle === "theme-auto" ? base.composerStyle : prefs.composerStyle,
+    settingsSurface:
+      prefs.settingsSurface === "theme-auto" ? base.settingsSurface : prefs.settingsSurface
   };
 }
 
@@ -418,6 +494,9 @@ export function useLayoutPreferences() {
   const hasCustomOverrides = useMemo(
     () =>
       preferences.layoutMode !== "theme-auto" ||
+      preferences.homeStyle !== "theme-auto" ||
+      preferences.loginStyle !== "theme-auto" ||
+      preferences.emptyStageStyle !== "theme-auto" ||
       preferences.sidebarSurface !== "theme-auto" ||
       preferences.sidebarDensity !== "comfortable" ||
       preferences.headerSurface !== "theme-auto" ||
@@ -426,7 +505,8 @@ export function useLayoutPreferences() {
       preferences.workbenchDensity !== "comfortable" ||
       preferences.chatStyle !== "theme-auto" ||
       preferences.chatWidth !== "standard" ||
-      preferences.composerStyle !== "theme-auto",
+      preferences.composerStyle !== "theme-auto" ||
+      preferences.settingsSurface !== "theme-auto",
     [preferences]
   );
 

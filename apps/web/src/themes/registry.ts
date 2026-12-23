@@ -33,7 +33,8 @@ export type BuiltinUiThemeId =
   | "vogue-noir"
   | "arcade-8bit"
   | "dune-sand"
-  // Wave 3 — Creative Web Craft Flagship Suites (#31-#32)
+  // Wave 3 — Creative Web Craft Flagship Suites (#31-#33)
+  | "kinetic-draft"
   | "atelier-noir"
   | "kyoto-editorial";
 
@@ -70,11 +71,18 @@ export type UiHomeStyle =
   | "terminal-os"
   | "canvas-spatial"
   | "gallery-magazine"
+  | "kinetic-draft"
   | "atelier-noir"
-  | "kyoto-editorial";
+  | "kyoto-editorial"
+  | (string & {});
+
+export type UiLoginStyle = "studio" | "kinetic-atelier" | (string & {});
+
+export type UiEmptyStageStyle = "studio" | "kinetic-atelier" | (string & {});
 
 export type UiChatStyle =
   | "editorial"
+  | "architectural"
   | "terminal"
   | "messenger"
   | "magazine"
@@ -100,6 +108,7 @@ export type UiSceneKind =
   | "warp-speed"
   | "fireflies"
   | "ink-wash"
+  | "kinetic-field"
   | "atelier-grid"
   | "kyoto-mist";
 
@@ -116,6 +125,8 @@ export type UiThemeMeta = {
   category: Exclude<UiThemeCategory, "all">;
   layoutMode: UiLayoutMode;
   homeStyle: UiHomeStyle;
+  loginStyle?: UiLoginStyle | undefined;
+  emptyStageStyle?: UiEmptyStageStyle | undefined;
   chatStyle: UiChatStyle;
   scene: UiSceneKind;
   headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
@@ -151,6 +162,8 @@ export type ThemePluginManifest = {
   category?: Exclude<UiThemeCategory, "all"> | undefined;
   layoutMode: UiLayoutMode;
   homeStyle: UiHomeStyle;
+  loginStyle?: UiLoginStyle | undefined;
+  emptyStageStyle?: UiEmptyStageStyle | undefined;
   chatStyle: UiChatStyle;
   scene?: UiSceneKind | undefined;
   headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
@@ -204,6 +217,42 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
       accentSoft: "rgba(17,18,21,0.08)",
       text: "#18181b",
       border: "rgba(24,24,27,0.14)"
+    }
+  },
+  {
+    id: "kinetic-draft",
+    name: "光影星枢",
+    enName: "Kinetic Atelier",
+    badge: "✦ 创意旗舰",
+    category: "spatial",
+    layoutMode: "zen-focus",
+    homeStyle: "kinetic-draft",
+    loginStyle: "kinetic-atelier",
+    emptyStageStyle: "kinetic-atelier",
+    chatStyle: "architectural",
+    scene: "kinetic-field",
+    headerPreset: "adaptive",
+    layoutConfig: {
+      sidebarSurface: "glass",
+      headerSurface: "floating-glass",
+      workbenchSurface: "floating",
+      workbenchTabStyle: "pill",
+      composerStyle: "floating",
+      settingsSurface: "glass"
+    },
+    liveFxLabel: "✦ 磁感光学矢量场",
+    description: "无侧栏全幅瓷白画境、鼠标磁感光学矢量场、3D 视差仓库展牌与可拖拽惯性节点星图",
+    layoutHint: "全幅无框 · 3D 展台 & 节点星图",
+    themeColorLight: "#f6f8fc",
+    themeColorDark: "#090c12",
+    preview: {
+      canvas: "linear-gradient(145deg, #f8faff 0%, #eef3fb 100%)",
+      surface: "#ffffff",
+      sidebar: "rgba(255,255,255,0.86)",
+      accent: "#2563eb",
+      accentSoft: "rgba(37,99,235,0.11)",
+      text: "#0b1120",
+      border: "rgba(15,23,42,0.1)"
     }
   },
   {

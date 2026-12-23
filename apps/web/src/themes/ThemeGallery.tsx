@@ -30,6 +30,45 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
+  // Kinetic Atelier optical constellation & 3D gallery plates wireframe
+  if (id === "kinetic-draft" || homeStyle === "kinetic-draft") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col justify-between overflow-hidden rounded-lg border p-2"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <div className="flex items-center justify-between">
+          <span className="h-1.5 w-12 rounded-full" style={{ background: preview.text, opacity: 0.85 }} />
+          <span
+            className="size-3 rounded-full border"
+            style={{ borderColor: preview.accent, background: preview.accentSoft }}
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <div
+            className="col-span-2 rounded-md border p-1.5 shadow-2xs"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          >
+            <span className="block h-1.5 w-8 rounded-full" style={{ background: preview.accent }} />
+            <span
+              className="mt-1 block h-1 w-11 rounded-full"
+              style={{ background: preview.text, opacity: 0.35 }}
+            />
+          </div>
+          <div
+            className="flex items-center justify-center rounded-md border"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          >
+            <span
+              className="size-4 rounded-full border-2"
+              style={{ borderColor: preview.accent }}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Atelier Silver precision drafting instrument wireframe
   if (id === "atelier-noir" || homeStyle === "atelier-noir") {
     return (

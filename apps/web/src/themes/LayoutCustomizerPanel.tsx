@@ -6,7 +6,8 @@ import {
   PanelRight,
   PanelTop,
   RotateCcw,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Sparkles
 } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import {
@@ -14,7 +15,11 @@ import {
   useLayoutPreferences,
   type ChatWidthMode,
   type ComposerStyleMode,
+  type EmptyStageSurfaceMode,
   type HeaderSurfaceMode,
+  type HomeSurfaceMode,
+  type LoginSurfaceMode,
+  type SettingsSurfaceMode,
   type SidebarDensityMode,
   type SidebarSurfaceMode,
   type ThemeLayoutPreferences,
@@ -87,6 +92,7 @@ const WORKBENCH_DENSITY_OPTIONS: ReadonlyArray<ChoiceOption<WorkbenchDensityMode
 const CHAT_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<"theme-auto" | UiChatStyle>> = [
   { id: "theme-auto", label: "跟随主题" },
   { id: "editorial", label: "极简编辑" },
+  { id: "architectural", label: "建筑脊线" },
   { id: "terminal", label: "终端指令" },
   { id: "messenger", label: "气泡消息" },
   { id: "magazine", label: "书册衬线" },
@@ -107,6 +113,38 @@ const COMPOSER_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ComposerStyleMode>> = [
   { id: "docked", label: "贴底通栏" },
   { id: "minimal", label: "极简细线" },
   { id: "sharp", label: "硬朗直角" }
+];
+
+const HOME_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<HomeSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "studio", label: "极简工作室" },
+  { id: "kinetic-draft", label: "光影星枢展台" },
+  { id: "atelier-noir", label: "银曜控制台" },
+  { id: "kyoto-editorial", label: "京都画报刊" },
+  { id: "canvas-spatial", label: "空间浮窗 OS" },
+  { id: "dock", label: "Spotlight 桌面" },
+  { id: "terminal-os", label: "终端指令台" },
+  { id: "gallery-magazine", label: "高定封面刊" }
+];
+
+const EMPTY_STAGE_OPTIONS: ReadonlyArray<ChoiceOption<EmptyStageSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "studio", label: "极简默认" },
+  { id: "kinetic-atelier", label: "光影蓝图舱" }
+];
+
+const LOGIN_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<LoginSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "studio", label: "极简双栏" },
+  { id: "kinetic-atelier", label: "光影展廊" }
+];
+
+const SETTINGS_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<SettingsSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "classic", label: "极简经典" },
+  { id: "glass", label: "磨砂浮层" },
+  { id: "console", label: "精密边框" },
+  { id: "editorial", label: "画册双线" }
 ];
 
 function PillGroup<T extends string>({
@@ -365,6 +403,44 @@ export function LayoutCustomizerPanel({
           dataAttr="layoutMode"
           onChange={(layoutMode) => patch({ layoutMode })}
         />
+      </section>
+
+      {/* Section 1.5: Full-Frontend Page Surface Switcher (Theme Engine SDK v2) */}
+      <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Sparkles className="size-3.5 text-[var(--live-accent)]" />
+          <span>全前端页面形态切换（Theme Surface SDK）</span>
+        </div>
+        <PillGroup
+          label="工程首页画布"
+          value={preferences.homeStyle}
+          options={HOME_SURFACE_OPTIONS}
+          dataAttr="homeStyle"
+          onChange={(homeStyle) => patch({ homeStyle })}
+        />
+        <div className="grid gap-3 md:grid-cols-3">
+          <PillGroup
+            label="工程与新会话启动台"
+            value={preferences.emptyStageStyle}
+            options={EMPTY_STAGE_OPTIONS}
+            dataAttr="emptyStageStyle"
+            onChange={(emptyStageStyle) => patch({ emptyStageStyle })}
+          />
+          <PillGroup
+            label="登录页舞台"
+            value={preferences.loginStyle}
+            options={LOGIN_SURFACE_OPTIONS}
+            dataAttr="loginStyle"
+            onChange={(loginStyle) => patch({ loginStyle })}
+          />
+          <PillGroup
+            label="系统设置面板质感"
+            value={preferences.settingsSurface}
+            options={SETTINGS_SURFACE_OPTIONS}
+            dataAttr="settingsSurface"
+            onChange={(settingsSurface) => patch({ settingsSurface })}
+          />
+        </div>
       </section>
 
       {/* Section 2 & 3: Sidebar + Header */}

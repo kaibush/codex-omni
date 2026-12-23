@@ -104,7 +104,7 @@ export function ThemePluginStudioPanel({
               第三方主题插件创作与导入（Schema v1）
             </div>
             <div className="text-[11px] text-muted-foreground">
-              支持自由组合 6 种结构布局、12 种定制首页、6 种对话形态、17 种 60fps 实时画布及自定义 CSS。
+              低耦合全前端 SDK：可一键切换登录页、首页展台、工程/会话启动台、6 种壳层拓扑、右侧工作台、7 种对话形态、20 种 60fps 画布与设置质感。
             </div>
           </div>
         </div>

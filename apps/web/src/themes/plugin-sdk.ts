@@ -1,9 +1,15 @@
+import type { ComponentType } from "react";
 import {
   persistServerAppearance,
   readScopedStorage,
   removeScopedStorage,
   writeScopedStorage
 } from "./appearance-sync";
+import type { ThemeHomeViewProps } from "./home-types";
+import type {
+  ThemeEmptyProjectStageProps,
+  ThemeEmptySessionStageProps
+} from "./KineticDraftEmptyStage";
 import {
   resolveThemeDefaultLayout,
   sanitizeThemePluginLayoutDefaults
@@ -17,12 +23,22 @@ import {
   UI_THEMES,
   type ThemePluginManifest,
   type UiChatStyle,
+  type UiEmptyStageStyle,
   type UiHomeStyle,
   type UiLayoutMode,
+  type UiLoginStyle,
   type UiSceneKind,
   type UiThemeId,
   type UiThemeMeta
 } from "./registry";
+import {
+  listRegisteredSurfaceIds,
+  registerEmptyProjectSurface,
+  registerEmptySessionSurface,
+  registerHomeSurface,
+  registerLoginSurface,
+  type ThemeLoginViewProps
+} from "./surface-registry";
 
 export const CUSTOM_THEME_PLUGINS_STORAGE_KEY = "codex-omni-custom-theme-plugins-v1";
 
@@ -48,12 +64,14 @@ const VALID_HOME_STYLES = new Set<UiHomeStyle>([
   "terminal-os",
   "canvas-spatial",
   "gallery-magazine",
+  "kinetic-draft",
   "atelier-noir",
   "kyoto-editorial"
 ]);
 
 const VALID_CHAT_STYLES = new Set<UiChatStyle>([
   "editorial",
+  "architectural",
   "terminal",
   "messenger",
   "magazine",
@@ -80,6 +98,7 @@ const VALID_SCENES = new Set<UiSceneKind>([
   "warp-speed",
   "fireflies",
   "ink-wash",
+  "kinetic-field",
   "atelier-grid",
   "kyoto-mist"
 ]);
@@ -153,8 +172,23 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
     return { ok: false, error: `不支持的 layoutMode: ${String(input.layoutMode)}` };
   }
   const homeStyle = (input.homeStyle as UiHomeStyle) || "aurora";
-  if (!VALID_HOME_STYLES.has(homeStyle)) {
+  const registeredSurfaces = listRegisteredSurfaceIds();
+  if (!VALID_HOME_STYLES.has(homeStyle) && !registeredSurfaces.home.includes(homeStyle)) {
     return { ok: false, error: `不支持的 homeStyle: ${String(input.homeStyle)}` };
+  }
+  const loginStyleRaw =
+    typeof input.loginStyle === "string" && input.loginStyle.trim()
+      ? (input.loginStyle.trim() as UiLoginStyle)
+      : undefined;
+  if (loginStyleRaw && !registeredSurfaces.login.includes(loginStyleRaw)) {
+    return { ok: false, error: `不支持的 loginStyle: ${String(input.loginStyle)}` };
+  }
+  const emptyStageStyleRaw =
+    typeof input.emptyStageStyle === "string" && input.emptyStageStyle.trim()
+      ? (input.emptyStageStyle.trim() as UiEmptyStageStyle)
+      : undefined;
+  if (emptyStageStyleRaw && !registeredSurfaces.emptyStage.includes(emptyStageStyleRaw)) {
+    return { ok: false, error: `不支持的 emptyStageStyle: ${String(input.emptyStageStyle)}` };
   }
   const chatStyle = (input.chatStyle as UiChatStyle) || "editorial";
   if (!VALID_CHAT_STYLES.has(chatStyle)) {
@@ -195,6 +229,8 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
     category: "custom",
     layoutMode,
     homeStyle,
+    loginStyle: loginStyleRaw,
+    emptyStageStyle: emptyStageStyleRaw,
     chatStyle,
     scene,
     headerPreset,
@@ -306,6 +342,8 @@ function manifestToMeta(manifest: ThemePluginManifest): UiThemeMeta {
     category: "custom",
     layoutMode: manifest.layoutMode,
     homeStyle: manifest.homeStyle,
+    loginStyle: manifest.loginStyle,
+    emptyStageStyle: manifest.emptyStageStyle,
     chatStyle: manifest.chatStyle,
     scene: manifest.scene ?? "none",
     headerPreset: manifest.headerPreset,
@@ -433,6 +471,8 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
     category: "custom",
     layoutMode: meta.layoutMode,
     homeStyle: meta.homeStyle,
+    loginStyle: meta.loginStyle ?? "studio",
+    emptyStageStyle: meta.emptyStageStyle ?? "studio",
     chatStyle: meta.chatStyle,
     scene: meta.scene,
     headerPreset: meta.headerPreset,
@@ -444,7 +484,8 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
       workbenchTabStyle: resolvedLayout.workbenchTabStyle,
       workbenchDensity: resolvedLayout.workbenchDensity,
       chatWidth: resolvedLayout.chatWidth,
-      composerStyle: resolvedLayout.composerStyle
+      composerStyle: resolvedLayout.composerStyle,
+      settingsSurface: resolvedLayout.settingsSurface
     },
     description: `基于「${meta.name}」二次创作的个性化主题插件，可自由调整布局、对话形态、60fps 画布与 CSS 变量。`,
     layoutHint: meta.layoutHint,
@@ -475,4 +516,48 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
     },
     customCss: `/* 可选：针对 html[data-ui-theme="${customId}"] 编写任意自定义 CSS */\nhtml[data-ui-theme="${customId}"] .composer-shell {\n  border-color: var(--live-accent) !important;\n}`
   };
+}
+
+/**
+ * Full-Frontend Code Plugin SDK (Theme Engine SDK v2):
+ * Allows TypeScript / npm theme authors to ship bespoke React components for
+ * Login, Home, Empty Project Stage, and Empty Session Stage alongside their
+ * theme manifest, with zero edits to core application components.
+ */
+export type ThemeCodePluginDefinition = {
+  manifest: ThemePluginManifest;
+  surfaces?: {
+    home?: ComponentType<ThemeHomeViewProps> | undefined;
+    login?: ComponentType<ThemeLoginViewProps> | undefined;
+    emptyProject?: ComponentType<ThemeEmptyProjectStageProps> | undefined;
+    emptySession?: ComponentType<ThemeEmptySessionStageProps> | undefined;
+  } | undefined;
+};
+
+export function registerThemeCodePlugin(
+  plugin: ThemeCodePluginDefinition
+): ThemePluginValidationResult {
+  const surfaceId = plugin.manifest.id;
+  if (plugin.surfaces?.home) {
+    registerHomeSurface(surfaceId, plugin.surfaces.home);
+  }
+  if (plugin.surfaces?.login) {
+    registerLoginSurface(surfaceId, plugin.surfaces.login);
+  }
+  if (plugin.surfaces?.emptyProject) {
+    registerEmptyProjectSurface(surfaceId, plugin.surfaces.emptyProject);
+  }
+  if (plugin.surfaces?.emptySession) {
+    registerEmptySessionSurface(surfaceId, plugin.surfaces.emptySession);
+  }
+  const patched: ThemePluginManifest = {
+    ...plugin.manifest,
+    homeStyle: plugin.surfaces?.home ? surfaceId : plugin.manifest.homeStyle,
+    loginStyle: plugin.surfaces?.login ? surfaceId : plugin.manifest.loginStyle,
+    emptyStageStyle:
+      plugin.surfaces?.emptyProject || plugin.surfaces?.emptySession
+        ? surfaceId
+        : plugin.manifest.emptyStageStyle
+  };
+  return registerCustomThemePlugin(patched);
 }

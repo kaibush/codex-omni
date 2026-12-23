@@ -856,6 +856,72 @@ export function ThemeSceneCanvas({
       }
     };
 
+    // NEW SCENE #9: Kinetic Atelier — Pointer-Reactive Magnetic Vector Compass Field & Soft Tonal Caustics
+    let fieldCursorX = width * 0.62;
+    let fieldCursorY = height * 0.34;
+    const drawKineticField = (t: number) => {
+      ctx.clearRect(0, 0, width, height);
+      const targetX = pointer.active ? pointer.x : width * (0.58 + Math.cos(t * 0.006) * 0.18);
+      const targetY = pointer.active ? pointer.y : height * (0.34 + Math.sin(t * 0.008) * 0.14);
+      fieldCursorX += (targetX - fieldCursorX) * 0.085;
+      fieldCursorY += (targetY - fieldCursorY) * 0.085;
+
+      // Single-hue ultra-low-opacity optical caustic halo (creative-web-craft <= 8% tonal discipline)
+      const halo = ctx.createRadialGradient(
+        fieldCursorX,
+        fieldCursorY,
+        12,
+        fieldCursorX,
+        fieldCursorY,
+        Math.min(width, height) * 0.48
+      );
+      if (isDark) {
+        halo.addColorStop(0, "rgba(96, 165, 250, 0.09)");
+        halo.addColorStop(0.5, "rgba(59, 130, 246, 0.03)");
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      } else {
+        halo.addColorStop(0, "rgba(37, 99, 235, 0.075)");
+        halo.addColorStop(0.55, "rgba(37, 99, 235, 0.022)");
+        halo.addColorStop(1, "rgba(255, 255, 255, 0)");
+      }
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, width, height);
+
+      // Magnetic gossamer vector needles that orient smoothly toward the focal field
+      const step = width < 640 ? 52 : 44;
+      const radius = 260;
+      ctx.lineWidth = 1;
+      for (let gx = step * 0.6; gx < width; gx += step) {
+        for (let gy = step * 0.6; gy < height; gy += step) {
+          const dx = fieldCursorX - gx;
+          const dy = fieldCursorY - gy;
+          const dist = Math.hypot(dx, dy);
+          const influence = Math.max(0, 1 - dist / radius);
+          const baseWave = Math.sin(gx * 0.008 + gy * 0.006 + t * 0.012) * 0.35;
+          const angle =
+            influence > 0.01
+              ? Math.atan2(dy, dx) * influence + baseWave * (1 - influence)
+              : baseWave;
+          const halfLen = 3.2 + influence * 4.2;
+          const cos = Math.cos(angle) * halfLen;
+          const sin = Math.sin(angle) * halfLen;
+
+          if (influence > 0.04) {
+            const alpha = (isDark ? 0.11 : 0.085) + influence * (isDark ? 0.34 : 0.26);
+            ctx.strokeStyle = isDark
+              ? `rgba(96, 165, 250, ${alpha.toFixed(3)})`
+              : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
+          } else {
+            ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.075)" : "rgba(15, 23, 42, 0.055)";
+          }
+          ctx.beginPath();
+          ctx.moveTo(gx - cos, gy - sin);
+          ctx.lineTo(gx + cos, gy + sin);
+          ctx.stroke();
+        }
+      }
+    };
+
     const renderFrame = () => {
       if (disposed) return;
       if (!document.hidden) {
@@ -876,6 +942,7 @@ export function ThemeSceneCanvas({
         else if (scene === "ink-wash") drawInkWash(t);
         else if (scene === "atelier-grid") drawAtelierGrid(t);
         else if (scene === "kyoto-mist") drawKyotoMist(t);
+        else if (scene === "kinetic-field") drawKineticField(t);
         else drawFluidRibbons(t);
       }
       if (!reducedMotion) {

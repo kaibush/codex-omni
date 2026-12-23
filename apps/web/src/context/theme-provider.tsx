@@ -199,6 +199,9 @@ export function ThemeProvider({
     root.classList.add(resolvedTheme);
     root.dataset.uiTheme = uiTheme;
     root.dataset.uiLayout = resolvedLayout.layoutMode;
+    root.dataset.uiHome = resolvedLayout.homeStyle;
+    root.dataset.uiLogin = resolvedLayout.loginStyle;
+    root.dataset.uiEmptyStage = resolvedLayout.emptyStageStyle;
     root.dataset.uiChat = resolvedLayout.chatStyle;
     root.dataset.uiSidebarSurface = resolvedLayout.sidebarSurface;
     root.dataset.uiSidebarDensity = resolvedLayout.sidebarDensity;
@@ -208,6 +211,7 @@ export function ThemeProvider({
     root.dataset.uiWorkbenchDensity = resolvedLayout.workbenchDensity;
     root.dataset.uiChatWidth = resolvedLayout.chatWidth;
     root.dataset.uiComposerStyle = resolvedLayout.composerStyle;
+    root.dataset.uiSettingsSurface = resolvedLayout.settingsSurface;
     const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
     syncDocumentThemeColor(themeColor, resolvedTheme);
     // Re-sync once after the 520ms View Transition animation finishes so iOS

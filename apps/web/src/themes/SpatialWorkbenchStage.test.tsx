@@ -18,7 +18,7 @@ const sampleProjects: Project[] = [
   }
 ];
 
-describe("SpatialWorkbenchStage", () => {
+describe("SpatialWorkbenchStage constellation", () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
 
@@ -32,7 +32,7 @@ describe("SpatialWorkbenchStage", () => {
     window.localStorage.clear();
   });
 
-  it("renders telemetry and repository specimen panes with scale slider, persistence, and snap reset", () => {
+  it("renders orbital nodes, persists keyboard nudges, and resets cleanly", () => {
     const onOpenProject = vi.fn();
     container = document.createElement("div");
     document.body.append(container);
@@ -43,9 +43,7 @@ describe("SpatialWorkbenchStage", () => {
         <SpatialWorkbenchStage
           projects={sampleProjects}
           sessions={[]}
-          runningSessions={[]}
           activeRunsCount={0}
-          providersCount={2}
           onOpenProject={onOpenProject}
           onOpenSession={vi.fn()}
           onNewProject={vi.fn()}
@@ -53,31 +51,30 @@ describe("SpatialWorkbenchStage", () => {
       );
     });
 
-    const repoPane = container.querySelector('[data-pane-id="project:p1"]') as HTMLElement;
-    expect(repoPane).toBeTruthy();
-    expect(repoPane.textContent).toContain("codex-omni");
+    const repoNode = container.querySelector('[data-pane-id="project:p1"]') as HTMLElement;
+    expect(repoNode).toBeTruthy();
+    expect(repoNode.textContent).toContain("codex-omni");
 
-    // Keyboard arrow nudge updates transform coordinates and persists to localStorage
-    const beforeTransform = repoPane.style.transform;
+    const beforeTransform = repoNode.style.transform;
     act(() => {
-      repoPane.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      repoNode.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
-    expect(repoPane.style.transform).not.toBe(beforeTransform);
-    expect(window.localStorage.getItem("codex-omni:spatial-desk-layout:v1")).toContain("project:p1");
+    expect(repoNode.style.transform).not.toBe(beforeTransform);
+    expect(window.localStorage.getItem("codex-omni:kinetic-constellation:v1")).toContain(
+      "project:p1"
+    );
 
-    // Click snap reset restores home alignment and clears persisted offsets
-    const snapBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+    const resetBtn = Array.from(container.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("整理归位")
     );
-    expect(snapBtn).toBeTruthy();
+    expect(resetBtn).toBeTruthy();
     act(() => {
-      snapBtn?.click();
+      resetBtn?.click();
     });
-    expect(repoPane.style.transform).toBe(beforeTransform);
-    expect(window.localStorage.getItem("codex-omni:spatial-desk-layout:v1")).toBeNull();
+    expect(repoNode.style.transform).toBe(beforeTransform);
+    expect(window.localStorage.getItem("codex-omni:kinetic-constellation:v1")).toBeNull();
 
-    // Enter project action opens the selected repository
-    const enterBtn = Array.from(repoPane.querySelectorAll("button")).find((b) =>
+    const enterBtn = Array.from(repoNode.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("进入工程")
     );
     act(() => {

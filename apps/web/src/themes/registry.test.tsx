@@ -11,10 +11,17 @@ import {
 import {
   exportThemeAsPluginTemplate,
   registerCustomThemePlugin,
+  registerThemeCodePlugin,
   removeCustomThemePlugin,
   resetAllCustomThemePlugins,
   validateThemePlugin
 } from "./plugin-sdk";
+import {
+  resolveEmptyProjectSurface,
+  resolveEmptySessionSurface,
+  resolveHomeSurface,
+  resolveLoginSurface
+} from "./surface-registry";
 import {
   getAllUiThemes,
   getUiThemeMeta,
@@ -38,13 +45,17 @@ afterEach(() => {
   document.documentElement.style.colorScheme = "";
   delete document.documentElement.dataset.uiTheme;
   delete document.documentElement.dataset.uiLayout;
+  delete document.documentElement.dataset.uiHome;
+  delete document.documentElement.dataset.uiLogin;
+  delete document.documentElement.dataset.uiEmptyStage;
+  delete document.documentElement.dataset.uiSettingsSurface;
   delete document.documentElement.dataset.uiChat;
   localStorage.clear();
 });
 
 describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
-  it("validates theme ids and exposes metadata for all 32 built-in themes", () => {
-    expect(UI_THEMES).toHaveLength(32);
+  it("validates theme ids and exposes metadata for all 33 built-in themes", () => {
+    expect(UI_THEMES).toHaveLength(33);
     expect(UI_THEME_CATEGORIES.map((c) => c.id)).toEqual([
       "all",
       "spatial",
@@ -58,6 +69,25 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       expect(isValidUiTheme(meta.id)).toBe(true);
     }
     expect(isValidUiTheme("unknown")).toBe(false);
+    expect(getUiThemeMeta("kinetic-draft").homeStyle).toBe("kinetic-draft");
+    expect(getUiThemeMeta("kinetic-draft").loginStyle).toBe("kinetic-atelier");
+    expect(getUiThemeMeta("kinetic-draft").emptyStageStyle).toBe("kinetic-atelier");
+    expect(getUiThemeMeta("kinetic-draft").chatStyle).toBe("architectural");
+    expect(getUiThemeMeta("kinetic-draft").scene).toBe("kinetic-field");
+    expect(getUiThemeMeta("kinetic-draft").layoutConfig?.composerStyle).toBe("floating");
+    expect(getUiThemeMeta("kinetic-draft").layoutConfig?.settingsSurface).toBe("glass");
+
+    // Default studio theme keeps all surface slots strictly on untouched native studio defaults
+    expect(resolveHomeSurface("studio")).toBeNull();
+    expect(resolveLoginSurface("studio")).toBeNull();
+    expect(resolveEmptyProjectSurface("studio")).toBeNull();
+    expect(resolveEmptySessionSurface("studio")).toBeNull();
+
+    // Flagship kinetic-draft resolves bespoke decoupled surfaces via surface-registry
+    expect(resolveHomeSurface("kinetic-draft")).toBeTruthy();
+    expect(resolveLoginSurface("kinetic-atelier")).toBeTruthy();
+    expect(resolveEmptyProjectSurface("kinetic-atelier")).toBeTruthy();
+    expect(resolveEmptySessionSurface("kinetic-atelier")).toBeTruthy();
     expect(getUiThemeMeta("atelier-noir").homeStyle).toBe("atelier-noir");
     expect(getUiThemeMeta("atelier-noir").scene).toBe("atelier-grid");
     expect(getUiThemeMeta("atelier-noir").layoutConfig?.workbenchSurface).toBe("console");
@@ -100,7 +130,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     });
     expect(installed.ok).toBe(true);
     expect(isValidUiTheme("community-neon-jade")).toBe(true);
-    expect(getAllUiThemes()).toHaveLength(33);
+    expect(getAllUiThemes()).toHaveLength(34);
     const styleEl = document.head.querySelector(
       'style[data-omni-theme-plugin="community-neon-jade"]'
     );
@@ -111,6 +141,32 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(
       document.head.querySelector('style[data-omni-theme-plugin="community-neon-jade"]')
     ).toBeNull();
+
+    // Also supports full-frontend TypeScript Code Plugin SDK registering custom Login/Home/EmptyStage views
+    const CustomLogin = () => <div>Custom Plugin Login</div>;
+    const CustomHome = () => <div>Custom Plugin Home</div>;
+    const CustomEmptyProject = () => <div>Custom Project Stage</div>;
+    const CustomEmptySession = () => <div>Custom Session Stage</div>;
+    const codeInstalled = registerThemeCodePlugin({
+      manifest: {
+        ...template,
+        id: "sdk-full-surface",
+        name: "全前端 SDK 插件",
+        enName: "Full Surface SDK"
+      },
+      surfaces: {
+        login: CustomLogin,
+        home: CustomHome,
+        emptyProject: CustomEmptyProject,
+        emptySession: CustomEmptySession
+      }
+    });
+    expect(codeInstalled.ok).toBe(true);
+    expect(resolveLoginSurface("sdk-full-surface")).toBe(CustomLogin);
+    expect(resolveHomeSurface("sdk-full-surface")).toBe(CustomHome);
+    expect(resolveEmptyProjectSurface("sdk-full-surface")).toBe(CustomEmptyProject);
+    expect(resolveEmptySessionSurface("sdk-full-surface")).toBe(CustomEmptySession);
+    removeCustomThemePlugin("sdk-full-surface");
   });
 
   it("switches uiTheme, categories, and colorMode interactively and syncs documentElement attributes", () => {
@@ -130,7 +186,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiTheme).toBe("studio");
     expect(document.documentElement.dataset.uiLayout).toBe("left-rail");
     expect(document.documentElement.dataset.uiChat).toBe("editorial");
-    expect(host.querySelectorAll("[data-theme-card]").length).toBe(32);
+    expect(host.querySelectorAll("[data-theme-card]").length).toBe(33);
 
     // Filter to scifi category and select matrix-core -> command-split + terminal chat
     const scifiTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>

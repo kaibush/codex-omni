@@ -78,7 +78,7 @@ export function ThemeSwitch() {
           <Button
             variant="ghost"
             size="icon"
-            className="relative size-9 rounded-md sm:size-8"
+            className="relative scale-95 rounded-full"
             title={`外观与顶栏：${currentMeta.name}（${resolvedTheme === "dark" ? "深色" : "浅色"}）`}
             aria-label="切换主题"
           >

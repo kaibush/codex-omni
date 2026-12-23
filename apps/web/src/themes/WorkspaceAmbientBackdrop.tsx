@@ -21,6 +21,20 @@ export function WorkspaceAmbientBackdrop() {
 
   // Atmospheric gradient backdrop keyed by theme or scene
   const baseBackdrop = (() => {
+    if (uiTheme === "kinetic-draft") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(110% 85% at 50% 0%, #131b2c 0%, #0b0e16 58%, #07090e 100%)"
+              : "radial-gradient(110% 85% at 50% 0%, #ffffff 0%, #f5f8fd 62%, #eef3fb 100%)"
+          }}
+        />
+      );
+    }
+
     if (uiTheme === "aurora" || uiTheme === "liquid-prism" || uiTheme === "apple-vision") {
       const isPrism = uiTheme === "liquid-prism";
       return (
