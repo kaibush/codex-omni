@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "@/types";
 import {
   clampLiveWorkbenchWidth,
+  computeOutlineTelemetry,
+  deriveExecutionPipeline,
   extractLiveTurnSummary,
   filterStepOutput
 } from "./live-workbench";
@@ -10,7 +12,7 @@ describe("live-workbench helpers", () => {
   it("clamps workbench width within desktop ergonomics bounds", () => {
     expect(clampLiveWorkbenchWidth(120)).toBe(320);
     expect(clampLiveWorkbenchWidth(400)).toBe(400);
-    expect(clampLiveWorkbenchWidth(900)).toBe(640);
+    expect(clampLiveWorkbenchWidth(900)).toBe(760);
   });
 
   it("extracts latest turn reasoning, active tool step, and deduplicated file changes", () => {
@@ -121,5 +123,35 @@ describe("live-workbench helpers", () => {
     const queried = filterStepOutput(log, { query: "pass", errorsOnly: false });
     expect(queried.matchedLines).toBe(1);
     expect(queried.text).toBe("PASS test 1");
+  });
+
+  it("derives 4-stage execution pipeline and per-turn outline telemetry badges", () => {
+    const events: TimelineItem[] = [
+      { id: "u-1", kind: "user", text: "refactor", createdAt: 10 },
+      { id: "r-1", kind: "reasoning", text: "planning", createdAt: 11 },
+      { id: "t-1", kind: "tool", data: { command: "pnpm test", status: "failed" }, createdAt: 12 },
+      {
+        id: "f-1",
+        kind: "file",
+        data: { changes: [{ path: "a.ts", kind: "update" }, { path: "b.ts", kind: "update" }] },
+        createdAt: 13
+      }
+    ];
+    const summary = extractLiveTurnSummary(events);
+    const pipeline = deriveExecutionPipeline(summary, false);
+    expect(pipeline.map((stage) => `${stage.id}:${stage.state}`)).toEqual([
+      "think:done",
+      "tool:done",
+      "file:done",
+      "done:done"
+    ]);
+
+    const telemetry = computeOutlineTelemetry(events);
+    expect(telemetry.get("u-1")).toEqual({
+      tools: 1,
+      files: 2,
+      errors: 1,
+      reasoning: 1
+    });
   });
 });

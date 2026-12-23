@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeSwitch } from "@/components/theme-switch";
+import { useTheme } from "@/context/theme-provider";
 import type { Project } from "@/types";
 
 /**
@@ -47,8 +48,31 @@ export function TopNavShellBar({
   onOpenProviders: () => void;
   onOpenSettings: () => void;
 }) {
+  const { uiTheme } = useTheme();
+  const isBrutalist = uiTheme === "brutalist";
+
   return (
-    <header
+    <div className="relative z-20 flex w-full max-w-full shrink-0 flex-col">
+      {isBrutalist ? (
+        <div
+          aria-hidden="true"
+          className="flex h-6 w-full items-center overflow-hidden border-b-2 border-border bg-foreground font-mono text-[10px] font-bold tracking-[0.18em] text-background uppercase"
+        >
+          <div className="brutalist-marquee-track">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <span key={idx} className="inline-flex shrink-0 items-center gap-4 px-4">
+                <span>CODEX OMNI // SWISS POSTER EDITION</span>
+                <span className="inline-block size-1.5 bg-[var(--live-accent)]" />
+                <span>LIVE RUNS: {String(activeRunsCount).padStart(2, "0")}</span>
+                <span className="inline-block size-1.5 bg-[var(--live-accent)]" />
+                <span>PROJECTS: {String(projects.length).padStart(2, "0")}</span>
+                <span className="inline-block size-1.5 bg-[var(--live-accent)]" />
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <header
       aria-label="顶部全局工作台导航"
       className="theme-topnav-bar relative z-20 flex h-12 w-full max-w-full shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-border/80 bg-card/90 px-3 backdrop-blur-xl sm:gap-3 sm:px-5"
     >
@@ -201,5 +225,6 @@ export function TopNavShellBar({
         <ThemeSwitch />
       </div>
     </header>
+    </div>
   );
 }

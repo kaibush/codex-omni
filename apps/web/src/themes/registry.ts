@@ -6,7 +6,9 @@ export type BuiltinUiThemeId =
   | "instrument"
   | "zen"
   | "dock"
-  | "brutalist";
+  | "brutalist"
+  | "cosmos"
+  | "obsidian-gold";
 
 /** Supports all curated built-in themes plus any third-party installed theme plugin ID. */
 export type UiThemeId = BuiltinUiThemeId | (string & {});
@@ -180,9 +182,10 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     layoutMode: "left-rail",
     homeStyle: "studio",
     chatStyle: "editorial",
-    scene: "none",
-    description: "深普鲁士蓝实色左侧栏配精细蓝图方格画布，深色切换为经典氰版工程蓝图",
+    scene: "cosmos",
+    description: "深普鲁士蓝实色左侧栏配精细蓝图方格画布与交互星座坐标连线，深色为经典氰版蓝图",
     layoutHint: "深蓝实色左栏 · 工程蓝图格",
+    liveFxLabel: "星座坐标网",
     themeColorLight: "#0d1e3d",
     themeColorDark: "#071429",
     preview: {
@@ -204,10 +207,11 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     layoutMode: "command-split",
     homeStyle: "terminal-os",
     chatStyle: "terminal",
-    scene: "none",
+    scene: "cyber",
     headerPreset: "telemetry",
-    description: "博朗/TE 风格拉丝铝与阳极石墨机身、精密点阵表面、4px 倒角与信号橙 LED 导轨",
+    description: "博朗/TE 风格拉丝铝与阳极石墨机身、点阵面板、遥测光流与信号橙 LED 导轨",
     layoutHint: "指令双栏 · 底部遥测状态条",
+    liveFxLabel: "遥测光流",
     themeColorLight: "#e4e6e9",
     themeColorDark: "#0b0c0f",
     preview: {
@@ -225,15 +229,16 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     id: "zen",
     name: "松烟宣纸",
     enName: "Archival Paper",
-    badge: "书册衬线",
+    badge: "水墨书册",
     category: "editorial",
     layoutMode: "left-rail",
     homeStyle: "zen",
     chatStyle: "magazine",
-    scene: "none",
+    scene: "ink-wash",
     headerPreset: "minimal",
-    description: "温润棉纸纤维质感、全站宋体衬线标题、印刷双线页眉与松烟绿批注栏",
-    layoutHint: "书册左栏 · 纸墨衬线阅读",
+    description: "温润棉纸纤维质感、流动水墨云雾画布、全站宋体衬线标题与印刷双线页眉",
+    layoutHint: "书册左栏 · 水墨衬线阅读",
+    liveFxLabel: "水墨云雾",
     themeColorLight: "#f3ece0",
     themeColorDark: "#141210",
     preview: {
@@ -250,14 +255,15 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     id: "dock",
     name: "空间浮岛",
     enName: "Spatial Dock OS",
-    badge: "磨砂玻璃",
+    badge: "液态玻璃",
     category: "spatial",
     layoutMode: "dock",
     homeStyle: "dock",
     chatStyle: "messenger",
-    scene: "none",
-    description: "零左侧栏全幅大气光场、高折射磨砂玻璃顶栏与悬浮工作台，配底部磁吸 Dock",
+    scene: "liquid-prism",
+    description: "零左侧栏全幅液态棱镜流动光波、高折射磨砂玻璃悬浮工作台与底部磁吸 Dock",
     layoutHint: "零侧栏 · 玻璃浮岛与磁吸坞",
+    liveFxLabel: "液态棱镜",
     themeColorLight: "#dce6f4",
     themeColorDark: "#070b15",
     preview: {
@@ -274,14 +280,15 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     id: "brutalist",
     name: "瑞士海报",
     enName: "Swiss Poster",
-    badge: "零圆角先锋",
+    badge: "先锋动效",
     category: "spatial",
     layoutMode: "topbar",
     homeStyle: "brutalist",
     chatStyle: "brutal-zine",
     scene: "none",
-    description: "全站 0px 绝对直角、2px 纯黑结构网格、国际主义朱红实色块与 4px 硬偏移印刷投影",
-    layoutHint: "顶部全局栏 · 0px 粗黑结构线",
+    description: "顶部全局栏配动态报头跑马灯、全站 0px 绝对直角、2px 纯黑结构线与朱红硬投影",
+    layoutHint: "顶部全局栏 · 0px 跑马灯网格",
+    liveFxLabel: "先锋跑马灯",
     themeColorLight: "#f4f1e6",
     themeColorDark: "#0a0a0c",
     preview: {
@@ -293,37 +300,88 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
       text: "#09090b",
       border: "#09090b"
     }
+  },
+  {
+    id: "cosmos",
+    name: "星际跃迁",
+    enName: "Warp Cosmos",
+    badge: "右侧星轨",
+    category: "spatial",
+    layoutMode: "right-rail",
+    homeStyle: "cosmos",
+    chatStyle: "cyber-hud",
+    scene: "warp-speed",
+    headerPreset: "telemetry",
+    description: "3D 曲速星隧穿梭粒子、镜像右侧项目导轨、深空轨道仪表盘与电光青 HUD",
+    layoutHint: "镜像右栏 · 3D 曲速星隧",
+    liveFxLabel: "3D 曲速星隧",
+    themeColorLight: "#0f172a",
+    themeColorDark: "#040712",
+    preview: {
+      canvas: "#050918",
+      surface: "#0d1630",
+      sidebar: "#080f24",
+      accent: "#38bdf8",
+      accentSoft: "rgba(56,189,248,0.18)",
+      text: "#e2e8f0",
+      border: "rgba(56,189,248,0.34)",
+      isDarkBias: true
+    }
+  },
+  {
+    id: "obsidian-gold",
+    name: "黑金流光",
+    enName: "Obsidian Gold",
+    badge: "奢华画报",
+    category: "editorial",
+    layoutMode: "left-rail",
+    homeStyle: "gallery-magazine",
+    chatStyle: "magazine",
+    scene: "obsidian-gold",
+    description: "装饰艺术拱线、缓缓升腾的流金星尘粒子、曜石丝绒基底与香槟金衬线排印",
+    layoutHint: "经典左栏 · 装饰艺术流金",
+    liveFxLabel: "流金星尘",
+    themeColorLight: "#f8f4ec",
+    themeColorDark: "#0a0908",
+    preview: {
+      canvas: "#0c0a08",
+      surface: "#171410",
+      sidebar: "#090806",
+      accent: "#d4af37",
+      accentSoft: "rgba(212,175,55,0.18)",
+      text: "#f7efe0",
+      border: "rgba(212,175,55,0.34)",
+      isDarkBias: true
+    }
   }
 ];
 
-/** Smooth migration map for users who previously saved one of the retired 24 legacy skins. */
+/** Smooth migration map for users who previously saved one of the retired legacy skins. */
 export const LEGACY_UI_THEME_ALIASES: Readonly<Record<string, BuiltinUiThemeId>> = {
-  aurora: "cool-mist",
+  aurora: "dock",
   "nordic-frost": "cool-mist",
   ocean: "cool-mist",
-  "apple-vision": "cool-mist",
-  "liquid-prism": "cool-mist",
+  "apple-vision": "dock",
+  "liquid-prism": "dock",
   clay: "cool-mist",
   cyber: "instrument",
   "crt-amber": "instrument",
   "matrix-core": "instrument",
-  "warp-hyper": "instrument",
-  "neon-tokyo": "instrument",
-  cosmos: "instrument",
+  "warp-hyper": "cosmos",
+  "neon-tokyo": "cosmos",
   bento: "instrument",
-  solar: "instrument",
-  "obsidian-gold": "instrument",
+  solar: "obsidian-gold",
   matcha: "zen",
   sakura: "zen",
   "ink-shan": "zen",
   "rainy-lo-fi": "zen",
   "emerald-forest": "zen",
-  "dune-sand": "zen",
-  "vogue-noir": "zen",
+  "dune-sand": "obsidian-gold",
+  "vogue-noir": "obsidian-gold",
   vaporwave: "dock",
   "swiss-print": "brutalist",
   topbar: "brutalist",
-  "arcade-8bit": "brutalist"
+  "arcade-8bit": "instrument"
 };
 
 const BUILTIN_THEME_MAP = new Map<string, UiThemeMeta>(UI_THEMES.map((item) => [item.id, item]));

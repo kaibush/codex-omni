@@ -105,7 +105,7 @@ export function ThemeSwitch() {
               <span>外观与顶栏工坊</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              精选 6 套高工艺主题、可插拔顶栏形态与第三方 JSON 插件，实时生效并自动持久化。
+              精选 8 套高工艺动态主题、可插拔顶栏形态与第三方 JSON 插件，实时生效并自动持久化。
             </DialogDescription>
           </DialogHeader>
 

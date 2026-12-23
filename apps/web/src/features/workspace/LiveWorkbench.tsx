@@ -1,5 +1,7 @@
 import type { AgentEntry, ClientType, GitStatusSummary } from "@codex-omni/protocol";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -41,9 +43,12 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Square,
   SquareTerminal,
+  Terminal,
   Wrench,
-  X
+  X,
+  Zap
 } from "lucide-react";
 import { toast } from "sonner";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -74,16 +79,19 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { readSavedGitRepository } from "@/lib/realtime-ws";
 import type { PlanItem } from "@/lib/tool-event";
 import { cn, formatMessageTime } from "@/lib/utils";
-import type { SessionOutlineItem, TimelineItem } from "@/types";
+import type { Project, SessionOutlineItem, TimelineItem } from "@/types";
 import { AgentTeamPanel, type AgentTeamSharedProps } from "./AgentTeam";
 import { isAgentAlive } from "./agent-team";
 import { GitDiffView } from "./GitDiffView";
 import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {
   clampLiveWorkbenchWidth,
+  computeOutlineTelemetry,
+  deriveExecutionPipeline,
   extractLiveTurnSummary,
   filterStepOutput,
   LIVE_WORKBENCH_DEFAULT_WIDTH,
+  LIVE_WORKBENCH_ULTRA_WIDTH,
   LIVE_WORKBENCH_WIDE_WIDTH,
   type LivePendingApproval,
   type LiveReasoningSegment,
@@ -93,6 +101,42 @@ import {
   type LiveWorkbenchTab
 } from "./live-workbench";
 import { formatDuration, type RunState } from "./workspace-model";
+
+const EmbeddedTerminalPanel = lazy(() =>
+  import("./TerminalPanel").then((module) => ({ default: module.TerminalPanel }))
+);
+
+const QUICK_ENGINEERING_MACROS: ReadonlyArray<{
+  id: string;
+  label: string;
+  hint: string;
+  prompt: string;
+}> = [
+  {
+    id: "review",
+    label: "审查变更",
+    hint: "检查当前未提交代码",
+    prompt: "请检查当前仓库未提交的 Git 改动，重点排查边界条件、类型安全、潜在 bug 和性能问题，并给出可直接落地的修复建议。"
+  },
+  {
+    id: "test",
+    label: "跑测修错",
+    hint: "运行测试并定位失败",
+    prompt: "请运行当前项目的类型检查与相关单元测试；如有失败或警告，直接定位根因并修复后重新验证。"
+  },
+  {
+    id: "arch",
+    label: "梳理架构",
+    hint: "绘制关键数据流",
+    prompt: "请结合当前仓库代码，用简洁的结构图梳理核心模块、数据流向与关键入口文件。"
+  },
+  {
+    id: "summary",
+    label: "变更总结",
+    hint: "输出可发布说明",
+    prompt: "请汇总本轮对话与当前仓库改动，输出一份结构清晰的中文变更说明与验证清单。"
+  }
+];
 
 const MODE_OPTIONS: Array<{ value: LiveWorkbenchMode; label: string; hint: string }> = [
   { value: "always", label: "默认一直展开", hint: "桌面宽屏默认常驻右侧工作台" },
@@ -503,7 +547,9 @@ function LiveExecutionTab({
   onOpenFile,
   onJumpToMessage,
   onOpenTaskBoard,
-  onRespondApproval
+  onRespondApproval,
+  onStopRun,
+  onInsertPrompt
 }: {
   events: TimelineItem[];
   runState: RunState | null;
@@ -517,6 +563,8 @@ function LiveExecutionTab({
   onJumpToMessage?: ((messageId: string) => void) | undefined;
   onOpenTaskBoard?: (() => void) | undefined;
   onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
+  onStopRun?: (() => void) | undefined;
+  onInsertPrompt?: ((prompt: string) => void) | undefined;
 }) {
   const isRunning = runState?.status === "running";
   const now = useLiveNow(isRunning);
@@ -583,39 +631,128 @@ function LiveExecutionTab({
       ? "最近一轮执行"
       : "等待任务";
 
+  const pipelineStages = useMemo(
+    () => deriveExecutionPipeline(summary, isRunning),
+    [summary, isRunning]
+  );
+
   const watchKey = `${summary.reasoningCount}:${summary.reasoningText.length}:${summary.steps.length}:${summary.planItems.length}:${summary.pendingApprovals.length}:${selectedStepId ?? ""}:${outputCollapsed ? 1 : 0}:${stepsCollapsed ? 1 : 0}:${showAllSteps ? 1 : 0}:${runningAgents.length}`;
 
   return (
     <ScrollableWorkbenchPane hintLabel="向下滚动查看更多执行内容" watchKey={watchKey}>
-      {/* Compact Run Status Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-card px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          {isRunning ? (
-            <span className="omni-pulse-dot live-accent-dot size-2 shrink-0 rounded-full" />
-          ) : (
-            <span className="grid size-5 shrink-0 place-items-center rounded-md border border-border/70 bg-muted/50 text-foreground">
-              <ClientIcon client={clientType} />
-            </span>
-          )}
-          <span className="truncate text-xs font-semibold text-foreground">
+      {/* Mission Control Live Telemetry HUD */}
+      <section className="relative shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card p-3">
+        {isRunning ? <BorderBeam active duration={4.5} /> : null}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {isRunning ? (
-              <KokonutWaveText text={statusHeadline} className="font-semibold text-foreground" />
+              <span
+                aria-hidden="true"
+                className="flex h-4 items-end gap-[2px] rounded-md bg-[var(--live-accent-soft)] px-1.5 py-0.5"
+              >
+                {[0, 1, 2, 3, 4].map((idx) => (
+                  <span
+                    key={idx}
+                    className="omni-eq-bar w-[2px] rounded-full"
+                    style={{
+                      height: "11px",
+                      backgroundColor: "var(--live-accent)",
+                      animationDelay: `${idx * 120}ms`
+                    }}
+                  />
+                ))}
+              </span>
             ) : (
-              statusHeadline
+              <span className="grid size-6 shrink-0 place-items-center rounded-md border border-border/75 bg-muted/50 text-foreground">
+                <ClientIcon client={clientType} />
+              </span>
             )}
-          </span>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-foreground">
+                {isRunning ? (
+                  <KokonutWaveText text={statusHeadline} className="font-semibold text-foreground" />
+                ) : (
+                  statusHeadline
+                )}
+              </div>
+              <div className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                {summary.steps.length} 步骤 · {summary.files.length} 文件
+                {runningAgents.length > 0 ? ` · ${runningAgents.length} 子代理` : ""}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {elapsed ? (
+              <span
+                className={cn(
+                  "rounded-md border px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums",
+                  isRunning
+                    ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] font-semibold text-[var(--live-accent)]"
+                    : "border-border/75 bg-muted/40 text-muted-foreground"
+                )}
+              >
+                {elapsed}
+              </span>
+            ) : null}
+            {isRunning && onStopRun ? (
+              <button
+                type="button"
+                onClick={onStopRun}
+                title="中断当前执行"
+                aria-label="中断当前执行"
+                className="inline-flex h-6 items-center gap-1 rounded-md border border-destructive/40 bg-destructive/10 px-2 text-[10.5px] font-medium text-destructive transition-colors hover:bg-destructive/20"
+              >
+                <Square className="size-2.5 fill-current" />
+                <span>停止</span>
+              </button>
+            ) : null}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-muted-foreground tabular-nums">
-          {elapsed ? (
-            <span className={isRunning ? "font-medium text-foreground" : ""}>{elapsed}</span>
-          ) : null}
-          {runFirstResponse ? <span>首响 {runFirstResponse}</span> : null}
-          {runTokenLabel ? <span>{runTokenLabel}</span> : null}
-          {!runTokenLabel && contextEstimate ? (
-            <span className="opacity-80">{contextEstimate}</span>
-          ) : null}
+
+        {/* 4-Stage Execution Pipeline */}
+        <div className="mt-2.5 grid grid-cols-4 gap-1.5">
+          {pipelineStages.map((stage) => {
+            const active = stage.state === "active";
+            const done = stage.state === "done";
+            return (
+              <div
+                key={stage.id}
+                className={cn(
+                  "flex items-center justify-center gap-1 rounded-md border px-1.5 py-1 font-mono text-[10px] transition-colors",
+                  active
+                    ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] font-semibold text-[var(--live-accent)]"
+                    : done
+                      ? "border-border/80 bg-background text-foreground"
+                      : "border-border/55 bg-muted/30 text-muted-foreground/75"
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    active
+                      ? "omni-pulse-dot live-accent-dot"
+                      : done
+                        ? "bg-[var(--live-accent)]"
+                        : "bg-border"
+                  )}
+                />
+                <span>{stage.label}</span>
+              </div>
+            );
+          })}
         </div>
-      </div>
+
+        {/* Telemetry Readout Strip */}
+        {runFirstResponse || runTokenLabel || contextEstimate ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/65 pt-2 font-mono text-[10px] text-muted-foreground tabular-nums">
+            {runFirstResponse ? <span>首响 {runFirstResponse}</span> : null}
+            {runTokenLabel ? <span>{runTokenLabel}</span> : null}
+            {!runTokenLabel && contextEstimate ? <span>{contextEstimate}</span> : null}
+          </div>
+        ) : null}
+      </section>
 
       {/* Pending Approvals Direct Action Strip */}
       <PendingApprovalsStrip
@@ -989,6 +1126,34 @@ function LiveExecutionTab({
           ) : null}
         </section>
       ) : null}
+
+      {/* Quick Engineering Macro Launchpad */}
+      {onInsertPrompt ? (
+        <section className="shrink-0 space-y-1.5">
+          <div className="flex items-center gap-1.5 px-0.5 font-mono text-[10.5px] font-medium tracking-wider text-muted-foreground uppercase">
+            <Zap className="size-3 text-[var(--live-accent)]" />
+            <span>快捷工程指令</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {QUICK_ENGINEERING_MACROS.map((macro) => (
+              <button
+                key={macro.id}
+                type="button"
+                onClick={() => {
+                  onInsertPrompt(macro.prompt);
+                  toast.success(`已填入「${macro.label}」指令`);
+                }}
+                className="group flex flex-col items-start gap-0.5 rounded-xl border border-border/75 bg-card px-2.5 py-2 text-left transition-colors hover:border-[var(--live-accent-border)] hover:bg-muted/45"
+              >
+                <span className="text-[11.5px] font-semibold text-foreground group-hover:text-[var(--live-accent)]">
+                  {macro.label}
+                </span>
+                <span className="line-clamp-1 text-[10px] text-muted-foreground">{macro.hint}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </ScrollableWorkbenchPane>
   );
 }
@@ -1027,7 +1192,8 @@ function LiveChangesTab({
   totalRemoved,
   onOpenFile,
   onJumpToMessage,
-  onOpenGitTab
+  onOpenGitTab,
+  onInsertPrompt
 }: {
   projectId?: string | undefined;
   gitSummary?: GitStatusSummary | null | undefined;
@@ -1037,6 +1203,7 @@ function LiveChangesTab({
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
   onJumpToMessage?: ((messageId: string) => void) | undefined;
   onOpenGitTab?: (() => void) | undefined;
+  onInsertPrompt?: ((prompt: string) => void) | undefined;
 }) {
   const [scope, setScope] = useState<"turn" | "git">(() =>
     files.length === 0 && (gitSummary?.changedCount ?? 0) > 0 ? "git" : "turn"
@@ -1255,15 +1422,38 @@ function LiveChangesTab({
               ) : null}
             </button>
           </div>
-          {onOpenGitTab ? (
-            <button
-              type="button"
-              onClick={onOpenGitTab}
-              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/75 bg-card px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              前往提交
-            </button>
-          ) : null}
+          <div className="flex shrink-0 items-center gap-1">
+            {onInsertPrompt && (gitFiles.length > 0 || files.length > 0) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const list = (
+                    scope === "git" && gitFiles.length > 0
+                      ? gitFiles.map((entry) => entry.path)
+                      : files.map((entry) => entry.path)
+                  ).slice(0, 12);
+                  onInsertPrompt(
+                    `请重点审查以下变更文件的代码质量、边界条件与潜在回归问题：\n${list.map((p) => `- ${p}`).join("\n")}`
+                  );
+                  toast.success("已将代码审查指令填入输入框");
+                }}
+                title="一键让 AI 审查当前变更"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-2 text-[10.5px] font-medium text-[var(--live-accent)] transition-opacity hover:opacity-90"
+              >
+                <Sparkles className="size-3" />
+                <span>AI 审查</span>
+              </button>
+            ) : null}
+            {onOpenGitTab ? (
+              <button
+                type="button"
+                onClick={onOpenGitTab}
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/75 bg-card px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Git 面板
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -1486,14 +1676,30 @@ function LiveChangesTab({
         </div>
       ) : (
         <>
-          <div className="flex items-center justify-between rounded-xl border border-border/80 bg-card px-3 py-2 text-xs">
-            <span className="font-medium text-foreground">共 {files.length} 个文件</span>
-            {totalAdded > 0 || totalRemoved > 0 ? (
-              <span className="font-mono text-[11px] tabular-nums">
-                <span className="text-[var(--live-accent)]">+{totalAdded}</span>
-                <span className="mx-1 text-muted-foreground">/</span>
-                <span className="text-destructive">-{totalRemoved}</span>
-              </span>
+          <div className="space-y-1.5 rounded-xl border border-border/80 bg-card px-3 py-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-foreground">共 {files.length} 个文件</span>
+              {totalAdded > 0 || totalRemoved > 0 ? (
+                <span className="font-mono text-[11px] tabular-nums">
+                  <span className="text-[var(--live-accent)]">+{totalAdded}</span>
+                  <span className="mx-1 text-muted-foreground">/</span>
+                  <span className="text-destructive">-{totalRemoved}</span>
+                </span>
+              ) : null}
+            </div>
+            {totalAdded + totalRemoved > 0 ? (
+              <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <span
+                  className="h-full bg-[var(--live-accent)] transition-all"
+                  style={{ width: `${Math.round((totalAdded / (totalAdded + totalRemoved)) * 100)}%` }}
+                />
+                <span
+                  className="h-full bg-destructive/80 transition-all"
+                  style={{
+                    width: `${Math.round((totalRemoved / (totalAdded + totalRemoved)) * 100)}%`
+                  }}
+                />
+              </div>
             ) : null}
           </div>
           <div className="space-y-2">
@@ -1566,20 +1772,163 @@ function LiveChangesTab({
   );
 }
 
+function SwarmTopologyCard({
+  agents,
+  clientType
+}: {
+  agents: AgentEntry[];
+  clientType?: ClientType | undefined;
+}) {
+  const visible = agents.slice(0, 6);
+  const runningCount = agents.filter(isAgentAlive).length;
+  if (!visible.length) return null;
+
+  return (
+    <section className="mx-3 mt-2.5 shrink-0 overflow-hidden rounded-xl border border-border/80 bg-card p-2.5">
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px]">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <Network className="size-3.5 text-[var(--live-accent)]" />
+          <span>代理协作拓扑</span>
+        </span>
+        <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+          {runningCount} 活跃 / {agents.length} 总计
+        </span>
+      </div>
+      <div className="relative flex flex-col items-center gap-2">
+        <div className="relative z-[1] inline-flex items-center gap-1.5 rounded-full border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-2.5 py-1 text-[10.5px] font-semibold text-foreground">
+          <ClientIcon client={clientType} />
+          <span>主控编排</span>
+          {runningCount > 0 ? (
+            <span className="omni-pulse-dot live-accent-dot size-1.5 rounded-full" />
+          ) : null}
+        </div>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 240 26"
+          className="-my-1.5 h-6 w-full max-w-[240px] overflow-visible"
+        >
+          {visible.map((agent, idx) => {
+            const count = visible.length;
+            const targetX = count === 1 ? 120 : 22 + (idx / (count - 1)) * 196;
+            const alive = isAgentAlive(agent);
+            return (
+              <path
+                key={`${agent.runId}:${agent.id}`}
+                d={`M 120 0 C 120 14, ${targetX} 12, ${targetX} 26`}
+                fill="none"
+                stroke={alive ? "var(--live-accent)" : "var(--border)"}
+                strokeWidth={alive ? 1.6 : 1.1}
+                className={alive ? "omni-swarm-flow" : undefined}
+              />
+            );
+          })}
+        </svg>
+        <div
+          className="grid w-full gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${Math.min(visible.length, 3)}, minmax(0, 1fr))` }}
+        >
+          {visible.map((agent) => {
+            const alive = isAgentAlive(agent);
+            return (
+              <div
+                key={`${agent.runId}:${agent.id}`}
+                className={cn(
+                  "flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px]",
+                  alive
+                    ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-foreground"
+                    : "border-border/75 bg-background/80 text-muted-foreground"
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    alive ? "omni-pulse-dot live-accent-dot" : "bg-muted-foreground/45"
+                  )}
+                />
+                <span className="min-w-0 flex-1 truncate font-mono">{agent.name}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function LiveTerminalTab({
+  project,
+  onOpenTerminalTab
+}: {
+  project?: Project | undefined;
+  onOpenTerminalTab?: (() => void) | undefined;
+}) {
+  if (!project) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-4">
+        <div className="w-full rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center">
+          <Terminal className="mx-auto mb-2.5 size-6 text-muted-foreground/70" />
+          <p className="text-xs font-semibold text-foreground">未选择工程</p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground">
+            打开任意工程后，可直接在右侧并排操作真实项目终端。
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/75 bg-card/75 px-3 py-1.5 text-[11px]">
+        <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-muted-foreground">
+          <Terminal className="size-3.5 shrink-0 text-[var(--live-accent)]" />
+          <span className="truncate text-foreground">{project.name}</span>
+          <span className="opacity-70">· 侧栏并排终端</span>
+        </span>
+        {onOpenTerminalTab ? (
+          <button
+            type="button"
+            onClick={onOpenTerminalTab}
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-border/75 bg-background px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Maximize2 className="size-3" />
+            <span>全屏终端</span>
+          </button>
+        ) : null}
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <Suspense
+          fallback={
+            <div className="grid h-full place-items-center text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-2">
+                <LoaderCircle className="size-3.5 animate-spin" /> 正在连接并排终端…
+              </span>
+            </div>
+          }
+        >
+          <EmbeddedTerminalPanel key={`workbench-term:${project.id}:${project.realPath}`} project={project} />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
 function LiveOutlineTab({
   items,
+  events,
   onJumpToMessage
 }: {
   items: SessionOutlineItem[];
+  events: TimelineItem[];
   onJumpToMessage?: ((messageId: string) => void) | undefined;
 }) {
   const [query, setQuery] = useState("");
+  const telemetryMap = useMemo(() => computeOutlineTelemetry(events), [events]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items
-      .map((item, idx) => ({ item, turnNumber: idx + 1 }))
+      .map((item, idx) => ({ item, turnNumber: idx + 1, stats: telemetryMap.get(item.id) }))
       .filter(({ item }) => !q || item.title.toLowerCase().includes(q));
-  }, [items, query]);
+  }, [items, query, telemetryMap]);
 
   if (!items.length) {
     return (
@@ -1626,18 +1975,39 @@ function LiveOutlineTab({
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
-          {filtered.map(({ item, turnNumber }) => (
+          {filtered.map(({ item, turnNumber, stats }) => (
             <button
               key={item.id}
               type="button"
               onClick={() => onJumpToMessage?.(item.id)}
-              className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/45"
+              className="flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-muted/45"
             >
               <span className="mt-0.5 inline-flex h-4 shrink-0 items-center rounded bg-muted px-1 font-mono text-[10px] font-medium text-muted-foreground tabular-nums">
                 #{String(turnNumber).padStart(2, "0")}
               </span>
-              <span className="min-w-0 flex-1 line-clamp-2 text-xs leading-snug text-foreground/90">
-                {item.title}
+              <span className="min-w-0 flex-1">
+                <span className="block line-clamp-2 text-xs leading-snug text-foreground/90">
+                  {item.title}
+                </span>
+                {stats && (stats.tools > 0 || stats.files > 0 || stats.errors > 0) ? (
+                  <span className="mt-1 flex flex-wrap items-center gap-1 font-mono text-[9.5px] tabular-nums">
+                    {stats.tools > 0 ? (
+                      <span className="rounded bg-muted px-1 py-0.5 text-muted-foreground">
+                        {stats.tools} 工具
+                      </span>
+                    ) : null}
+                    {stats.files > 0 ? (
+                      <span className="rounded bg-[var(--live-accent-soft)] px-1 py-0.5 text-[var(--live-accent)]">
+                        {stats.files} 文件
+                      </span>
+                    ) : null}
+                    {stats.errors > 0 ? (
+                      <span className="rounded bg-destructive/12 px-1 py-0.5 text-destructive">
+                        {stats.errors} 报错
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
               </span>
               {item.createdAt ? (
                 <span className="mt-0.5 shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
@@ -1662,6 +2032,7 @@ export type LiveWorkbenchProps = {
   activeTab: LiveWorkbenchTab;
   onTabChange: (tab: LiveWorkbenchTab) => void;
   projectId?: string | undefined;
+  project?: Project | undefined;
   gitSummary?: GitStatusSummary | null | undefined;
   outlineItems?: SessionOutlineItem[] | undefined;
   contextEstimate?: string | null | undefined;
@@ -1674,8 +2045,10 @@ export type LiveWorkbenchProps = {
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
   onJumpToMessage?: ((messageId: string) => void) | undefined;
   onOpenGitTab?: (() => void) | undefined;
+  onOpenTerminalTab?: (() => void) | undefined;
   onOpenTaskBoard?: (() => void) | undefined;
   onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
+  onStopRun?: (() => void) | undefined;
 };
 
 function WorkbenchInner({
@@ -1687,6 +2060,7 @@ function WorkbenchInner({
   width,
   onToggleWideWidth,
   projectId,
+  project,
   gitSummary,
   outlineItems = [],
   contextEstimate,
@@ -1699,8 +2073,10 @@ function WorkbenchInner({
   onOpenFile,
   onJumpToMessage,
   onOpenGitTab,
+  onOpenTerminalTab,
   onOpenTaskBoard,
   onRespondApproval,
+  onStopRun,
   isOverlay = false
 }: {
   activeTab: LiveWorkbenchTab;
@@ -1711,6 +2087,7 @@ function WorkbenchInner({
   width?: number | undefined;
   onToggleWideWidth?: (() => void) | undefined;
   projectId?: string | undefined;
+  project?: Project | undefined;
   gitSummary?: GitStatusSummary | null | undefined;
   outlineItems?: SessionOutlineItem[] | undefined;
   contextEstimate?: string | null | undefined;
@@ -1723,8 +2100,10 @@ function WorkbenchInner({
   onOpenFile?: ((path: string, line: number | null) => void) | undefined;
   onJumpToMessage?: ((messageId: string) => void) | undefined;
   onOpenGitTab?: (() => void) | undefined;
+  onOpenTerminalTab?: (() => void) | undefined;
   onOpenTaskBoard?: (() => void) | undefined;
   onRespondApproval?: ((approvalId: string, decision: "accept" | "decline") => void) | undefined;
+  onStopRun?: (() => void) | undefined;
   isOverlay?: boolean;
 }) {
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
@@ -1759,16 +2138,22 @@ function WorkbenchInner({
               badge: runState?.status === "running" ? "•" : summary.pendingApprovals.length || null
             },
             {
-              value: "agents",
-              label: "子代理",
-              shortLabel: "代理",
-              badge: runningAgents.length || agentProps.agents.length || null
-            },
-            {
               value: "changes",
               label: "变更",
               shortLabel: "变更",
               badge: changesBadge
+            },
+            {
+              value: "terminal",
+              label: "终端",
+              shortLabel: "终端",
+              badge: null
+            },
+            {
+              value: "agents",
+              label: "子代理",
+              shortLabel: "代理",
+              badge: runningAgents.length || agentProps.agents.length || null
             },
             {
               value: "outline",
@@ -1859,13 +2244,32 @@ function WorkbenchInner({
           onJumpToMessage={jumpAndCloseOverlay}
           onOpenTaskBoard={onOpenTaskBoard}
           onRespondApproval={onRespondApproval}
+          onStopRun={onStopRun}
+          onInsertPrompt={agentProps.onInsertPrompt}
+        />
+      ) : activeTab === "terminal" ? (
+        <LiveTerminalTab
+          project={project}
+          onOpenTerminalTab={
+            onOpenTerminalTab
+              ? () => {
+                  onOpenTerminalTab();
+                  if (isOverlay) onCollapse?.();
+                }
+              : undefined
+          }
         />
       ) : activeTab === "agents" ? (
-        <AgentTeamPanel
-          {...agentProps}
-          active
-          onCloseOverlay={isOverlay ? onCollapse : undefined}
-        />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <SwarmTopologyCard agents={agentProps.agents} clientType={clientType} />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <AgentTeamPanel
+              {...agentProps}
+              active
+              onCloseOverlay={isOverlay ? onCollapse : undefined}
+            />
+          </div>
+        </div>
       ) : activeTab === "changes" ? (
         <LiveChangesTab
           projectId={projectId}
@@ -1882,9 +2286,14 @@ function WorkbenchInner({
             onOpenGitTab?.();
             if (isOverlay) onCollapse?.();
           }}
+          onInsertPrompt={agentProps.onInsertPrompt}
         />
       ) : (
-        <LiveOutlineTab items={outlineItems} onJumpToMessage={jumpAndCloseOverlay} />
+        <LiveOutlineTab
+          items={outlineItems}
+          events={events}
+          onJumpToMessage={jumpAndCloseOverlay}
+        />
       )}
     </div>
   );
@@ -1968,6 +2377,7 @@ export function LiveWorkbenchDesktopPanel({
   activeTab,
   onTabChange,
   projectId,
+  project,
   gitSummary,
   outlineItems = [],
   contextEstimate,
@@ -1980,8 +2390,10 @@ export function LiveWorkbenchDesktopPanel({
   onOpenFile,
   onJumpToMessage,
   onOpenGitTab,
+  onOpenTerminalTab,
   onOpenTaskBoard,
-  onRespondApproval
+  onRespondApproval,
+  onStopRun
 }: LiveWorkbenchProps) {
   const [dragging, setDragging] = useState(false);
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
@@ -1992,11 +2404,13 @@ export function LiveWorkbenchDesktopPanel({
   const changesCount = Math.max(summary.files.length, gitSummary?.changedCount ?? 0);
 
   const toggleWideWidth = () => {
-    onWidthChange(
-      width >= LIVE_WORKBENCH_WIDE_WIDTH - 24
-        ? LIVE_WORKBENCH_DEFAULT_WIDTH
-        : LIVE_WORKBENCH_WIDE_WIDTH
-    );
+    if (width < LIVE_WORKBENCH_WIDE_WIDTH - 24) {
+      onWidthChange(LIVE_WORKBENCH_WIDE_WIDTH);
+    } else if (width < LIVE_WORKBENCH_ULTRA_WIDTH - 24) {
+      onWidthChange(LIVE_WORKBENCH_ULTRA_WIDTH);
+    } else {
+      onWidthChange(LIVE_WORKBENCH_DEFAULT_WIDTH);
+    }
   };
 
   const onResizeStart = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -2034,16 +2448,22 @@ export function LiveWorkbenchDesktopPanel({
         pulse: runState?.status === "running"
       },
       {
-        tab: "agents",
-        label: "子代理",
-        icon: Network,
-        badge: runningAgentsCount || agentProps.agents.length || null
-      },
-      {
         tab: "changes",
         label: "变更与 Git",
         icon: GitCompare,
         badge: changesCount || null
+      },
+      {
+        tab: "terminal",
+        label: "并排终端",
+        icon: Terminal,
+        badge: null
+      },
+      {
+        tab: "agents",
+        label: "子代理",
+        icon: Network,
+        badge: runningAgentsCount || agentProps.agents.length || null
       },
       {
         tab: "outline",
@@ -2124,6 +2544,7 @@ export function LiveWorkbenchDesktopPanel({
         width={width}
         onToggleWideWidth={toggleWideWidth}
         projectId={projectId}
+        project={project}
         gitSummary={gitSummary}
         outlineItems={outlineItems}
         contextEstimate={contextEstimate}
@@ -2136,8 +2557,10 @@ export function LiveWorkbenchDesktopPanel({
         onOpenFile={onOpenFile}
         onJumpToMessage={onJumpToMessage}
         onOpenGitTab={onOpenGitTab}
+        onOpenTerminalTab={onOpenTerminalTab}
         onOpenTaskBoard={onOpenTaskBoard}
         onRespondApproval={onRespondApproval}
+        onStopRun={onStopRun}
       />
     </aside>
   );
@@ -2153,6 +2576,7 @@ export function LiveWorkbenchOverlay({
   activeTab,
   onTabChange,
   projectId,
+  project,
   gitSummary,
   outlineItems,
   contextEstimate,
@@ -2165,8 +2589,10 @@ export function LiveWorkbenchOverlay({
   onOpenFile,
   onJumpToMessage,
   onOpenGitTab,
+  onOpenTerminalTab,
   onOpenTaskBoard,
-  onRespondApproval
+  onRespondApproval,
+  onStopRun
 }: Omit<LiveWorkbenchProps, "width" | "onWidthChange"> & { isMobile: boolean }) {
   if (isMobile) {
     return (
@@ -2178,7 +2604,7 @@ export function LiveWorkbenchOverlay({
               <div className="h-1 w-9 rounded-full bg-border" />
               <Drawer.Title className="sr-only">实时工作台</Drawer.Title>
               <Drawer.Description className="sr-only">
-                查看实时思考流、命令输出、子代理协作、仓库变更与对话大纲
+                查看实时思考流、命令输出、并排终端、子代理协作、仓库变更与对话大纲
               </Drawer.Description>
             </div>
             <WorkbenchInner
@@ -2188,6 +2614,7 @@ export function LiveWorkbenchOverlay({
               onModeChange={onModeChange}
               onCollapse={() => onOpenChange(false)}
               projectId={projectId}
+              project={project}
               gitSummary={gitSummary}
               outlineItems={outlineItems}
               contextEstimate={contextEstimate}
@@ -2200,8 +2627,10 @@ export function LiveWorkbenchOverlay({
               onOpenFile={onOpenFile}
               onJumpToMessage={onJumpToMessage}
               onOpenGitTab={onOpenGitTab}
+              onOpenTerminalTab={onOpenTerminalTab}
               onOpenTaskBoard={onOpenTaskBoard}
               onRespondApproval={onRespondApproval}
+              onStopRun={onStopRun}
               isOverlay
             />
           </Drawer.Content>
@@ -2218,7 +2647,7 @@ export function LiveWorkbenchOverlay({
       >
         <SheetHeader className="sr-only">
           <SheetTitle>实时工作台</SheetTitle>
-          <SheetDescription>查看实时思考流、命令输出、子代理协作、仓库变更与对话大纲</SheetDescription>
+          <SheetDescription>查看实时思考流、命令输出、并排终端、子代理协作、仓库变更与对话大纲</SheetDescription>
         </SheetHeader>
         <WorkbenchInner
           activeTab={activeTab}
@@ -2227,6 +2656,7 @@ export function LiveWorkbenchOverlay({
           onModeChange={onModeChange}
           onCollapse={() => onOpenChange(false)}
           projectId={projectId}
+          project={project}
           gitSummary={gitSummary}
           outlineItems={outlineItems}
           contextEstimate={contextEstimate}
@@ -2239,8 +2669,10 @@ export function LiveWorkbenchOverlay({
           onOpenFile={onOpenFile}
           onJumpToMessage={onJumpToMessage}
           onOpenGitTab={onOpenGitTab}
+          onOpenTerminalTab={onOpenTerminalTab}
           onOpenTaskBoard={onOpenTaskBoard}
           onRespondApproval={onRespondApproval}
+          onStopRun={onStopRun}
           isOverlay
         />
       </SheetContent>

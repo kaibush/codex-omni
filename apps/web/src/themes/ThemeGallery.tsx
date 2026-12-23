@@ -17,6 +17,7 @@ import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
 import { removeCustomThemePlugin } from "@/themes/plugin-sdk";
 import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
+import { useSceneFxEnabled } from "@/themes/WorkspaceAmbientBackdrop";
 import {
   extractClickOrigin,
   pickRandomUiTheme,
@@ -547,6 +548,7 @@ export function ThemeGallery({
   onOpenStudio?: (tab?: "themes" | "header" | "plugins") => void;
 }) {
   const { theme, setTheme, uiTheme, setUiTheme, allUiThemes } = useTheme();
+  const [sceneFxEnabled, setSceneFxEnabled] = useSceneFxEnabled();
   const [category, setCategory] = useState<UiThemeCategory>("all");
   const [search, setSearch] = useState("");
   const [showPluginStudio, setShowPluginStudio] = useState(defaultPluginStudioOpen);
@@ -602,6 +604,21 @@ export function ThemeGallery({
               <span>{showPluginStudio ? "收起插件创作" : "创作/导入插件"}</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => setSceneFxEnabled(!sceneFxEnabled)}
+            aria-pressed={sceneFxEnabled}
+            title={sceneFxEnabled ? "关闭主题动态画布背景" : "开启主题动态画布背景"}
+            className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
+              sceneFxEnabled
+                ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                : "border-border/80 bg-card text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Sparkles className="size-3" />
+            <span>{sceneFxEnabled ? "动效开" : "动效关"}</span>
+          </button>
 
           <button
             type="button"

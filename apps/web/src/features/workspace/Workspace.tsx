@@ -3938,6 +3938,7 @@ export function Workspace() {
                         activeTab={workbenchTab}
                         onTabChange={setWorkbenchTab}
                         projectId={projectId}
+                        project={activeProject ?? undefined}
                         gitSummary={gitSummaryQuery.data ?? null}
                         outlineItems={mergedOutlineItems}
                         contextEstimate={contextEstimate}
@@ -3949,8 +3950,10 @@ export function Workspace() {
                         onOpenFile={requestOpenFile}
                         onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
                         onOpenGitTab={() => changeWorkspaceView("git")}
+                        onOpenTerminalTab={() => changeWorkspaceView("terminal")}
                         onOpenTaskBoard={() => setTaskBoardOpen(true)}
                         onRespondApproval={respondApprovalFromWorkbench}
+                        onStopRun={() => void cancelTurn()}
                         agentProps={{
                           agents,
                           liveStreams: subagentStreams,
@@ -3991,6 +3994,7 @@ export function Workspace() {
                       activeTab={workbenchTab}
                       onTabChange={setWorkbenchTab}
                       projectId={projectId}
+                      project={activeProject ?? undefined}
                       gitSummary={gitSummaryQuery.data ?? null}
                       outlineItems={mergedOutlineItems}
                       contextEstimate={contextEstimate}
@@ -4002,8 +4006,10 @@ export function Workspace() {
                       onOpenFile={requestOpenFile}
                       onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
                       onOpenGitTab={() => changeWorkspaceView("git")}
+                      onOpenTerminalTab={() => changeWorkspaceView("terminal")}
                       onOpenTaskBoard={() => setTaskBoardOpen(true)}
                       onRespondApproval={respondApprovalFromWorkbench}
+                      onStopRun={() => void cancelTurn()}
                       agentProps={{
                         agents,
                         liveStreams: subagentStreams,

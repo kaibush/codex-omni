@@ -790,4 +790,223 @@ html[data-ui-chat="cyber-hud"] .event-card-user {
   border-radius: 0.35rem !important;
   border: 1px solid var(--live-accent-border) !important;
   border-left: 3px solid var(--live-accent) !important;
+  box-shadow: 0 0 22px -12px var(--live-accent-border);
+}
+
+/* ==========================================================================
+   7. WARP COSMOS (data-ui-theme="cosmos")
+   Deep hyperspace obsidian + mirrored right rail + electric cyan orbital HUD
+   ========================================================================== */
+html[data-ui-theme="cosmos"] {
+  --radius: 0.65rem;
+  --background: rgba(6, 11, 24, 0.84);
+  --foreground: #e6f0ff;
+  --card: rgba(13, 22, 46, 0.78);
+  --card-foreground: #e6f0ff;
+  --popover: rgba(11, 20, 42, 0.94);
+  --popover-foreground: #e6f0ff;
+  --primary: #38bdf8;
+  --primary-foreground: #03101f;
+  --secondary: rgba(24, 39, 76, 0.78);
+  --secondary-foreground: #dbeafe;
+  --muted: rgba(20, 34, 68, 0.72);
+  --muted-foreground: #8fb0de;
+  --accent: rgba(56, 189, 248, 0.16);
+  --accent-foreground: #ffffff;
+  --border: rgba(56, 189, 248, 0.24);
+  --input: rgba(56, 189, 248, 0.32);
+  --ring: #38bdf8;
+  --sidebar: rgba(7, 13, 29, 0.86);
+  --sidebar-foreground: #e6f0ff;
+  --sidebar-accent: rgba(56, 189, 248, 0.16);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(56, 189, 248, 0.22);
+  --studio-canvas: #040814;
+  --studio-surface: rgba(13, 22, 46, 0.76);
+  --studio-user-bg: rgba(18, 34, 70, 0.84);
+  --studio-user-border: rgba(56, 189, 248, 0.42);
+  --live-accent: #38bdf8;
+  --live-accent-soft: rgba(56, 189, 248, 0.16);
+  --live-accent-border: rgba(56, 189, 248, 0.42);
+}
+
+html[data-ui-theme="cosmos"] body,
+html[data-ui-theme="cosmos"] .workspace-shell {
+  background: radial-gradient(circle at 50% 42%, #0c1733 0%, #040712 100%) !important;
+  color: #e6f0ff;
+}
+
+html[data-ui-theme="cosmos"] .workspace-main {
+  background: transparent !important;
+}
+
+html[data-ui-theme="cosmos"] .workspace-header,
+html[data-ui-theme="cosmos"] .workspace-sidebar,
+html[data-ui-theme="cosmos"] .live-workbench-panel > div,
+html[data-ui-theme="cosmos"] .composer-shell {
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
+html[data-ui-theme="cosmos"] .composer-dock {
+  background: linear-gradient(to top, rgba(4, 7, 18, 0.88) 65%, transparent) !important;
+}
+
+html[data-ui-theme="cosmos"] .session-row.is-active-session {
+  background: rgba(56, 189, 248, 0.16) !important;
+  box-shadow:
+    inset 3px 0 0 #38bdf8,
+    0 0 0 1px rgba(56, 189, 248, 0.36) !important;
+}
+
+/* ==========================================================================
+   8. OBSIDIAN GOLD (data-ui-theme="obsidian-gold")
+   Velvet jet-black / champagne ivory + Art-Deco brushed gold + serif cadence
+   ========================================================================== */
+html[data-ui-theme="obsidian-gold"] {
+  --radius: 0.4rem;
+  --background: #f7f3ea;
+  --foreground: #191510;
+  --card: #fdfbf6;
+  --card-foreground: #191510;
+  --popover: #ffffff;
+  --popover-foreground: #191510;
+  --primary: #9a7416;
+  --primary-foreground: #fffdf7;
+  --secondary: #ede5d4;
+  --secondary-foreground: #211b13;
+  --muted: #efe8d8;
+  --muted-foreground: #6b5d47;
+  --accent: #e7dcc6;
+  --accent-foreground: #191510;
+  --border: rgba(154, 116, 22, 0.28);
+  --input: rgba(154, 116, 22, 0.36);
+  --ring: #b88a1e;
+  --sidebar: #14110d;
+  --sidebar-foreground: #f6eedf;
+  --sidebar-accent: rgba(212, 175, 55, 0.16);
+  --sidebar-accent-foreground: #fff8eb;
+  --sidebar-border: rgba(212, 175, 55, 0.24);
+  --studio-canvas: #f7f3ea;
+  --studio-surface: #fdfbf6;
+  --studio-user-bg: #faf5e8;
+  --studio-user-border: rgba(184, 138, 30, 0.42);
+  --live-accent: #b88a1e;
+  --live-accent-soft: rgba(184, 138, 30, 0.13);
+  --live-accent-border: rgba(184, 138, 30, 0.4);
+}
+
+html:not(.dark)[data-ui-theme="obsidian-gold"] .workspace-sidebar {
+  --background: #211c14;
+  --foreground: #f6eedf;
+  --card: #1a1610;
+  --muted: rgba(212, 175, 55, 0.14);
+  --muted-foreground: #bfa980;
+  --accent: rgba(212, 175, 55, 0.18);
+  --border: rgba(212, 175, 55, 0.22);
+  --live-accent: #e5c158;
+  background: linear-gradient(180deg, #16130e 0%, #0d0b08 100%) !important;
+  color: #f6eedf;
+}
+
+html.dark[data-ui-theme="obsidian-gold"] {
+  --background: rgba(11, 9, 7, 0.88);
+  --foreground: #f6eedf;
+  --card: rgba(22, 18, 13, 0.86);
+  --card-foreground: #f6eedf;
+  --popover: rgba(26, 21, 15, 0.96);
+  --popover-foreground: #f6eedf;
+  --primary: #d4af37;
+  --primary-foreground: #0d0b08;
+  --secondary: #241e16;
+  --secondary-foreground: #f0e4ce;
+  --muted: #201a13;
+  --muted-foreground: #b29f7d;
+  --accent: rgba(212, 175, 55, 0.18);
+  --accent-foreground: #fff8eb;
+  --border: rgba(212, 175, 55, 0.24);
+  --input: rgba(212, 175, 55, 0.34);
+  --ring: #d4af37;
+  --sidebar: #090806;
+  --sidebar-foreground: #f6eedf;
+  --sidebar-accent: rgba(212, 175, 55, 0.16);
+  --sidebar-accent-foreground: #fff8eb;
+  --sidebar-border: rgba(212, 175, 55, 0.2);
+  --studio-canvas: #0b0907;
+  --studio-surface: #16120d;
+  --studio-user-bg: rgba(31, 25, 17, 0.9);
+  --studio-user-border: rgba(212, 175, 55, 0.42);
+  --live-accent: #e5c158;
+  --live-accent-soft: rgba(212, 175, 55, 0.16);
+  --live-accent-border: rgba(212, 175, 55, 0.44);
+}
+
+html.dark[data-ui-theme="obsidian-gold"] body,
+html.dark[data-ui-theme="obsidian-gold"] .workspace-shell {
+  background: radial-gradient(circle at 50% 0%, #1c160d 0%, #090806 72%) !important;
+}
+
+/* Make live animated Canvas scenes cleanly visible through main panels */
+html[data-ui-theme="cool-mist"] .workspace-main,
+html[data-ui-theme="instrument"] .workspace-main,
+html[data-ui-theme="zen"] .workspace-main,
+html[data-ui-theme="obsidian-gold"] .workspace-main {
+  background-color: color-mix(in oklab, var(--background) 82%, transparent);
+}
+
+/* ==========================================================================
+   Kinetic Micro-Motion Primitives (Mission Control HUD + Swarm + Marquee)
+   ========================================================================== */
+@keyframes omni-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.24);
+    opacity: 0.48;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.omni-eq-bar {
+  transform-origin: bottom center;
+  animation: omni-eq-bounce 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes omni-swarm-dash {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.omni-swarm-flow {
+  stroke-dasharray: 5 5;
+  animation: omni-swarm-dash 0.9s linear infinite;
+}
+
+@keyframes brutalist-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.brutalist-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: brutalist-marquee 24s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omni-eq-bar,
+  .omni-swarm-flow,
+  .brutalist-marquee-track {
+    animation: none !important;
+  }
 }

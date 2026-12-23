@@ -11,16 +11,17 @@ import {
 import type { TimelineItem } from "@/types";
 import { fileChangeEntries, type FileChangeEntry } from "./file-change";
 
-export type LiveWorkbenchTab = "live" | "agents" | "changes" | "outline";
+export type LiveWorkbenchTab = "live" | "changes" | "terminal" | "agents" | "outline";
 export type LiveWorkbenchMode = "always" | "running" | "manual";
 
 export const LIVE_WORKBENCH_OPEN_KEY = "codex-omni:live-workbench:open";
 export const LIVE_WORKBENCH_MODE_KEY = "codex-omni:live-workbench:mode";
 export const LIVE_WORKBENCH_WIDTH_KEY = "codex-omni:live-workbench:width";
 export const LIVE_WORKBENCH_MIN_WIDTH = 320;
-export const LIVE_WORKBENCH_MAX_WIDTH = 640;
+export const LIVE_WORKBENCH_MAX_WIDTH = 760;
 export const LIVE_WORKBENCH_DEFAULT_WIDTH = 388;
 export const LIVE_WORKBENCH_WIDE_WIDTH = 560;
+export const LIVE_WORKBENCH_ULTRA_WIDTH = 700;
 
 export function clampLiveWorkbenchWidth(value: number) {
   return Math.min(
@@ -407,4 +408,92 @@ export function extractLiveTurnSummary(events: TimelineItem[]): LiveTurnSummary 
         pendingApprovals.length
     )
   };
+}
+
+export type ExecutionPipelineStage = {
+  id: "think" | "tool" | "file" | "done";
+  label: string;
+  state: "done" | "active" | "pending";
+};
+
+export function deriveExecutionPipeline(
+  summary: LiveTurnSummary,
+  isRunning: boolean
+): ExecutionPipelineStage[] {
+  const hasThinking = summary.reasoningCount > 0;
+  const hasTools = summary.steps.some((step) => step.kind === "tool");
+  const hasFiles = summary.files.length > 0 || summary.steps.some((step) => step.kind === "file");
+  const toolRunning = summary.steps.some((step) => step.kind === "tool" && step.running);
+  const fileRunning = summary.steps.some((step) => step.kind === "file" && step.running);
+
+  const thinkState: ExecutionPipelineStage["state"] = summary.reasoningStreaming
+    ? "active"
+    : hasThinking || hasTools || hasFiles
+      ? "done"
+      : isRunning
+        ? "active"
+        : "pending";
+
+  const toolState: ExecutionPipelineStage["state"] = toolRunning
+    ? "active"
+    : hasTools
+      ? "done"
+      : "pending";
+
+  const fileState: ExecutionPipelineStage["state"] = fileRunning
+    ? "active"
+    : hasFiles
+      ? "done"
+      : "pending";
+
+  const doneState: ExecutionPipelineStage["state"] =
+    !isRunning && summary.hasActivity ? "done" : "pending";
+
+  return [
+    { id: "think", label: "思考", state: thinkState },
+    { id: "tool", label: "工具", state: toolState },
+    { id: "file", label: "改动", state: fileState },
+    { id: "done", label: "完成", state: doneState }
+  ];
+}
+
+export type OutlineTurnTelemetry = {
+  tools: number;
+  files: number;
+  errors: number;
+  reasoning: number;
+};
+
+export function computeOutlineTelemetry(
+  events: TimelineItem[]
+): Map<string, OutlineTurnTelemetry> {
+  const map = new Map<string, OutlineTurnTelemetry>();
+  let currentTurnId = "";
+
+  for (const item of events) {
+    if (item.historyContext || isRuntimePlaceholder(item.data, item.text)) continue;
+    if (item.kind === "user") {
+      currentTurnId = item.messageId ?? item.id;
+      if (currentTurnId && !map.has(currentTurnId)) {
+        map.set(currentTurnId, { tools: 0, files: 0, errors: 0, reasoning: 0 });
+      }
+      continue;
+    }
+    if (!currentTurnId) continue;
+    const entry = map.get(currentTurnId);
+    if (!entry) continue;
+    if (item.kind === "reasoning") {
+      entry.reasoning += 1;
+    } else if (item.kind === "tool") {
+      entry.tools += 1;
+      if (typeof item.data?.status === "string" && item.data.status === "failed") {
+        entry.errors += 1;
+      }
+    } else if (item.kind === "file") {
+      entry.files += Math.max(1, fileChangeEntries(item.data, item.text).length);
+    } else if (item.kind === "error") {
+      entry.errors += 1;
+    }
+  }
+  return map;
 }
