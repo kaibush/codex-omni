@@ -1985,7 +1985,6 @@ html[data-ui-chat="terminal"] .event-card-user {
   font-family: var(--font-mono), ui-monospace, monospace;
   border-radius: 0.25rem !important;
   border: 1px solid var(--live-accent-border) !important;
-  border-left: 3px solid var(--live-accent) !important;
   background: color-mix(in oklab, var(--card) 86%, transparent) !important;
 }
 
@@ -2031,7 +2030,6 @@ html[data-ui-chat="magazine"] .chat-content-width {
 html[data-ui-chat="magazine"] .event-card-user {
   border-radius: 0.2rem !important;
   border: none !important;
-  border-left: 3px solid var(--live-accent) !important;
   background: color-mix(in oklab, var(--card) 80%, transparent) !important;
   backdrop-filter: blur(12px);
 }
@@ -2039,7 +2037,6 @@ html[data-ui-chat="magazine"] .event-card-user {
 html[data-ui-chat="architectural"] .event-card-user {
   border-radius: 0.85rem !important;
   border: 1px solid var(--studio-user-border, var(--border)) !important;
-  border-left: 3px solid var(--live-accent) !important;
   background: var(--studio-user-bg, var(--card)) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
@@ -2780,7 +2777,6 @@ html[data-ui-theme="atelier-noir"] .workspace-main {
 }
 
 html[data-ui-theme="atelier-noir"] .event-card-user {
-  border-left: 3px solid var(--live-accent) !important;
   box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 5%, transparent);
 }
 
@@ -2871,9 +2867,7 @@ html[data-ui-theme="kyoto-editorial"] .event-card-assistant .markdown h3 {
 
 html[data-ui-theme="kyoto-editorial"] .session-row.is-active-session {
   border-radius: 0.25rem !important;
-  box-shadow:
-    inset 3px 0 0 var(--live-accent),
-    0 0 0 1px var(--border) !important;
+  box-shadow: 0 0 0 1px var(--live-accent-border) !important;
 }
 
 /* ==========================================================================
