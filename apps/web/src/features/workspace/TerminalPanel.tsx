@@ -79,7 +79,7 @@ function TerminalViewport({
   fontSizeRef.current = fontSize;
   const compactRef = useRef(compact);
   compactRef.current = compact;
-  const [touchBarOpen, setTouchBarOpen] = useState(() => !compact || isCoarsePointer());
+  const [touchBarOpen, setTouchBarOpen] = useState(() => isCoarsePointer());
   const lastSeq = useRef(0);
   const pendingInput = useRef("");
   const reconnectTimer = useRef<number | null>(null);
@@ -644,107 +644,95 @@ function TerminalViewport({
           </span>
         ) : null}
         <div className="flex shrink-0 items-center gap-0.5">
-          {compact ? (
-            <>
-              <button
-                type="button"
-                className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="缩小字号"
-                aria-label="缩小终端字号"
-                onClick={() => setFontSize((s) => Math.max(9, s - 1))}
-              >
-                <Minus className="size-3" />
-              </button>
-              <span className="min-w-4 text-center font-mono text-[10px] tabular-nums">
-                {fontSize}
-              </span>
-              <button
-                type="button"
-                className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="放大字号"
-                aria-label="放大终端字号"
-                onClick={() => setFontSize((s) => Math.min(16, s + 1))}
-              >
-                <Plus className="size-3" />
-              </button>
-              <span aria-hidden="true" className="mx-0.5 h-3 w-px bg-border" />
-              <button
-                type="button"
-                className="rounded px-1 py-0.5 font-mono text-[10px] text-muted-foreground hover:bg-destructive/12 hover:text-destructive"
-                title="发送 Ctrl+C 中断"
-                aria-label="发送 Ctrl+C"
-                {...chromeActivateProps(() => {
-                  sendInput(controlCharacter("C"), false);
-                  focusTerminalIfAppropriate();
-                })}
-              >
-                ^C
-              </button>
-              <button
-                type="button"
-                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="清屏（Ctrl+L）"
-                aria-label="清屏"
-                {...chromeActivateProps(() => {
-                  sendInput("\x0c", false);
-                  focusTerminalIfAppropriate();
-                })}
-              >
-                <Eraser className="size-3" />
-              </button>
-              <button
-                type="button"
-                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="复制"
-                aria-label="复制终端内容"
-                {...chromeActivateProps(copyFromTerminal)}
-              >
-                <Copy className="size-3" />
-              </button>
-              <button
-                type="button"
-                className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                title="粘贴"
-                aria-label="粘贴"
-                {...chromeActivateProps(pasteIntoTerminal)}
-              >
-                <Clipboard className="size-3" />
-              </button>
-              <button
-                type="button"
-                aria-pressed={touchBarOpen}
-                className={`grid size-6 place-items-center rounded transition-colors ${
-                  touchBarOpen
-                    ? "bg-primary/15 text-primary"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                }`}
-                title={touchBarOpen ? "收起虚拟快捷键栏" : "展开虚拟快捷键栏"}
-                aria-label="切换虚拟快捷键栏"
-                onClick={() => setTouchBarOpen((v) => !v)}
-              >
-                <Keyboard className="size-3" />
-              </button>
-            </>
-          ) : null}
           <button
             type="button"
-            className={
-              compact
-                ? "grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                : "grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-accent dark:text-slate-300 dark:hover:bg-white/10"
-            }
-            aria-label="搜索终端输出"
-            {...chromeActivateProps(() => setSearchOpen((value) => !value))}
+            className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="缩小字号"
+            aria-label="缩小终端字号"
+            onClick={() => setFontSize((s) => Math.max(9, s - 1))}
           >
-            <Search className={compact ? "size-3" : "size-3.5"} />
+            <Minus className="size-3" />
+          </button>
+          <span className="min-w-4 text-center font-mono text-[10px] tabular-nums">
+            {fontSize}
+          </span>
+          <button
+            type="button"
+            className="grid size-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="放大字号"
+            aria-label="放大终端字号"
+            onClick={() => setFontSize((s) => Math.min(18, s + 1))}
+          >
+            <Plus className="size-3" />
+          </button>
+          <span aria-hidden="true" className="mx-0.5 h-3 w-px bg-border" />
+          <button
+            type="button"
+            className="rounded px-1 py-0.5 font-mono text-[10px] text-muted-foreground hover:bg-destructive/12 hover:text-destructive"
+            title="发送 Ctrl+C 中断"
+            aria-label="发送 Ctrl+C"
+            {...chromeActivateProps(() => {
+              sendInput(controlCharacter("C"), false);
+              focusTerminalIfAppropriate();
+            })}
+          >
+            ^C
           </button>
           <button
             type="button"
-            className={
-              compact
-                ? "grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                : "grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-accent dark:text-slate-300 dark:hover:bg-white/10"
-            }
+            className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="清屏（Ctrl+L）"
+            aria-label="清屏"
+            {...chromeActivateProps(() => {
+              sendInput("\x0c", false);
+              focusTerminalIfAppropriate();
+            })}
+          >
+            <Eraser className="size-3" />
+          </button>
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="复制"
+            aria-label="复制终端内容"
+            {...chromeActivateProps(copyFromTerminal)}
+          >
+            <Copy className="size-3" />
+          </button>
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="粘贴"
+            aria-label="粘贴"
+            {...chromeActivateProps(pasteIntoTerminal)}
+          >
+            <Clipboard className="size-3" />
+          </button>
+          <button
+            type="button"
+            aria-pressed={touchBarOpen}
+            className={`grid size-6 place-items-center rounded transition-colors ${
+              touchBarOpen
+                ? "bg-primary/15 text-primary"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground"
+            }`}
+            title={touchBarOpen ? "收起虚拟快捷键栏" : "展开虚拟快捷键栏"}
+            aria-label="切换虚拟快捷键栏"
+            onClick={() => setTouchBarOpen((v) => !v)}
+          >
+            <Keyboard className="size-3" />
+          </button>
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label="搜索终端输出"
+            {...chromeActivateProps(() => setSearchOpen((value) => !value))}
+          >
+            <Search className="size-3" />
+          </button>
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
             aria-label="下载终端输出"
             {...chromeActivateProps(() => {
               const blob = new Blob([readBufferLines().join("\n")], {
@@ -760,7 +748,7 @@ function TerminalViewport({
               URL.revokeObjectURL(url);
             })}
           >
-            <Download className={compact ? "size-3" : "size-3.5"} />
+            <Download className="size-3" />
           </button>
         </div>
       </div>
@@ -847,20 +835,8 @@ function TerminalViewport({
         ) : null}
       </div>
       {touchBarOpen ? (
-        <div
-          className={
-            compact
-              ? "shrink-0 border-t border-border bg-muted/75 px-2 py-1.5 dark:border-white/10 dark:bg-slate-950"
-              : "shrink-0 border-t border-border bg-muted px-2 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-slate-950"
-          }
-        >
-          <div
-            className={
-              compact
-                ? "flex flex-wrap items-center gap-1 [&_button]:h-7 [&_button]:min-w-0 [&_button]:px-2 [&_button]:text-[11px]"
-                : "flex items-center gap-1.5"
-            }
-          >
+        <div className="shrink-0 border-t border-border bg-muted/75 px-2 py-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-slate-950">
+          <div className="flex flex-wrap items-center gap-1 [&_button]:h-7 [&_button]:min-w-0 [&_button]:px-2 [&_button]:text-[11px]">
             <button
               type="button"
               className={modifierClass(keyboardOpen)}
@@ -871,13 +847,7 @@ function TerminalViewport({
             >
               <Keyboard className="size-3.5" /> {keyboardOpen ? "收起" : "输入"}
             </button>
-            <div
-              className={
-                compact
-                  ? "contents"
-                  : "flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x pb-1 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden"
-              }
-            >
+            <div className="contents">
             <button
               type="button"
               className={modifierClass(ctrl)}
