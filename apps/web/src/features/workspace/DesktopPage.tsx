@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { joinDocumentTitle, useDocumentTitle } from "@/lib/document-title";
 import { workspacePath } from "@/lib/routes";
 import { HostResourceStatus } from "./HostResourceStatus";
@@ -22,10 +23,11 @@ export function DesktopPage() {
     queryKey: ["settings"],
     queryFn: () => api<WorkspaceSettings>("/api/settings")
   });
+  const wsConnected = useRealtimeWsConnected();
   const runtimeQuery = useQuery({
     queryKey: ["runtime"],
     queryFn: () => api<RuntimeInfo>("/api/runtime"),
-    refetchInterval: 30_000
+    refetchInterval: wsConnected ? false : 30_000
   });
 
   return (

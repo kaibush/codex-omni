@@ -13,6 +13,7 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { ReleaseNotesMarkdown } from "./ReleaseNotesMarkdown";
 import {
   checkSystemUpdate,
@@ -89,12 +90,15 @@ function dialogCopy(args: {
 
 export function SystemUpdateDialog() {
   const queryClient = useQueryClient();
+  const wsConnected = useRealtimeWsConnected();
   const version = useQuery({
     queryKey: SYSTEM_VERSION_QUERY_KEY,
     queryFn: fetchSystemVersion,
     staleTime: 60_000,
-    refetchInterval: (query) =>
-      ["idle", "checking"].includes(query.state.data?.status ?? "") ? 3_000 : 5 * 60_000
+    refetchInterval: (query) => {
+      if (wsConnected) return false;
+      return ["idle", "checking"].includes(query.state.data?.status ?? "") ? 3_000 : 5 * 60_000;
+    }
   });
   const checkMutation = useMutation({
     mutationFn: checkSystemUpdate,

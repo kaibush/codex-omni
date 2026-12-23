@@ -125,6 +125,7 @@ export class UpdateCheckService {
   private stopped = false;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private sleepResolve: (() => void) | undefined = undefined;
+  private listeners = new Set<(snapshot: UpdateCheckSnapshot) => void>();
 
   constructor(
     options: {
@@ -173,6 +174,25 @@ export class UpdateCheckService {
     return { ...this.state };
   }
 
+  subscribe(listener: (snapshot: UpdateCheckSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitSnapshot() {
+    if (this.listeners.size === 0) return;
+    const snap = this.snapshot();
+    for (const listener of this.listeners) {
+      try {
+        listener(snap);
+      } catch {
+        // Isolate faulty listeners.
+      }
+    }
+  }
+
   start() {
     if (this.loop) return;
     this.stopped = false;
@@ -196,6 +216,7 @@ export class UpdateCheckService {
   check(): Promise<UpdateCheckSnapshot> {
     if (this.inflight) return this.inflight;
     this.state = { ...this.state, status: "checking", error: "" };
+    this.emitSnapshot();
     const pending = this.checkOnce().finally(() => {
       if (this.inflight === pending) this.inflight = undefined;
     });
@@ -260,6 +281,7 @@ export class UpdateCheckService {
         };
       }
     }
+    this.emitSnapshot();
     return this.snapshot();
   }
 

@@ -63,6 +63,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useTheme } from "@/context/theme-provider";
 import { api, apiUpload, terminalChatWsUrl } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { createId } from "@/lib/utils";
 import type { Project, Session, TerminalChatSession, TerminalProfile } from "@/types";
@@ -1933,10 +1934,11 @@ export function TerminalChatPanel({
     persistTerminalFontSize(size);
     setFontSize(size);
   };
+  const wsConnected = useRealtimeWsConnected();
   const sessions = useQuery({
     queryKey: ["terminal-chat-sessions", project.id],
     queryFn: () => api<SessionList>(`/api/projects/${project.id}/terminal-sessions`),
-    refetchInterval: 5000
+    refetchInterval: wsConnected ? false : 10_000
   });
   const [manageProfilesOpen, setManageProfilesOpen] = useState(false);
   const profiles = useQuery({

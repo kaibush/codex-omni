@@ -45,6 +45,7 @@ import {
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { api, apiDownload, apiUpload } from "@/lib/api";
+import { useRealtimeWs } from "@/lib/realtime-ws";
 import type { Project } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -551,11 +552,16 @@ function FilesWorkspace({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, []);
 
+  const { connected: wsConnected, addMessageListener } = useRealtimeWs();
+  const refreshTreeRef = useRef(refreshTree);
+  refreshTreeRef.current = refreshTree;
+
   useEffect(() => {
-    const poll = async () => {
+    const poll = async (targetPaths?: Set<string>) => {
       if (document.visibilityState !== "visible") return;
       for (const tab of tabsRef.current) {
         if (isMediaPreview(tab.previewKind) || isExternalEditorPath(tab.path)) continue;
+        if (targetPaths && targetPaths.size > 0 && !targetPaths.has(tab.path)) continue;
         try {
           const meta = await api<FileMeta>(fileMetaUrl(project.id, tab.path));
           if (!meta.revision || meta.revision === tab.revision) continue;
@@ -583,13 +589,37 @@ function FilesWorkspace({
         }
       }
     };
-    const timer = window.setInterval(() => void poll(), 8000);
-    document.addEventListener("visibilitychange", poll);
+    const onVisibility = () => void poll();
+    const timer = window.setInterval(() => void poll(), wsConnected ? 30_000 : 8_000);
+    let fsTimer: number | undefined;
+    const removeFsListener = addMessageListener((event) => {
+      if (event.type !== "fs.changed" || event.projectId !== project.id) return;
+      const rawPaths = Array.isArray(event.payload?.paths)
+        ? (event.payload.paths as unknown[]).filter(
+            (value): value is string => typeof value === "string" && Boolean(value)
+          )
+        : [];
+      const normalized = new Set(
+        rawPaths.map((value) => value.replaceAll("\\", "/").replace(/^\/+/, ""))
+      );
+      void poll(normalized.size > 0 ? normalized : undefined);
+      if (fsTimer === undefined) {
+        fsTimer = window.setTimeout(() => {
+          fsTimer = undefined;
+          if (document.visibilityState === "visible") {
+            void refreshTreeRef.current();
+          }
+        }, 500);
+      }
+    });
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", poll);
+      if (fsTimer !== undefined) window.clearTimeout(fsTimer);
+      removeFsListener();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [project.id]);
+  }, [addMessageListener, project.id, wsConnected]);
 
   useEffect(() => {
     const query = filter.trim();

@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/context/theme-provider";
 import { api, terminalWsUrl } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import type { Project, ProjectTerminal } from "@/types";
 import {
@@ -842,11 +843,12 @@ export function TerminalPanel({
   requestedTerminalId?: string;
 }) {
   const queryClient = useQueryClient();
+  const wsConnected = useRealtimeWsConnected();
   const [selectedId, setSelectedId] = useState(requestedTerminalId ?? "");
   const terminals = useQuery({
     queryKey: ["terminals", project.id],
     queryFn: () => api<TerminalList>(`/api/projects/${project.id}/terminals`),
-    refetchInterval: 5000
+    refetchInterval: wsConnected ? false : 10_000
   });
   const create = useMutation({
     mutationFn: () =>

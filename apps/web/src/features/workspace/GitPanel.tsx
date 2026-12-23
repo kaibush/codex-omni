@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { api as baseApi } from "@/lib/api";
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { useRealtimeWs } from "@/lib/realtime-ws";
 import { formatShanghaiCompactDateTime, formatShanghaiDateTime } from "@/lib/utils";
 import type { OperationEvent, Project } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -136,6 +137,9 @@ export function GitPanel({
   const [repository, setRepository] = useState("");
   const [repositoryProject, setRepositoryProject] = useState("");
   const [scanTruncated, setScanTruncated] = useState(false);
+  const { addMessageListener, updateProjectRepository, getGitStatusSummary } = useRealtimeWs();
+  const lastWsSignatureRef = useRef(getGitStatusSummary(project.id)?.signature ?? "");
+  const lastManualRefreshAtRef = useRef(0);
   const projectScope = `${project.id}:${project.realPath}`;
   const projectScopeRef = useRef(projectScope);
   projectScopeRef.current = projectScope;
@@ -246,6 +250,7 @@ export function GitPanel({
   };
 
   const refresh = async () => {
+    lastManualRefreshAtRef.current = Date.now();
     setLoading(true);
     setError("");
     try {
@@ -259,6 +264,31 @@ export function GitPanel({
     } finally {
       if (projectScopeRef.current === projectScope && repositoryRef.current === repository)
         setLoading(false);
+    }
+  };
+  const refreshQuietRef = useRef<() => Promise<void>>(async () => {});
+  refreshQuietRef.current = async () => {
+    if (repositoryProject !== project.id || !repository) return;
+    try {
+      const [next, nextOperations] = await Promise.all([
+        api<GitStatus>(`/api/projects/${project.id}/git/status`),
+        api<OperationEvent[]>(`/api/projects/${project.id}/operations`)
+      ]);
+      setStatus(next);
+      setOperations(nextOperations);
+      const validPaths = new Set(next.files.map((file) => file.path));
+      setExpanded((current) => {
+        const entries = Object.entries(current);
+        if (!entries.length) return current;
+        const kept = entries.filter(([key]) => {
+          const split = key.indexOf(":");
+          const filePath = split >= 0 ? key.slice(split + 1) : key;
+          return validPaths.has(filePath);
+        });
+        return kept.length === entries.length ? current : Object.fromEntries(kept);
+      });
+    } catch {
+      // Quiet background refresh ignores transient errors (e.g. repo switch mid-flight).
     }
   };
   const loadBranches = async () => {
@@ -381,6 +411,9 @@ export function GitPanel({
   useEffect(() => {
     if (repositoryProject !== project.id || !repository) return;
     localStorage.setItem(`git-repository:${project.id}`, repository);
+    updateProjectRepository(project.id, repository);
+    const cached = getGitStatusSummary(project.id);
+    lastWsSignatureRef.current = cached?.repository === repository ? cached.signature : "";
     historyRequest.current += 1;
     historyLoadingRef.current = false;
     setHistoryLoading(false);
@@ -440,6 +473,33 @@ export function GitPanel({
     void loadHistory({ skip: 0, query: "" }).then(() => openCommit(focusCommit.hash));
   }, [focusCommit]);
 
+  useEffect(() => {
+    return addMessageListener((event) => {
+      if (event.type !== "git.status.changed") return;
+      const summary = event.payload as
+        | { projectId?: string; repository?: string; signature?: string }
+        | undefined;
+      const eventProjectId =
+        typeof event.projectId === "string" && event.projectId
+          ? event.projectId
+          : (summary?.projectId ?? "");
+      if (eventProjectId !== project.id) return;
+      if (
+        repositoryRef.current &&
+        summary?.repository &&
+        summary.repository !== repositoryRef.current
+      ) {
+        return;
+      }
+      const signature = summary?.signature ?? "";
+      if (!signature || signature === lastWsSignatureRef.current) return;
+      const isInitialForRepo = !lastWsSignatureRef.current;
+      lastWsSignatureRef.current = signature;
+      if (isInitialForRepo && Date.now() - lastManualRefreshAtRef.current < 1500) return;
+      void refreshQuietRef.current();
+    });
+  }, [addMessageListener, project.id]);
+
   const staged = useMemo(() => status?.files.filter((file) => file.staged) ?? [], [status]);
   const unstaged = useMemo(
     () => status?.files.filter((file) => file.unstaged && !file.conflict) ?? [],
@@ -447,8 +507,8 @@ export function GitPanel({
   );
   const conflicts = useMemo(() => status?.files.filter((file) => file.conflict) ?? [], [status]);
   useEffect(() => {
-    onChangeCount?.(staged.length + unstaged.length + conflicts.length);
-  }, [conflicts.length, onChangeCount, staged.length, unstaged.length]);
+    onChangeCount?.(status?.files.length ?? 0);
+  }, [onChangeCount, status?.files.length]);
 
   const updateFiles = async (action: "stage" | "unstage" | "discard", paths: string[]) => {
     if (!paths.length) return;

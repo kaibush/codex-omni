@@ -480,7 +480,7 @@ export function WorkspaceSidebar({
     queries: expandedProjects.map((project) => ({
       ...projectSessionsQuery(project.id),
       enabled: sidebar && (!sidebarCollapsed || isMobile),
-      refetchInterval: 30_000
+      refetchInterval: connection === "connected" ? false : 30_000
     }))
   });
   const projectQueries = new Map(

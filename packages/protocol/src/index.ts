@@ -345,6 +345,10 @@ export const runCommandSchema = z.discriminatedUnion("type", [
     lastRequestId: z.string().optional(),
     lastSeq: z.number().int().min(0).optional()
   }),
+  z.object({
+    type: z.literal("session.unsubscribe"),
+    sessionId: z.string()
+  }),
   z.object({ type: z.literal("queue.remove"), sessionId: z.string(), queueId: z.string() }),
   z.object({ type: z.literal("queue.steer"), sessionId: z.string(), queueId: z.string() }),
   z.object({
@@ -383,6 +387,40 @@ export const runCommandSchema = z.discriminatedUnion("type", [
   })
 ]);
 export type RunCommand = z.infer<typeof runCommandSchema>;
+
+export const projectSubscriptionCommandSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("project.subscribe"),
+    projectId: z.string().min(1),
+    repository: z.string().min(1).optional()
+  }),
+  z.object({
+    type: z.literal("project.unsubscribe"),
+    projectId: z.string().min(1)
+  })
+]);
+export type ProjectSubscriptionCommand = z.infer<typeof projectSubscriptionCommandSchema>;
+
+export const wsCommandSchema = z.union([runCommandSchema, projectSubscriptionCommandSchema]);
+export type WsCommand = z.infer<typeof wsCommandSchema>;
+
+export const gitStatusSummarySchema = z.object({
+  projectId: z.string(),
+  repository: z.string(),
+  isRepository: z.boolean(),
+  branch: z.string(),
+  ahead: z.number().int().min(0),
+  behind: z.number().int().min(0),
+  hasUpstream: z.boolean(),
+  changedCount: z.number().int().min(0),
+  stagedCount: z.number().int().min(0),
+  unstagedCount: z.number().int().min(0),
+  untrackedCount: z.number().int().min(0),
+  conflictCount: z.number().int().min(0),
+  signature: z.string(),
+  updatedAt: z.number()
+});
+export type GitStatusSummary = z.infer<typeof gitStatusSummarySchema>;
 
 export const pendingApprovalSchema = z.object({
   id: z.string(),

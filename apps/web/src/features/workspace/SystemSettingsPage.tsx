@@ -38,6 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
 import { api } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { syncVisoraUser } from "@/lib/visora";
 import { joinDocumentTitle, useDocumentTitle } from "@/lib/document-title";
 import { desktopPath, workspacePath } from "@/lib/routes";
@@ -154,15 +155,16 @@ export function SystemSettingsPage() {
     queryKey: ["templates"],
     queryFn: () => api<PromptTemplate[]>("/api/templates")
   });
+  const wsConnected = useRealtimeWsConnected();
   const runtimeQuery = useQuery({
     queryKey: ["runtime"],
     queryFn: () => api<RuntimeInfo>("/api/runtime"),
-    refetchInterval: 5_000
+    refetchInterval: wsConnected ? false : 30_000
   });
   const desktopQuery = useQuery({
     queryKey: ["desktop-status"],
     queryFn: () => api<DesktopStatus>("/api/desktop/status"),
-    refetchInterval: 10_000
+    refetchInterval: wsConnected ? false : 15_000
   });
   const projectsQuery = useQuery({
     queryKey: ["projects"],

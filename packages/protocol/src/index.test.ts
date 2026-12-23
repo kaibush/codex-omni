@@ -11,7 +11,9 @@ import {
   bridgeRequestSchema,
   runCommandSchema,
   sanitizeCodexExecError,
-  sessionSchema
+  sessionSchema,
+  wsCommandSchema,
+  gitStatusSummarySchema
 } from "./index.js";
 
 describe("protocol", () => {
@@ -263,5 +265,40 @@ describe("protocol", () => {
         model: "gpt-5"
       }).homeMode
     ).toBe("api-key");
+  });
+  it("accepts explicit session unsubscribe, project subscriptions, and git status summaries", () => {
+    expect(runCommandSchema.parse({ type: "session.unsubscribe", sessionId: "s1" })).toEqual({
+      type: "session.unsubscribe",
+      sessionId: "s1"
+    });
+    expect(
+      wsCommandSchema.parse({ type: "project.subscribe", projectId: "p1", repository: "/repo" })
+    ).toEqual({
+      type: "project.subscribe",
+      projectId: "p1",
+      repository: "/repo"
+    });
+    expect(wsCommandSchema.parse({ type: "project.unsubscribe", projectId: "p1" })).toEqual({
+      type: "project.unsubscribe",
+      projectId: "p1"
+    });
+    expect(
+      gitStatusSummarySchema.parse({
+        projectId: "p1",
+        repository: "/repo",
+        isRepository: true,
+        branch: "main",
+        ahead: 1,
+        behind: 0,
+        hasUpstream: true,
+        changedCount: 3,
+        stagedCount: 1,
+        unstagedCount: 2,
+        untrackedCount: 1,
+        conflictCount: 0,
+        signature: "sig-1",
+        updatedAt: 123
+      }).changedCount
+    ).toBe(3);
   });
 });

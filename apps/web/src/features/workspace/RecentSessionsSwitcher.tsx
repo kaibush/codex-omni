@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { type SessionListSort } from "@/lib/session-title";
 import { cn, formatCompactDateTime, formatDateTime } from "@/lib/utils";
 import type { RecentRun } from "@/types";
@@ -218,12 +219,13 @@ export function RecentSessionsOverlay({
   onOpen: (projectId: string, sessionId: string, kind?: RecentRun["kind"]) => void;
   onClose: () => void;
 }) {
+  const wsConnected = useRealtimeWsConnected();
   const recentSessionsQuery = useQuery({
     queryKey: ["recent-run-sessions", 20, sort],
     queryFn: () => api<RecentRun[]>(`/api/runs/recent-sessions?limit=20&sort=${sort}`),
     enabled: open,
     placeholderData: keepPreviousData,
-    refetchInterval: open ? 10_000 : false
+    refetchInterval: open && !wsConnected ? 10_000 : false
   });
   if (!open) return null;
   return (

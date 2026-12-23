@@ -258,10 +258,29 @@ export class RunManager {
       Number(process.env.CODEX_OMNI_TURN_TIMEOUT_MS ?? 2 * 60 * 60 * 1000)
     ),
     private getDesktopDisplay?: () => string | null,
-    private skillsService?: SkillsService
+    private skillsService?: SkillsService,
+    private onGlobalEvent?: (event: {
+      type: string;
+      projectId?: string | undefined;
+      sessionId?: string | undefined;
+      payload?: unknown;
+    }) => void
   ) {
     this.runtimeMonitor = setInterval(() => this.refreshRuntimeRecords(), 3000);
     this.runtimeMonitor.unref();
+  }
+
+  private emitGlobal(event: {
+    type: string;
+    projectId?: string | undefined;
+    sessionId?: string | undefined;
+    payload?: unknown;
+  }) {
+    try {
+      this.onGlobalEvent?.(event);
+    } catch {
+      // Isolate external listener errors.
+    }
   }
 
   private buildMessageEnvVars(envJson?: string | null): Record<string, string> | undefined {
@@ -451,6 +470,24 @@ export class RunManager {
         payload: { session: result.session, backupSessionId: result.backupSessionId }
       });
     }
+    this.emitGlobal({
+      type: "sessions.changed",
+      projectId: result.session.projectId,
+      sessionId,
+      payload: { reason: "rewound" }
+    });
+    this.emitGlobal({
+      type: "runs.changed",
+      projectId: result.session.projectId,
+      sessionId,
+      payload: { reason: "rewound" }
+    });
+    this.emitGlobal({
+      type: "approvals.changed",
+      projectId: result.session.projectId,
+      sessionId,
+      payload: { reason: "rewound" }
+    });
     return result;
   }
 
@@ -603,9 +640,15 @@ export class RunManager {
     set.add(socket);
     this.subscribers.set(sessionId, set);
     return () => {
-      set.delete(socket);
-      if (!set.size) this.subscribers.delete(sessionId);
+      this.unsubscribe(sessionId, socket);
     };
+  }
+
+  unsubscribe(sessionId: string, socket: WebSocket) {
+    const set = this.subscribers.get(sessionId);
+    if (!set) return;
+    set.delete(socket);
+    if (!set.size) this.subscribers.delete(sessionId);
   }
 
   unsubscribeSocket(socket: WebSocket) {
@@ -846,6 +889,35 @@ export class RunManager {
     }
     this.reconnecting.delete(sessionId);
     this.activeRuns.delete(sessionId);
+    const projectId =
+      this.store.getSession(sessionId)?.projectId ??
+      (active ? this.store.getRun(active.runId)?.projectId : undefined);
+    this.emitGlobal({
+      type: "runs.changed",
+      projectId,
+      sessionId,
+      payload: { reason: status }
+    });
+    this.emitGlobal({
+      type: "sessions.changed",
+      projectId,
+      sessionId,
+      payload: { reason: status }
+    });
+    this.emitGlobal({
+      type: "approvals.changed",
+      projectId,
+      sessionId,
+      payload: { reason: status }
+    });
+    if (projectId) {
+      this.emitGlobal({
+        type: "project.fs.changed",
+        projectId,
+        sessionId,
+        payload: { reason: status, paths: [] }
+      });
+    }
   }
 
   private broadcastContinuationNotice(
@@ -1145,6 +1217,12 @@ export class RunManager {
         tool: String(payload.tool ?? "command"),
         command: String(payload.command ?? ""),
         payloadJson: JSON.stringify(payload)
+      });
+      this.emitGlobal({
+        type: "approvals.changed",
+        projectId: compact.projectId,
+        sessionId,
+        payload: { reason: "requested", approvalId }
       });
       return this.store.upsertEventMessage({
         sessionId,
@@ -1707,6 +1785,18 @@ export class RunManager {
       payload: { status: "running", startedAt, clientType: session.clientType }
     };
     this.broadcast(session.id, this.persistEvent(session.id, provider.id, initialEvent));
+    this.emitGlobal({
+      type: "runs.changed",
+      projectId: project.id,
+      sessionId: session.id,
+      payload: { reason: "started", runId: requestId }
+    });
+    this.emitGlobal({
+      type: "sessions.changed",
+      projectId: project.id,
+      sessionId: session.id,
+      payload: { reason: "started" }
+    });
     const isFirstUserMessage = !this.store.hasMessageRole(session.id, "user");
     const userMessage = this.store.addMessage({
       sessionId: session.id,
@@ -1835,6 +1925,22 @@ export class RunManager {
         }
       }
       this.broadcast(session.id, this.persistEvent(session.id, provider.id, event));
+      if (event.type === "file.change") {
+        const changes = Array.isArray(payload.changes) ? payload.changes : [];
+        const paths = changes
+          .map((item) =>
+            item && typeof item === "object" && typeof (item as { path?: unknown }).path === "string"
+              ? (item as { path: string }).path
+              : ""
+          )
+          .filter(Boolean);
+        this.emitGlobal({
+          type: "project.fs.changed",
+          projectId: project.id,
+          sessionId: session.id,
+          payload: { reason: "file.change", paths }
+        });
+      }
       if (event.type === "thread.started") {
         const threadId = String(payload.threadId ?? "");
         if (threadId) {
@@ -2316,6 +2422,10 @@ export class RunManager {
       });
       return;
     }
+    if (command.type === "session.unsubscribe") {
+      this.unsubscribe(command.sessionId, socket);
+      return;
+    }
     if (
       command.type === "turn.start" ||
       command.type === "turn.enqueue" ||
@@ -2372,6 +2482,12 @@ export class RunManager {
         sessionId: command.sessionId,
         requestId: approval.runId,
         payload
+      });
+      this.emitGlobal({
+        type: "approvals.changed",
+        projectId: session?.projectId,
+        sessionId: command.sessionId,
+        payload: { reason: "resolved", approvalId: approval.id, status }
       });
       return;
     }

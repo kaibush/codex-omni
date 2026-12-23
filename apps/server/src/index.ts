@@ -29,13 +29,13 @@ import {
   nextNumberedTitle,
   normalizeProviderHomeMode,
   providerInputSchema,
-  runCommandSchema,
   sanitizeCodexConfigToml,
   skillBindingInputSchema,
   skillClientCompatSchema,
   skillScopeTypeSchema,
   skillsSettingsSchema,
-  updateSkillInputSchema
+  updateSkillInputSchema,
+  wsCommandSchema
 } from "@codex-omni/protocol";
 import { parseCodexProviderConfig } from "@codex-omni/codex-runtime";
 import {
@@ -48,6 +48,8 @@ import {
 } from "./auth.js";
 import { LoginThrottle, loginRetryMessage, loginThrottleKeys } from "./login-throttle.js";
 import { collectProcessTreeMetrics } from "./process-metrics.js";
+import { ProjectGitWatcher } from "./project-git-watcher.js";
+import { RealtimeHub } from "./realtime-hub.js";
 import {
   MAX_BRAND_ICON_BYTES,
   brandingForRequest,
@@ -208,31 +210,105 @@ const sessionThreadGoal = async (session: {
     return null;
   }
 };
+const realtimeHub = new RealtimeHub();
 const desktop = new DesktopManager({ dataDir: path.dirname(dataPath) });
+const unsubscribeDesktopStatus = desktop.subscribe((payload) => {
+  realtimeHub.broadcastGlobal({ type: "desktop.status", payload });
+});
 const skillsService = new SkillsService(store, runtimeRoot, {
   managedRoot: path.join(path.dirname(dataPath), "skills")
 });
 void skillsService.syncClientProjections().catch(() => {});
-const runs = new RunManager(
-  store,
-  runtimeRoot,
-  undefined,
-  () => desktop.activeDisplay(),
-  skillsService
-);
-const terminals = new TerminalManager(() => desktop.activeDisplay());
-const terminalChats = new TerminalChatManager(store);
-const updateCheck = new UpdateCheckService();
-const hostMetrics = createHostMetricsMonitor(path.dirname(dataPath));
-runs.reconcileStartup();
-terminalChats.restore();
-const stopScheduledJobs =
-  process.env.CODEX_OMNI_INSTANCE === "dev" ? () => undefined : startScheduledJobs(store, runs);
 const getProjectRoot = async (projectId: string) => {
   const project = store.getProject(projectId);
   if (!project) throw new Error("Project not found");
   return { project, rootPath: await realpath(project.realPath) };
 };
+const gitWatcher = new ProjectGitWatcher({
+  resolveRepository: async (projectId, repository) => {
+    const { rootPath } = await getProjectRoot(projectId);
+    if (!repository) return { projectId, repository: rootPath };
+    try {
+      return { projectId, repository: await resolveGitRepository(rootPath, repository) };
+    } catch {
+      return { projectId, repository: rootPath };
+    }
+  }
+});
+const notifyProjectFs = (projectId: string, paths: string[] = [], immediateGit = false) => {
+  if (!projectId) return;
+  gitWatcher.notifyProject(projectId, immediateGit);
+  realtimeHub.broadcastProject(projectId, {
+    type: "fs.changed",
+    payload: { paths }
+  });
+};
+const runs = new RunManager(
+  store,
+  runtimeRoot,
+  undefined,
+  () => desktop.activeDisplay(),
+  skillsService,
+  (event) => {
+    if (event.type === "project.fs.changed") {
+      if (!event.projectId) return;
+      const payload = (event.payload ?? {}) as { paths?: string[] };
+      notifyProjectFs(event.projectId, Array.isArray(payload.paths) ? payload.paths : []);
+      return;
+    }
+    realtimeHub.broadcastGlobal(event);
+  }
+);
+const terminals = new TerminalManager(
+  () => desktop.activeDisplay(),
+  ({ projectId, terminalId, reason }) => {
+    realtimeHub.broadcastGlobal({
+      type: "terminals.changed",
+      projectId,
+      payload: { kind: "terminal", terminalId, reason }
+    });
+  }
+);
+const terminalChats = new TerminalChatManager(
+  store,
+  ({ projectId, terminalId, sessionId, reason }) => {
+    realtimeHub.broadcastGlobal({
+      type: "terminals.changed",
+      projectId,
+      sessionId,
+      payload: { kind: "terminal-chat", terminalId, reason }
+    });
+    realtimeHub.broadcastGlobal({
+      type: "sessions.changed",
+      projectId,
+      sessionId,
+      payload: { reason: `terminal-chat:${reason}` }
+    });
+  }
+);
+const updateCheck = new UpdateCheckService();
+const unsubscribeUpdateCheck = updateCheck.subscribe((payload) => {
+  realtimeHub.broadcastGlobal({ type: "system.update", payload });
+});
+const hostMetrics = createHostMetricsMonitor(path.dirname(dataPath));
+runs.reconcileStartup();
+terminalChats.restore();
+const stopScheduledJobs =
+  process.env.CODEX_OMNI_INSTANCE === "dev"
+    ? () => undefined
+    : startScheduledJobs(store, runs, ({ projectId, sessionId, jobId }) => {
+        realtimeHub.broadcastGlobal({
+          type: "schedules.changed",
+          projectId,
+          payload: { jobId, reason: "triggered" }
+        });
+        realtimeHub.broadcastGlobal({
+          type: "sessions.changed",
+          projectId,
+          sessionId,
+          payload: { reason: "schedule-triggered" }
+        });
+      });
 const runGit = async (
   cwd: string,
   args: string[],
@@ -1139,7 +1215,8 @@ app.get("/api/projects/:id/files/download", { preHandler: auth }, async (req, re
   return reply.send(file.buffer);
 });
 app.post("/api/projects/:id/files", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const projectId = routeId(req);
+  const { rootPath } = await getProjectRoot(projectId);
   const body = z
     .object({
       path: z.string().min(1),
@@ -1147,38 +1224,53 @@ app.post("/api/projects/:id/files", { preHandler: auth }, async (req) => {
       content: z.string().optional()
     })
     .parse(req.body);
-  return createProjectEntry({
+  const result = await createProjectEntry({
     rootPath,
     relativePath: body.path,
     type: body.type,
     ...(body.content === undefined ? {} : { content: body.content })
   });
+  notifyProjectFs(projectId, [body.path]);
+  return result;
 });
 app.post("/api/projects/:id/files/rename", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const projectId = routeId(req);
+  const { rootPath } = await getProjectRoot(projectId);
   const body = z.object({ from: z.string().min(1), to: z.string().min(1) }).parse(req.body);
-  return renameProjectEntry({ rootPath, from: body.from, to: body.to });
+  const result = await renameProjectEntry({ rootPath, from: body.from, to: body.to });
+  notifyProjectFs(projectId, [body.from, body.to]);
+  return result;
 });
 app.post("/api/projects/:id/files/copy", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const projectId = routeId(req);
+  const { rootPath } = await getProjectRoot(projectId);
   const body = z.object({ from: z.string().min(1), to: z.string().min(1) }).parse(req.body);
-  return copyProjectEntry({ rootPath, from: body.from, to: body.to });
+  const result = await copyProjectEntry({ rootPath, from: body.from, to: body.to });
+  notifyProjectFs(projectId, [body.to]);
+  return result;
 });
 app.delete("/api/projects/:id/files", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const projectId = routeId(req);
+  const { rootPath } = await getProjectRoot(projectId);
   const relativePath = z.string().min(1).parse(queryValue(req, "path"));
-  return deleteProjectEntry(rootPath, relativePath);
+  const result = await deleteProjectEntry(rootPath, relativePath);
+  notifyProjectFs(projectId, [relativePath]);
+  return result;
 });
 app.post("/api/projects/:id/files/delete", { preHandler: auth }, async (req) => {
-  const { rootPath } = await getProjectRoot(routeId(req));
+  const projectId = routeId(req);
+  const { rootPath } = await getProjectRoot(projectId);
   const body = z.object({ paths: z.array(z.string().min(1)).min(1).max(200) }).parse(req.body);
-  return deleteProjectEntries(rootPath, body.paths);
+  const result = await deleteProjectEntries(rootPath, body.paths);
+  notifyProjectFs(projectId, body.paths);
+  return result;
 });
 app.put(
   "/api/projects/:id/files/upload",
   { preHandler: auth, bodyLimit: MAX_UPLOAD_BYTES + 64 * 1024 },
   async (req) => {
-    const { rootPath } = await getProjectRoot(routeId(req));
+    const projectId = routeId(req);
+    const { rootPath } = await getProjectRoot(projectId);
     const query = z
       .object({
         path: z.string().min(1),
@@ -1188,12 +1280,14 @@ app.put(
     if (!Buffer.isBuffer(req.body)) {
       throw Object.assign(new Error("请使用二进制上传"), { statusCode: 400 });
     }
-    return writeProjectBinaryFile({
+    const result = await writeProjectBinaryFile({
       rootPath,
       relativePath: query.path,
       buffer: req.body,
       overwrite: query.overwrite === "true"
     });
+    notifyProjectFs(projectId, [query.path]);
+    return result;
   }
 );
 app.get("/api/projects/:id/file", { preHandler: auth }, async (req) => {
@@ -1210,7 +1304,8 @@ app.put(
   "/api/projects/:id/file",
   { preHandler: auth, bodyLimit: MAX_EDITABLE_FILE_BYTES * 6 + 64 * 1024 },
   async (req) => {
-    const { rootPath } = await getProjectRoot(routeId(req));
+    const projectId = routeId(req);
+    const { rootPath } = await getProjectRoot(projectId);
     const body = z
       .object({
         path: z.string().min(1),
@@ -1218,12 +1313,14 @@ app.put(
         revision: z.string().min(1)
       })
       .parse(req.body);
-    return writeProjectTextFile({
+    const result = await writeProjectTextFile({
       rootPath,
       relativePath: body.path,
       content: body.content,
       expectedRevision: body.revision
     });
+    notifyProjectFs(projectId, [body.path]);
+    return result;
   }
 );
 const getGitRoot = async (req: Parameters<typeof routeId>[0] & { query: unknown }) => {
@@ -2476,6 +2573,7 @@ app.post("/api/operations/:id/undo", { preHandler: auth }, async (req, reply) =>
     title: `撤销：${event.title}`,
     detail: { operationId: event.id }
   });
+  notifyProjectFs(event.projectId, [], true);
   return result;
 });
 app.get("/api/projects/:id/schedules", { preHandler: auth }, async (req) => {
@@ -2887,7 +2985,84 @@ app.get("/api/terminal-sessions/:id/transcript", { preHandler: auth }, async (re
     .parse(req.query ?? {});
   return { items: store.searchTerminalEvents(id, query.q, query.limit) };
 });
+app.addHook("onResponse", (req, reply, done) => {
+  if (
+    req.method === "GET" ||
+    req.method === "HEAD" ||
+    req.method === "OPTIONS" ||
+    reply.statusCode < 200 ||
+    reply.statusCode >= 300
+  ) {
+    done();
+    return;
+  }
+  const route = req.routeOptions?.url ?? "";
+  const params = (req.params ?? {}) as Record<string, string | undefined>;
+  if (
+    route.startsWith("/api/projects/:id/git/") &&
+    route !== "/api/projects/:id/git/suggest-message" &&
+    route !== "/api/projects/:id/git/blame"
+  ) {
+    if (params.id) gitWatcher.notifyProject(params.id, true);
+  } else if (route.startsWith("/api/providers")) {
+    realtimeHub.broadcastGlobal({ type: "providers.changed" });
+  } else if (route.startsWith("/api/settings")) {
+    realtimeHub.broadcastGlobal({ type: "settings.changed" });
+  } else if (
+    route === "/api/projects" ||
+    route === "/api/projects/:id" ||
+    route.startsWith("/api/project-groups")
+  ) {
+    realtimeHub.broadcastGlobal({ type: "projects.changed" });
+  } else if (route === "/api/projects/:id/sessions") {
+    realtimeHub.broadcastGlobal({
+      type: "sessions.changed",
+      ...(params.id ? { projectId: params.id } : {})
+    });
+  } else if (route.startsWith("/api/sessions")) {
+    realtimeHub.broadcastGlobal({
+      type: "sessions.changed",
+      ...(params.id ? { sessionId: params.id } : {})
+    });
+    if (route.endsWith("/clear-runs") || route.endsWith("/rewind")) {
+      realtimeHub.broadcastGlobal({
+        type: "runs.changed",
+        ...(params.id ? { sessionId: params.id } : {})
+      });
+    }
+  } else if (route.startsWith("/api/runs/")) {
+    realtimeHub.broadcastGlobal({
+      type: "runs.changed",
+      ...(params.id ? { sessionId: params.id } : {})
+    });
+  } else if (route.startsWith("/api/projects/:id/tasks") || route.startsWith("/api/tasks")) {
+    realtimeHub.broadcastGlobal({
+      type: "tasks.changed",
+      ...(route.startsWith("/api/projects/:id/") && params.id ? { projectId: params.id } : {})
+    });
+  } else if (
+    route.startsWith("/api/projects/:id/schedules") ||
+    route.startsWith("/api/schedules")
+  ) {
+    realtimeHub.broadcastGlobal({
+      type: "schedules.changed",
+      ...(route.startsWith("/api/projects/:id/") && params.id ? { projectId: params.id } : {})
+    });
+  } else if (route === "/api/terminal-processes/cleanup") {
+    realtimeHub.broadcastGlobal({
+      type: "terminals.changed",
+      payload: { reason: "cleanup" }
+    });
+    realtimeHub.broadcastGlobal({
+      type: "sessions.changed",
+      payload: { reason: "terminal-cleanup" }
+    });
+  }
+  done();
+});
+
 app.get("/api/ws", { websocket: true, preValidation: auth }, (socket) => {
+  const unregisterRealtime = realtimeHub.register(socket);
   const unsubscribeHostMetrics = hostMetrics.subscribe((payload) => {
     if (socket.readyState !== socket.OPEN) return;
     try {
@@ -2911,7 +3086,17 @@ app.get("/api/ws", { websocket: true, preValidation: auth }, (socket) => {
   };
   socket.on("message", (data: unknown) => {
     try {
-      const command = runCommandSchema.parse(JSON.parse(String(data)));
+      const command = wsCommandSchema.parse(JSON.parse(String(data)));
+      if (command.type === "project.subscribe") {
+        realtimeHub.subscribeProject(command.projectId, socket);
+        void gitWatcher.subscribe(command.projectId, socket, command.repository);
+        return;
+      }
+      if (command.type === "project.unsubscribe") {
+        realtimeHub.unsubscribeProject(command.projectId, socket);
+        gitWatcher.unsubscribeProject(command.projectId, socket);
+        return;
+      }
       void runs
         .handle(command, socket)
         .catch((error) =>
@@ -2931,6 +3116,8 @@ app.get("/api/ws", { websocket: true, preValidation: auth }, (socket) => {
   });
   socket.on("close", () => {
     unsubscribeHostMetrics();
+    unregisterRealtime();
+    gitWatcher.unsubscribeSocket(socket);
     runs.unsubscribeSocket(socket);
   });
 });
@@ -3095,6 +3282,9 @@ app.get("/api/desktop/ws", { websocket: true, preValidation: auth }, (socket) =>
 });
 app.addHook("onClose", async () => {
   stopScheduledJobs();
+  unsubscribeDesktopStatus();
+  unsubscribeUpdateCheck();
+  gitWatcher.shutdown();
   hostMetrics.stop();
   await updateCheck.stop();
   await desktop.shutdown();

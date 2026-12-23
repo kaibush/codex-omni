@@ -65,7 +65,13 @@ import { getUiThemeMeta } from "@/themes/registry";
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { CommandStatusBar } from "@/themes/CommandStatusBar";
-import { api, apiText, apiUpload, wsUrl } from "@/lib/api";
+import { api, apiText, apiUpload } from "@/lib/api";
+import {
+  gitStatusSummaryQueryKey,
+  readSavedGitRepository,
+  useRealtimeWs
+} from "@/lib/realtime-ws";
+import type { GitStatusSummary } from "@codex-omni/protocol";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useDocumentTitle, workspaceDocumentTitle } from "@/lib/document-title";
 import { defaultWorkspaceView, desktopPath, settingsPath, workspacePath } from "@/lib/routes";
@@ -229,7 +235,6 @@ import {
   replayCursorKey,
   upsert,
   writeProjectSort,
-  type ConnectionState,
   type QueuedCommand,
   type ReplayCursor,
   type RunState,
@@ -334,11 +339,19 @@ export function Workspace() {
     model: string;
   } | null>(null);
   const confirmedFirstTurns = useRef(loadConfirmedFirstTurns());
-  const [connection, setConnection] = useState<ConnectionState>("connecting");
-  const [pageVisible, setPageVisible] = useState(() => document.visibilityState === "visible");
+  const {
+    connection,
+    connected: wsConnected,
+    reconnectAttempt,
+    socketRef: socket,
+    subscribeSession,
+    resubscribeSession,
+    subscribeProject,
+    addMessageListener,
+    addOpenListener
+  } = useRealtimeWs();
   const [runState, setRunState] = useState<RunState | null>(null);
   const [subagentStreams, setSubagentStreams] = useState<Record<string, SubagentLiveStream>>({});
-  const [reconnectNonce, setReconnectNonce] = useState(0);
   const [sendNotice, setSendNotice] = useState("");
   const [clearingGoal, setClearingGoal] = useState(false);
   const [runtimeOptionsOpen, setRuntimeOptionsOpen] = useState(false);
@@ -435,10 +448,8 @@ export function Workspace() {
   const [followingLive, setFollowingLive] = useState(true);
   const [liveReturnNonce, setLiveReturnNonce] = useState(0);
   const [hasDeferredLiveEvents, setHasDeferredLiveEvents] = useState(false);
-  const socket = useRef<WebSocket | null>(null);
   const queuedCommands = useRef<QueuedCommand[]>(loadOutboundCommands());
   const replayCursors = useRef(new Map<string, ReplayCursor>());
-  const reconnectAttempts = useRef(0);
   const [draftSessionKey, setDraftSessionKey] = useState("");
   const pendingDraftSave = useRef<(() => void) | null>(null);
   const continuedDraft = useRef<{
@@ -566,12 +577,21 @@ export function Workspace() {
     refetchInterval: connection === "connected" ? false : 30_000
   });
   const activeRuns = useActiveRuns(true);
-  const terminalProcesses = useTerminalProcesses(true, terminalProcessesOpen ? 3000 : 15_000);
+  const terminalProcesses = useTerminalProcesses(
+    true,
+    terminalProcessesOpen ? 3000 : wsConnected ? false : 30_000
+  );
   const pendingApprovalQuery = useQuery({
     queryKey: ["approvals", "pending"],
     queryFn: () => api<Array<{ id: string }>>("/api/approvals?status=pending&limit=50"),
-    refetchInterval: 4000
+    refetchInterval: wsConnected ? false : 15_000
   });
+  const gitSummaryQuery = useQuery<GitStatusSummary | null>({
+    queryKey: gitStatusSummaryQueryKey(projectId),
+    queryFn: () => null,
+    enabled: false
+  });
+  const effectiveGitCount = projectId ? (gitSummaryQuery.data?.changedCount ?? gitCount) : 0;
   const workspaceSettings = { ...defaultWorkspaceSettings, ...(settings.data ?? {}) };
   useEffect(() => {
     const serverPref = settings.data?.diffViewMode;
@@ -631,10 +651,13 @@ export function Workspace() {
     [savePreferences]
   );
   useEffect(() => {
-    const onVisibilityChange = () => setPageVisible(document.visibilityState === "visible");
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, []);
+    if (!wsConnected) setInsertingQueueId("");
+  }, [wsConnected]);
+  useEffect(() => {
+    setGitCount(0);
+    if (!projectId) return;
+    return subscribeProject(projectId, readSavedGitRepository(projectId));
+  }, [projectId, subscribeProject]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "k") return;
@@ -721,7 +744,7 @@ export function Workspace() {
     queryKey: ["session-agents", sessionId],
     queryFn: ({ signal }) => api<AgentEntry[]>(`/api/sessions/${sessionId}/agents`, { signal }),
     enabled: Boolean(sessionId) && detail.isSuccess,
-    refetchInterval: runState?.status === "running" ? 2500 : false,
+    refetchInterval: runState?.status === "running" ? (wsConnected ? 6000 : 2500) : false,
     retry: 1
   });
   useEffect(() => {
@@ -1023,12 +1046,7 @@ export function Workspace() {
     persistComposerProviderId(providerId);
   }, [providerId]);
   useEffect(() => {
-    if (!pageVisible) {
-      setConnection("disconnected");
-      return;
-    }
     let disposed = false;
-    let reconnectTimer: number | undefined;
     let timelineFlushTimer: number | undefined;
     let agentTimer: number | undefined;
     let timelineFlushRaf: number | undefined;
@@ -1076,9 +1094,6 @@ export function Workspace() {
         }
       }
     };
-    setConnection(reconnectAttempts.current ? "reconnecting" : "connecting");
-    const ws = new WebSocket(wsUrl());
-    socket.current = ws;
 
     const recordCursor = (requestId: unknown, seq: unknown) => {
       if (typeof requestId !== "string" || typeof seq !== "number") return;
@@ -1115,76 +1130,15 @@ export function Workspace() {
       return undefined;
     };
 
-    ws.onopen = () => {
-      if (disposed) return;
-      reconnectAttempts.current = 0;
-      setConnection("connected");
-      if (sessionId) {
-        const cursor = cachedCursor();
-        ws.send(
-          JSON.stringify({
-            type: "session.subscribe",
-            sessionId,
-            ...(cursor ? { lastRequestId: cursor.requestId, lastSeq: cursor.lastSeq } : {})
-          })
-        );
-      }
+    const flushPendingCommands = (ws: WebSocket) => {
+      if (disposed || ws.readyState !== WebSocket.OPEN) return;
       const pendingCommands = queuedCommands.current;
       for (const pending of pendingCommands) ws.send(pending.data);
       if (pendingCommands.length) setSendNotice("正在确认待发送消息");
     };
-    ws.onerror = () => {
-      if (!disposed) setConnection("reconnecting");
-    };
-    ws.onclose = () => {
+
+    const removeMessageListener = addMessageListener((event) => {
       if (disposed) return;
-      setInsertingQueueId("");
-      socket.current = null;
-      reconnectAttempts.current += 1;
-      setConnection(reconnectAttempts.current >= 5 ? "disconnected" : "reconnecting");
-      reconnectTimer = window.setTimeout(
-        () => setReconnectNonce((value) => value + 1),
-        Math.min(8000, 800 * 2 ** Math.min(reconnectAttempts.current - 1, 4))
-      );
-    };
-    ws.onmessage = (message) => {
-      let event: Record<string, any>;
-      try {
-        event = JSON.parse(String(message.data));
-      } catch {
-        return;
-      }
-      if (event.type === "host.metrics" && event.payload?.sample) {
-        const update = event.payload as {
-          sample: { at: number; cpu: number; memory: number; storage: number; load1: number };
-          uptimeSec?: number;
-          cpu?: RuntimeInfo["host"]["cpu"];
-          memory?: RuntimeInfo["host"]["memory"];
-          storage?: RuntimeInfo["host"]["storage"];
-        };
-        qc.setQueryData<RuntimeInfo>(["runtime"], (current) => {
-          if (!current) return current;
-          const previousHistory = current.host.history ?? [];
-          const last = previousHistory.at(-1);
-          const nextHistory =
-            last && last.at === update.sample.at
-              ? [...previousHistory.slice(0, -1), update.sample]
-              : [...previousHistory, update.sample].slice(-60);
-          return {
-            ...current,
-            host: {
-              ...current.host,
-              ...(typeof update.uptimeSec === "number" ? { uptimeSec: update.uptimeSec } : {}),
-              sampledAt: update.sample.at,
-              ...(update.cpu ? { cpu: update.cpu } : {}),
-              ...(update.memory ? { memory: update.memory } : {}),
-              ...(update.storage ? { storage: update.storage } : {}),
-              history: nextHistory
-            }
-          };
-        });
-        return;
-      }
       if (event.type === "server.error") {
         const text = String(event.payload?.message ?? "Server command failed");
         if (typeof event.payload?.clientId === "string") {
@@ -1699,21 +1653,35 @@ export function Workspace() {
           });
         return current;
       });
-    };
+    });
+
+    const removeOpenListener = addOpenListener(flushPendingCommands);
+    const unsubscribeCurrentSession = sessionId
+      ? subscribeSession(sessionId, cachedCursor)
+      : undefined;
+    if (socket.current?.readyState === WebSocket.OPEN) {
+      flushPendingCommands(socket.current);
+    }
+
     return () => {
       disposed = true;
-      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      removeMessageListener();
+      removeOpenListener();
+      unsubscribeCurrentSession?.();
       if (agentTimer) window.clearTimeout(agentTimer);
       clearTimelineFlush();
       timelineUpdates = [];
-      socket.current = null;
-      if (ws.readyState === WebSocket.CONNECTING) {
-        ws.onopen = () => ws.close();
-        return;
-      }
-      if (ws.readyState === WebSocket.OPEN) ws.close();
     };
-  }, [pageVisible, sessionId, projectId, qc, reconnectNonce, resetRewoundSession]);
+  }, [
+    sessionId,
+    projectId,
+    qc,
+    resetRewoundSession,
+    addMessageListener,
+    addOpenListener,
+    subscribeSession,
+    socket
+  ]);
   const activeProject = projects.data?.find((p) => p.id === projectId);
   activeProjectRef.current = activeProject;
   const activeSession =
@@ -3055,7 +3023,6 @@ export function Workspace() {
             ? "消息已暂存，连接恢复后排队发送；空闲时立即发送"
             : "连接正在恢复，连接成功后会自动发送"
         );
-        setConnection("reconnecting");
       }
       if (!usingOverride) {
         setInput("");
@@ -3281,7 +3248,7 @@ export function Workspace() {
         setInput(draft.text);
         setAttachments(draft.attachments);
         setAttachError("");
-        setReconnectNonce((value) => value + 1);
+        resubscribeSession(result.session.id);
       }
       setRewindMessageId("");
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -3307,7 +3274,7 @@ export function Workspace() {
   };
   const reloadSession = () => {
     void detail.refetch();
-    setReconnectNonce((value) => value + 1);
+    resubscribeSession(sessionId);
     toast.message("正在重新加载会话");
   };
   const clearThreadGoal = async () => {
@@ -3713,7 +3680,7 @@ export function Workspace() {
               workspaceView={workspaceView}
               changeWorkspaceView={changeWorkspaceView}
               dirtyCount={dirtyCount}
-              gitCount={gitCount}
+              gitCount={effectiveGitCount}
               forkSessionFrom={forkSessionFrom}
               reloadSession={reloadSession}
               clearRunRecords={clearRunRecords}
@@ -3890,7 +3857,7 @@ export function Workspace() {
                           (entry) => clientType(entry.kind) === composerClient
                         )}
                         connection={connection}
-                        reconnectAttempt={reconnectAttempts.current}
+                        reconnectAttempt={reconnectAttempt}
                         runtimeClientHome={
                           activeSession?.clientType === "claude-code"
                             ? runtime.data?.defaultClaudeHome

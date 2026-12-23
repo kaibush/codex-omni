@@ -57,6 +57,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, desktopWsUrl } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatUptime } from "@/lib/utils";
 import type { DesktopStatus } from "@/types";
@@ -243,10 +244,12 @@ export function DesktopPanel({
     [isMobileLayout, stageSize.height, stageSize.width]
   );
 
+  const wsConnected = useRealtimeWsConnected();
   const statusQuery = useQuery({
     queryKey: ["desktop-status"],
     queryFn: () => api<DesktopStatus>("/api/desktop/status"),
     refetchInterval: (query) => {
+      if (wsConnected) return false;
       const status = query.state.data?.status;
       return status === "running" || status === "starting" || status === "stopping" ? 4_000 : 12_000;
     },

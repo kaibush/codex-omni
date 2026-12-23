@@ -46,7 +46,18 @@ export class TerminalManager {
   private terminals = new Map<string, ManagedTerminal>();
   private subscribers = new Map<string, Set<WebSocket>>();
 
-  constructor(private getDesktopDisplay?: () => string | null) {}
+  constructor(
+    private getDesktopDisplay?: () => string | null,
+    private onChange?: (event: { projectId: string; terminalId: string; reason: string }) => void
+  ) {}
+
+  private notifyChange(projectId: string, terminalId: string, reason: string) {
+    try {
+      this.onChange?.({ projectId, terminalId, reason });
+    } catch {
+      // Isolate listener errors.
+    }
+  }
 
   private publicTerminal(terminal: ManagedTerminal): PublicTerminal {
     return {
@@ -167,7 +178,9 @@ export class TerminalManager {
         seq: terminal.seq,
         payload: { exitCode, signal, exitedAt: terminal.exitedAt }
       });
+      this.notifyChange(terminal.projectId, id, "exited");
     });
+    this.notifyChange(terminal.projectId, id, "created");
     return this.publicTerminal(terminal);
   }
 
@@ -194,6 +207,7 @@ export class TerminalManager {
       seq: terminal.seq,
       payload: { terminal: this.publicTerminal(terminal) }
     });
+    this.notifyChange(terminal.projectId, id, "renamed");
     return this.publicTerminal(terminal);
   }
 
@@ -284,6 +298,7 @@ export class TerminalManager {
     this.terminals.delete(id);
     this.broadcast(id, { type: "terminal.closed", terminalId: id, payload: {} });
     this.subscribers.delete(id);
+    this.notifyChange(terminal.projectId, id, "closed");
     return true;
   }
 

@@ -21,7 +21,11 @@ export function nextRunAt(input: {
   return date.getTime();
 }
 
-export function startScheduledJobs(store: Store, runs: RunManager) {
+export function startScheduledJobs(
+  store: Store,
+  runs: RunManager,
+  onTriggered?: (event: { projectId: string; sessionId: string; jobId: string }) => void
+) {
   const tick = async () => {
     for (const job of store.dueScheduledJobs()) {
       try {
@@ -58,6 +62,11 @@ export function startScheduledJobs(store: Store, runs: RunManager) {
             from: Date.now()
           })
         });
+        try {
+          onTriggered?.({ projectId: project.id, sessionId: session.id, jobId: job.id });
+        } catch {
+          // Isolate listener errors.
+        }
       } catch {
         store.upsertScheduledJob({
           ...job,

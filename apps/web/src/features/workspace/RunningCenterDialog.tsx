@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { formatDateTime } from "@/lib/utils";
 import type { ActiveRun, RecentRun, RunStats } from "@/types";
 
@@ -37,11 +38,12 @@ const duration = (startedAt: number) => {
 };
 
 export function useActiveRuns(enabled = true) {
+  const wsConnected = useRealtimeWsConnected();
   return useQuery({
     queryKey: ["active-runs"],
     queryFn: () => api<ActiveRun[]>("/api/runs/active"),
     enabled,
-    refetchInterval: enabled ? 3000 : false
+    refetchInterval: enabled && !wsConnected ? 5000 : false
   });
 }
 
@@ -55,12 +57,13 @@ export function RunningCenterDialog({
   onOpenSession: (projectId: string, sessionId: string) => void;
 }) {
   const [tab, setTab] = useState("active");
+  const wsConnected = useRealtimeWsConnected();
   const query = useActiveRuns(open);
   const recent = useQuery({
     queryKey: ["recent-run-sessions"],
     queryFn: () => api<RecentRun[]>("/api/runs/recent-sessions"),
     enabled: open && tab === "recent",
-    refetchInterval: open && tab === "recent" ? 10_000 : false
+    refetchInterval: open && tab === "recent" && !wsConnected ? 10_000 : false
   });
   const stats = useQuery({
     queryKey: ["run-stats"],

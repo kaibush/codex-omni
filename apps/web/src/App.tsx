@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes } from "react-router";
 import { api, setCsrf } from "@/lib/api";
 import { useBrandIcon } from "@/lib/branding";
+import { RealtimeWsProvider } from "@/lib/realtime-ws";
 import { syncVisoraUser } from "@/lib/visora";
 import { Login } from "@/features/auth/Login";
 import { Workspace } from "@/features/workspace/Workspace";
@@ -66,7 +67,7 @@ export function App() {
       </div>
     );
   return (
-    <>
+    <RealtimeWsProvider>
       <WorkspaceAmbientBackdrop />
       <ThemeSwitchBanner />
       <RouteErrorBoundary>
@@ -81,6 +82,6 @@ export function App() {
         </Routes>
       </RouteErrorBoundary>
       <SystemUpdateDialog />
-    </>
+    </RealtimeWsProvider>
   );
 }

@@ -311,6 +311,7 @@ export class DesktopManager {
   private browserChildren = new Set<ChildProcess>();
   private cachedBinaries: DesktopBinaries | null = null;
   private pendingTransition: Promise<DesktopStatus> | null = null;
+  private statusListeners = new Set<(status: DesktopStatus) => void>();
 
   constructor(options: DesktopManagerOptions) {
     this.dataDir = options.dataDir;
@@ -351,13 +352,37 @@ export class DesktopManager {
     return { port: this.vncPort, display: `:${this.displayNum}` };
   }
 
+  subscribe(listener: (status: DesktopStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  private notifyStatusChange(): void {
+    if (this.statusListeners.size === 0) return;
+    void this.getStatus()
+      .then((status) => {
+        for (const listener of this.statusListeners) {
+          try {
+            listener(status);
+          } catch {
+            // Isolate faulty listeners.
+          }
+        }
+      })
+      .catch(() => undefined);
+  }
+
   registerViewer(): () => void {
     this.activeViewers += 1;
+    this.notifyStatusChange();
     let released = false;
     return () => {
       if (released) return;
       released = true;
       this.activeViewers = Math.max(0, this.activeViewers - 1);
+      this.notifyStatusChange();
     };
   }
 
@@ -529,6 +554,7 @@ export class DesktopManager {
     this.statusValue = "starting";
     this.lastError = null;
     this.logs = [];
+    this.notifyStatusChange();
 
     let allocatedDisplay: number | null = null;
     try {
@@ -602,6 +628,7 @@ export class DesktopManager {
       this.statusValue = "running";
       this.startedAt = Date.now();
       this.pushLog("desktop", `虚拟桌面已就绪 (${displayStr}, ${this.width}x${this.height}, VNC 127.0.0.1:${port})`);
+      this.notifyStatusChange();
       return await this.getStatus();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -609,6 +636,7 @@ export class DesktopManager {
       this.pushLog("desktop", `启动失败: ${message}`);
       await this.cleanupChildren(allocatedDisplay);
       this.statusValue = "error";
+      this.notifyStatusChange();
       throw error;
     }
   }
@@ -624,6 +652,7 @@ export class DesktopManager {
       this.pushLog("desktop", reason);
       void this.cleanupChildren(this.displayNum).then(() => {
         this.statusValue = "error";
+        this.notifyStatusChange();
       });
     });
   }
@@ -657,11 +686,13 @@ export class DesktopManager {
       return await this.getStatus();
     }
     this.statusValue = "stopping";
+    this.notifyStatusChange();
     const displayToClean = this.displayNum;
     await this.cleanupChildren(displayToClean);
     this.statusValue = "stopped";
     this.lastError = null;
     this.pushLog("desktop", "虚拟桌面已停止");
+    this.notifyStatusChange();
     return await this.getStatus();
   }
 

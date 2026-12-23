@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { clientName } from "@codex-omni/protocol";
 import { motion } from "motion/react";
 import { useTheme } from "@/context/theme-provider";
+import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { getUiThemeMeta } from "@/themes/registry";
 import type { ThemeHomeViewProps } from "@/themes/home-types";
 
@@ -119,17 +120,18 @@ export function WorkspaceHome({
   onNewProject: () => void;
 }) {
   const { uiTheme } = useTheme();
+  const wsConnected = useRealtimeWsConnected();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<SessionFilter>("all");
   const recent = useQuery({
     queryKey: ["recent-run-sessions"],
     queryFn: () => api<RecentRun[]>("/api/runs/recent-sessions"),
-    refetchInterval: 10_000
+    refetchInterval: wsConnected ? false : 10_000
   });
   const desktopStatus = useQuery({
     queryKey: ["desktop-status"],
     queryFn: () => api<DesktopStatus>("/api/desktop/status"),
-    refetchInterval: 15_000
+    refetchInterval: wsConnected ? false : 15_000
   });
   const sessions = recent.data ?? [];
   const runningSessions = useMemo(

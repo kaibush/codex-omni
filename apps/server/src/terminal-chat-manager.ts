@@ -37,7 +37,29 @@ export function terminalSnapshotFromEvents(
 export class TerminalChatManager {
   private readonly items = new Map<string, Managed>();
   private shuttingDown = false;
-  constructor(private readonly store: Store) {}
+  constructor(
+    private readonly store: Store,
+    private readonly onChange?: (event: {
+      projectId: string;
+      terminalId: string;
+      sessionId: string;
+      reason: string;
+    }) => void
+  ) {}
+
+  private notifyChange(item: Managed, reason: string) {
+    if (!item.row) return;
+    try {
+      this.onChange?.({
+        projectId: item.row.projectId,
+        terminalId: item.row.id,
+        sessionId: item.row.sessionId,
+        reason
+      });
+    } catch {
+      // Isolate listener errors.
+    }
+  }
 
   restore() {
     for (const row of this.store.listTerminalSessions()) {
@@ -145,6 +167,7 @@ export class TerminalChatManager {
       this.store.updateSession(item.row.sessionId, { title: item.row.title });
     }
     this.broadcast(item, { type: "terminal.state", terminalId: id, payload: next });
+    this.notifyChange(item, "configured");
     return this.publicRow(item);
   }
   private start(id: string, restoring: boolean) {
@@ -168,6 +191,7 @@ export class TerminalChatManager {
       }
       this.updateSessionStatus(item, "running");
       this.broadcast(item, { type: "terminal.state", terminalId: id, payload: { state: "running", pid: child.pid, restoring } });
+      this.notifyChange(item, "running");
       child.onData((data) => { if (item.generation === generation) this.output(item, data); });
       child.onExit(({ exitCode, signal }) => { if (item.generation === generation) this.exited(item, exitCode, signal ?? null); });
     } catch (error) {
@@ -201,6 +225,7 @@ export class TerminalChatManager {
     if (!this.persist(item, { state: "exited", pid: null, lastExitCode: exitCode, lastSignal: signal, lastError: null })) return;
     this.updateSessionStatus(item, exitCode === 0 ? "idle" : "failed");
     this.broadcast(item, { type: "terminal.exit", terminalId: item.row.id, seq: item.row.lastSeq, payload: { exitCode, signal } });
+    this.notifyChange(item, "exited");
     if (item.row.desiredState === "running" && item.row.restartPolicy === "on-unexpected-exit" && exitCode !== 0) {
       const withinWindow = item.row.restartWindowStartedAt && now - item.row.restartWindowStartedAt < RESTART_WINDOW;
       const count = withinWindow ? item.row.restartCount : 0;
@@ -224,6 +249,7 @@ export class TerminalChatManager {
     if (!this.persist(item, { state: "failed", pid: null, lastError: message })) return;
     this.updateSessionStatus(item, "failed");
     this.broadcast(item, { type: "terminal.state", terminalId: item.row.id, payload: { state: "failed", reason: message } });
+    this.notifyChange(item, "failed");
   }
   input(id: string, data: string) {
     const item = this.items.get(id);
@@ -272,10 +298,14 @@ export class TerminalChatManager {
     }
     item.process = null;
     this.broadcast(item, { type: "terminal.state", terminalId: id, payload: { state: "stopped" } });
+    this.notifyChange(item, "stopped");
     return true;
   }
   remove(id: string) {
-    return this.dispose(id, "SIGHUP");
+    const item = this.items.get(id);
+    const removed = this.dispose(id, "SIGHUP");
+    if (removed && item) this.notifyChange(item, "removed");
+    return removed;
   }
   subscribe(id: string, socket: WebSocket, lastSeq = 0) {
     const item = this.items.get(id);
