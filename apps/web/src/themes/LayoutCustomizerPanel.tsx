@@ -1,0 +1,466 @@
+import {
+  Columns2,
+  LayoutGrid,
+  MessageSquare,
+  PanelLeft,
+  PanelRight,
+  PanelTop,
+  RotateCcw,
+  SlidersHorizontal
+} from "lucide-react";
+import { useTheme } from "@/context/theme-provider";
+import {
+  resolveEffectiveLayout,
+  useLayoutPreferences,
+  type ChatWidthMode,
+  type ComposerStyleMode,
+  type HeaderSurfaceMode,
+  type SidebarDensityMode,
+  type SidebarSurfaceMode,
+  type ThemeLayoutPreferences,
+  type WorkbenchDensityMode,
+  type WorkbenchSurfaceMode,
+  type WorkbenchTabStyleMode
+} from "./layout-config";
+import { getUiThemeMeta, type UiChatStyle, type UiLayoutMode } from "./registry";
+
+type ChoiceOption<T extends string> = {
+  id: T;
+  label: string;
+  hint?: string;
+};
+
+const SHELL_LAYOUT_OPTIONS: ReadonlyArray<ChoiceOption<"theme-auto" | UiLayoutMode>> = [
+  { id: "theme-auto", label: "跟随主题", hint: "按所选主题自动切换" },
+  { id: "left-rail", label: "经典左栏", hint: "常驻左侧工程导轨" },
+  { id: "right-rail", label: "镜像右栏", hint: "工程侧栏移到右侧" },
+  { id: "dock", label: "底部 Dock", hint: "零侧栏 + 磁吸底坞" },
+  { id: "topbar", label: "顶部导航栏", hint: "水平工程 Tab 栏" },
+  { id: "command-split", label: "指令双栏", hint: "左栏 + 底部状态条" },
+  { id: "zen-focus", label: "禅意无框", hint: "沉浸聚焦抽屉侧栏" }
+];
+
+const SIDEBAR_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<SidebarSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "solid", label: "经典实体" },
+  { id: "contrast-dark", label: "深色高对比拼栏" },
+  { id: "glass", label: "磨砂玻璃" },
+  { id: "minimal", label: "极简隐线" }
+];
+
+const SIDEBAR_DENSITY_OPTIONS: ReadonlyArray<ChoiceOption<SidebarDensityMode>> = [
+  { id: "compact", label: "紧凑" },
+  { id: "comfortable", label: "标准" },
+  { id: "spacious", label: "舒展" }
+];
+
+const HEADER_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<HeaderSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "flat", label: "经典平面" },
+  { id: "floating-glass", label: "悬浮磨砂" },
+  { id: "minimal", label: "极简无边" },
+  { id: "bordered", label: "实线框架" }
+];
+
+const WORKBENCH_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<WorkbenchSurfaceMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "docked", label: "贴边停靠" },
+  { id: "floating", label: "悬浮卡片岛" },
+  { id: "glass", label: "磨砂玻璃" },
+  { id: "console", label: "工业控制台" },
+  { id: "brutal", label: "先锋硬边" }
+];
+
+const WORKBENCH_TAB_OPTIONS: ReadonlyArray<ChoiceOption<WorkbenchTabStyleMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "pill", label: "胶囊分段" },
+  { id: "underline", label: "底部下划线" },
+  { id: "segmented", label: "方角分栏" },
+  { id: "compact", label: "超紧凑" }
+];
+
+const WORKBENCH_DENSITY_OPTIONS: ReadonlyArray<ChoiceOption<WorkbenchDensityMode>> = [
+  { id: "compact", label: "紧凑高密" },
+  { id: "comfortable", label: "标准舒适" }
+];
+
+const CHAT_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<"theme-auto" | UiChatStyle>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "editorial", label: "极简编辑" },
+  { id: "terminal", label: "终端指令" },
+  { id: "messenger", label: "气泡消息" },
+  { id: "magazine", label: "书册衬线" },
+  { id: "brutal-zine", label: "先锋海报" },
+  { id: "cyber-hud", label: "赛博 HUD" }
+];
+
+const CHAT_WIDTH_OPTIONS: ReadonlyArray<ChoiceOption<ChatWidthMode>> = [
+  { id: "narrow", label: "书册窄列" },
+  { id: "standard", label: "标准" },
+  { id: "wide", label: "宽屏" },
+  { id: "full", label: "全宽" }
+];
+
+const COMPOSER_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ComposerStyleMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "floating", label: "悬浮圆角" },
+  { id: "docked", label: "贴底通栏" },
+  { id: "minimal", label: "极简细线" },
+  { id: "sharp", label: "硬朗直角" }
+];
+
+function PillGroup<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  dataAttr
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<ChoiceOption<T>>;
+  onChange: (next: T) => void;
+  dataAttr?: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[11px] font-medium text-muted-foreground">{label}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((opt) => {
+          const active = opt.id === value;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={active}
+              data-layout-option={dataAttr ? `${dataAttr}:${opt.id}` : undefined}
+              onClick={() => onChange(opt.id)}
+              title={opt.hint}
+              className={`inline-flex h-7 items-center rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+                active
+                  ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                  : "border-border/80 bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground"
+              }`}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function LayoutCustomizerPanel({
+  onOpenHeaderTab
+}: {
+  onOpenHeaderTab?: () => void;
+}) {
+  const { uiTheme } = useTheme();
+  const { preferences, updatePreferences, reset, hasCustomOverrides } = useLayoutPreferences();
+  const meta = getUiThemeMeta(uiTheme);
+  const resolved = resolveEffectiveLayout(uiTheme, preferences);
+
+  const patch = (next: Partial<ThemeLayoutPreferences>) => updatePreferences(next);
+
+  const showLeftSidebar =
+    resolved.layoutMode === "left-rail" || resolved.layoutMode === "command-split";
+  const showRightSidebar = resolved.layoutMode === "right-rail";
+
+  return (
+    <div className="space-y-4">
+      {/* Live Schematic Architecture Preview */}
+      <div className="rounded-xl border border-border/85 bg-card p-3.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <LayoutGrid className="size-3.5 text-[var(--live-accent)]" />
+            <span>实时布局蓝图预览</span>
+            <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] font-normal text-muted-foreground">
+              当前主题：{meta.name}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {hasCustomOverrides ? (
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-background px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <RotateCcw className="size-3" />
+                <span>全部跟随主题</span>
+              </button>
+            ) : (
+              <span className="font-mono text-[10.5px] text-muted-foreground">
+                当前完全跟随主题推荐
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Miniature Visual Schematic */}
+        <div className="flex h-32 w-full flex-col overflow-hidden rounded-lg border border-border bg-muted/35 p-1.5">
+          {resolved.layoutMode === "topbar" ? (
+            <div className="mb-1 flex h-4 shrink-0 items-center gap-1.5 rounded border border-border/80 bg-card px-2">
+              <span className="size-2 rounded-xs bg-[var(--live-accent)]" />
+              <span className="h-1.5 w-8 rounded-xs bg-foreground/70" />
+              <span className="h-1.5 w-6 rounded-xs bg-muted-foreground/40" />
+              <span className="h-1.5 w-6 rounded-xs bg-muted-foreground/30" />
+            </div>
+          ) : null}
+
+          <div className="flex min-h-0 flex-1 gap-1.5">
+            {showLeftSidebar ? (
+              <div
+                className={`flex w-16 shrink-0 flex-col gap-1 rounded border p-1.5 ${
+                  resolved.sidebarSurface === "contrast-dark"
+                    ? "border-slate-700 bg-slate-900"
+                    : resolved.sidebarSurface === "glass"
+                      ? "border-border/80 bg-card/65 backdrop-blur-sm"
+                      : "border-border/80 bg-sidebar"
+                }`}
+              >
+                <span className="h-1.5 w-9 rounded-xs bg-[var(--live-accent)]" />
+                <span className="h-1 w-10 rounded-xs bg-muted-foreground/45" />
+                <span className="h-1 w-8 rounded-xs bg-muted-foreground/30" />
+              </div>
+            ) : null}
+
+            {/* Center Main Stage */}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div
+                className={`flex h-4 shrink-0 items-center justify-between px-2 ${
+                  resolved.headerSurface === "floating-glass"
+                    ? "mx-1 rounded-md border border-border/80 bg-card/80 shadow-2xs"
+                    : resolved.headerSurface === "minimal"
+                      ? "bg-transparent"
+                      : resolved.headerSurface === "bordered"
+                        ? "border-b-2 border-foreground/70 bg-card"
+                        : "rounded-xs border border-border/60 bg-card"
+                }`}
+              >
+                <span className="h-1.5 w-10 rounded-xs bg-foreground/65" />
+                <span className="h-1.5 w-8 rounded-xs bg-[var(--live-accent)]/70" />
+              </div>
+
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-between px-2 py-1">
+                <div
+                  className="flex flex-col gap-1"
+                  style={{
+                    width:
+                      resolved.chatWidth === "narrow"
+                        ? "58%"
+                        : resolved.chatWidth === "wide"
+                          ? "86%"
+                          : resolved.chatWidth === "full"
+                            ? "100%"
+                            : "72%"
+                  }}
+                >
+                  <span className="ml-auto h-2.5 w-1/2 rounded bg-muted-foreground/25" />
+                  <span className="h-2 w-4/5 rounded bg-foreground/20" />
+                  <span className="h-2 w-2/3 rounded bg-foreground/15" />
+                </div>
+                <div
+                  className={`h-4 border border-border/85 bg-card ${
+                    resolved.composerStyle === "sharp"
+                      ? "rounded-[2px]"
+                      : resolved.composerStyle === "docked"
+                        ? "w-full rounded-t-md rounded-b-none"
+                        : "rounded-lg"
+                  }`}
+                  style={{
+                    width:
+                      resolved.composerStyle === "docked"
+                        ? "100%"
+                        : resolved.chatWidth === "narrow"
+                          ? "62%"
+                          : "82%"
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Right Workbench Schematic */}
+            <div
+              className={`flex w-24 shrink-0 flex-col gap-1 p-1.5 ${
+                resolved.workbenchSurface === "floating"
+                  ? "rounded-lg border border-border bg-card shadow-sm"
+                  : resolved.workbenchSurface === "glass"
+                    ? "rounded-lg border border-border/80 bg-card/70 backdrop-blur-sm"
+                    : resolved.workbenchSurface === "brutal"
+                      ? "rounded-none border-2 border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]"
+                      : resolved.workbenchSurface === "console"
+                        ? "rounded-xs border border-[var(--live-accent-border)] bg-card"
+                        : "rounded-xs border-l border-border bg-sidebar"
+              }`}
+            >
+              <div
+                className={`flex items-center gap-0.5 ${
+                  resolved.workbenchTabStyle === "underline"
+                    ? "border-b border-border pb-0.5"
+                    : "rounded-full bg-muted/70 p-0.5"
+                }`}
+              >
+                <span className="h-1.5 flex-1 rounded-full bg-[var(--live-accent)]" />
+                <span className="h-1.5 flex-1 rounded-full bg-muted-foreground/30" />
+                <span className="h-1.5 flex-1 rounded-full bg-muted-foreground/30" />
+              </div>
+              <span className="h-3 w-full rounded-xs bg-muted/70" />
+              <span className="h-5 w-full rounded-xs bg-muted/50" />
+            </div>
+
+            {showRightSidebar ? (
+              <div className="flex w-14 shrink-0 flex-col gap-1 rounded border border-border/80 bg-sidebar p-1.5">
+                <span className="h-1.5 w-8 rounded-xs bg-[var(--live-accent)]" />
+                <span className="h-1 w-9 rounded-xs bg-muted-foreground/40" />
+              </div>
+            ) : null}
+          </div>
+
+          {resolved.layoutMode === "command-split" ? (
+            <div className="mt-1 flex h-3 shrink-0 items-center justify-between rounded-xs border border-[var(--live-accent-border)] bg-card px-1.5">
+              <span className="h-1 w-10 bg-[var(--live-accent)]" />
+              <span className="h-1 w-8 bg-muted-foreground/45" />
+            </div>
+          ) : null}
+
+          {resolved.layoutMode === "dock" ? (
+            <div className="mx-auto mt-1 flex h-3.5 items-center gap-1 rounded-full border border-border bg-card px-2.5 shadow-xs">
+              <span className="size-1.5 rounded-full bg-muted-foreground/50" />
+              <span className="size-2 rounded-full bg-[var(--live-accent)]" />
+              <span className="size-1.5 rounded-full bg-muted-foreground/50" />
+              <span className="size-1.5 rounded-full bg-muted-foreground/50" />
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Section 1: Global Shell Topology */}
+      <section className="space-y-2.5 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Columns2 className="size-3.5 text-[var(--live-accent)]" />
+          <span>整体壳层拓扑（适用任意主题）</span>
+        </div>
+        <PillGroup
+          label="主导航结构"
+          value={preferences.layoutMode}
+          options={SHELL_LAYOUT_OPTIONS}
+          dataAttr="layoutMode"
+          onChange={(layoutMode) => patch({ layoutMode })}
+        />
+      </section>
+
+      {/* Section 2 & 3: Sidebar + Header */}
+      <div className="grid gap-3 md:grid-cols-2">
+        <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <PanelLeft className="size-3.5 text-[var(--live-accent)]" />
+            <span>侧栏样式与密度</span>
+          </div>
+          <PillGroup
+            label="侧栏材质"
+            value={preferences.sidebarSurface}
+            options={SIDEBAR_SURFACE_OPTIONS}
+            dataAttr="sidebarSurface"
+            onChange={(sidebarSurface) => patch({ sidebarSurface })}
+          />
+          <PillGroup
+            label="列表密度"
+            value={preferences.sidebarDensity}
+            options={SIDEBAR_DENSITY_OPTIONS}
+            dataAttr="sidebarDensity"
+            onChange={(sidebarDensity) => patch({ sidebarDensity })}
+          />
+        </section>
+
+        <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <PanelTop className="size-3.5 text-[var(--live-accent)]" />
+              <span>顶栏样式</span>
+            </div>
+            {onOpenHeaderTab ? (
+              <button
+                type="button"
+                onClick={onOpenHeaderTab}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--live-accent)] hover:underline"
+              >
+                <SlidersHorizontal className="size-3" />
+                <span>配置顶栏组件 →</span>
+              </button>
+            ) : null}
+          </div>
+          <PillGroup
+            label="顶栏外观"
+            value={preferences.headerSurface}
+            options={HEADER_SURFACE_OPTIONS}
+            dataAttr="headerSurface"
+            onChange={(headerSurface) => patch({ headerSurface })}
+          />
+        </section>
+      </div>
+
+      {/* Section 4: Right Workbench */}
+      <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <PanelRight className="size-3.5 text-[var(--live-accent)]" />
+          <span>右侧实时工作台样式</span>
+        </div>
+        <PillGroup
+          label="工作台容器形态"
+          value={preferences.workbenchSurface}
+          options={WORKBENCH_SURFACE_OPTIONS}
+          dataAttr="workbenchSurface"
+          onChange={(workbenchSurface) => patch({ workbenchSurface })}
+        />
+        <div className="grid gap-3 md:grid-cols-2">
+          <PillGroup
+            label="页签栏风格"
+            value={preferences.workbenchTabStyle}
+            options={WORKBENCH_TAB_OPTIONS}
+            dataAttr="workbenchTabStyle"
+            onChange={(workbenchTabStyle) => patch({ workbenchTabStyle })}
+          />
+          <PillGroup
+            label="卡片密度"
+            value={preferences.workbenchDensity}
+            options={WORKBENCH_DENSITY_OPTIONS}
+            dataAttr="workbenchDensity"
+            onChange={(workbenchDensity) => patch({ workbenchDensity })}
+          />
+        </div>
+      </section>
+
+      {/* Section 5: Chat Stage & Composer */}
+      <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <MessageSquare className="size-3.5 text-[var(--live-accent)]" />
+          <span>对话舞台与输入框</span>
+        </div>
+        <PillGroup
+          label="对话排版风格"
+          value={preferences.chatStyle}
+          options={CHAT_STYLE_OPTIONS}
+          dataAttr="chatStyle"
+          onChange={(chatStyle) => patch({ chatStyle })}
+        />
+        <div className="grid gap-3 md:grid-cols-2">
+          <PillGroup
+            label="阅读内容列宽"
+            value={preferences.chatWidth}
+            options={CHAT_WIDTH_OPTIONS}
+            dataAttr="chatWidth"
+            onChange={(chatWidth) => patch({ chatWidth })}
+          />
+          <PillGroup
+            label="底部输入框形态"
+            value={preferences.composerStyle}
+            options={COMPOSER_STYLE_OPTIONS}
+            dataAttr="composerStyle"
+            onChange={(composerStyle) => patch({ composerStyle })}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}

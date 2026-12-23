@@ -9,6 +9,13 @@ import {
 } from "@/themes/appearance-sync";
 import { applyServerHeaderPreferences } from "@/themes/header-config";
 import {
+  applyServerLayoutPreferences,
+  resolveEffectiveLayout,
+  resolveThemeDefaultLayout,
+  useLayoutPreferences,
+  type ResolvedLayoutState
+} from "@/themes/layout-config";
+import {
   applyServerCustomThemePlugins,
   hydrateCustomThemePlugins
 } from "@/themes/plugin-sdk";
@@ -48,6 +55,7 @@ type ThemeProviderState = {
   uiTheme: UiThemeId;
   setUiTheme: (uiTheme: UiThemeId, origin?: ThemeTransitionOrigin) => void;
   allUiThemes: UiThemeMeta[];
+  resolvedLayout: ResolvedLayoutState;
 };
 
 const initialState: ThemeProviderState = {
@@ -58,7 +66,8 @@ const initialState: ThemeProviderState = {
   resetTheme: () => null,
   uiTheme: DEFAULT_UI_THEME,
   setUiTheme: () => null,
-  allUiThemes: getAllUiThemes()
+  allUiThemes: getAllUiThemes(),
+  resolvedLayout: resolveThemeDefaultLayout(DEFAULT_UI_THEME)
 };
 
 const ThemeContext = createContext<ThemeProviderState>(initialState);
@@ -119,6 +128,7 @@ export function ThemeProvider({
   const [uiTheme, setUiThemeState] = useState<UiThemeId>(() =>
     readStoredUiTheme(uiStorageKey, defaultUiTheme)
   );
+  const { preferences: layoutPreferences } = useLayoutPreferences();
   const [registryVersion, setRegistryVersion] = useState(0);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -134,6 +144,9 @@ export function ThemeProvider({
     if (!remote) return;
     applyServerCustomThemePlugins(remote.customThemePlugins);
     applyServerHeaderPreferences(remote.headerConfig);
+    if (remote.layoutConfig) {
+      applyServerLayoutPreferences(remote.layoutConfig);
+    }
     writeScopedStorage(storageKey, remote.themeMode);
     setThemeState(remote.themeMode);
     const nextUiTheme = isValidUiTheme(remote.uiTheme) ? remote.uiTheme : DEFAULT_UI_THEME;
@@ -175,14 +188,26 @@ export function ThemeProvider({
     return theme;
   }, [systemDark, theme]);
 
+  const resolvedLayout = useMemo(() => {
+    void registryVersion;
+    return resolveEffectiveLayout(uiTheme, layoutPreferences);
+  }, [uiTheme, layoutPreferences, registryVersion]);
+
   useEffect(() => {
     const root = window.document.documentElement;
-    const meta = getUiThemeMeta(uiTheme);
     root.classList.remove("light", "dark");
     root.classList.add(resolvedTheme);
     root.dataset.uiTheme = uiTheme;
-    root.dataset.uiLayout = meta.layoutMode;
-    root.dataset.uiChat = meta.chatStyle;
+    root.dataset.uiLayout = resolvedLayout.layoutMode;
+    root.dataset.uiChat = resolvedLayout.chatStyle;
+    root.dataset.uiSidebarSurface = resolvedLayout.sidebarSurface;
+    root.dataset.uiSidebarDensity = resolvedLayout.sidebarDensity;
+    root.dataset.uiHeaderSurface = resolvedLayout.headerSurface;
+    root.dataset.uiWorkbenchSurface = resolvedLayout.workbenchSurface;
+    root.dataset.uiWorkbenchTabs = resolvedLayout.workbenchTabStyle;
+    root.dataset.uiWorkbenchDensity = resolvedLayout.workbenchDensity;
+    root.dataset.uiChatWidth = resolvedLayout.chatWidth;
+    root.dataset.uiComposerStyle = resolvedLayout.composerStyle;
     const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
     syncDocumentThemeColor(themeColor, resolvedTheme);
     // Re-sync once after the 520ms View Transition animation finishes so iOS
@@ -191,7 +216,7 @@ export function ThemeProvider({
       syncDocumentThemeColor(themeColor, resolvedTheme);
     }, 560);
     return () => window.clearTimeout(resyncTimer);
-  }, [resolvedTheme, uiTheme, registryVersion]);
+  }, [resolvedTheme, uiTheme, resolvedLayout]);
 
   const setTheme = useCallback(
     (next: Theme, origin?: ThemeTransitionOrigin) => {
@@ -229,7 +254,8 @@ export function ThemeProvider({
         setTheme,
         uiTheme,
         setUiTheme,
-        allUiThemes
+        allUiThemes,
+        resolvedLayout
       }}
     >
       {children}

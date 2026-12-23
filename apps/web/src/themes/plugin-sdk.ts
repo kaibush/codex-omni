@@ -5,6 +5,10 @@ import {
   writeScopedStorage
 } from "./appearance-sync";
 import {
+  resolveThemeDefaultLayout,
+  sanitizeThemePluginLayoutDefaults
+} from "./layout-config";
+import {
   clearCustomThemePluginsInternal,
   getCustomThemePluginEntry,
   getUiThemeMeta,
@@ -190,6 +194,7 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
     chatStyle,
     scene,
     headerPreset,
+    layoutConfig: sanitizeThemePluginLayoutDefaults(input.layoutConfig),
     description:
       typeof input.description === "string" && input.description.trim()
         ? input.description.trim()
@@ -300,6 +305,7 @@ function manifestToMeta(manifest: ThemePluginManifest): UiThemeMeta {
     chatStyle: manifest.chatStyle,
     scene: manifest.scene ?? "none",
     headerPreset: manifest.headerPreset,
+    layoutConfig: manifest.layoutConfig,
     description: manifest.description,
     layoutHint: manifest.layoutHint ?? `${manifest.layoutMode} · ${manifest.chatStyle}`,
     liveFxLabel: manifest.liveFxLabel,
@@ -410,6 +416,7 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
   if (existingCustom) return existingCustom.manifest;
 
   const meta = getUiThemeMeta(themeId);
+  const resolvedLayout = resolveThemeDefaultLayout(themeId);
   const customId = `my-${meta.id}`.slice(0, 34);
   return {
     schemaVersion: 1,
@@ -425,6 +432,16 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
     chatStyle: meta.chatStyle,
     scene: meta.scene,
     headerPreset: meta.headerPreset,
+    layoutConfig: {
+      sidebarSurface: resolvedLayout.sidebarSurface,
+      sidebarDensity: resolvedLayout.sidebarDensity,
+      headerSurface: resolvedLayout.headerSurface,
+      workbenchSurface: resolvedLayout.workbenchSurface,
+      workbenchTabStyle: resolvedLayout.workbenchTabStyle,
+      workbenchDensity: resolvedLayout.workbenchDensity,
+      chatWidth: resolvedLayout.chatWidth,
+      composerStyle: resolvedLayout.composerStyle
+    },
     description: `基于「${meta.name}」二次创作的个性化主题插件，可自由调整布局、对话形态、60fps 画布与 CSS 变量。`,
     layoutHint: meta.layoutHint,
     liveFxLabel: meta.liveFxLabel,

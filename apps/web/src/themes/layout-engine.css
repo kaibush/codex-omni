@@ -1,0 +1,264 @@
+/* ==========================================================================
+   Codex Omni — Unified Theme Layout Engine Rules
+   Controls Sidebar, Header, Right LiveWorkbench, Chat Stage, and Composer
+   independently for all 30+ built-in themes, custom overrides, and plugins.
+   NEVER makes --background or --popover transparent (dialogs stay 100% solid).
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. SIDEBAR SURFACE & DENSITY (data-ui-sidebar-surface / density)
+   -------------------------------------------------------------------------- */
+html[data-ui-sidebar-surface="glass"] .workspace-sidebar {
+  background: color-mix(in oklab, var(--sidebar) 76%, transparent) !important;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: inset -1px 0 0 color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+html:not(.dark)[data-ui-sidebar-surface="contrast-dark"] .workspace-sidebar {
+  --background: #1c2230;
+  --foreground: #f4f7fb;
+  --card: #161b26;
+  --card-foreground: #f4f7fb;
+  --muted: rgba(255, 255, 255, 0.09);
+  --muted-foreground: #9aa7bd;
+  --accent: rgba(255, 255, 255, 0.12);
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.12);
+  --input: rgba(255, 255, 255, 0.16);
+  --sidebar: #11151f;
+  --sidebar-foreground: #f4f7fb;
+  --sidebar-accent: rgba(255, 255, 255, 0.1);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, #131824 0%, #0d111a 100%) !important;
+  color: #f4f7fb;
+  border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+html:not(.dark)[data-ui-sidebar-surface="contrast-dark"]
+  .workspace-sidebar
+  .session-row.is-active-session {
+  background: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    inset 3px 0 0 var(--live-accent),
+    0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark[data-ui-sidebar-surface="contrast-dark"] .workspace-sidebar {
+  background: #07080b !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-ui-sidebar-surface="minimal"] .workspace-sidebar {
+  background: var(--background) !important;
+  border-right-color: color-mix(in oklab, var(--border) 55%, transparent) !important;
+}
+
+html[data-ui-sidebar-density="compact"] .workspace-sidebar .sidebar-action {
+  min-height: 1.6rem;
+  padding-top: 0.16rem;
+  padding-bottom: 0.16rem;
+  font-size: 0.72rem;
+}
+
+html[data-ui-sidebar-density="compact"] .workspace-sidebar .session-row,
+html[data-ui-sidebar-density="compact"] .workspace-sidebar .project-row {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+html[data-ui-sidebar-density="spacious"] .workspace-sidebar .sidebar-action {
+  min-height: 2.2rem;
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+}
+
+html[data-ui-sidebar-density="spacious"] .workspace-sidebar .session-row,
+html[data-ui-sidebar-density="spacious"] .workspace-sidebar .project-row {
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+}
+
+/* --------------------------------------------------------------------------
+   2. HEADER SURFACE (data-ui-header-surface)
+   -------------------------------------------------------------------------- */
+html[data-ui-header-surface="floating-glass"] .workspace-header {
+  width: auto;
+  max-width: calc(100% - 1rem);
+  margin: 0.45rem 0.5rem 0;
+  border-radius: 0.95rem;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 28%, transparent),
+    0 12px 28px -18px rgba(15, 23, 42, 0.22);
+}
+
+@media (min-width: 640px) {
+  html[data-ui-header-surface="floating-glass"] .workspace-header {
+    max-width: calc(100% - 1.5rem);
+    margin: 0.5rem 0.75rem 0;
+  }
+}
+
+html[data-ui-header-surface="minimal"] .workspace-header {
+  border-bottom-color: transparent !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+html[data-ui-header-surface="bordered"] .workspace-header {
+  border-bottom: 2px solid var(--border) !important;
+  background: var(--card) !important;
+  backdrop-filter: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. RIGHT LIVE WORKBENCH SURFACE, TABS & DENSITY
+      (data-ui-workbench-surface / tabs / density)
+   -------------------------------------------------------------------------- */
+html[data-ui-workbench-surface="floating"] .live-workbench-panel {
+  margin: 0.5rem 0.65rem 0.5rem 0;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  box-shadow:
+    0 14px 36px -20px oklch(0 0 0 / 0.22),
+    0 2px 6px -2px oklch(0 0 0 / 0.08);
+}
+
+html[data-ui-workbench-surface="floating"] .live-workbench-panel > div:last-child {
+  border-radius: 1rem;
+}
+
+html[data-ui-workbench-surface="glass"] .live-workbench-panel {
+  margin: 0.5rem 0.65rem 0.5rem 0;
+  border-radius: 1.05rem;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  overflow: hidden;
+  background: color-mix(in oklab, var(--card) 74%, transparent);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, #ffffff 30%, transparent),
+    0 18px 40px -22px rgba(15, 23, 42, 0.28);
+}
+
+html[data-ui-workbench-surface="glass"] .live-workbench-panel > div:last-child,
+html[data-ui-workbench-surface="glass"] .live-workbench-panel > div:last-child > div:first-child {
+  background: transparent !important;
+}
+
+html[data-ui-workbench-surface="console"] .live-workbench-panel {
+  border-left: 1px solid var(--live-accent-border);
+}
+
+html[data-ui-workbench-surface="console"] .live-workbench-panel section,
+html[data-ui-workbench-surface="console"] .live-workbench-panel .rounded-xl {
+  border-radius: 0.35rem !important;
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+html[data-ui-workbench-surface="brutal"] .live-workbench-panel {
+  border-left: 2px solid var(--border) !important;
+}
+
+html[data-ui-workbench-surface="brutal"] .live-workbench-panel section,
+html[data-ui-workbench-surface="brutal"] .live-workbench-panel button,
+html[data-ui-workbench-surface="brutal"] .live-workbench-panel .rounded-xl,
+html[data-ui-workbench-surface="brutal"] .live-workbench-panel .rounded-lg {
+  border-radius: 0px !important;
+}
+
+html[data-ui-workbench-surface="brutal"] .live-workbench-panel section {
+  border-width: 1.5px !important;
+  border-color: var(--border) !important;
+  box-shadow: 3px 3px 0 0 var(--border);
+}
+
+/* Workbench Tab Bar Styles */
+html[data-ui-workbench-tabs="underline"] .omni-segmented.is-workbench-tabs {
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--border) !important;
+  background: transparent !important;
+  padding: 0 !important;
+  height: 2rem;
+}
+
+html[data-ui-workbench-tabs="underline"] .omni-segmented.is-workbench-tabs .omni-segmented-pill {
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: inset 0 -2px 0 0 var(--live-accent) !important;
+}
+
+html[data-ui-workbench-tabs="underline"]
+  .omni-segmented.is-workbench-tabs
+  .omni-segmented-btn.is-active {
+  color: var(--live-accent);
+}
+
+html[data-ui-workbench-tabs="segmented"] .omni-segmented.is-workbench-tabs {
+  border-radius: 0.35rem !important;
+}
+
+html[data-ui-workbench-tabs="segmented"] .omni-segmented.is-workbench-tabs .omni-segmented-btn,
+html[data-ui-workbench-tabs="segmented"] .omni-segmented.is-workbench-tabs .omni-segmented-pill {
+  border-radius: 0.25rem !important;
+}
+
+html[data-ui-workbench-tabs="compact"] .omni-segmented.is-workbench-tabs {
+  height: 1.68rem !important;
+  padding: 2px !important;
+}
+
+html[data-ui-workbench-tabs="compact"] .omni-segmented.is-workbench-tabs .omni-segmented-btn {
+  font-size: 0.66rem !important;
+}
+
+/* Workbench Density */
+html[data-ui-workbench-density="compact"] .live-workbench-panel section {
+  padding: 0.5rem !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. CHAT STAGE WIDTH & COMPOSER MORPHOLOGY
+      (data-ui-chat-width / data-ui-composer-style)
+   -------------------------------------------------------------------------- */
+html[data-ui-chat-width="narrow"] .chat-content-width {
+  max-width: 42rem !important;
+}
+
+html[data-ui-chat-width="wide"] .chat-content-width {
+  max-width: 66rem !important;
+}
+
+html[data-ui-chat-width="full"] .chat-content-width {
+  max-width: 100% !important;
+}
+
+html[data-ui-composer-style="docked"] .composer-shell {
+  border-radius: 0.85rem 0.85rem 0 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: 0 -8px 24px -18px oklch(0 0 0 / 0.16) !important;
+}
+
+html[data-ui-composer-style="minimal"] .composer-shell {
+  border-radius: 0.85rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--background) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-composer-style="sharp"] .composer-shell {
+  border-radius: 0.35rem !important;
+  border: 1.5px solid var(--border) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-composer-style="sharp"] .composer-shell:focus-within {
+  border-color: var(--live-accent) !important;
+}

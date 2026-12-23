@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import type { ThemePluginLayoutDefaults } from "./layout-config";
 
 export type BuiltinUiThemeId =
   | "studio"
@@ -111,6 +112,7 @@ export type UiThemeMeta = {
   chatStyle: UiChatStyle;
   scene: UiSceneKind;
   headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
+  layoutConfig?: ThemePluginLayoutDefaults | undefined;
   description: string;
   layoutHint: string;
   liveFxLabel?: string | undefined;
@@ -145,6 +147,7 @@ export type ThemePluginManifest = {
   chatStyle: UiChatStyle;
   scene?: UiSceneKind | undefined;
   headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
+  layoutConfig?: ThemePluginLayoutDefaults | undefined;
   description: string;
   layoutHint?: string | undefined;
   liveFxLabel?: string | undefined;

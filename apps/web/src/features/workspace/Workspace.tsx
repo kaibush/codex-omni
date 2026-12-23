@@ -260,8 +260,8 @@ const DesktopPanel = lazy(() =>
 export function Workspace() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { resolvedTheme, setTheme, uiTheme } = useTheme();
-  const activeLayoutMode = getUiThemeMeta(uiTheme).layoutMode;
+  const { resolvedTheme, setTheme, uiTheme, resolvedLayout } = useTheme();
+  const activeLayoutMode = resolvedLayout.layoutMode;
   const drawerMode: "left" | "right" | false =
     activeLayoutMode === "dock" || activeLayoutMode === "zen-focus"
       ? "left"

@@ -916,6 +916,7 @@ const defaultAppearanceSettings = {
     widgets: {} as Record<string, boolean>,
     customWidgetVisibility: {} as Record<string, boolean>
   },
+  layoutConfig: {} as Record<string, string>,
   customThemePlugins: [] as Array<Record<string, unknown>>
 };
 
@@ -931,6 +932,7 @@ const appearanceSettingsSchema = z.object({
       customWidgetVisibility: z.record(z.string().max(64), z.boolean()).default({})
     })
     .optional(),
+  layoutConfig: z.record(z.string().max(48), z.string().max(48)).optional(),
   customThemePlugins: z.array(z.record(z.string(), z.unknown())).max(50).optional()
 });
 
@@ -986,6 +988,12 @@ function readAppearanceSettings() {
           ? (headerRaw.customWidgetVisibility as Record<string, boolean>)
           : {}
     },
+    layoutConfig:
+      candidate.layoutConfig &&
+      typeof candidate.layoutConfig === "object" &&
+      !Array.isArray(candidate.layoutConfig)
+        ? (candidate.layoutConfig as Record<string, string>)
+        : {},
     customThemePlugins: Array.isArray(candidate.customThemePlugins)
       ? (candidate.customThemePlugins.slice(0, 50) as Array<Record<string, unknown>>)
       : []
@@ -1009,6 +1017,7 @@ app.put("/api/appearance", { preHandler: auth }, async (req) => {
     themeMode: patch.themeMode ?? current.themeMode,
     uiTheme: patch.uiTheme ?? current.uiTheme,
     headerConfig: patch.headerConfig ?? current.headerConfig,
+    layoutConfig: patch.layoutConfig ?? current.layoutConfig,
     customThemePlugins: patch.customThemePlugins ?? current.customThemePlugins
   };
   if (JSON.stringify(next).length > 512 * 1024) {

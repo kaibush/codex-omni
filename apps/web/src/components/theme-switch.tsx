@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Moon, Palette, Puzzle, SlidersHorizontal, Sun } from "lucide-react";
+import { LayoutGrid, Moon, Palette, Puzzle, SlidersHorizontal, Sun } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +15,12 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { HeaderCustomizerPanel } from "@/themes/HeaderCustomizerDialog";
+import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
 import { getUiThemeMeta } from "@/themes/registry";
 
-export type AppearanceStudioTab = "themes" | "header" | "plugins";
+export type AppearanceStudioTab = "themes" | "layout" | "header" | "plugins";
 
 const OPEN_STUDIO_EVENT = "omni:open-theme-studio";
 
@@ -102,14 +103,14 @@ export function ThemeSwitch() {
           <DialogHeader className="pr-7 text-left">
             <DialogTitle className="flex items-center gap-2 text-base">
               <Palette className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
-              <span>外观与顶栏工坊</span>
+              <span>外观与布局工坊</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              统一管理 30+ 套多布局主题、可插拔顶栏形态与第三方 JSON 插件，实时生效并自动持久化。
+              统一控制 30+ 套主题、侧栏/顶栏/右侧工作台/对话区布局样式与第三方 JSON 插件，实时生效并自动持久化。
             </DialogDescription>
           </DialogHeader>
 
-          {/* Unified Studio Navigation Tabs: Themes | Top Bar | Plugins */}
+          {/* Unified Studio Navigation Tabs: Themes | Layout & Workbench | Top Bar | Plugins */}
           <div
             role="tablist"
             aria-label="外观工坊功能页签"
@@ -118,6 +119,7 @@ export function ThemeSwitch() {
             {(
               [
                 { id: "themes", label: `主题风格 (${allUiThemes.length})`, icon: Palette },
+                { id: "layout", label: "布局与工作台", icon: LayoutGrid },
                 { id: "header", label: "自定义顶栏", icon: SlidersHorizontal },
                 { id: "plugins", label: "第三方插件", icon: Puzzle }
               ] as const
@@ -146,6 +148,8 @@ export function ThemeSwitch() {
 
           {studioTab === "themes" ? (
             <ThemeGallery />
+          ) : studioTab === "layout" ? (
+            <LayoutCustomizerPanel onOpenHeaderTab={() => setStudioTab("header")} />
           ) : studioTab === "header" ? (
             <HeaderCustomizerPanel onDone={() => setStudioOpen(false)} />
           ) : (

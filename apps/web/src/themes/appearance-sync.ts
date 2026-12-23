@@ -10,6 +10,7 @@ export type ServerAppearancePayload = {
     widgets: Record<string, boolean>;
     customWidgetVisibility: Record<string, boolean>;
   };
+  layoutConfig?: Record<string, unknown> | undefined;
   customThemePlugins: Array<Record<string, unknown>>;
 };
 
@@ -94,6 +95,10 @@ export async function fetchServerAppearance(): Promise<ServerAppearancePayload |
               widgets: {},
               customWidgetVisibility: {}
             },
+      layoutConfig:
+        data.layoutConfig && typeof data.layoutConfig === "object" && !Array.isArray(data.layoutConfig)
+          ? (data.layoutConfig as Record<string, unknown>)
+          : undefined,
       customThemePlugins: Array.isArray(data.customThemePlugins) ? data.customThemePlugins : []
     };
   } catch {
