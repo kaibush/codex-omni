@@ -73,9 +73,21 @@ export function ThemeSceneCanvas({
       "chrono-halo",
       "matrix"
     ]);
+    const SLOW_DIFFUSE_SCENES = new Set<string>([
+      "optical-prism",
+      "monolith-aura",
+      "pearl-bokeh",
+      "breathing-mesh",
+      "nebula-bloom",
+      "watercolor-bloom",
+      "ink-wash",
+      "kyoto-mist"
+    ]);
     const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
+    const isSlowDiffuse = SLOW_DIFFUSE_SCENES.has(scene);
     const maxDpr = isSharpScene ? 1.25 : 1;
-    const baseMaxPixels = isSharpScene ? 1_950_000 : 1_400_000;
+    const baseMaxPixels = isSharpScene ? 1_950_000 : isSlowDiffuse ? 750_000 : 1_300_000;
+    const minSceneIntervalMs = isSlowDiffuse ? 29 : 0;
 
     const syncPerfTierAttribute = () => {
       if (governor.tier === "eco") {
@@ -85,23 +97,44 @@ export function ThemeSceneCanvas({
       }
     };
 
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = computeAmbientRenderScale(
-        width,
-        height,
+    let lastResizedW = 0;
+    let lastResizedH = 0;
+    let lastResizedDpr = 0;
+    let onCanvasResized: (() => void) | null = null;
+
+    const resize = (force = false) => {
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      const nextDpr = computeAmbientRenderScale(
+        nextW,
+        nextH,
         window.devicePixelRatio || 1,
         maxDpr,
         Math.round(baseMaxPixels * governor.pixelBudgetMultiplier)
       );
+      if (
+        !force &&
+        nextW === lastResizedW &&
+        nextH === lastResizedH &&
+        Math.abs(nextDpr - lastResizedDpr) < 0.01
+      ) {
+        return;
+      }
+      width = nextW;
+      height = nextH;
+      dpr = nextDpr;
+      lastResizedW = nextW;
+      lastResizedH = nextH;
+      lastResizedDpr = nextDpr;
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      onCanvasResized?.();
     };
-    resize();
+    const handleWindowResize = () => resize(false);
+    resize(true);
 
     const onPointerMove = (e: PointerEvent) => {
       pointer.x = e.clientX;
@@ -112,7 +145,7 @@ export function ThemeSceneCanvas({
       pointer.active = false;
     };
 
-    window.addEventListener("resize", resize, { passive: true });
+    window.addEventListener("resize", handleWindowResize, { passive: true });
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("pointerleave", onPointerLeave, { passive: true });
 
@@ -415,16 +448,32 @@ export function ThemeSceneCanvas({
             [1, "rgba(56, 189, 248, 0)"]
           ])
         : null;
-    const rainStreakSprite =
-      scene === "rain-glass"
-        ? createVerticalStreakSprite(4, 64, [
-            [0, "rgba(255, 255, 255, 0)"],
-            [
-              1,
-              isDark ? "rgba(254, 243, 199, 0.38)" : "rgba(120, 113, 108, 0.26)"
-            ]
-          ])
-        : null;
+    // Pre-composite all 14 static rain-glass bokeh lights ONCE onto a single half-res
+    // offscreen layer so software/Safari/Firefox Canvas2D never alpha-blends 14 large
+    // overlapping radial sprites every frame.
+    let rainBokehLayer: HTMLCanvasElement | null = null;
+    const rebuildRainBokehLayer = () => {
+      if (scene !== "rain-glass" || typeof document === "undefined") return;
+      const bw = Math.max(1, Math.round(width * 0.5));
+      const bh = Math.max(1, Math.round(height * 0.5));
+      if (!rainBokehLayer) rainBokehLayer = document.createElement("canvas");
+      rainBokehLayer.width = bw;
+      rainBokehLayer.height = bh;
+      const bctx = rainBokehLayer.getContext("2d");
+      if (!bctx) return;
+      bctx.clearRect(0, 0, bw, bh);
+      bctx.scale(0.5, 0.5);
+      for (const b of bokeh) {
+        const sprite = b.warm ? rainWarmBokeh : rainCoolBokeh;
+        if (sprite) {
+          bctx.drawImage(sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+        }
+      }
+    };
+    if (scene === "rain-glass") {
+      rebuildRainBokehLayer();
+      onCanvasResized = rebuildRainBokehLayer;
+    }
 
     const fireflyLimeSprite =
       scene === "fireflies"
@@ -956,32 +1005,46 @@ export function ThemeSceneCanvas({
       ctx.globalAlpha = 1;
     };
 
-    // NEW SCENE #3: Rainy Lo-Fi Window Droplets + Warm City Bokeh (0 gradients/frame + batched heads)
+    // NEW SCENE #3: Rainy Lo-Fi Window Droplets + Warm City Bokeh
+    // 1 pre-composited static bokeh blit + 2 batched vector trail strokes + 1 batched head fill
+    // = 4 ultra-cheap draw calls per frame (zero per-frame gradients or per-drop image resampling!)
     const drawRainGlass = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
-      // Warm soft cafe window bokeh lights via pre-rendered glow sprites
-      for (const b of bokeh) {
-        const pulse = 0.72 + 0.28 * Math.sin(t * 0.015 + b.phase);
-        const sprite = b.warm ? rainWarmBokeh : rainCoolBokeh;
-        if (sprite) {
-          ctx.globalAlpha = pulse;
-          ctx.drawImage(sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
-        }
+      if (rainBokehLayer) {
+        ctx.globalAlpha = 0.82 + 0.18 * Math.sin(t * 0.015);
+        ctx.drawImage(rainBokehLayer, 0, 0, width, height);
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
-      // Glass raindrops sliding down with specular trails via stretched pre-rendered streak sprite
       for (const d of glassDrops) {
         d.y += d.vy * step;
         if (d.y - d.len > height) {
           d.y = -Math.random() * 80;
           d.x = Math.random() * width;
         }
-        if (rainStreakSprite) {
-          const wStroke = Math.max(1, d.r * 0.95);
-          ctx.drawImage(rainStreakSprite, d.x - wStroke * 0.5, d.y - d.len, wStroke, d.len);
-        }
       }
+
+      // Batched upper soft raindrop trails
+      ctx.beginPath();
+      for (const d of glassDrops) {
+        const midY = d.y - d.len * 0.45;
+        ctx.moveTo(d.x, d.y - d.len);
+        ctx.lineTo(d.x, midY);
+      }
+      ctx.strokeStyle = isDark ? "rgba(254, 243, 199, 0.14)" : "rgba(120, 113, 108, 0.1)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Batched lower crisp raindrop trails
+      ctx.beginPath();
+      for (const d of glassDrops) {
+        const midY = d.y - d.len * 0.48;
+        ctx.moveTo(d.x, midY);
+        ctx.lineTo(d.x, d.y);
+      }
+      ctx.strokeStyle = isDark ? "rgba(254, 243, 199, 0.34)" : "rgba(120, 113, 108, 0.23)";
+      ctx.lineWidth = 1.45;
+      ctx.stroke();
 
       // Single batched path for all raindrop specular heads
       ctx.beginPath();
@@ -1770,9 +1833,10 @@ export function ThemeSceneCanvas({
       const rawRafDelta = prevRafTick > 0 ? rafNow - prevRafTick : 16.7;
       prevRafTick = rafNow;
 
+      const effectiveInterval = Math.max(minSceneIntervalMs, governor.frameIntervalMs);
       if (
         !document.hidden &&
-        (lastDrawTime === 0 || rafNow - lastDrawTime >= governor.frameIntervalMs)
+        (lastDrawTime === 0 || rafNow - lastDrawTime >= effectiveInterval)
       ) {
         const elapsedMs = lastDrawTime === 0 ? 16.7 : rafNow - lastDrawTime;
         lastDrawTime = rafNow;
@@ -1831,7 +1895,7 @@ export function ThemeSceneCanvas({
         const drawCostMs = performance.now() - drawStart;
         if (!reducedMotion && governor.recordFrame(rawRafDelta, drawCostMs)) {
           syncPerfTierAttribute();
-          resize();
+          resize(true);
         }
       }
       if (!reducedMotion) {
@@ -1846,7 +1910,7 @@ export function ThemeSceneCanvas({
       delete document.documentElement.dataset.omniPerfTier;
       unsubActivity();
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", handleWindowResize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerleave", onPointerLeave);
     };

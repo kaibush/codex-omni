@@ -166,13 +166,13 @@ export class AmbientPerformanceGovernor {
   get frameIntervalMs(): number {
     if (this.tier === "normal") return 13.5;
     if (this.tier === "reduced") return 29;
-    return 31;
+    return 45;
   }
 
   get pixelBudgetMultiplier(): number {
     if (this.tier === "normal") return 1;
-    if (this.tier === "reduced") return 0.65;
-    return 0.45;
+    if (this.tier === "reduced") return 0.6;
+    return 0.35;
   }
 
   /**
@@ -182,14 +182,14 @@ export class AmbientPerformanceGovernor {
     // Ignore tab switches or huge pauses (> 250ms)
     if (rafDeltaMs <= 0 || rafDeltaMs > 250) return false;
 
-    this.emaFrameMs = this.emaFrameMs * 0.85 + rafDeltaMs * 0.15;
+    this.emaFrameMs = this.emaFrameMs * 0.8 + rafDeltaMs * 0.2;
     this.emaDrawMs = this.emaDrawMs * 0.8 + drawCostMs * 0.2;
 
     if (this.tier === "normal") {
-      if (this.emaFrameMs > 28 || this.emaDrawMs > 10) {
+      if (this.emaFrameMs > 24 || this.emaDrawMs > 8) {
         this.slowStreak += 1;
         this.fastStreak = 0;
-        if (this.slowStreak >= 18) {
+        if (this.slowStreak >= 12) {
           this.tier = "reduced";
           this.slowStreak = 0;
           return true;
@@ -201,15 +201,15 @@ export class AmbientPerformanceGovernor {
     }
 
     if (this.tier === "reduced") {
-      if (this.emaFrameMs > 46 || this.emaDrawMs > 14) {
+      if (this.emaFrameMs > 36 || this.emaDrawMs > 10) {
         this.slowStreak += 1;
         this.fastStreak = 0;
-        if (this.slowStreak >= 14) {
+        if (this.slowStreak >= 10) {
           this.tier = "eco";
           this.slowStreak = 0;
           return true;
         }
-      } else if (this.emaFrameMs < 22 && this.emaDrawMs < 3.5) {
+      } else if (this.emaFrameMs < 20 && this.emaDrawMs < 3) {
         // Recover back to normal only when real VSync tick cadence & draw cost are both fast.
         this.fastStreak += 1;
         this.slowStreak = 0;

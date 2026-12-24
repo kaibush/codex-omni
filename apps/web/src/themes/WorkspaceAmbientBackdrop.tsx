@@ -358,8 +358,8 @@ export function WorkspaceAmbientBackdrop() {
       return (
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
           <div
-            className="omni-aurora-orb-a absolute -left-[12%] -top-[16%] h-[54vh] w-[54vw] rounded-full blur-[110px]"
-            style={{ background: "radial-gradient(circle, rgba(139,92,246,0.26) 0%, transparent 70%)" }}
+            className="omni-aurora-orb-a absolute -left-[12%] -top-[16%] h-[54vh] w-[54vw] rounded-full"
+            style={{ background: "radial-gradient(circle, rgba(139,92,246,0.24) 0%, transparent 70%)" }}
           />
           <div
             className="absolute inset-0 opacity-50"
@@ -391,9 +391,9 @@ export function WorkspaceAmbientBackdrop() {
     return (
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
-          className="absolute -right-[10%] -top-[14%] h-[54vh] w-[54vw] rounded-full blur-[110px]"
+          className="absolute -right-[10%] -top-[14%] h-[54vh] w-[54vw] rounded-full"
           style={{
-            background: `radial-gradient(circle, color-mix(in oklab, ${meta.preview.accent} 16%, transparent) 0%, transparent 70%)`
+            background: `radial-gradient(circle, color-mix(in oklab, ${meta.preview.accent} 14%, transparent) 0%, transparent 70%)`
           }}
         />
       </div>

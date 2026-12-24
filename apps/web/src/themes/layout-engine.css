@@ -812,6 +812,10 @@ html[data-ui-exec-rail] .reasoning-card > .event-title {
       the adaptive performance governor gracefully disable backdrop-filter when
       real compositor turnaround drops below ~22fps.
    -------------------------------------------------------------------------- */
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-shell {
+  isolation: isolate;
+}
+
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header,
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-view-toggle,
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-outline-toggle,
@@ -827,13 +831,23 @@ html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-workbenc
   -webkit-backdrop-filter: blur(10px) saturate(128%);
 }
 
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
-  contain: layout style;
+/* Cap Tailwind backdrop-blur-* cards (e.g. ChronoStudioHome, AuroraHome, SpatialCanvasHome)
+   to avoid 10-20 separate 24-40px IOSurface/WebRender blur passes over an animating Canvas */
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur-2xl"],
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur-xl"],
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur-md"] {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .chrono-cockpit-card,
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .event-card-user {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
+  contain: layout style;
 }
 
 /* Auto-activated by AmbientPerformanceGovernor when real frames stall (software rendering) */
@@ -845,9 +859,15 @@ html[data-omni-perf-tier="eco"] .timeline-view-toggle,
 html[data-omni-perf-tier="eco"] .timeline-outline-toggle,
 html[data-omni-perf-tier="eco"] .timeline-outline,
 html[data-omni-perf-tier="eco"] .prism-glass-island,
-html[data-omni-perf-tier="eco"] .omni-glass-surface {
+html[data-omni-perf-tier="eco"] .omni-glass-surface,
+html[data-omni-perf-tier="eco"] [class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* Pause main-thread CSS @property conic-gradient paint animations in eco tier */
+html[data-omni-perf-tier="eco"] .omni-border-beam {
+  animation: none !important;
 }
 
 html[data-omni-perf-tier="eco"][data-ui-workbench-surface="glass"] .live-workbench-panel {

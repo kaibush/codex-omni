@@ -37,24 +37,25 @@ describe("ambient canvas performance helpers", () => {
     }
     expect(gov.tier).toBe("normal");
 
-    // Sustained slow frames (~36ms compositor turnaround) step down to clean 30fps reduced tier
+    // Sustained slow frames (~30ms compositor turnaround) step down to clean 30fps reduced tier
     let degraded = false;
-    for (let i = 0; i < 40; i++) {
-      if (gov.recordFrame(36, 4)) degraded = true;
+    for (let i = 0; i < 30; i++) {
+      if (gov.recordFrame(30, 4)) degraded = true;
     }
     expect(degraded).toBe(true);
     expect(gov.tier).toBe("reduced");
     expect(gov.frameIntervalMs).toBe(29);
     expect(gov.pixelBudgetMultiplier).toBeLessThan(1);
 
-    // Persistently stalled software rendering (~65ms / 15fps) escalates to eco tier
+    // Persistently sluggish software rendering (~42ms / ~24fps) escalates to eco tier
     let escalatedEco = false;
-    for (let i = 0; i < 40; i++) {
-      if (gov.recordFrame(65, 16)) escalatedEco = true;
+    for (let i = 0; i < 30; i++) {
+      if (gov.recordFrame(42, 11)) escalatedEco = true;
     }
     expect(escalatedEco).toBe(true);
     expect(gov.tier).toBe("eco");
-    expect(gov.pixelBudgetMultiplier).toBeLessThan(0.6);
+    expect(gov.frameIntervalMs).toBe(45);
+    expect(gov.pixelBudgetMultiplier).toBeLessThan(0.5);
   });
 
   it("ignores background tab sleep spikes (>250ms) so switching tabs never falsely degrades", () => {
