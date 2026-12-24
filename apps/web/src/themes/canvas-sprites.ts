@@ -145,38 +145,93 @@ export function computeAmbientRenderScale(
 
 export type PerfTier = "normal" | "reduced" | "eco";
 
+let cachedSoftwareRenderer: boolean | null = null;
+
+/**
+ * Detects pure-CPU / software-composited browsers (e.g. Chrome SwiftShader / Linux
+ * without GPU acceleration / disabled hardware compositing) immediately on Frame 0
+ * so we can skip expensive CPU `backdrop-filter` blurs and downscale Canvas fill rate
+ * right away instead of lagging through a warmup period.
+ */
+export function detectSoftwareRenderer(): boolean {
+  if (cachedSoftwareRenderer !== null) return cachedSoftwareRenderer;
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    cachedSoftwareRenderer = false;
+    return false;
+  }
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (/jsdom/i.test(ua)) {
+    cachedSoftwareRenderer = false;
+    return false;
+  }
+  try {
+    const probe = document.createElement("canvas");
+    probe.width = 1;
+    probe.height = 1;
+    const gl =
+      probe.getContext("webgl", { failIfMajorPerformanceCaveat: true }) ||
+      probe.getContext("experimental-webgl", { failIfMajorPerformanceCaveat: true });
+    if (!gl) {
+      cachedSoftwareRenderer = true;
+      return true;
+    }
+    const webgl = gl as WebGLRenderingContext;
+    const debugInfo = webgl.getExtension("WEBGL_debug_renderer_info");
+    if (debugInfo) {
+      const renderer = String(webgl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || "");
+      if (/swiftshader|llvmpipe|softpipe|software|basic render driver|subzero/i.test(renderer)) {
+        webgl.getExtension("WEBGL_lose_context")?.loseContext();
+        cachedSoftwareRenderer = true;
+        return true;
+      }
+    }
+    webgl.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    cachedSoftwareRenderer = false;
+    return false;
+  }
+  cachedSoftwareRenderer = false;
+  return false;
+}
+
 /**
  * Adaptive frame-rate & quality governor for ambient canvas scenes.
  *
  * - Default ("normal"): VSync-aligned ~60fps (13.5ms gate hits every VSync on 60Hz,
  *   every 2nd VSync on 120Hz/144Hz — zero 20fps beat-frequency judder).
- * - If real compositor turnaround or Canvas2D draw cost stays high (e.g. Firefox/Safari
- *   software rendering, disabled GPU acceleration, or heavy backdrop blur):
- *   1) "reduced": clean 30fps (29ms gate = exact 2nd VSync on 60Hz) + lower pixel budget.
- *   2) "eco": clean 24-30fps + lower pixel budget + sets `data-omni-perf-tier="eco"` so
- *      CSS gracefully disables expensive `backdrop-filter` blur over the live canvas.
+ * - Software-rendered browsers (`softwareRenderer: true`): start immediately in
+ *   "eco" tier (Frame 0 `data-omni-perf-tier="eco"` disables CPU backdrop-filter,
+ *   35% pixel budget, clean 30fps -> backs off to 20fps if CPU still struggles).
+ * - Hardware browsers under sustained load degrade cleanly: "normal" -> "reduced" -> "eco".
  */
 export class AmbientPerformanceGovernor {
   tier: PerfTier = "normal";
+  private ecoBackoff = false;
   private slowStreak = 0;
   private fastStreak = 0;
   private emaFrameMs = 16.7;
   private emaDrawMs = 1;
 
+  constructor(options?: { softwareRenderer?: boolean | undefined }) {
+    if (options?.softwareRenderer) {
+      this.tier = "eco";
+    }
+  }
+
   get frameIntervalMs(): number {
     if (this.tier === "normal") return 13.5;
     if (this.tier === "reduced") return 29;
-    return 45;
+    return this.ecoBackoff ? 48 : 29;
   }
 
   get pixelBudgetMultiplier(): number {
     if (this.tier === "normal") return 1;
     if (this.tier === "reduced") return 0.6;
-    return 0.35;
+    return this.ecoBackoff ? 0.25 : 0.35;
   }
 
   /**
-   * Feeds a measured frame into the governor and returns true if the tier changed.
+   * Feeds a measured frame into the governor and returns true if the tier or budget changed.
    */
   recordFrame(rafDeltaMs: number, drawCostMs: number): boolean {
     // Ignore tab switches or huge pauses (> 250ms)
@@ -225,7 +280,17 @@ export class AmbientPerformanceGovernor {
       return false;
     }
 
-    // "eco" stays sticky for stability (avoids visual blur flickering) until scene/theme changes.
+    // In "eco" tier, back off from 30fps -> 20fps + lower pixel budget if CPU still struggles.
+    if (!this.ecoBackoff && (this.emaFrameMs > 42 || this.emaDrawMs > 12)) {
+      this.slowStreak += 1;
+      if (this.slowStreak >= 10) {
+        this.ecoBackoff = true;
+        this.slowStreak = 0;
+        return true;
+      }
+    } else if (!this.ecoBackoff) {
+      this.slowStreak = Math.max(0, this.slowStreak - 1);
+    }
     return false;
   }
 }

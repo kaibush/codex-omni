@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, subscribeThemeActivity } from "./activity-signal";
+import { detectSoftwareRenderer } from "./canvas-sprites";
 import { useLayoutPreferences, type ChronoDialSkin } from "./layout-config";
 
 const SKIN_ORDER: readonly ChronoDialSkin[] = ["vernier", "arc", "orbit"];
@@ -36,8 +37,9 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    const isSoftwareGpu = detectSoftwareRenderer();
     const size = 44;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = isSoftwareGpu ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(size * dpr);
     canvas.height = Math.floor(size * dpr);
     canvas.style.width = `${size}px`;
@@ -61,8 +63,8 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
         activity.phase === "thinking" ||
         activity.phase === "tool" ||
         activity.phase === "streaming";
-      // Throttle smoothly: ~30fps (29ms hits exact 2nd VSync on 60Hz) when running, ~12fps when idle
-      const minInterval = active ? 29 : 85;
+      // Throttle smoothly: ~30fps (or ~16fps on software-only browsers) when running, gentle breath when idle
+      const minInterval = isSoftwareGpu ? (active ? 62 : 160) : active ? 29 : 85;
       if (document.hidden || (lastDrawTime !== 0 && rafNow - lastDrawTime < minInterval)) {
         if (!reducedMotion) {
           rafId = window.requestAnimationFrame(draw);

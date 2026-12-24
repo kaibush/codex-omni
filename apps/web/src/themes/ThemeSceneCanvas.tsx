@@ -13,7 +13,8 @@ import {
   createGlyphAtlas,
   createRadialGlowSprite,
   createSakuraPetalSprite,
-  createVerticalStreakSprite
+  createVerticalStreakSprite,
+  detectSoftwareRenderer
 } from "./canvas-sprites";
 import type { ChronoDialSkin, SceneIntensityMode } from "./layout-config";
 import type { UiSceneKind } from "./registry";
@@ -65,7 +66,8 @@ export function ThemeSceneCanvas({
     let disposed = false;
 
     const pointer = { x: -9999, y: -9999, active: false };
-    const governor = new AmbientPerformanceGovernor();
+    const isSoftwareGpu = detectSoftwareRenderer();
+    const governor = new AmbientPerformanceGovernor({ softwareRenderer: isSoftwareGpu });
 
     const SHARP_GEOMETRIC_SCENES = new Set<string>([
       "atelier-grid",
@@ -85,7 +87,7 @@ export function ThemeSceneCanvas({
     ]);
     const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
     const isSlowDiffuse = SLOW_DIFFUSE_SCENES.has(scene);
-    const maxDpr = isSharpScene ? 1.25 : 1;
+    const maxDpr = isSharpScene && !isSoftwareGpu ? 1.25 : 1;
     const baseMaxPixels = isSharpScene ? 1_950_000 : isSlowDiffuse ? 750_000 : 1_300_000;
     const minSceneIntervalMs = isSlowDiffuse ? 29 : 0;
 
@@ -96,6 +98,8 @@ export function ThemeSceneCanvas({
         delete document.documentElement.dataset.omniPerfTier;
       }
     };
+    // Immediately apply eco tier on Frame 0 for software-rendered browsers (e.g. SwiftShader)
+    syncPerfTierAttribute();
 
     let lastResizedW = 0;
     let lastResizedH = 0;
@@ -156,7 +160,7 @@ export function ThemeSceneCanvas({
     };
 
     const isMobileWidth = width < 640;
-    const density = isMobileWidth ? 0.65 : 1;
+    const density = (isMobileWidth ? 0.65 : 1) * (isSoftwareGpu ? 0.65 : 1);
 
     // 1. COSMOS stars & meteors
     const stars = Array.from({ length: Math.round(92 * density) }, () => ({
@@ -1916,6 +1920,7 @@ export function ThemeSceneCanvas({
     };
   }, [scene, resolvedTheme]);
 
+  const isSoftwareGpu = detectSoftwareRenderer();
   return (
     <canvas
       ref={canvasRef}
@@ -1923,9 +1928,10 @@ export function ThemeSceneCanvas({
       data-ambient-scene={scene}
       style={{
         opacity: INTENSITY_OPACITY[intensity] ?? 0.88,
-        transform: "translate3d(0, 0, 0)",
         contain: "strict",
-        willChange: "transform"
+        ...(isSoftwareGpu
+          ? {}
+          : { transform: "translate3d(0, 0, 0)", willChange: "transform" })
       }}
       className={`pointer-events-none fixed inset-0 transition-opacity duration-300 ${scene === "chrono-halo" ? "z-[3]" : "z-0"}`}
     />

@@ -865,9 +865,17 @@ html[data-omni-perf-tier="eco"] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Pause main-thread CSS @property conic-gradient paint animations in eco tier */
-html[data-omni-perf-tier="eco"] .omni-border-beam {
+/* Pause main-thread CSS @property conic-gradient & heavy filter animations in eco tier */
+html[data-omni-perf-tier="eco"] .omni-border-beam,
+html[data-omni-perf-tier="eco"] .omni-aurora-orb-a,
+html[data-omni-perf-tier="eco"] .omni-aurora-orb-b,
+html[data-omni-perf-tier="eco"][data-ui-theme="liquid-prism"] .composer-shell,
+html[data-omni-perf-tier="eco"][data-ui-theme="obsidian-gold"] .studio-display {
   animation: none !important;
+}
+
+html[data-omni-perf-tier="eco"] .studio-display {
+  filter: none !important;
 }
 
 html[data-omni-perf-tier="eco"][data-ui-workbench-surface="glass"] .live-workbench-panel {

@@ -54,8 +54,24 @@ describe("ambient canvas performance helpers", () => {
     }
     expect(escalatedEco).toBe(true);
     expect(gov.tier).toBe("eco");
-    expect(gov.frameIntervalMs).toBe(45);
+    expect(gov.frameIntervalMs).toBe(29);
     expect(gov.pixelBudgetMultiplier).toBeLessThan(0.5);
+
+    // If CPU still stalls inside eco tier (>42ms), automatically backs off to clean 20fps
+    let backedOff = false;
+    for (let i = 0; i < 20; i++) {
+      if (gov.recordFrame(55, 14)) backedOff = true;
+    }
+    expect(backedOff).toBe(true);
+    expect(gov.frameIntervalMs).toBe(48);
+    expect(gov.pixelBudgetMultiplier).toBeLessThanOrEqual(0.25);
+  });
+
+  it("starts immediately in eco tier when software GPU rendering (e.g. SwiftShader) is detected", () => {
+    const gov = new AmbientPerformanceGovernor({ softwareRenderer: true });
+    expect(gov.tier).toBe("eco");
+    expect(gov.frameIntervalMs).toBe(29);
+    expect(gov.pixelBudgetMultiplier).toBe(0.35);
   });
 
   it("ignores background tab sleep spikes (>250ms) so switching tabs never falsely degrades", () => {
