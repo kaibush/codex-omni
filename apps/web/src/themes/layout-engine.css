@@ -330,14 +330,31 @@ html.dark {
   --studio-def-composer: #1d1d21;
 }
 
-/* Main Canvas Background */
-html[data-ui-theme][data-ui-bg-canvas="studio-default"] .workspace-shell,
-html[data-ui-theme][data-ui-bg-canvas="studio-default"] .workspace-main {
+/* Main Canvas Background — always sits cleanly BEHIND any active 60fps ambient Canvas (z-0) */
+html[data-ui-theme][data-ui-bg-canvas="studio-default"],
+html[data-ui-theme][data-ui-bg-canvas="studio-default"] body {
+  background-color: var(--studio-def-canvas) !important;
+}
+html[data-ui-theme][data-ui-bg-canvas="custom"],
+html[data-ui-theme][data-ui-bg-canvas="custom"] body {
+  background-color: var(--omni-bg-canvas) !important;
+}
+html[data-ui-theme][data-ui-bg-canvas="studio-default"][data-ui-ambient-scene="none"] .workspace-shell,
+html[data-ui-theme][data-ui-bg-canvas="studio-default"][data-ui-ambient-scene="none"] .workspace-main {
   background: var(--studio-def-canvas) !important;
 }
-html[data-ui-theme][data-ui-bg-canvas="custom"] .workspace-shell,
-html[data-ui-theme][data-ui-bg-canvas="custom"] .workspace-main {
+html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"] .workspace-shell,
+html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"] .workspace-main {
   background: var(--omni-bg-canvas) !important;
+}
+
+/* Whenever ANY ambient animation module is active (even on Swiss Studio!), keep shell/main
+   transparent above the fixed Canvas (z-0) so the animation shines smoothly behind text. */
+html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-shell,
+html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-main {
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
 }
 
 /* Sidebar Background */
@@ -380,4 +397,99 @@ html[data-ui-theme][data-ui-bg-composer="studio-default"] .composer-shell {
 }
 html[data-ui-theme][data-ui-bg-composer="custom"] .composer-shell {
   background: var(--omni-bg-composer) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. EXECUTION & REASONING RAIL CARD STYLES (data-ui-exec-rail)
+      Controls `.event-card.exec-rail-card` / `.reasoning-card` / `.activity-rail-card`
+      across ALL themes (including Studio & Flagships). Zero nested double borders.
+   -------------------------------------------------------------------------- */
+/* Minimal (Studio native frameless editorial line) — inherits base index.css cleanly */
+
+/* Capsule (Single crisp soft-rounded capsule) */
+html[data-ui-exec-rail="capsule"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="capsule"] .event-card.reasoning-card {
+  margin-block: 0.3rem;
+  border-radius: 0.9rem !important;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 86%, transparent);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  padding: 0.14rem 0.25rem !important;
+  box-shadow: 0 4px 14px -12px rgba(15, 23, 42, 0.16);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 220ms ease;
+}
+html[data-ui-exec-rail="capsule"] .event-card.exec-rail-card:hover,
+html[data-ui-exec-rail="capsule"] .event-card.reasoning-card:hover {
+  border-color: color-mix(in oklab, var(--live-accent) 32%, var(--border));
+  background: var(--card);
+}
+html[data-ui-exec-rail="capsule"] .event-card.exec-rail-card.is-streaming,
+html[data-ui-exec-rail="capsule"] .event-card.reasoning-card.is-streaming {
+  border-color: var(--live-accent-border);
+  box-shadow: 0 6px 20px -14px color-mix(in oklab, var(--live-accent) 42%, transparent);
+}
+html[data-ui-exec-rail="capsule"] .exec-rail-card > .event-title,
+html[data-ui-exec-rail="capsule"] .reasoning-card > .event-title {
+  border-radius: 0.72rem;
+  padding: 0.26rem 0.58rem;
+}
+html[data-ui-exec-rail="capsule"] .exec-rail-card > .event-title:hover,
+html[data-ui-exec-rail="capsule"] .reasoning-card > .event-title:hover {
+  background: transparent;
+}
+
+/* Left Rail (Editorial vertical accent mark + whisper wash, no outer box) */
+html[data-ui-exec-rail="left-rail"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="left-rail"] .event-card.reasoning-card {
+  margin-block: 0.28rem;
+  border: 0;
+  border-left: 2.5px solid color-mix(in oklab, var(--live-accent) 42%, var(--border));
+  border-radius: 0 0.65rem 0.65rem 0 !important;
+  background: color-mix(in oklab, var(--muted) 48%, transparent);
+  padding: 0.12rem 0.45rem !important;
+}
+html[data-ui-exec-rail="left-rail"] .event-card.exec-rail-card.is-streaming,
+html[data-ui-exec-rail="left-rail"] .event-card.reasoning-card.is-streaming {
+  border-left-color: var(--live-accent);
+  background: color-mix(in oklab, var(--live-accent-soft) 65%, transparent);
+}
+
+/* Glass Pill (Frosted liquid glass pill with top specular hairline) */
+html[data-ui-exec-rail="glass-pill"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card {
+  margin-block: 0.34rem;
+  border-radius: 999px !important;
+  border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
+  background: color-mix(in oklab, var(--card) 72%, transparent);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  padding: 0.12rem 0.45rem !important;
+  box-shadow:
+    0 10px 26px -18px rgba(15, 23, 42, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+}
+html[data-ui-exec-rail="glass-pill"] .event-card.exec-rail-card:has(.exec-rail-list),
+html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card:has(.reasoning-body) {
+  border-radius: 1.1rem !important;
+}
+html[data-ui-exec-rail="glass-pill"] .exec-rail-card > .event-title:hover,
+html[data-ui-exec-rail="glass-pill"] .reasoning-card > .event-title:hover {
+  background: transparent;
+}
+
+/* Terminal (Crisp monospaced engineering telemetry strip) */
+html[data-ui-exec-rail="terminal"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="terminal"] .event-card.reasoning-card {
+  margin-block: 0.25rem;
+  border-radius: 0.42rem !important;
+  border: 1px dashed color-mix(in oklab, var(--live-accent) 34%, var(--border));
+  background: color-mix(in oklab, var(--card) 75%, transparent);
+  padding: 0.1rem 0.35rem !important;
+  font-family: var(--font-mono);
+}
+html[data-ui-exec-rail="terminal"] .event-card.exec-rail-card.is-streaming,
+html[data-ui-exec-rail="terminal"] .event-card.reasoning-card.is-streaming {
+  border-style: solid;
+  border-color: var(--live-accent-border);
 }

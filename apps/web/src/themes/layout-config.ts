@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ACTIVE_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
 import {
   persistServerAppearance,
   readScopedStorage,
@@ -11,6 +12,7 @@ import {
   type UiHomeStyle,
   type UiLayoutMode,
   type UiLoginStyle,
+  type UiSceneKind,
   type UiThemeId
 } from "./registry";
 
@@ -31,6 +33,17 @@ export type WorkbenchDensityMode = "compact" | "comfortable";
 export type ChatWidthMode = "narrow" | "standard" | "wide" | "full";
 export type ConcreteComposerStyle = "floating" | "docked" | "minimal" | "sharp";
 export type ComposerStyleMode = "theme-auto" | ConcreteComposerStyle;
+
+export type ConcreteExecRailStyle =
+  | "minimal"
+  | "capsule"
+  | "left-rail"
+  | "glass-pill"
+  | "terminal";
+export type ExecRailStyleMode = "theme-auto" | ConcreteExecRailStyle;
+
+export type AmbientSceneMode = "theme-auto" | UiSceneKind;
+export type SceneIntensityMode = "subtle" | "balanced" | "vivid";
 
 export type ConcreteSettingsSurface = "classic" | "glass" | "console" | "editorial";
 export type SettingsSurfaceMode = "theme-auto" | ConcreteSettingsSurface;
@@ -64,8 +77,11 @@ export type ThemeLayoutPreferences = {
   chatStyle: "theme-auto" | UiChatStyle;
   chatWidth: ChatWidthMode;
   composerStyle: ComposerStyleMode;
+  execRailStyle: ExecRailStyleMode;
   settingsSurface: SettingsSurfaceMode;
   dialSkin: DialSkinMode;
+  ambientScene: AmbientSceneMode;
+  sceneIntensity: SceneIntensityMode;
   canvasBg: RegionBackgroundValue;
   sidebarBg: RegionBackgroundValue;
   headerBg: RegionBackgroundValue;
@@ -83,8 +99,11 @@ export type ThemePluginLayoutDefaults = {
   workbenchDensity?: WorkbenchDensityMode | undefined;
   chatWidth?: ChatWidthMode | undefined;
   composerStyle?: ConcreteComposerStyle | undefined;
+  execRailStyle?: ConcreteExecRailStyle | undefined;
   settingsSurface?: ConcreteSettingsSurface | undefined;
   dialSkin?: ChronoDialSkin | undefined;
+  ambientScene?: UiSceneKind | undefined;
+  sceneIntensity?: SceneIntensityMode | undefined;
   canvasBg?: RegionBackgroundValue | undefined;
   sidebarBg?: RegionBackgroundValue | undefined;
   headerBg?: RegionBackgroundValue | undefined;
@@ -106,8 +125,11 @@ export type ResolvedLayoutState = {
   chatStyle: UiChatStyle;
   chatWidth: ChatWidthMode;
   composerStyle: ConcreteComposerStyle;
+  execRailStyle: ConcreteExecRailStyle;
   settingsSurface: ConcreteSettingsSurface;
   dialSkin: ChronoDialSkin;
+  ambientScene: UiSceneKind;
+  sceneIntensity: SceneIntensityMode;
   canvasBg: RegionBackgroundValue;
   sidebarBg: RegionBackgroundValue;
   headerBg: RegionBackgroundValue;
@@ -132,8 +154,11 @@ export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   chatStyle: "theme-auto",
   chatWidth: "standard",
   composerStyle: "theme-auto",
+  execRailStyle: "theme-auto",
   settingsSurface: "theme-auto",
   dialSkin: "theme-auto",
+  ambientScene: "theme-auto",
+  sceneIntensity: "balanced",
   canvasBg: "theme-auto",
   sidebarBg: "theme-auto",
   headerBg: "theme-auto",
@@ -223,6 +248,25 @@ const VALID_SETTINGS_SURFACES = new Set<SettingsSurfaceMode>([
 
 const VALID_DIAL_SKINS = new Set<DialSkinMode>(["theme-auto", "vernier", "arc", "orbit"]);
 
+const VALID_EXEC_RAIL_STYLES = new Set<ExecRailStyleMode>([
+  "theme-auto",
+  "minimal",
+  "capsule",
+  "left-rail",
+  "glass-pill",
+  "terminal"
+]);
+
+const VALID_SCENE_INTENSITIES = new Set<SceneIntensityMode>(["subtle", "balanced", "vivid"]);
+
+export function sanitizeAmbientScene(raw: unknown): AmbientSceneMode {
+  if (raw === "theme-auto" || raw === "none") return raw;
+  if (typeof raw === "string" && ACTIVE_AMBIENT_SCENE_IDS.has(raw)) {
+    return raw as UiSceneKind;
+  }
+  return "theme-auto";
+}
+
 const SAFE_SURFACE_ID = /^[a-z][a-z0-9-]{1,35}$/;
 const SAFE_REGION_BG = /^(#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\([0-9.,\s%]+\)|transparent)$/i;
 
@@ -283,12 +327,19 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
     composerStyle: VALID_COMPOSER_STYLES.has(obj.composerStyle as ComposerStyleMode)
       ? (obj.composerStyle as ComposerStyleMode)
       : DEFAULT_LAYOUT_PREFERENCES.composerStyle,
+    execRailStyle: VALID_EXEC_RAIL_STYLES.has(obj.execRailStyle as ExecRailStyleMode)
+      ? (obj.execRailStyle as ExecRailStyleMode)
+      : DEFAULT_LAYOUT_PREFERENCES.execRailStyle,
     settingsSurface: VALID_SETTINGS_SURFACES.has(obj.settingsSurface as SettingsSurfaceMode)
       ? (obj.settingsSurface as SettingsSurfaceMode)
       : DEFAULT_LAYOUT_PREFERENCES.settingsSurface,
     dialSkin: VALID_DIAL_SKINS.has(obj.dialSkin as DialSkinMode)
       ? (obj.dialSkin as DialSkinMode)
       : DEFAULT_LAYOUT_PREFERENCES.dialSkin,
+    ambientScene: sanitizeAmbientScene(obj.ambientScene),
+    sceneIntensity: VALID_SCENE_INTENSITIES.has(obj.sceneIntensity as SceneIntensityMode)
+      ? (obj.sceneIntensity as SceneIntensityMode)
+      : DEFAULT_LAYOUT_PREFERENCES.sceneIntensity,
     canvasBg: sanitizeRegionBackground(obj.canvasBg),
     sidebarBg: sanitizeRegionBackground(obj.sidebarBg),
     headerBg: sanitizeRegionBackground(obj.headerBg),
@@ -354,6 +405,13 @@ export function sanitizeThemePluginLayoutDefaults(
     out.composerStyle = obj.composerStyle as ConcreteComposerStyle;
   }
   if (
+    typeof obj.execRailStyle === "string" &&
+    obj.execRailStyle !== "theme-auto" &&
+    VALID_EXEC_RAIL_STYLES.has(obj.execRailStyle as ExecRailStyleMode)
+  ) {
+    out.execRailStyle = obj.execRailStyle as ConcreteExecRailStyle;
+  }
+  if (
     typeof obj.settingsSurface === "string" &&
     obj.settingsSurface !== "theme-auto" &&
     VALID_SETTINGS_SURFACES.has(obj.settingsSurface as SettingsSurfaceMode)
@@ -366,6 +424,16 @@ export function sanitizeThemePluginLayoutDefaults(
     VALID_DIAL_SKINS.has(obj.dialSkin as DialSkinMode)
   ) {
     out.dialSkin = obj.dialSkin as ChronoDialSkin;
+  }
+  const cleanScene = sanitizeAmbientScene(obj.ambientScene);
+  if (cleanScene !== "theme-auto") {
+    out.ambientScene = cleanScene;
+  }
+  if (
+    typeof obj.sceneIntensity === "string" &&
+    VALID_SCENE_INTENSITIES.has(obj.sceneIntensity as SceneIntensityMode)
+  ) {
+    out.sceneIntensity = obj.sceneIntensity as SceneIntensityMode;
   }
   for (const key of ["canvasBg", "sidebarBg", "headerBg", "workbenchBg", "composerBg"] as const) {
     const val = sanitizeRegionBackground(obj[key]);
@@ -451,6 +519,13 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
     composerStyle:
       declared?.composerStyle ??
       (isBrutalTheme || isConsoleTheme ? "sharp" : "floating"),
+    execRailStyle:
+      declared?.execRailStyle ??
+      (uiTheme === "optical-prism" || uiTheme === "monolith-lens" || uiTheme === "chrono-studio"
+        ? "capsule"
+        : isConsoleTheme
+          ? "terminal"
+          : "minimal"),
     settingsSurface:
       declared?.settingsSurface ??
       (uiTheme === "studio"
@@ -463,6 +538,8 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
               ? "glass"
               : "classic"),
     dialSkin: declared?.dialSkin ?? "vernier",
+    ambientScene: declared?.ambientScene ?? meta.scene,
+    sceneIntensity: declared?.sceneIntensity ?? "balanced",
     canvasBg: declared?.canvasBg ?? "theme-auto",
     sidebarBg: declared?.sidebarBg ?? "theme-auto",
     headerBg: declared?.headerBg ?? "theme-auto",
@@ -498,9 +575,14 @@ export function resolveEffectiveLayout(
     chatWidth: prefs.chatWidth,
     composerStyle:
       prefs.composerStyle === "theme-auto" ? base.composerStyle : prefs.composerStyle,
+    execRailStyle:
+      prefs.execRailStyle === "theme-auto" ? base.execRailStyle : prefs.execRailStyle,
     settingsSurface:
       prefs.settingsSurface === "theme-auto" ? base.settingsSurface : prefs.settingsSurface,
     dialSkin: prefs.dialSkin === "theme-auto" ? base.dialSkin : prefs.dialSkin,
+    ambientScene:
+      prefs.ambientScene === "theme-auto" ? base.ambientScene : prefs.ambientScene,
+    sceneIntensity: prefs.sceneIntensity,
     canvasBg: prefs.canvasBg === "theme-auto" ? base.canvasBg : prefs.canvasBg,
     sidebarBg: prefs.sidebarBg === "theme-auto" ? base.sidebarBg : prefs.sidebarBg,
     headerBg: prefs.headerBg === "theme-auto" ? base.headerBg : prefs.headerBg,
@@ -586,8 +668,11 @@ export function useLayoutPreferences() {
       preferences.chatStyle !== "theme-auto" ||
       preferences.chatWidth !== "standard" ||
       preferences.composerStyle !== "theme-auto" ||
+      preferences.execRailStyle !== "theme-auto" ||
       preferences.settingsSurface !== "theme-auto" ||
       preferences.dialSkin !== "theme-auto" ||
+      preferences.ambientScene !== "theme-auto" ||
+      preferences.sceneIntensity !== "balanced" ||
       preferences.canvasBg !== "theme-auto" ||
       preferences.sidebarBg !== "theme-auto" ||
       preferences.headerBg !== "theme-auto" ||

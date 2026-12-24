@@ -1,4 +1,6 @@
+import { useMemo, useState } from "react";
 import {
+  Ban,
   Columns2,
   LayoutGrid,
   MessageSquare,
@@ -6,10 +8,19 @@ import {
   PanelRight,
   PanelTop,
   RotateCcw,
+  Search,
+  Shuffle,
   SlidersHorizontal,
-  Sparkles
+  Sparkles,
+  Wand2
 } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
+import {
+  AMBIENT_SCENE_CATALOG,
+  AMBIENT_SCENE_CATEGORIES,
+  getAmbientSceneEntry,
+  type AmbientSceneCategory
+} from "./ambient-scenes-catalog";
 import {
   resolveEffectiveLayout,
   useLayoutPreferences,
@@ -17,10 +28,12 @@ import {
   type ComposerStyleMode,
   type DialSkinMode,
   type EmptyStageSurfaceMode,
+  type ExecRailStyleMode,
   type HeaderSurfaceMode,
   type HomeSurfaceMode,
   type LoginSurfaceMode,
   type RegionBackgroundValue,
+  type SceneIntensityMode,
   type SettingsSurfaceMode,
   type SidebarDensityMode,
   type SidebarSurfaceMode,
@@ -115,6 +128,21 @@ const COMPOSER_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ComposerStyleMode>> = [
   { id: "docked", label: "贴底通栏" },
   { id: "minimal", label: "极简细线" },
   { id: "sharp", label: "硬朗直角" }
+];
+
+const EXEC_RAIL_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ExecRailStyleMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "minimal", label: "极简无框", hint: "极简工作室默认，纯净无外框" },
+  { id: "capsule", label: "柔和胶囊", hint: "柔和圆角单层卡片，运行态轻呼吸" },
+  { id: "left-rail", label: "左轨标线", hint: "左侧色轨 + 轻薄底色" },
+  { id: "glass-pill", label: "液态磨砂", hint: "通透磨砂玻璃丸状胶囊" },
+  { id: "terminal", label: "终端指令", hint: "等宽虚线工程遥测条" }
+];
+
+const SCENE_INTENSITY_OPTIONS: ReadonlyArray<ChoiceOption<SceneIntensityMode>> = [
+  { id: "subtle", label: "轻柔护眼" },
+  { id: "balanced", label: "平衡默认" },
+  { id: "vivid", label: "鲜明沉浸" }
 ];
 
 const HOME_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<HomeSurfaceMode>> = [
@@ -316,10 +344,35 @@ export function LayoutCustomizerPanel({
 }) {
   const { uiTheme } = useTheme();
   const { preferences, updatePreferences, reset, hasCustomOverrides } = useLayoutPreferences();
+  const [sceneCategory, setSceneCategory] = useState<AmbientSceneCategory>("all");
+  const [sceneQuery, setSceneQuery] = useState("");
   const meta = getUiThemeMeta(uiTheme);
   const resolved = resolveEffectiveLayout(uiTheme, preferences);
 
+  const filteredScenes = useMemo(() => {
+    const q = sceneQuery.trim().toLowerCase();
+    return AMBIENT_SCENE_CATALOG.filter((item) => {
+      if (sceneCategory !== "all" && item.category !== sceneCategory) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.enName.toLowerCase().includes(q) ||
+        item.vibe.toLowerCase().includes(q)
+      );
+    });
+  }, [sceneCategory, sceneQuery]);
+
+  const activeSceneEntry = getAmbientSceneEntry(
+    resolved.ambientScene === "none" ? undefined : resolved.ambientScene
+  );
+
   const patch = (next: Partial<ThemeLayoutPreferences>) => updatePreferences(next);
+
+  const pickRandomScene = () => {
+    const pool = AMBIENT_SCENE_CATALOG.filter((item) => item.id !== resolved.ambientScene);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? AMBIENT_SCENE_CATALOG[0];
+    if (chosen) patch({ ambientScene: chosen.id });
+  };
 
   const showLeftSidebar =
     resolved.layoutMode === "left-rail" || resolved.layoutMode === "command-split";
@@ -676,6 +729,13 @@ export function LayoutCustomizerPanel({
             onChange={(composerStyle) => patch({ composerStyle })}
           />
         </div>
+        <PillGroup
+          label="执行过程与思考卡片样式"
+          value={preferences.execRailStyle}
+          options={EXEC_RAIL_STYLE_OPTIONS}
+          dataAttr="execRailStyle"
+          onChange={(execRailStyle) => patch({ execRailStyle })}
+        />
       </section>
 
       {/* Section 6: Independent Per-Region Background Customization (Theme / Studio Default / Custom) */}
@@ -698,6 +758,167 @@ export function LayoutCustomizerPanel({
               onChange={(next) => patch({ [slot.key]: next })}
             />
           ))}
+        </div>
+      </section>
+
+      {/* Section 7: 47 Modular Ambient Conversation Background Animations */}
+      <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <Wand2 className="size-3.5 text-[var(--live-accent)]" />
+            <span>主对话背景动画设计模块（共 {AMBIENT_SCENE_CATALOG.length} 套）</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-ambient-mode="theme-auto"
+              onClick={() => patch({ ambientScene: "theme-auto" })}
+              className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
+                preferences.ambientScene === "theme-auto"
+                  ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-foreground"
+                  : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              跟随主题
+            </button>
+            <button
+              type="button"
+              data-ambient-mode="none"
+              onClick={() => patch({ ambientScene: "none" })}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-all ${
+                preferences.ambientScene === "none"
+                  ? "border-foreground/50 bg-foreground/10 text-foreground"
+                  : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Ban className="size-3" />
+              <span>关闭动画</span>
+            </button>
+            <button
+              type="button"
+              onClick={pickRandomScene}
+              className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            >
+              <Shuffle className="size-3" />
+              <span>随机一款</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/50 px-2.5 py-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <span>当前生效：</span>
+            <span className="font-semibold text-foreground">
+              {resolved.ambientScene === "none"
+                ? "无背景动画（纯净静默）"
+                : `${activeSceneEntry?.name ?? resolved.ambientScene}${preferences.ambientScene === "theme-auto" ? " · 随主题" : " · 自选"}`}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="mr-1 text-[10.5px] text-muted-foreground">动画强度</span>
+            {SCENE_INTENSITY_OPTIONS.map((opt) => {
+              const active = preferences.sceneIntensity === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => patch({ sceneIntensity: opt.id })}
+                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-all ${
+                    active
+                      ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-foreground"
+                      : "border-border/60 bg-background/70 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1">
+            {AMBIENT_SCENE_CATEGORIES.map((cat) => {
+              const active = sceneCategory === cat.id;
+              const count =
+                cat.id === "all"
+                  ? AMBIENT_SCENE_CATALOG.length
+                  : AMBIENT_SCENE_CATALOG.filter((s) => s.category === cat.id).length;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSceneCategory(cat.id)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all ${
+                    active
+                      ? "border-foreground/40 bg-foreground text-background"
+                      : "border-border/70 bg-background/60 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {cat.label}
+                  <span className="ml-1 opacity-65">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="relative min-w-[165px] flex-1 sm:max-w-[220px]">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={sceneQuery}
+              onChange={(e) => setSceneQuery(e.target.value)}
+              placeholder="搜索动画名称或氛围..."
+              className="h-7 w-full rounded-lg border border-border/75 bg-background/80 pr-2.5 pl-7 text-[11.5px] text-foreground placeholder:text-muted-foreground/70 focus:border-[var(--live-accent-border)] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div
+          className={`grid max-h-[300px] gap-2 overflow-y-auto pr-0.5 ${
+            liveFloating ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
+          }`}
+        >
+          {filteredScenes.map((scene) => {
+            const isExplicitSelected = preferences.ambientScene === scene.id;
+            const isEffective = resolved.ambientScene === scene.id;
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                data-ambient-scene-card={scene.id}
+                onClick={() => patch({ ambientScene: scene.id })}
+                className={`group flex flex-col gap-1 rounded-xl border p-2.5 text-left transition-all ${
+                  isExplicitSelected
+                    ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] shadow-xs"
+                    : isEffective
+                      ? "border-foreground/30 bg-background/90"
+                      : "border-border/70 bg-background/60 hover:border-foreground/25 hover:bg-background/90"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className="size-3.5 shrink-0 rounded-full border border-black/10 shadow-xs"
+                      style={{
+                        background: `linear-gradient(135deg, ${scene.swatch[0]}, ${scene.swatch[1]})`
+                      }}
+                    />
+                    <span className="truncate text-[11.5px] font-semibold text-foreground">
+                      {scene.name}
+                    </span>
+                  </div>
+                  {scene.isNew ? (
+                    <span className="shrink-0 rounded-full bg-foreground/8 px-1.5 py-0.2 font-mono text-[9px] font-medium text-muted-foreground">
+                      NEW
+                    </span>
+                  ) : null}
+                </div>
+                <span className="line-clamp-2 text-[10.5px] leading-snug text-muted-foreground">
+                  {scene.vibe}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
     </div>

@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import type { ActiveAmbientSceneId } from "./ambient-scenes-catalog";
 import type { ThemePluginLayoutDefaults } from "./layout-config";
 
 export type BuiltinUiThemeId =
@@ -95,31 +96,7 @@ export type UiChatStyle =
   | "brutal-zine"
   | "cyber-hud";
 
-export type UiSceneKind =
-  | "none"
-  | "cosmos"
-  | "vaporwave"
-  | "sakura"
-  | "cyber"
-  | "neon-tokyo"
-  | "ocean"
-  | "solar"
-  | "aurora"
-  | "liquid-prism"
-  | "dock"
-  | "obsidian-gold"
-  | "matrix"
-  | "snowfall"
-  | "rain-glass"
-  | "warp-speed"
-  | "fireflies"
-  | "ink-wash"
-  | "optical-prism"
-  | "monolith-aura"
-  | "chrono-halo"
-  | "kinetic-field"
-  | "atelier-grid"
-  | "kyoto-mist";
+export type UiSceneKind = "none" | ActiveAmbientSceneId;
 
 export type ThemeTransitionOrigin = {
   x: number;

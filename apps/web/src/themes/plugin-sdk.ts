@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { ACTIVE_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
 import {
   persistServerAppearance,
   readScopedStorage,
@@ -82,32 +83,7 @@ const VALID_CHAT_STYLES = new Set<UiChatStyle>([
   "cyber-hud"
 ]);
 
-const VALID_SCENES = new Set<UiSceneKind>([
-  "none",
-  "cosmos",
-  "vaporwave",
-  "sakura",
-  "cyber",
-  "neon-tokyo",
-  "ocean",
-  "solar",
-  "aurora",
-  "liquid-prism",
-  "dock",
-  "obsidian-gold",
-  "matrix",
-  "snowfall",
-  "rain-glass",
-  "warp-speed",
-  "fireflies",
-  "ink-wash",
-  "optical-prism",
-  "monolith-aura",
-  "chrono-halo",
-  "kinetic-field",
-  "atelier-grid",
-  "kyoto-mist"
-]);
+const VALID_SCENES = new Set<string>(["none", ...ACTIVE_AMBIENT_SCENE_IDS]);
 
 const BUILTIN_ID_SET = new Set<string>(UI_THEMES.map((item) => item.id));
 const PLUGIN_ID_REGEX = /^[a-z][a-z0-9-]{2,35}$/;
@@ -491,8 +467,11 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
       workbenchDensity: resolvedLayout.workbenchDensity,
       chatWidth: resolvedLayout.chatWidth,
       composerStyle: resolvedLayout.composerStyle,
+      execRailStyle: resolvedLayout.execRailStyle,
       settingsSurface: resolvedLayout.settingsSurface,
       dialSkin: resolvedLayout.dialSkin,
+      ambientScene: resolvedLayout.ambientScene,
+      sceneIntensity: resolvedLayout.sceneIntensity,
       canvasBg: resolvedLayout.canvasBg,
       sidebarBg: resolvedLayout.sidebarBg,
       headerBg: resolvedLayout.headerBg,

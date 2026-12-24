@@ -1,0 +1,522 @@
+/**
+ * Curated Catalog of 44 Procedural 60fps Background Animation Modules
+ * Usable on ANY theme (including Swiss Studio) or set to "theme-auto" / "none".
+ * All modules are engineered for effortless text legibility in active conversations.
+ */
+
+export type ExtraAmbientSceneKind =
+  // Minimal Craft
+  | "pearl-bokeh"
+  | "breathing-mesh"
+  | "silk-caustics"
+  | "zen-ripples"
+  // Nature & Atmosphere
+  | "dandelion-drift"
+  | "autumn-ginkgo"
+  | "mist-lanterns"
+  | "bioluminescent-tide"
+  // Cosmic & Orbital
+  | "constellation-web"
+  | "eclipse-corona"
+  | "nebula-bloom"
+  | "lunar-orbits"
+  // Optical & Geometry
+  | "floating-prisms"
+  | "magnetic-dots"
+  | "voronoi-glass"
+  | "orbit-rings"
+  | "lissajous-silk"
+  // Editorial & Art
+  | "watercolor-bloom"
+  | "gold-kintsugi"
+  | "paper-origami"
+  | "calligraphy-ribbons"
+  // Cyber & Telemetry
+  | "radar-sweep"
+  | "circuit-pulses"
+  | "holo-cubes";
+
+export type BuiltinBaseSceneKind =
+  | "optical-prism"
+  | "monolith-aura"
+  | "chrono-halo"
+  | "aurora"
+  | "liquid-prism"
+  | "dock"
+  | "sakura"
+  | "snowfall"
+  | "rain-glass"
+  | "fireflies"
+  | "ocean"
+  | "cosmos"
+  | "solar"
+  | "warp-speed"
+  | "kinetic-field"
+  | "atelier-grid"
+  | "ink-wash"
+  | "kyoto-mist"
+  | "obsidian-gold"
+  | "cyber"
+  | "neon-tokyo"
+  | "vaporwave"
+  | "matrix";
+
+export type ActiveAmbientSceneId = BuiltinBaseSceneKind | ExtraAmbientSceneKind;
+
+export type AmbientSceneCategory =
+  | "all"
+  | "minimal"
+  | "nature"
+  | "cosmic"
+  | "optical"
+  | "art"
+  | "cyber";
+
+export type AmbientSceneCatalogEntry = {
+  id: ActiveAmbientSceneId;
+  name: string;
+  enName: string;
+  category: Exclude<AmbientSceneCategory, "all">;
+  vibe: string;
+  swatch: [string, string];
+  isNew?: boolean | undefined;
+};
+
+export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: string }> = [
+  { id: "all", label: "全部" },
+  { id: "minimal", label: "极简微动" },
+  { id: "nature", label: "自然光影" },
+  { id: "cosmic", label: "宇宙星象" },
+  { id: "optical", label: "几何光学" },
+  { id: "art", label: "艺术笔触" },
+  { id: "cyber", label: "未来秩序" }
+];
+
+export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
+  // --- 1. 极简微动 · Minimal Craft (7) ---
+  {
+    id: "pearl-bokeh",
+    name: "珍珠散景",
+    enName: "Pearl Bokeh",
+    category: "minimal",
+    vibe: "柔焦珍珠大光斑缓慢呼吸，阅读极度护眼",
+    swatch: ["#94a3b8", "#e0f2fe"],
+    isNew: true
+  },
+  {
+    id: "breathing-mesh",
+    name: "流态色网",
+    enName: "Breathing Mesh",
+    category: "minimal",
+    vibe: "多节点有机渐变云膜，随思考轻缓流动",
+    swatch: ["#60a5fa", "#c084fc"],
+    isNew: true
+  },
+  {
+    id: "silk-caustics",
+    name: "浅水焦散",
+    enName: "Silk Caustics",
+    category: "minimal",
+    vibe: "淡雅阳光穿透浅水的轻柔折射波光",
+    swatch: ["#38bdf8", "#bae6fd"],
+    isNew: true
+  },
+  {
+    id: "zen-ripples",
+    name: "禅意水纹",
+    enName: "Zen Ripples",
+    category: "minimal",
+    vibe: "缓慢扩散的极细同心水涟漪",
+    swatch: ["#64748b", "#cbd5e1"],
+    isNew: true
+  },
+  {
+    id: "optical-prism",
+    name: "棱镜柔云",
+    enName: "Optical Prism",
+    category: "minimal",
+    vibe: "体积光感双棱镜色云，AI 响应提亮",
+    swatch: ["#0284c7", "#818cf8"]
+  },
+  {
+    id: "monolith-aura",
+    name: "单焦点光晕",
+    enName: "Monolith Aura",
+    category: "minimal",
+    vibe: "居中克制呼吸光环与朱砂微脉冲",
+    swatch: ["#d94826", "#f4f4f5"]
+  },
+  {
+    id: "chrono-halo",
+    name: "时仪呼吸环",
+    enName: "Chrono Halo",
+    category: "minimal",
+    vibe: "球球式星环呼吸表盘与低干扰氛围光",
+    swatch: ["#334155", "#67e8f9"]
+  },
+
+  // --- 2. 自然光影 · Nature & Atmosphere (10) ---
+  {
+    id: "dandelion-drift",
+    name: "蒲公英絮",
+    enName: "Dandelion Drift",
+    category: "nature",
+    vibe: "轻盈绒羽随风斜飘，光标拂过温柔散开",
+    swatch: ["#a3e635", "#fef3c7"],
+    isNew: true
+  },
+  {
+    id: "autumn-ginkgo",
+    name: "银杏浮叶",
+    enName: "Autumn Ginkgo",
+    category: "nature",
+    vibe: "温润金色扇形小叶舒缓旋落",
+    swatch: ["#f59e0b", "#fde68a"],
+    isNew: true
+  },
+  {
+    id: "mist-lanterns",
+    name: "雾中暖灯",
+    enName: "Mist Lanterns",
+    category: "nature",
+    vibe: "柔和暖琥珀浮灯冉冉升起，安静治愈",
+    swatch: ["#fb923c", "#fde047"],
+    isNew: true
+  },
+  {
+    id: "bioluminescent-tide",
+    name: "荧光潮汐",
+    enName: "Bioluminescent Tide",
+    category: "nature",
+    vibe: "青蓝生物微光群随深海暗流起伏",
+    swatch: ["#06b6d4", "#2dd4bf"],
+    isNew: true
+  },
+  {
+    id: "aurora",
+    name: "北极极光",
+    enName: "Polar Aurora",
+    category: "nature",
+    vibe: "柔滑流光丝带在天际缓缓舒展",
+    swatch: ["#34d399", "#60a5fa"]
+  },
+  {
+    id: "sakura",
+    name: "落樱轻舞",
+    enName: "Sakura Drift",
+    category: "nature",
+    vibe: "淡粉花瓣随风摇曳飘落",
+    swatch: ["#f472b6", "#fbcfe8"]
+  },
+  {
+    id: "snowfall",
+    name: "初雪微落",
+    enName: "Soft Snowfall",
+    category: "nature",
+    vibe: "静谧细雪轻柔降落，清爽无噪点",
+    swatch: ["#93c5fd", "#f1f5f9"]
+  },
+  {
+    id: "rain-glass",
+    name: "雨窗微滴",
+    enName: "Rain Glass",
+    category: "nature",
+    vibe: "微雨轻划窗面，适合深夜专注编程",
+    swatch: ["#64748b", "#94a3b8"]
+  },
+  {
+    id: "fireflies",
+    name: "林间萤火",
+    enName: "Forest Fireflies",
+    category: "nature",
+    vibe: "暖翠微光萤虫在林影间明灭游弋",
+    swatch: ["#4ade80", "#fde047"]
+  },
+  {
+    id: "ocean",
+    name: "深海浮光",
+    enName: "Deep Ocean",
+    category: "nature",
+    vibe: "蔚蓝水下浮游光点轻柔上浮",
+    swatch: ["#0284c7", "#38bdf8"]
+  },
+
+  // --- 3. 宇宙星象 · Cosmic & Orbital (7) ---
+  {
+    id: "constellation-web",
+    name: "星宿连线",
+    enName: "Constellation Web",
+    category: "cosmic",
+    vibe: "星点漫游，近邻与指针附近浮现极细银丝",
+    swatch: ["#818cf8", "#38bdf8"],
+    isNew: true
+  },
+  {
+    id: "eclipse-corona",
+    name: "日蚀光冕",
+    enName: "Eclipse Corona",
+    category: "cosmic",
+    vibe: "克制环蚀日冕光环，思考态微光脉动",
+    swatch: ["#f97316", "#facc15"],
+    isNew: true
+  },
+  {
+    id: "nebula-bloom",
+    name: "星云轻绽",
+    enName: "Nebula Bloom",
+    category: "cosmic",
+    vibe: "三层低饱和星云云团缓慢旋绕呼吸",
+    swatch: ["#a855f7", "#38bdf8"],
+    isNew: true
+  },
+  {
+    id: "lunar-orbits",
+    name: "月相轨道",
+    enName: "Lunar Orbits",
+    category: "cosmic",
+    vibe: "极简椭圆行星细轨与微光卫星平稳公转",
+    swatch: ["#94a3b8", "#e2e8f0"],
+    isNew: true
+  },
+  {
+    id: "cosmos",
+    name: "深空流星",
+    enName: "Cosmos Meteors",
+    category: "cosmic",
+    vibe: "繁星闪烁与偶发流星划过夜空",
+    swatch: ["#6366f1", "#c084fc"]
+  },
+  {
+    id: "solar",
+    name: "日冕微尘",
+    enName: "Solar Dust",
+    category: "cosmic",
+    vibe: "温暖日照微尘粒子缓缓升腾",
+    swatch: ["#f59e0b", "#fb7185"]
+  },
+  {
+    id: "warp-speed",
+    name: "超光速星轨",
+    enName: "Warp Starfield",
+    category: "cosmic",
+    vibe: "径向深空星线跃迁推进感",
+    swatch: ["#38bdf8", "#a855f7"]
+  },
+
+  // --- 4. 几何光学 · Optical & Geometry (8) ---
+  {
+    id: "floating-prisms",
+    name: "悬浮晶棱",
+    enName: "Floating Prisms",
+    category: "optical",
+    vibe: "半透玻璃多面体微旋，折射细腻高光边",
+    swatch: ["#38bdf8", "#a78bfa"],
+    isNew: true
+  },
+  {
+    id: "magnetic-dots",
+    name: "磁感点阵",
+    enName: "Magnetic Dots",
+    category: "optical",
+    vibe: "克制圆点阵列随光标与 AI 能量泛起柔和波峰",
+    swatch: ["#475569", "#38bdf8"],
+    isNew: true
+  },
+  {
+    id: "voronoi-glass",
+    name: "晶格琉璃",
+    enName: "Voronoi Glass",
+    category: "optical",
+    vibe: "低对比度几何多边形晶面缓慢明暗呼吸",
+    swatch: ["#2dd4bf", "#818cf8"],
+    isNew: true
+  },
+  {
+    id: "orbit-rings",
+    name: "同心星环",
+    enName: "Orbit Rings",
+    category: "optical",
+    vibe: "多组偏心细环以黄金角速度平稳旋转",
+    swatch: ["#64748b", "#0ea5e9"],
+    isNew: true
+  },
+  {
+    id: "lissajous-silk",
+    name: "利萨如光丝",
+    enName: "Lissajous Silk",
+    category: "optical",
+    vibe: "数学谐振曲线勾勒极细发光轨迹",
+    swatch: ["#6366f1", "#ec4899"],
+    isNew: true
+  },
+  {
+    id: "liquid-prism",
+    name: "液态棱镜",
+    enName: "Liquid Prism",
+    category: "optical",
+    vibe: "虹彩丝带折射流动",
+    swatch: ["#ec4899", "#38bdf8"]
+  },
+  {
+    id: "kinetic-field",
+    name: "磁感矢量场",
+    enName: "Kinetic Field",
+    category: "optical",
+    vibe: "随光标偏转的光学矢量短针",
+    swatch: ["#0284c7", "#94a3b8"]
+  },
+  {
+    id: "atelier-grid",
+    name: "精工准星网",
+    enName: "Atelier Grid",
+    category: "optical",
+    vibe: "精密工程坐标刻度与微光扫描点",
+    swatch: ["#3b82f6", "#64748b"]
+  },
+
+  // --- 5. 艺术笔触 · Editorial & Art (6) ---
+  {
+    id: "watercolor-bloom",
+    name: "水彩轻晕",
+    enName: "Watercolor Bloom",
+    category: "art",
+    vibe: "柔和宣纸水彩色块缓慢绽开交融",
+    swatch: ["#f472b6", "#93c5fd"],
+    isNew: true
+  },
+  {
+    id: "gold-kintsugi",
+    name: "金缮微纹",
+    enName: "Gold Kintsugi",
+    category: "art",
+    vibe: "墨玉/素宣底上极细流动金脉微光流转",
+    swatch: ["#d97706", "#fde68a"],
+    isNew: true
+  },
+  {
+    id: "paper-origami",
+    name: "折纸轻影",
+    enName: "Paper Origami",
+    category: "art",
+    vibe: "半透柔和几何纸片如风铃般轻盈漂移",
+    swatch: ["#fb7185", "#cbd5e1"],
+    isNew: true
+  },
+  {
+    id: "calligraphy-ribbons",
+    name: "飞白墨带",
+    enName: "Calligraphy Ribbons",
+    category: "art",
+    vibe: "优雅弧线水墨笔触缓慢流淌",
+    swatch: ["#334155", "#94a3b8"],
+    isNew: true
+  },
+  {
+    id: "ink-wash",
+    name: "水墨晕染",
+    enName: "Ink Wash",
+    category: "art",
+    vibe: "东方山水淡墨云气舒缓弥散",
+    swatch: ["#475569", "#cbd5e1"]
+  },
+  {
+    id: "kyoto-mist",
+    name: "京都素雾",
+    enName: "Kyoto Mist",
+    category: "art",
+    vibe: "青松冷雾与纸面微粒的静雅画境",
+    swatch: ["#0f766e", "#d6d3d1"]
+  },
+
+  // --- 6. 未来秩序 · Cyber & Telemetry (9) ---
+  {
+    id: "radar-sweep",
+    name: "声呐轻扫",
+    enName: "Radar Sweep",
+    category: "cyber",
+    vibe: "极低对比度雷达微光扇面与回波光点",
+    swatch: ["#10b981", "#34d399"],
+    isNew: true
+  },
+  {
+    id: "circuit-pulses",
+    name: "电路光脉",
+    enName: "Circuit Pulses",
+    category: "cyber",
+    vibe: "45° 精微印制电路走线上偶尔滑过微光信号",
+    swatch: ["#0ea5e9", "#22d3ee"],
+    isNew: true
+  },
+  {
+    id: "holo-cubes",
+    name: "全息晶块",
+    enName: "Holo Cubes",
+    category: "cyber",
+    vibe: "等轴测半透微光立方体轻盈呼吸起伏",
+    swatch: ["#8b5cf6", "#38bdf8"],
+    isNew: true
+  },
+  {
+    id: "obsidian-gold",
+    name: "黑金微粒",
+    enName: "Obsidian Gold",
+    category: "cyber",
+    vibe: "细腻流金微粒缓慢浮沉，奢华克制",
+    swatch: ["#d97706", "#facc15"]
+  },
+  {
+    id: "cyber",
+    name: "赛博微雨",
+    enName: "Cyber Rain",
+    category: "cyber",
+    vibe: "冷青光雨垂落，工程感十足",
+    swatch: ["#06b6d4", "#0284c7"]
+  },
+  {
+    id: "neon-tokyo",
+    name: "霓虹夜雨",
+    enName: "Neon Tokyo",
+    category: "cyber",
+    vibe: "粉青双色霓虹细雨氛围",
+    swatch: ["#ec4899", "#06b6d4"]
+  },
+  {
+    id: "vaporwave",
+    name: "复古落日",
+    enName: "Vaporwave Sun",
+    category: "cyber",
+    vibe: "经典 80 年代复古合成波光晕",
+    swatch: ["#f43f5e", "#a855f7"]
+  },
+  {
+    id: "matrix",
+    name: "数字代码雨",
+    enName: "Matrix Rain",
+    category: "cyber",
+    vibe: "经典绿光字符瀑布流",
+    swatch: ["#10b981", "#22c55e"]
+  },
+  {
+    id: "dock",
+    name: "暮光流丝",
+    enName: "Twilight Ribbons",
+    category: "cyber",
+    vibe: "柔滑紫蓝渐变光带",
+    swatch: ["#818cf8", "#ec4899"]
+  }
+];
+
+export const ACTIVE_AMBIENT_SCENE_IDS = new Set<string>(
+  AMBIENT_SCENE_CATALOG.map((entry) => entry.id)
+);
+
+export const EXTRA_AMBIENT_SCENE_IDS = new Set<string>(
+  AMBIENT_SCENE_CATALOG.filter((entry) => entry.isNew).map((entry) => entry.id)
+);
+
+export function getAmbientSceneEntry(
+  id: string | undefined
+): AmbientSceneCatalogEntry | undefined {
+  if (!id) return undefined;
+  return AMBIENT_SCENE_CATALOG.find((entry) => entry.id === id);
+}

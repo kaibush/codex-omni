@@ -211,8 +211,11 @@ export function ThemeProvider({
     root.dataset.uiWorkbenchDensity = resolvedLayout.workbenchDensity;
     root.dataset.uiChatWidth = resolvedLayout.chatWidth;
     root.dataset.uiComposerStyle = resolvedLayout.composerStyle;
+    root.dataset.uiExecRail = resolvedLayout.execRailStyle;
     root.dataset.uiSettingsSurface = resolvedLayout.settingsSurface;
     root.dataset.uiDialSkin = resolvedLayout.dialSkin;
+    root.dataset.uiAmbientScene = resolvedLayout.ambientScene;
+    root.dataset.uiSceneIntensity = resolvedLayout.sceneIntensity;
 
     const regionPairs: Array<[string, string, string]> = [
       ["uiBgCanvas", "--omni-bg-canvas", resolvedLayout.canvasBg],

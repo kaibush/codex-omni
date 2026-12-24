@@ -12,19 +12,23 @@ export function WorkspaceAmbientBackdrop() {
   const isDark = resolvedTheme === "dark";
   const meta = getUiThemeMeta(uiTheme);
 
-  if (uiTheme === "studio") return null;
-
+  const activeScene = resolvedLayout.ambientScene;
   const canvasLayer =
-    meta.scene !== "none" ? (
+    activeScene !== "none" ? (
       <ThemeSceneCanvas
-        scene={meta.scene as ActiveSceneKind}
+        scene={activeScene as ActiveSceneKind}
         resolvedTheme={resolvedTheme}
         dialSkin={resolvedLayout.dialSkin}
+        intensity={resolvedLayout.sceneIntensity}
       />
     ) : null;
 
+  // On default Swiss Studio, stay 100% invisible unless user explicitly enabled an ambient scene.
+  if (uiTheme === "studio") return canvasLayer;
+
   // If user explicitly overrode the main canvas background (studio-default or custom),
-  // suppress the opaque theme base backdrop so their chosen background shows cleanly.
+  // suppress the opaque theme base backdrop so their chosen background color sits cleanly
+  // behind the ambient canvas animation.
   if (resolvedLayout.canvasBg !== "theme-auto") {
     return canvasLayer;
   }

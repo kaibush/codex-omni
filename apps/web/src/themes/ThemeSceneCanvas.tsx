@@ -1,25 +1,38 @@
 import { useEffect, useRef } from "react";
 import type { ResolvedTheme } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, subscribeThemeActivity } from "./activity-signal";
-import type { ChronoDialSkin } from "./layout-config";
+import {
+  EXTRA_AMBIENT_SCENE_IDS,
+  type ExtraAmbientSceneKind
+} from "./ambient-scenes-catalog";
+import { createExtraSceneRuntime } from "./ambient-scenes-extra";
+import type { ChronoDialSkin, SceneIntensityMode } from "./layout-config";
 import type { UiSceneKind } from "./registry";
 
 export type ActiveSceneKind = Exclude<UiSceneKind, "none">;
 
 const MATRIX_GLYPHS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホABCDEF";
 
+const INTENSITY_OPACITY: Record<SceneIntensityMode, number> = {
+  subtle: 0.48,
+  balanced: 0.88,
+  vivid: 1
+};
+
 /**
- * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 20+ distinct
- * procedural worlds — reactive to live AI activity signals and Chrono dial skins.
+ * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 47 distinct
+ * procedural worlds — reactive to live AI activity signals, intensity levels, and Chrono dial skins.
  */
 export function ThemeSceneCanvas({
   scene,
   resolvedTheme,
-  dialSkin = "vernier"
+  dialSkin = "vernier",
+  intensity = "balanced"
 }: {
   scene: ActiveSceneKind;
   resolvedTheme: ResolvedTheme;
   dialSkin?: ChronoDialSkin | undefined;
+  intensity?: SceneIntensityMode | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dialSkinRef = useRef<ChronoDialSkin>(dialSkin);
@@ -1434,6 +1447,10 @@ export function ThemeSceneCanvas({
       ctx.restore();
     };
 
+    const extraRuntime = EXTRA_AMBIENT_SCENE_IDS.has(scene)
+      ? createExtraSceneRuntime(width, height)
+      : null;
+
     const renderFrame = () => {
       if (disposed) return;
       if (!document.hidden) {
@@ -1446,7 +1463,17 @@ export function ThemeSceneCanvas({
         frame += 1;
         const t = reducedMotion ? 120 : frame;
         const sec = reducedMotion ? 2.4 : now * 0.001;
-        if (scene === "cosmos") drawCosmos(t);
+        if (extraRuntime) {
+          extraRuntime.draw(ctx, scene as ExtraAmbientSceneKind, {
+            width,
+            height,
+            sec,
+            frame: t,
+            isDark,
+            energy: smoothEnergy,
+            pointer
+          });
+        } else if (scene === "cosmos") drawCosmos(t);
         else if (scene === "vaporwave") drawVaporwave(t);
         else if (scene === "sakura") drawSakura(t);
         else if (scene === "cyber" || scene === "neon-tokyo") drawCyberRain(t);
@@ -1488,7 +1515,9 @@ export function ThemeSceneCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 ${scene === "chrono-halo" ? "z-[3]" : "z-0"}`}
+      data-ambient-scene={scene}
+      style={{ opacity: INTENSITY_OPACITY[intensity] ?? 0.88 }}
+      className={`pointer-events-none fixed inset-0 transition-opacity duration-300 ${scene === "chrono-halo" ? "z-[3]" : "z-0"}`}
     />
   );
 }

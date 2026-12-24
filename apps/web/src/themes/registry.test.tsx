@@ -18,8 +18,13 @@ import {
   validateThemePlugin
 } from "./plugin-sdk";
 import {
+  AMBIENT_SCENE_CATALOG,
+  EXTRA_AMBIENT_SCENE_IDS
+} from "./ambient-scenes-catalog";
+import {
   DEFAULT_LAYOUT_PREFERENCES,
   resolveEffectiveLayout,
+  sanitizeAmbientScene,
   sanitizeRegionBackground
 } from "./layout-config";
 import {
@@ -57,6 +62,9 @@ afterEach(() => {
   delete document.documentElement.dataset.uiEmptyStage;
   delete document.documentElement.dataset.uiSettingsSurface;
   delete document.documentElement.dataset.uiDialSkin;
+  delete document.documentElement.dataset.uiExecRail;
+  delete document.documentElement.dataset.uiAmbientScene;
+  delete document.documentElement.dataset.uiSceneIntensity;
   delete document.documentElement.dataset.uiBgCanvas;
   delete document.documentElement.dataset.uiBgSidebar;
   delete document.documentElement.dataset.uiBgHeader;
@@ -418,5 +426,44 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.style.getPropertyValue("--omni-bg-sidebar")).toBe("#f5f0e8");
     expect(document.documentElement.dataset.uiBgWorkbench).toBe("studio-default");
     expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
+  });
+
+  it("supports execRailStyle and 47 modular ambient conversation scenes (theme-auto, none, or custom even on studio)", () => {
+    expect(AMBIENT_SCENE_CATALOG.length).toBeGreaterThanOrEqual(45);
+    expect(EXTRA_AMBIENT_SCENE_IDS.size).toBe(24);
+    expect(sanitizeAmbientScene("theme-auto")).toBe("theme-auto");
+    expect(sanitizeAmbientScene("none")).toBe("none");
+    expect(sanitizeAmbientScene("pearl-bokeh")).toBe("pearl-bokeh");
+    expect(sanitizeAmbientScene("gold-kintsugi")).toBe("gold-kintsugi");
+    expect(sanitizeAmbientScene("unknown-scene")).toBe("theme-auto");
+
+    // Default studio stays minimal + no ambient scene unless user opts in
+    const studioDefault = resolveEffectiveLayout("studio", DEFAULT_LAYOUT_PREFERENCES);
+    expect(studioDefault.execRailStyle).toBe("minimal");
+    expect(studioDefault.ambientScene).toBe("none");
+
+    // User can opt into any of the 47 ambient scenes + custom execRailStyle even on studio
+    const studioCustom = resolveEffectiveLayout("studio", {
+      ...DEFAULT_LAYOUT_PREFERENCES,
+      execRailStyle: "left-rail",
+      ambientScene: "pearl-bokeh",
+      sceneIntensity: "subtle"
+    });
+    expect(studioCustom.execRailStyle).toBe("left-rail");
+    expect(studioCustom.ambientScene).toBe("pearl-bokeh");
+    expect(studioCustom.sceneIntensity).toBe("subtle");
+
+    // Flagship chrono-studio defaults to capsule + chrono-halo, and user can switch to minimal + none
+    const chronoDefault = resolveEffectiveLayout("chrono-studio", DEFAULT_LAYOUT_PREFERENCES);
+    expect(chronoDefault.execRailStyle).toBe("capsule");
+    expect(chronoDefault.ambientScene).toBe("chrono-halo");
+
+    const chronoQuiet = resolveEffectiveLayout("chrono-studio", {
+      ...DEFAULT_LAYOUT_PREFERENCES,
+      execRailStyle: "minimal",
+      ambientScene: "none"
+    });
+    expect(chronoQuiet.execRailStyle).toBe("minimal");
+    expect(chronoQuiet.ambientScene).toBe("none");
   });
 });
