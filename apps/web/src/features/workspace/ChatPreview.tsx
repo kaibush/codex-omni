@@ -164,9 +164,30 @@ function DocumentBody({ resource, source }: { resource: ChatResource; source: bo
   const [html, setHtml] = useState<HtmlPreview | null>(null);
   const [approved, setApproved] = useState<HtmlPreview | null>(null);
   const [run, setRun] = useState(0);
-  const srcDoc = useMemo(() => html?.render(approved === html), [html, approved]);
+  const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
+  const previewToken = useMemo(
+    () => `chat-${Math.random().toString(36).slice(2)}`,
+    [html, approved, run]
+  );
+  const srcDoc = useMemo(
+    () => html?.render(approved === html, previewToken),
+    [html, approved, previewToken]
+  );
   const [error, setError] = useState("");
   const marker = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setRuntimeErrors([]);
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; token?: string; message?: string } | null;
+      if (data?.type !== "omni-html-preview-error" || data.token !== previewToken || !data.message)
+        return;
+      setRuntimeErrors((prev) =>
+        prev.includes(data.message!) || prev.length >= 3 ? prev : [...prev, data.message!]
+      );
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [previewToken]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -235,8 +256,21 @@ function DocumentBody({ resource, source }: { resource: ChatResource; source: bo
             。请确认本地依赖位于 HTML 所在目录或其子目录；浏览器里的文件需作为附件一起选择。
           </p>
         )}
+        {runtimeErrors.length > 0 && (
+          <p
+            role="alert"
+            className="max-h-20 overflow-auto border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300"
+          >
+            预览运行报错：{runtimeErrors[0]}
+            {html.origins.length > 0 && approved !== html
+              ? "（请先点击上方「允许加载外部资源」）"
+              : html.origins.length > 0
+                ? "（可能是当前浏览器网络无法访问外部 CDN，如 cdn.jsdelivr.net，建议下载或使用离线打包版打开）"
+                : ""}
+          </p>
+        )}
         <iframe
-          key={run}
+          key={`${run}-${approved === html ? "ext" : "local"}`}
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
           title={resource.title}

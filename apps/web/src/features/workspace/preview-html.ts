@@ -116,7 +116,16 @@ export async function previewHtml(
       ) {
         if (element.hasAttribute("src"))
           await attribute(element, "src", type === "module" ? "module" : "script");
-        else element.textContent = await code(element.textContent ?? "", "js", assets.entry);
+        else {
+          const inlineJs = element.textContent ?? "";
+          // Huge single-file offline bundles (e.g. 600KB bundled Three.js IIFE) without
+          // relative module/asset paths don't need slow AST rewriting on the main thread.
+          const skipHeavyAst =
+            inlineJs.length > 250_000 && !/['"`]\.\.?\//.test(inlineJs);
+          if (!skipHeavyAst) {
+            element.textContent = await code(inlineJs, "js", assets.entry);
+          }
+        }
       }
     } else if (tag === "style")
       element.textContent = await code(element.textContent ?? "", "css", assets.entry);
@@ -155,12 +164,25 @@ export async function previewHtml(
   referrer.content = "no-referrer";
   doc.head.prepend(policy, referrer);
   const origins = [...assets.remote];
+  let errorReporter: HTMLScriptElement | null = null;
   return {
     origins,
     missing: [...assets.missing],
-    render(allowExternal: boolean) {
-      const sources = ["data:", "blob:", ...(allowExternal ? origins : [])].join(" ");
-      policy.content = `default-src 'none'; script-src 'unsafe-inline' ${sources}; style-src 'unsafe-inline' ${sources}; img-src ${sources}; media-src ${sources}; font-src ${sources}; connect-src ${sources}; worker-src blob: data:; base-uri 'none'; form-action 'none'`;
+    render(allowExternal: boolean, previewToken?: string) {
+      const sources = ["data:", "blob:", ...(allowExternal ? [...origins, "https:"] : [])].join(
+        " "
+      );
+      const scriptEval = allowExternal
+        ? "'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'"
+        : "'unsafe-inline' 'wasm-unsafe-eval'";
+      policy.content = `default-src 'none'; script-src ${scriptEval} ${sources}; style-src 'unsafe-inline' ${sources}; img-src ${sources}; media-src ${sources}; font-src ${sources}; connect-src ${sources}; worker-src blob: data:; base-uri 'none'; form-action 'none'`;
+      errorReporter?.remove();
+      errorReporter = null;
+      if (previewToken) {
+        errorReporter = doc.createElement("script");
+        errorReporter.textContent = `(()=>{const t=${JSON.stringify(previewToken)};const send=(m)=>{try{parent.postMessage({type:"omni-html-preview-error",token:t,message:String(m||"未知脚本错误").slice(0,320)},"*");}catch{}};addEventListener("error",(e)=>{if(e.message)send(e.message);else if(e.target&&e.target.tagName){const u=e.target.src||e.target.href||"";send("资源加载失败: "+(u||e.target.tagName));}},true);addEventListener("unhandledrejection",(e)=>{const r=e.reason;send((r&&r.message)||String(r||"Promise 未处理异常"));});})();`;
+        referrer.after(errorReporter);
+      }
       return `<!doctype html>${doc.documentElement.outerHTML}`;
     }
   };

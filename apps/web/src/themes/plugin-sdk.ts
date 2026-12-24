@@ -1,5 +1,13 @@
 import type { ComponentType } from "react";
-import { ACTIVE_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
+import {
+  ACTIVE_AMBIENT_SCENE_IDS,
+  registerCustomAmbientScene,
+  type CustomAmbientSceneDefinition
+} from "./ambient-scenes-catalog";
+import {
+  registerHeaderWidget,
+  type CustomHeaderWidget
+} from "./header-config";
 import {
   persistServerAppearance,
   readScopedStorage,
@@ -38,7 +46,9 @@ import {
   registerEmptySessionSurface,
   registerHomeSurface,
   registerLoginSurface,
-  type ThemeLoginViewProps
+  registerWorkbenchStatusOrb,
+  type ThemeLoginViewProps,
+  type ThemeWorkbenchStatusOrbProps
 } from "./surface-registry";
 
 export const CUSTOM_THEME_PLUGINS_STORAGE_KEY = "codex-omni-custom-theme-plugins-v1";
@@ -177,7 +187,7 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
     return { ok: false, error: `不支持的 chatStyle: ${String(input.chatStyle)}` };
   }
   const scene = (input.scene as UiSceneKind | undefined) ?? "none";
-  if (!VALID_SCENES.has(scene)) {
+  if (scene !== "none" && !VALID_SCENES.has(scene) && !ACTIVE_AMBIENT_SCENE_IDS.has(scene)) {
     return { ok: false, error: `不支持的 scene: ${String(input.scene)}` };
   }
 
@@ -413,6 +423,31 @@ export function registerCustomThemePlugin(input: unknown): ThemePluginValidation
   return result;
 }
 
+/**
+ * In-memory live preview registration for the Visual Plugin Workbench:
+ * injects CSS and registers the draft manifest WITHOUT persisting to localStorage
+ * or SQLite so authors can test changes live on the real page and revert cleanly.
+ */
+export function registerEphemeralPreviewThemePlugin(input: unknown): ThemePluginValidationResult {
+  const result = validateThemePlugin(input);
+  if (!result.ok) return result;
+  const { manifest } = result;
+  injectPluginStyleElement(manifest);
+  setCustomThemePluginInternal(manifestToMeta(manifest), manifest);
+  return result;
+}
+
+export function removeEphemeralPreviewThemePlugin(id: string): void {
+  const persisted = listStoredCustomThemePlugins().find((item) => item.id === id);
+  if (persisted) {
+    injectPluginStyleElement(persisted);
+    setCustomThemePluginInternal(manifestToMeta(persisted), persisted);
+    return;
+  }
+  removePluginStyleElement(id);
+  removeCustomThemePluginInternal(id);
+}
+
 export function removeCustomThemePlugin(id: string): void {
   removePluginStyleElement(id);
   removeCustomThemePluginInternal(id);
@@ -510,9 +545,10 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
 }
 
 /**
- * Full-Frontend Code Plugin SDK (Theme Engine SDK v2):
+ * Full-Frontend Code Plugin SDK (Theme Engine SDK v3):
  * Allows TypeScript / npm theme authors to ship bespoke React components for
- * Login, Home, Empty Project Stage, and Empty Session Stage alongside their
+ * Login, Home, Empty Project/Session Stages, Workbench Status Orbs, Custom Topbar
+ * Widgets, and Custom 60fps Ambient Background Animation Modules alongside their
  * theme manifest, with zero edits to core application components.
  */
 export type ThemeCodePluginDefinition = {
@@ -522,13 +558,26 @@ export type ThemeCodePluginDefinition = {
     login?: ComponentType<ThemeLoginViewProps> | undefined;
     emptyProject?: ComponentType<ThemeEmptyProjectStageProps> | undefined;
     emptySession?: ComponentType<ThemeEmptySessionStageProps> | undefined;
+    workbenchOrb?: ComponentType<ThemeWorkbenchStatusOrbProps> | undefined;
   } | undefined;
+  ambientScenes?: CustomAmbientSceneDefinition[] | undefined;
+  headerWidgets?: CustomHeaderWidget[] | undefined;
 };
 
 export function registerThemeCodePlugin(
   plugin: ThemeCodePluginDefinition
 ): ThemePluginValidationResult {
   const surfaceId = plugin.manifest.id;
+  if (plugin.ambientScenes?.length) {
+    for (const sceneDef of plugin.ambientScenes) {
+      registerCustomAmbientScene(sceneDef);
+    }
+  }
+  if (plugin.headerWidgets?.length) {
+    for (const widget of plugin.headerWidgets) {
+      registerHeaderWidget(widget);
+    }
+  }
   if (plugin.surfaces?.home) {
     registerHomeSurface(surfaceId, plugin.surfaces.home);
   }
@@ -540,6 +589,9 @@ export function registerThemeCodePlugin(
   }
   if (plugin.surfaces?.emptySession) {
     registerEmptySessionSurface(surfaceId, plugin.surfaces.emptySession);
+  }
+  if (plugin.surfaces?.workbenchOrb) {
+    registerWorkbenchStatusOrb(surfaceId, plugin.surfaces.workbenchOrb);
   }
   const patched: ThemePluginManifest = {
     ...plugin.manifest,

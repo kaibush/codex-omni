@@ -16,8 +16,8 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import {
-  AMBIENT_SCENE_CATALOG,
   AMBIENT_SCENE_CATEGORIES,
+  getAllAmbientScenes,
   getAmbientSceneEntry,
   type AmbientSceneCategory
 } from "./ambient-scenes-catalog";
@@ -357,9 +357,11 @@ export function LayoutCustomizerPanel({
   const meta = getUiThemeMeta(uiTheme);
   const resolved = resolveEffectiveLayout(uiTheme, preferences);
 
+  const allScenes = getAllAmbientScenes();
+
   const filteredScenes = useMemo(() => {
     const q = sceneQuery.trim().toLowerCase();
-    return AMBIENT_SCENE_CATALOG.filter((item) => {
+    return allScenes.filter((item) => {
       if (sceneCategory !== "all" && item.category !== sceneCategory) return false;
       if (!q) return true;
       return (
@@ -368,7 +370,7 @@ export function LayoutCustomizerPanel({
         item.vibe.toLowerCase().includes(q)
       );
     });
-  }, [sceneCategory, sceneQuery]);
+  }, [allScenes, sceneCategory, sceneQuery]);
 
   const activeSceneEntry = getAmbientSceneEntry(
     resolved.ambientScene === "none" ? undefined : resolved.ambientScene
@@ -408,8 +410,8 @@ export function LayoutCustomizerPanel({
   };
 
   const pickRandomScene = () => {
-    const pool = AMBIENT_SCENE_CATALOG.filter((item) => item.id !== resolved.ambientScene);
-    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? AMBIENT_SCENE_CATALOG[0];
+    const pool = allScenes.filter((item) => item.id !== resolved.ambientScene);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? allScenes[0];
     if (chosen) patch({ ambientScene: chosen.id });
   };
 
@@ -805,7 +807,7 @@ export function LayoutCustomizerPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
             <Wand2 className="size-3.5 text-[var(--live-accent)]" />
-            <span>主对话背景动画设计模块（共 {AMBIENT_SCENE_CATALOG.length} 套）</span>
+            <span>主对话背景动画设计模块（共 {allScenes.length} 套）</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -883,8 +885,8 @@ export function LayoutCustomizerPanel({
               const active = sceneCategory === cat.id;
               const count =
                 cat.id === "all"
-                  ? AMBIENT_SCENE_CATALOG.length
-                  : AMBIENT_SCENE_CATALOG.filter((s) => s.category === cat.id).length;
+                  ? allScenes.length
+                  : allScenes.filter((s) => s.category === cat.id).length;
               return (
                 <button
                   key={cat.id}

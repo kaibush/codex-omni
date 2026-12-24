@@ -514,9 +514,72 @@ export const EXTRA_AMBIENT_SCENE_IDS = new Set<string>(
   AMBIENT_SCENE_CATALOG.filter((entry) => entry.isNew).map((entry) => entry.id)
 );
 
+export type CustomAmbientSceneFrameState = {
+  width: number;
+  height: number;
+  sec: number;
+  frame: number;
+  isDark: boolean;
+  energy: number;
+  pointer: { x: number; y: number; active: boolean };
+};
+
+export type CustomAmbientSceneRenderer = (
+  ctx: CanvasRenderingContext2D,
+  state: CustomAmbientSceneFrameState
+) => void;
+
+export type CustomAmbientSceneDefinition = Omit<AmbientSceneCatalogEntry, "id"> & {
+  id: string;
+  render: CustomAmbientSceneRenderer;
+};
+
+const customAmbientScenes = new Map<string, CustomAmbientSceneDefinition>();
+
+/**
+ * Third-party Theme Engine Code Plugin SDK hook:
+ * Register a custom 60fps Canvas ambient conversation background animation module.
+ * Automatically appears in the Theme Engine "主对话背景动画设计模块" picker and works on any theme.
+ */
+export function registerCustomAmbientScene(def: CustomAmbientSceneDefinition): () => void {
+  const id = def.id.trim().toLowerCase();
+  if (!id || id === "none" || id === "theme-auto") return () => {};
+  customAmbientScenes.set(id, { ...def, id });
+  ACTIVE_AMBIENT_SCENE_IDS.add(id);
+  return () => {
+    customAmbientScenes.delete(id);
+    if (!AMBIENT_SCENE_CATALOG.some((s) => s.id === id)) {
+      ACTIVE_AMBIENT_SCENE_IDS.delete(id);
+    }
+  };
+}
+
+export function getCustomAmbientSceneRenderer(
+  id: string
+): CustomAmbientSceneRenderer | undefined {
+  return customAmbientScenes.get(id)?.render;
+}
+
+export function getAllAmbientScenes(): AmbientSceneCatalogEntry[] {
+  if (customAmbientScenes.size === 0) return AMBIENT_SCENE_CATALOG;
+  const extras: AmbientSceneCatalogEntry[] = [];
+  for (const def of customAmbientScenes.values()) {
+    extras.push({
+      id: def.id as ActiveAmbientSceneId,
+      name: def.name,
+      enName: def.enName,
+      category: def.category,
+      vibe: def.vibe,
+      swatch: def.swatch,
+      isNew: def.isNew ?? true
+    });
+  }
+  return [...extras, ...AMBIENT_SCENE_CATALOG];
+}
+
 export function getAmbientSceneEntry(
   id: string | undefined
 ): AmbientSceneCatalogEntry | undefined {
   if (!id) return undefined;
-  return AMBIENT_SCENE_CATALOG.find((entry) => entry.id === id);
+  return getAllAmbientScenes().find((entry) => entry.id === id);
 }

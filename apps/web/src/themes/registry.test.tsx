@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, publishThemeActivity } from "./activity-signal";
 import { ThemeGallery } from "./ThemeGallery";
+import { ThemePluginStudioPanel } from "./ThemePluginStudioPanel";
 import {
   resolveAppearanceScope,
   scopedAppearanceStorageKey
@@ -19,8 +20,14 @@ import {
 } from "./plugin-sdk";
 import {
   AMBIENT_SCENE_CATALOG,
-  EXTRA_AMBIENT_SCENE_IDS
+  EXTRA_AMBIENT_SCENE_IDS,
+  getAllAmbientScenes,
+  getCustomAmbientSceneRenderer
 } from "./ambient-scenes-catalog";
+import {
+  clearRegisteredHeaderWidgets,
+  getRegisteredHeaderWidgets
+} from "./header-config";
 import {
   DEFAULT_LAYOUT_PREFERENCES,
   resolveEffectiveLayout,
@@ -188,30 +195,57 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       document.head.querySelector('style[data-omni-theme-plugin="community-neon-jade"]')
     ).toBeNull();
 
-    // Also supports full-frontend TypeScript Code Plugin SDK registering custom Login/Home/EmptyStage views
+    // Also supports full-frontend TypeScript Code Plugin SDK registering custom Login/Home/EmptyStage/WorkbenchOrb/AmbientScene/HeaderWidget
     const CustomLogin = () => <div>Custom Plugin Login</div>;
     const CustomHome = () => <div>Custom Plugin Home</div>;
     const CustomEmptyProject = () => <div>Custom Project Stage</div>;
     const CustomEmptySession = () => <div>Custom Session Stage</div>;
+    const CustomOrb = () => <div>Custom Orb</div>;
+    const customRender = () => {};
     const codeInstalled = registerThemeCodePlugin({
       manifest: {
         ...template,
         id: "sdk-full-surface",
         name: "全前端 SDK 插件",
-        enName: "Full Surface SDK"
+        enName: "Full Surface SDK",
+        scene: "plugin-custom-aurora" as never
       },
       surfaces: {
         login: CustomLogin,
         home: CustomHome,
         emptyProject: CustomEmptyProject,
-        emptySession: CustomEmptySession
-      }
+        emptySession: CustomEmptySession,
+        workbenchOrb: CustomOrb
+      },
+      ambientScenes: [
+        {
+          id: "plugin-custom-aurora",
+          name: "插件自定义极光",
+          enName: "Plugin Aurora",
+          category: "nature",
+          vibe: "由第三方代码插件注册的 Canvas 动画",
+          swatch: ["#10b981", "#38bdf8"],
+          render: customRender
+        }
+      ],
+      headerWidgets: [
+        {
+          id: "plugin-clock-badge",
+          label: "插件时钟",
+          render: () => <span>12:00</span>
+        }
+      ]
     });
     expect(codeInstalled.ok).toBe(true);
     expect(resolveLoginSurface("sdk-full-surface")).toBe(CustomLogin);
     expect(resolveHomeSurface("sdk-full-surface")).toBe(CustomHome);
     expect(resolveEmptyProjectSurface("sdk-full-surface")).toBe(CustomEmptyProject);
     expect(resolveEmptySessionSurface("sdk-full-surface")).toBe(CustomEmptySession);
+    expect(resolveWorkbenchStatusOrb("sdk-full-surface")).toBe(CustomOrb);
+    expect(getCustomAmbientSceneRenderer("plugin-custom-aurora")).toBe(customRender);
+    expect(getAllAmbientScenes().some((s) => String(s.id) === "plugin-custom-aurora")).toBe(true);
+    expect(getRegisteredHeaderWidgets().some((w) => w.id === "plugin-clock-badge")).toBe(true);
+    clearRegisteredHeaderWidgets();
     removeCustomThemePlugin("sdk-full-surface");
   });
 
@@ -503,5 +537,56 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       });
       expect(r.execRailStyle).toBe(style);
     }
+  });
+
+  it("supports bidirectional Visual <-> JSON sync and ephemeral live hot-preview in ThemePluginStudioPanel", () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    act(() => {
+      root!.render(
+        <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
+          <ThemePluginStudioPanel />
+        </ThemeProvider>
+      );
+    });
+
+    // Switch to Visual + Bidirectional JSON mode
+    const splitBtn = host.querySelector('[data-workbench-mode="visual-json"]') as HTMLButtonElement;
+    expect(splitBtn).toBeTruthy();
+    act(() => {
+      splitBtn.click();
+    });
+
+    // Click visual layout option "底部 Dock" -> JSON immediately reflects "dock"
+    const dockBtn = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "底部 Dock"
+    ) as HTMLButtonElement;
+    expect(dockBtn).toBeTruthy();
+    act(() => {
+      dockBtn.click();
+    });
+
+    const textarea = host.querySelector('textarea[aria-label="主题插件 JSON 清单"]') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    expect(textarea.value).toContain('"layoutMode": "dock"');
+
+    // Toggle live hot-preview ON -> registers ephemeral theme & applies to documentElement cleanly
+    const hotBtn = host.querySelector("[data-plugin-hot-apply]") as HTMLButtonElement;
+    expect(hotBtn).toBeTruthy();
+    act(() => {
+      hotBtn.click();
+    });
+    expect(document.documentElement.dataset.uiTheme).toBe("my-studio");
+    expect(document.documentElement.dataset.uiLayout).toBe("dock");
+
+    // Toggle live hot-preview OFF -> restores original "studio" cleanly without persisting draft
+    act(() => {
+      hotBtn.click();
+    });
+    expect(document.documentElement.dataset.uiTheme).toBe("studio");
+    expect(isValidUiTheme("my-studio")).toBe(false);
   });
 });

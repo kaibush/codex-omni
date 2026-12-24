@@ -3,6 +3,7 @@ import type { ResolvedTheme } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, subscribeThemeActivity } from "./activity-signal";
 import {
   EXTRA_AMBIENT_SCENE_IDS,
+  getCustomAmbientSceneRenderer,
   type ExtraAmbientSceneKind
 } from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
@@ -1465,6 +1466,7 @@ export function ThemeSceneCanvas({
     const extraRuntime = EXTRA_AMBIENT_SCENE_IDS.has(scene)
       ? createExtraSceneRuntime(width, height)
       : null;
+    const customRenderer = getCustomAmbientSceneRenderer(scene);
 
     // Cap ambient background canvas to smooth ~28fps (~35ms budget) so typing,
     // scrolling, and React renders stay silky smooth with minimal GPU pressure.
@@ -1483,7 +1485,17 @@ export function ThemeSceneCanvas({
         frame += 1;
         const t = reducedMotion ? 120 : frame;
         const sec = reducedMotion ? 2.4 : rafNow * 0.001;
-        if (extraRuntime) {
+        if (customRenderer) {
+          customRenderer(ctx, {
+            width,
+            height,
+            sec,
+            frame: t,
+            isDark,
+            energy: smoothEnergy,
+            pointer
+          });
+        } else if (extraRuntime) {
           extraRuntime.draw(ctx, scene as ExtraAmbientSceneKind, {
             width,
             height,

@@ -103,6 +103,7 @@ function HtmlWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: s
   const [viewport, setViewport] = useState<HtmlViewport>("full");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [runtimeErrors, setRuntimeErrors] = useState<string[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,7 +133,28 @@ function HtmlWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: s
     };
   }, [projectId, tab.path, tab.draft]);
 
-  const srcDoc = useMemo(() => html?.render(approved === html), [html, approved]);
+  const previewToken = useMemo(
+    () => `file-${Math.random().toString(36).slice(2)}`,
+    [html, approved, runNonce]
+  );
+  const srcDoc = useMemo(
+    () => html?.render(approved === html, previewToken),
+    [html, approved, previewToken]
+  );
+
+  useEffect(() => {
+    setRuntimeErrors([]);
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; token?: string; message?: string } | null;
+      if (data?.type !== "omni-html-preview-error" || data.token !== previewToken || !data.message)
+        return;
+      setRuntimeErrors((prev) =>
+        prev.includes(data.message!) || prev.length >= 3 ? prev : [...prev, data.message!]
+      );
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [previewToken]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-1 flex-col bg-background">
@@ -218,6 +240,19 @@ function HtmlWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: s
           {html.missing.length > 4 ? "…" : ""}
         </div>
       ) : null}
+      {runtimeErrors.length > 0 ? (
+        <div
+          role="alert"
+          className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300"
+        >
+          预览运行报错：{runtimeErrors[0]}
+          {html && html.origins.length > 0 && approved !== html
+            ? "（请先点击上方「允许外部资源」）"
+            : html && html.origins.length > 0
+              ? "（可能是当前浏览器网络无法访问外部 CDN，如 cdn.jsdelivr.net）"
+              : ""}
+        </div>
+      ) : null}
       {error ? (
         <div role="alert" className="m-auto p-6 text-sm text-destructive">
           HTML 预览失败：{error}
@@ -229,7 +264,7 @@ function HtmlWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: s
       ) : (
         <div className="flex min-h-0 flex-1 items-stretch justify-center overflow-auto bg-muted/20 p-2">
           <iframe
-            key={runNonce}
+            key={`${runNonce}-${approved === html ? "ext" : "local"}`}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             title={tab.path}
