@@ -7,7 +7,7 @@ import {
   createAnnularGearSprite,
   createBalanceWheelSprite,
   createGearSprite,
-  createSkeletonClockLayers,
+  createInstrumentArcSprite,
   createTourbillonCageSprite,
   createTourbillonDialSprite
 } from "./canvas-sprites";
@@ -136,15 +136,6 @@ describe("ambient canvas performance helpers", () => {
     expect(createBalanceWheelSprite(36, false)).toBeNull();
     expect(createTourbillonCageSprite(60, true)).toBeNull();
     expect(createTourbillonDialSprite(120, true)).toBeNull();
-    expect(
-      createSkeletonClockLayers(140, true, {
-        l1: { x: -60, y: -24 },
-        l2: { x: -75, y: 24 },
-        r1: { x: 48, y: -12 },
-        r2: { x: 80, y: 18 },
-        r3: { x: 68, y: 46 },
-        bal: { x: 42, y: 74 }
-      })
-    ).toBeNull();
+    expect(createInstrumentArcSprite(140, true)).toBeNull();
   });
 });

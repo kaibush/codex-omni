@@ -140,7 +140,7 @@ export type GearSpriteOptions = {
   metal?: MechanicalGearMetal | undefined;
   /** Dark or light theme polarity for contrast & metallic sheen. */
   isDark: boolean;
-  /** Whether to render a centered ruby jewel bearing. */
+  /** Whether to draw a subtle accent pivot ring. */
   rubyJewel?: boolean | undefined;
   /** Optional rim thickness ratio relative to pitchRadius (default 0.16). */
   rimRatio?: number | undefined;
@@ -154,123 +154,88 @@ export type GearSpriteAsset = {
   teeth: number;
 };
 
-function getMetalPalette(metal: MechanicalGearMetal, isDark: boolean) {
+function getEtchedPalette(metal: MechanicalGearMetal, isDark: boolean) {
   if (metal === "brass") {
     return isDark
       ? {
-          hi: "#f7dfa0",
-          mid: "#c99b43",
-          lo: "#785319",
-          stroke: "rgba(253, 232, 168, 0.72)",
-          innerStroke: "rgba(69, 44, 10, 0.7)"
+          stroke: "rgba(218, 186, 122, 0.72)",
+          subStroke: "rgba(218, 186, 122, 0.32)",
+          fill: "rgba(218, 186, 122, 0.065)",
+          accent: "rgba(244, 212, 146, 0.78)"
         }
       : {
-          hi: "#d4a84e",
-          mid: "#9e7226",
-          lo: "#624312",
-          stroke: "rgba(120, 81, 20, 0.72)",
-          innerStroke: "rgba(74, 48, 10, 0.5)"
+          stroke: "rgba(130, 98, 46, 0.62)",
+          subStroke: "rgba(130, 98, 46, 0.26)",
+          fill: "rgba(130, 98, 46, 0.045)",
+          accent: "rgba(154, 112, 42, 0.72)"
         };
   }
   if (metal === "rose-gold") {
     return isDark
       ? {
-          hi: "#f8cfb8",
-          mid: "#c98566",
-          lo: "#7c4731",
-          stroke: "rgba(254, 215, 195, 0.68)",
-          innerStroke: "rgba(74, 38, 24, 0.68)"
+          stroke: "rgba(212, 158, 138, 0.66)",
+          subStroke: "rgba(212, 158, 138, 0.28)",
+          fill: "rgba(212, 158, 138, 0.055)",
+          accent: "rgba(235, 180, 160, 0.72)"
         }
       : {
-          hi: "#c9886b",
-          mid: "#9c5e44",
-          lo: "#643826",
-          stroke: "rgba(120, 64, 44, 0.68)",
-          innerStroke: "rgba(74, 38, 24, 0.45)"
+          stroke: "rgba(138, 92, 76, 0.56)",
+          subStroke: "rgba(138, 92, 76, 0.24)",
+          fill: "rgba(138, 92, 76, 0.04)",
+          accent: "rgba(156, 98, 78, 0.68)"
         };
   }
   if (metal === "gunmetal") {
     return isDark
       ? {
-          hi: "#94a3b8",
-          mid: "#475569",
-          lo: "#1e293b",
-          stroke: "rgba(148, 163, 184, 0.65)",
-          innerStroke: "rgba(15, 23, 42, 0.8)"
+          stroke: "rgba(148, 163, 184, 0.64)",
+          subStroke: "rgba(148, 163, 184, 0.28)",
+          fill: "rgba(148, 163, 184, 0.05)",
+          accent: "rgba(96, 165, 250, 0.68)"
         }
       : {
-          hi: "#94a3b8",
-          mid: "#64748b",
-          lo: "#334155",
-          stroke: "rgba(51, 65, 85, 0.62)",
-          innerStroke: "rgba(15, 23, 42, 0.45)"
+          stroke: "rgba(71, 85, 105, 0.54)",
+          subStroke: "rgba(71, 85, 105, 0.22)",
+          fill: "rgba(71, 85, 105, 0.038)",
+          accent: "rgba(37, 99, 235, 0.58)"
         };
   }
   // steel
   return isDark
     ? {
-        hi: "#e2e8f0",
-        mid: "#94a3b8",
-        lo: "#475569",
-        stroke: "rgba(226, 232, 240, 0.7)",
-        innerStroke: "rgba(30, 41, 59, 0.72)"
+        stroke: "rgba(186, 200, 218, 0.66)",
+        subStroke: "rgba(186, 200, 218, 0.28)",
+        fill: "rgba(186, 200, 218, 0.055)",
+        accent: "rgba(96, 165, 250, 0.72)"
       }
     : {
-        hi: "#cbd5e1",
-        mid: "#74869c",
-        lo: "#475569",
-        stroke: "rgba(71, 85, 105, 0.66)",
-        innerStroke: "rgba(30, 41, 59, 0.48)"
+        stroke: "rgba(71, 85, 105, 0.58)",
+        subStroke: "rgba(71, 85, 105, 0.24)",
+        fill: "rgba(71, 85, 105, 0.04)",
+        accent: "rgba(37, 99, 235, 0.62)"
       };
 }
 
 /**
- * Draws a precision watchmaking ruby jewel bearing with gold chaton collar.
- */
-function drawRubyJewel(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, isDark: boolean) {
-  if (r < 1.5) return;
-  // Gold chaton ring
-  ctx.beginPath();
-  ctx.arc(x, y, r * 1.28, 0, Math.PI * 2);
-  ctx.fillStyle = isDark ? "#d9b05b" : "#9c7025";
-  ctx.fill();
-
-  // Ruby jewel core
-  const rg = ctx.createRadialGradient(x - r * 0.28, y - r * 0.28, r * 0.1, x, y, r);
-  rg.addColorStop(0, isDark ? "#fda4af" : "#fb7185");
-  rg.addColorStop(0.45, "#e11d48");
-  rg.addColorStop(1, "#881337");
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = rg;
-  ctx.fill();
-
-  // Specular glint
-  ctx.beginPath();
-  ctx.arc(x - r * 0.3, y - r * 0.3, Math.max(0.8, r * 0.26), 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
-  ctx.fill();
-}
-
-/**
- * Pre-renders a Swiss-horology mechanical gear (trapezoidal involute teeth, metallic sheen,
- * cut-out chamfered spokes, collar, and ruby bearing) ONCE onto an offscreen canvas.
- * Per-frame rendering only needs a single `drawImage`, keeping CPU/0-GPU cost near zero.
+ * Pre-renders an architectural etched-drafting mechanical gear (crisp hairline involute teeth,
+ * faint translucent wash, dashed pitch circle, slim skeleton spokes, and minimalist pivot ring)
+ * ONCE onto an offscreen canvas. Designed to stay whisper-quiet behind conversation text and
+ * blit in < 0.05ms even on pure-CPU software-rendered browsers.
  */
 export function createGearSprite(options: GearSpriteOptions): GearSpriteAsset | null {
   const pitchR = Math.max(10, options.pitchRadius);
   const teeth = Math.max(8, Math.round(options.teeth));
   const modulePx = (2 * pitchR) / teeth;
-  const toothDepth = options.toothDepth ?? Math.max(3, Math.min(pitchR * 0.22, modulePx * 1.9));
-  const addendum = toothDepth * 0.48;
-  const dedendum = toothDepth * 0.52;
+  const toothDepth = options.toothDepth ?? Math.max(2.6, Math.min(pitchR * 0.18, modulePx * 1.7));
+  const addendum = toothDepth * 0.46;
+  const dedendum = toothDepth * 0.54;
   const outerR = pitchR + addendum;
   const rootR = Math.max(4, pitchR - dedendum);
-  const rimThickness = Math.max(3, pitchR * (options.rimRatio ?? 0.165));
+  const rimThickness = Math.max(2.5, pitchR * (options.rimRatio ?? 0.14));
   const innerRimR = Math.max(4, rootR - rimThickness);
-  const hubR = Math.max(4.5, Math.min(innerRimR * 0.44, pitchR * 0.25));
+  const hubR = Math.max(4, Math.min(innerRimR * 0.36, pitchR * 0.2));
   const spokes = options.spokes ?? 5;
-  const palette = getMetalPalette(options.metal ?? "brass", options.isDark);
+  const palette = getEtchedPalette(options.metal ?? "steel", options.isDark);
 
   const pad = 4;
   const halfSize = Math.ceil(outerR + pad);
@@ -282,10 +247,10 @@ export function createGearSprite(options: GearSpriteOptions): GearSpriteAsset | 
 
   ctx.translate(halfSize, halfSize);
 
-  // 1. Gear outer silhouette (tooth centered at angle 0 for deterministic phase meshing)
+  // 1. Etched outer gear tooth contour (tooth centered at angle 0 for deterministic meshing)
   const step = (Math.PI * 2) / teeth;
   const rootHalf = step * 0.31;
-  const tipHalf = step * 0.165;
+  const tipHalf = step * 0.16;
   ctx.beginPath();
   for (let i = 0; i < teeth; i++) {
     const a = i * step;
@@ -303,22 +268,16 @@ export function createGearSprite(options: GearSpriteOptions): GearSpriteAsset | 
     ctx.lineTo(Math.cos(a3) * rootR, Math.sin(a3) * rootR);
   }
   ctx.closePath();
-
-  const bodyGrad = ctx.createLinearGradient(-outerR, -outerR, outerR, outerR);
-  bodyGrad.addColorStop(0, palette.hi);
-  bodyGrad.addColorStop(0.42, palette.mid);
-  bodyGrad.addColorStop(0.76, palette.lo);
-  bodyGrad.addColorStop(1, palette.hi);
-  ctx.fillStyle = bodyGrad;
+  ctx.fillStyle = palette.fill;
   ctx.fill();
   ctx.strokeStyle = palette.stroke;
-  ctx.lineWidth = 0.9;
+  ctx.lineWidth = 1;
   ctx.stroke();
 
-  // 2. Cut out skeleton sectors between spokes using destination-out
+  // 2. Cut out open interior between rim and hub so only an airy skeleton ring stays
   if (spokes > 0 && innerRimR > hubR + 3.5) {
     const spokeStep = (Math.PI * 2) / spokes;
-    const spokeHalfAng = Math.max(0.08, Math.min(0.22, (Math.PI / spokes) * 0.3));
+    const spokeHalfAng = Math.max(0.055, Math.min(0.14, (Math.PI / spokes) * 0.18));
     ctx.save();
     ctx.globalCompositeOperation = "destination-out";
     for (let i = 0; i < spokes; i++) {
@@ -333,49 +292,60 @@ export function createGearSprite(options: GearSpriteOptions): GearSpriteAsset | 
     }
     ctx.restore();
 
-    // Chamfer highlights along inner rim and spoke edges
-    ctx.strokeStyle = palette.innerStroke;
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.arc(0, 0, innerRimR, 0, Math.PI * 2);
-    ctx.stroke();
-
+    // Crisp hairline inner rim & spoke bevels
     ctx.strokeStyle = palette.stroke;
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    ctx.arc(0, 0, rootR - rimThickness * 0.35, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.lineWidth = 0.85;
+    for (let i = 0; i < spokes; i++) {
+      const aStart = i * spokeStep + spokeHalfAng;
+      const aEnd = (i + 1) * spokeStep - spokeHalfAng;
+      if (aEnd <= aStart + 0.04) continue;
+      ctx.beginPath();
+      ctx.arc(0, 0, innerRimR, aStart, aEnd, false);
+      ctx.arc(0, 0, hubR, aEnd, aStart, true);
+      ctx.closePath();
+      ctx.stroke();
+    }
   }
 
-  // 3. Center hub collar + optional ruby jewel
-  const hubGrad = ctx.createRadialGradient(-hubR * 0.25, -hubR * 0.25, 0, 0, 0, hubR);
-  hubGrad.addColorStop(0, palette.hi);
-  hubGrad.addColorStop(0.68, palette.mid);
-  hubGrad.addColorStop(1, palette.lo);
+  // 3. Technical drafting dashed pitch circle
+  ctx.save();
+  ctx.setLineDash([3, 4]);
+  ctx.strokeStyle = palette.subStroke;
+  ctx.lineWidth = 0.75;
+  ctx.beginPath();
+  ctx.arc(0, 0, pitchR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. Minimalist precision hub collar + center crosshair
   ctx.beginPath();
   ctx.arc(0, 0, hubR, 0, Math.PI * 2);
-  ctx.fillStyle = hubGrad;
-  ctx.fill();
   ctx.strokeStyle = palette.stroke;
-  ctx.lineWidth = 0.85;
+  ctx.lineWidth = 0.9;
   ctx.stroke();
 
-  if (options.rubyJewel !== false) {
-    drawRubyJewel(ctx, 0, 0, Math.max(2.4, hubR * 0.42), options.isDark);
-  } else {
-    ctx.save();
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(2, hubR * 0.32), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  const boreR = Math.max(2, hubR * 0.42);
+  ctx.beginPath();
+  ctx.arc(0, 0, boreR, 0, Math.PI * 2);
+  ctx.strokeStyle = options.rubyJewel === false ? palette.subStroke : palette.accent;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const cross = Math.min(hubR * 0.72, 6);
+  ctx.strokeStyle = palette.subStroke;
+  ctx.lineWidth = 0.65;
+  ctx.beginPath();
+  ctx.moveTo(-cross, 0);
+  ctx.lineTo(cross, 0);
+  ctx.moveTo(0, -cross);
+  ctx.lineTo(0, cross);
+  ctx.stroke();
 
   return { canvas, halfSize, pitchRadius: pitchR, teeth };
 }
 
 /**
- * Pre-renders an internal-toothed annular ring gear (planetary outer ring) onto an offscreen canvas.
+ * Pre-renders an architectural etched internal-toothed annular ring gear onto an offscreen canvas.
  */
 export function createAnnularGearSprite(options: {
   innerPitchRadius: number;
@@ -387,11 +357,11 @@ export function createAnnularGearSprite(options: {
   const innerPitchR = Math.max(24, options.innerPitchRadius);
   const teeth = Math.max(16, Math.round(options.teeth));
   const modulePx = (2 * innerPitchR) / teeth;
-  const toothDepth = Math.max(3, Math.min(innerPitchR * 0.12, modulePx * 1.8));
-  const tipR = Math.max(10, innerPitchR - toothDepth * 0.46);
-  const rootR = innerPitchR + toothDepth * 0.54;
-  const outerR = rootR + Math.max(8, options.ringWidth);
-  const palette = getMetalPalette(options.metal ?? "gunmetal", options.isDark);
+  const toothDepth = Math.max(2.6, Math.min(innerPitchR * 0.1, modulePx * 1.65));
+  const tipR = Math.max(10, innerPitchR - toothDepth * 0.45);
+  const rootR = innerPitchR + toothDepth * 0.55;
+  const outerR = rootR + Math.max(7, options.ringWidth);
+  const palette = getEtchedPalette(options.metal ?? "gunmetal", options.isDark);
 
   const halfSize = Math.ceil(outerR + 4);
   const size = halfSize * 2;
@@ -402,74 +372,73 @@ export function createAnnularGearSprite(options: {
 
   ctx.translate(halfSize, halfSize);
 
-  // Outer solid disc
-  const grad = ctx.createLinearGradient(-outerR, -outerR, outerR, outerR);
-  grad.addColorStop(0, palette.hi);
-  grad.addColorStop(0.5, palette.mid);
-  grad.addColorStop(1, palette.lo);
+  // Faint translucent ring fill
   ctx.beginPath();
   ctx.arc(0, 0, outerR, 0, Math.PI * 2);
-  ctx.fillStyle = grad;
+  ctx.fillStyle = palette.fill;
   ctx.fill();
 
-  // Cut out inner toothed cavity
+  // Trace inner toothed cavity
   const step = (Math.PI * 2) / teeth;
   const rootHalf = step * 0.31;
-  const tipHalf = step * 0.165;
+  const tipHalf = step * 0.16;
+  const traceInnerTeeth = () => {
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a = i * step;
+      const a0 = a - rootHalf;
+      const a1 = a - tipHalf;
+      const a2 = a + tipHalf;
+      const a3 = a + rootHalf;
+      if (i === 0) {
+        ctx.moveTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
+      } else {
+        ctx.lineTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
+      }
+      ctx.lineTo(Math.cos(a1) * tipR, Math.sin(a1) * tipR);
+      ctx.lineTo(Math.cos(a2) * tipR, Math.sin(a2) * tipR);
+      ctx.lineTo(Math.cos(a3) * rootR, Math.sin(a3) * rootR);
+    }
+    ctx.closePath();
+  };
+
   ctx.save();
   ctx.globalCompositeOperation = "destination-out";
-  ctx.beginPath();
-  for (let i = 0; i < teeth; i++) {
-    const a = i * step;
-    const a0 = a - rootHalf;
-    const a1 = a - tipHalf;
-    const a2 = a + tipHalf;
-    const a3 = a + rootHalf;
-    if (i === 0) {
-      ctx.moveTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
-    } else {
-      ctx.lineTo(Math.cos(a0) * rootR, Math.sin(a0) * rootR);
-    }
-    ctx.lineTo(Math.cos(a1) * tipR, Math.sin(a1) * tipR);
-    ctx.lineTo(Math.cos(a2) * tipR, Math.sin(a2) * tipR);
-    ctx.lineTo(Math.cos(a3) * rootR, Math.sin(a3) * rootR);
-  }
-  ctx.closePath();
+  traceInnerTeeth();
   ctx.fill();
   ctx.restore();
 
-  // Precision brushed ring grooves & perimeter rivets
+  // Crisp inner toothed contour + outer blueprint rings
+  traceInnerTeeth();
+  ctx.strokeStyle = palette.stroke;
+  ctx.lineWidth = 0.95;
+  ctx.stroke();
+
   ctx.strokeStyle = palette.stroke;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(0, 0, outerR - 0.5, 0, Math.PI * 2);
   ctx.stroke();
 
-  const grooveR = rootR + (outerR - rootR) * 0.5;
-  ctx.strokeStyle = palette.innerStroke;
-  ctx.lineWidth = 0.85;
-  ctx.beginPath();
-  ctx.arc(0, 0, grooveR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 12 decorative blued screws along outer ring
-  const screwCount = 12;
-  for (let i = 0; i < screwCount; i++) {
-    const ang = (i / screwCount) * Math.PI * 2;
-    const sx = Math.cos(ang) * grooveR;
-    const sy = Math.sin(ang) * grooveR;
+  // Subtle vernier degree ticks around ring body
+  const tickR0 = rootR + (outerR - rootR) * 0.28;
+  const tickR1 = rootR + (outerR - rootR) * 0.76;
+  ctx.strokeStyle = palette.subStroke;
+  ctx.lineWidth = 0.7;
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    const major = i % 3 === 0;
     ctx.beginPath();
-    ctx.arc(sx, sy, Math.max(1.5, options.ringWidth * 0.16), 0, Math.PI * 2);
-    ctx.fillStyle = options.isDark ? "#60a5fa" : "#2563eb";
-    ctx.fill();
+    ctx.moveTo(Math.cos(a) * tickR0, Math.sin(a) * tickR0);
+    ctx.lineTo(Math.cos(a) * (major ? tickR1 : (tickR0 + tickR1) * 0.55), Math.sin(a) * (major ? tickR1 : (tickR0 + tickR1) * 0.55));
+    ctx.stroke();
   }
 
   return { canvas, halfSize, pitchRadius: innerPitchR, teeth };
 }
 
 /**
- * Pre-renders an oscillating Swiss balance wheel with gold rim, timing weights,
- * 3 slim spokes, and a coiled blued-steel hairspring onto an offscreen canvas.
+ * Pre-renders an ultra-fine hairline balance wheel & coiled hairspring onto an offscreen canvas.
  */
 export function createBalanceWheelSprite(
   radius: number,
@@ -484,68 +453,74 @@ export function createBalanceWheelSprite(
   if (!ctx) return null;
 
   ctx.translate(halfSize, halfSize);
-  const brass = getMetalPalette("brass", isDark);
+  const metal = getEtchedPalette("brass", isDark);
+  const steel = getEtchedPalette("steel", isDark);
 
-  // Outer regulating rim
-  const rimGrad = ctx.createLinearGradient(-r, -r, r, r);
-  rimGrad.addColorStop(0, brass.hi);
-  rimGrad.addColorStop(0.5, brass.mid);
-  rimGrad.addColorStop(1, brass.lo);
-
+  // Double hairline regulating rim
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.strokeStyle = rimGrad;
-  ctx.lineWidth = Math.max(3, r * 0.12);
+  ctx.strokeStyle = metal.stroke;
+  ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // 12 miniature gold inertia poise screws around rim
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.91, 0, Math.PI * 2);
+  ctx.strokeStyle = metal.subStroke;
+  ctx.lineWidth = 0.75;
+  ctx.stroke();
+
+  // 12 micro inertia tick notches around rim
+  ctx.strokeStyle = metal.stroke;
+  ctx.lineWidth = 0.85;
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    const px = Math.cos(a) * (r + r * 0.06);
-    const py = Math.sin(a) * (r + r * 0.06);
     ctx.beginPath();
-    ctx.arc(px, py, Math.max(1.2, r * 0.045), 0, Math.PI * 2);
-    ctx.fillStyle = brass.hi;
-    ctx.fill();
+    ctx.moveTo(Math.cos(a) * (r * 0.92), Math.sin(a) * (r * 0.92));
+    ctx.lineTo(Math.cos(a) * (r * 1.045), Math.sin(a) * (r * 1.045));
+    ctx.stroke();
   }
 
-  // 3 tapered balance spokes
-  ctx.strokeStyle = brass.mid;
-  ctx.lineWidth = Math.max(1.8, r * 0.065);
+  // 3 hairline balance spokes
+  ctx.strokeStyle = metal.stroke;
+  ctx.lineWidth = 0.9;
   for (let i = 0; i < 3; i++) {
     const a = (i * Math.PI * 2) / 3 - Math.PI / 6;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a) * (r - r * 0.08), Math.sin(a) * (r - r * 0.08));
+    ctx.lineTo(Math.cos(a) * (r * 0.91), Math.sin(a) * (r * 0.91));
     ctx.stroke();
   }
 
-  // Coiled blued-steel hairspring (Archimedean spiral)
+  // Coiled hairspring (Archimedean spiral)
   ctx.beginPath();
-  const turns = 4.2;
-  const maxSr = r * 0.56;
+  const turns = 4.5;
+  const maxSr = r * 0.58;
   const steps = 96;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const ang = t * turns * Math.PI * 2;
-    const sr = r * 0.14 + t * (maxSr - r * 0.14);
+    const sr = r * 0.12 + t * (maxSr - r * 0.12);
     const x = Math.cos(ang) * sr;
     const y = Math.sin(ang) * sr;
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
-  ctx.strokeStyle = isDark ? "rgba(96, 165, 250, 0.85)" : "rgba(37, 99, 235, 0.78)";
-  ctx.lineWidth = Math.max(1, r * 0.028);
+  ctx.strokeStyle = steel.accent;
+  ctx.lineWidth = 0.9;
   ctx.stroke();
 
-  // Center shock-spring ruby jewel
-  drawRubyJewel(ctx, 0, 0, Math.max(2.6, r * 0.14), isDark);
+  // Minimal pivot ring
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(2.5, r * 0.09), 0, Math.PI * 2);
+  ctx.strokeStyle = metal.accent;
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
 
   return { canvas, halfSize };
 }
 
 /**
- * Pre-renders an open-worked 3-arm titanium tourbillon carriage sprite.
+ * Pre-renders an airy 3-arm precision gimbal / tourbillon carriage in hairline blueprint style.
  */
 export function createTourbillonCageSprite(
   radius: number,
@@ -560,358 +535,86 @@ export function createTourbillonCageSprite(
   if (!ctx) return null;
 
   ctx.translate(halfSize, halfSize);
-  const steel = getMetalPalette("steel", isDark);
-  const brass = getMetalPalette("brass", isDark);
+  const steel = getEtchedPalette("steel", isDark);
 
-  // Outer skeleton carriage ring
-  const grad = ctx.createLinearGradient(-r, -r, r, r);
-  grad.addColorStop(0, steel.hi);
-  grad.addColorStop(0.5, steel.mid);
-  grad.addColorStop(1, steel.lo);
-
+  // Outer hairline carriage ring
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.strokeStyle = grad;
-  ctx.lineWidth = Math.max(2.6, r * 0.065);
+  ctx.strokeStyle = steel.stroke;
+  ctx.lineWidth = 1.25;
   ctx.stroke();
 
-  // Inner concentric chamfer ring
+  ctx.save();
+  ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
-  ctx.strokeStyle = isDark ? "rgba(226, 232, 240, 0.32)" : "rgba(71, 85, 105, 0.3)";
-  ctx.lineWidth = 1;
+  ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+  ctx.strokeStyle = steel.subStroke;
+  ctx.lineWidth = 0.75;
   ctx.stroke();
+  ctx.restore();
 
-  // 3 sculpted flying-tourbillon bridge arms + blued pointer tip at 12 o'clock
+  // 3 slim architectural truss arms + micro directional pointer
   for (let i = 0; i < 3; i++) {
     const a = (i * Math.PI * 2) / 3 - Math.PI / 2;
     ctx.save();
     ctx.rotate(a);
     ctx.beginPath();
-    ctx.moveTo(r * 0.2, -r * 0.055);
-    ctx.quadraticCurveTo(r * 0.56, -r * 0.11, r * 0.98, -r * 0.032);
-    ctx.lineTo(r * 0.98, r * 0.032);
-    ctx.quadraticCurveTo(r * 0.56, r * 0.11, r * 0.2, r * 0.055);
+    ctx.moveTo(r * 0.16, -r * 0.032);
+    ctx.lineTo(r * 0.98, -r * 0.015);
+    ctx.lineTo(r * 0.98, r * 0.015);
+    ctx.lineTo(r * 0.16, r * 0.032);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = steel.fill;
     ctx.fill();
     ctx.strokeStyle = steel.stroke;
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = 0.85;
     ctx.stroke();
 
-    // Jewel screw at outer carriage node
+    // Fine node ring at arm tip
     ctx.beginPath();
-    ctx.arc(r * 0.9, 0, Math.max(2, r * 0.045), 0, Math.PI * 2);
-    ctx.fillStyle = i === 0 ? (isDark ? "#60a5fa" : "#2563eb") : brass.hi;
-    ctx.fill();
+    ctx.arc(r * 0.91, 0, Math.max(2, r * 0.032), 0, Math.PI * 2);
+    ctx.strokeStyle = i === 0 ? steel.accent : steel.stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
-    // Small seconds arrow on primary arm
     if (i === 0) {
       ctx.beginPath();
       ctx.moveTo(r * 1.07, 0);
-      ctx.lineTo(r * 0.96, -r * 0.045);
-      ctx.lineTo(r * 0.96, r * 0.045);
+      ctx.lineTo(r * 0.98, -r * 0.032);
+      ctx.lineTo(r * 0.98, r * 0.032);
       ctx.closePath();
-      ctx.fillStyle = isDark ? "#60a5fa" : "#2563eb";
+      ctx.fillStyle = steel.accent;
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Center jewel cap
+  // Center concentric bearing ring
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
-  ctx.fillStyle = grad;
-  ctx.fill();
+  ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2);
   ctx.strokeStyle = steel.stroke;
-  ctx.lineWidth = 0.9;
+  ctx.lineWidth = 1;
   ctx.stroke();
-  drawRubyJewel(ctx, 0, 0, Math.max(3, r * 0.095), isDark);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.06, 0, Math.PI * 2);
+  ctx.strokeStyle = steel.accent;
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
   return { canvas, halfSize };
 }
 
-export type SkeletonClockStaticLayers = {
-  bezel: HTMLCanvasElement;
-  bridges: HTMLCanvasElement;
-  halfSize: number;
-  radius: number;
-};
-
 /**
- * Pre-renders the static Swiss Skeleton Horology dial bezel (guilloché, double gold bezel,
- * 60-minute track, Roman numerals XII..XI, blued bezel screws) and the curved rhodium
- * movement bridges onto two offscreen canvases ONCE per size/theme change.
+ * Pre-renders an abstract corner-cropped precision vernier calibration ring (fine concentric
+ * engineering arcs & 120-division ticks, zero solid backdrop plate, zero numeral clutter)
+ * ONCE onto an offscreen canvas.
  */
-export function createSkeletonClockLayers(
-  radius: number,
-  isDark: boolean,
-  hubs: {
-    l1: { x: number; y: number };
-    l2: { x: number; y: number };
-    r1: { x: number; y: number };
-    r2: { x: number; y: number };
-    r3: { x: number; y: number };
-    bal: { x: number; y: number };
-  }
-): SkeletonClockStaticLayers | null {
-  const R = Math.max(80, Math.round(radius));
-  const halfSize = Math.ceil(R * 1.08);
-  const size = halfSize * 2;
-  const bezel = createOffscreenCanvas(size, size);
-  const bridges = createOffscreenCanvas(size, size);
-  if (!bezel || !bridges) return null;
-  const bCtx = bezel.getContext("2d");
-  const mCtx = bridges.getContext("2d");
-  if (!bCtx || !mCtx) return null;
-
-  const brass = getMetalPalette("brass", isDark);
-  const steel = getMetalPalette("steel", isDark);
-  const screwBlue = isDark ? "#60a5fa" : "#2563eb";
-
-  // --- LAYER 1: Bezel, guilloché dial plate, 60-tick railway & Roman numerals ---
-  bCtx.translate(halfSize, halfSize);
-
-  // Subtle recessed dial plate (soft translucent vignette so main canvas tint shines through)
-  const plateGrad = bCtx.createRadialGradient(0, -R * 0.12, R * 0.05, 0, 0, R);
-  if (isDark) {
-    plateGrad.addColorStop(0, "rgba(18, 25, 40, 0.34)");
-    plateGrad.addColorStop(0.75, "rgba(10, 15, 28, 0.44)");
-    plateGrad.addColorStop(1, "rgba(6, 10, 18, 0.56)");
-  } else {
-    plateGrad.addColorStop(0, "rgba(255, 252, 244, 0.24)");
-    plateGrad.addColorStop(0.75, "rgba(236, 229, 214, 0.32)");
-    plateGrad.addColorStop(1, "rgba(210, 200, 182, 0.42)");
-  }
-  bCtx.beginPath();
-  bCtx.arc(0, 0, R * 1.01, 0, Math.PI * 2);
-  bCtx.fillStyle = plateGrad;
-  bCtx.fill();
-
-  // Concentric guilloché rings
-  bCtx.strokeStyle = isDark ? "rgba(226, 198, 130, 0.065)" : "rgba(120, 86, 30, 0.075)";
-  bCtx.lineWidth = 0.7;
-  for (let rr = R * 0.16; rr < R * 0.82; rr += Math.max(8, R * 0.055)) {
-    bCtx.beginPath();
-    bCtx.arc(0, 0, rr, 0, Math.PI * 2);
-    bCtx.stroke();
-  }
-
-  // Outer brushed steel case ring
-  const caseGrad = bCtx.createLinearGradient(-R, -R, R, R);
-  caseGrad.addColorStop(0, steel.hi);
-  caseGrad.addColorStop(0.45, steel.mid);
-  caseGrad.addColorStop(1, steel.lo);
-  bCtx.beginPath();
-  bCtx.arc(0, 0, R * 1.02, 0, Math.PI * 2);
-  bCtx.strokeStyle = caseGrad;
-  bCtx.lineWidth = Math.max(2, R * 0.016);
-  bCtx.stroke();
-
-  // Inner double gold bezel rings
-  const bezelGrad = bCtx.createLinearGradient(-R, -R, R, R);
-  bezelGrad.addColorStop(0, brass.hi);
-  bezelGrad.addColorStop(0.5, brass.mid);
-  bezelGrad.addColorStop(1, brass.lo);
-  bCtx.beginPath();
-  bCtx.arc(0, 0, R * 0.96, 0, Math.PI * 2);
-  bCtx.strokeStyle = bezelGrad;
-  bCtx.lineWidth = Math.max(1.8, R * 0.013);
-  bCtx.stroke();
-
-  bCtx.beginPath();
-  bCtx.arc(0, 0, R * 0.82, 0, Math.PI * 2);
-  bCtx.strokeStyle = isDark ? "rgba(230, 195, 115, 0.45)" : "rgba(138, 98, 32, 0.42)";
-  bCtx.lineWidth = Math.max(1, R * 0.005);
-  bCtx.stroke();
-
-  // 12 blued perimeter screws between outer case and gold bezel
-  for (let i = 0; i < 12; i++) {
-    const a = ((i + 0.5) / 12) * Math.PI * 2 - Math.PI / 2;
-    bCtx.beginPath();
-    bCtx.arc(Math.cos(a) * R * 0.99, Math.sin(a) * R * 0.99, Math.max(1.4, R * 0.009), 0, Math.PI * 2);
-    bCtx.fillStyle = screwBlue;
-    bCtx.fill();
-  }
-
-  // 60-minute precision tick track
-  for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-    const major = i % 5 === 0;
-    const r0 = R * (major ? 0.922 : 0.935);
-    const r1 = R * 0.953;
-    bCtx.beginPath();
-    bCtx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-    bCtx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-    bCtx.strokeStyle = major
-      ? isDark
-        ? "rgba(247, 223, 160, 0.82)"
-        : "rgba(120, 81, 20, 0.78)"
-      : isDark
-        ? "rgba(230, 195, 115, 0.42)"
-        : "rgba(120, 81, 20, 0.36)";
-    bCtx.lineWidth = major ? Math.max(1.2, R * 0.006) : Math.max(0.7, R * 0.003);
-    bCtx.stroke();
-  }
-
-  // Classic Roman numerals (watchmaker's IIII at 4 o'clock)
-  const romans = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
-  const numeralSize = Math.max(10, Math.round(R * 0.068));
-  bCtx.font = `600 ${numeralSize}px Georgia, 'Times New Roman', serif`;
-  bCtx.textAlign = "center";
-  bCtx.textBaseline = "middle";
-  bCtx.fillStyle = isDark ? "rgba(247, 223, 160, 0.88)" : "rgba(104, 68, 16, 0.84)";
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    const nr = R * 0.875;
-    bCtx.fillText(romans[i]!, Math.cos(a) * nr, Math.sin(a) * nr);
-  }
-
-  // Horology micro-inscriptions at 12 and 6 o'clock
-  const brandSize = Math.max(8, Math.round(R * 0.044));
-  bCtx.font = `500 ${brandSize}px Georgia, 'Times New Roman', serif`;
-  bCtx.fillStyle = isDark ? "rgba(235, 205, 134, 0.62)" : "rgba(120, 81, 20, 0.56)";
-  bCtx.fillText("O M N I", 0, -R * 0.46);
-  const subSize = Math.max(6, Math.round(R * 0.022));
-  bCtx.font = `500 ${subSize}px 'JetBrains Mono', ui-monospace, monospace`;
-  bCtx.fillStyle = isDark ? "rgba(203, 213, 225, 0.45)" : "rgba(71, 85, 105, 0.48)";
-  bCtx.fillText("CHRONO · CALIBRE", 0, -R * 0.39);
-  bCtx.fillText("SKELETON", 0, R * 0.43);
-
-  // --- LAYER 2: Sculpted curved rhodium/gunmetal skeleton bridges + blued screws + ruby caps ---
-  mCtx.translate(halfSize, halfSize);
-
-  const drawBridgeStroke = (
-    points: Array<{ x: number; y: number }>,
-    width: number,
-    screwPoints: Array<{ x: number; y: number }>,
-    jewelPoints: Array<{ x: number; y: number }>
-  ) => {
-    if (points.length < 2) return;
-    const tracePath = () => {
-      mCtx.beginPath();
-      mCtx.moveTo(points[0]!.x, points[0]!.y);
-      if (points.length === 2) {
-        mCtx.lineTo(points[1]!.x, points[1]!.y);
-      } else if (points.length === 3) {
-        mCtx.quadraticCurveTo(points[1]!.x, points[1]!.y, points[2]!.x, points[2]!.y);
-      } else {
-        for (let i = 1; i < points.length - 1; i++) {
-          const xc = (points[i]!.x + points[i + 1]!.x) * 0.5;
-          const yc = (points[i]!.y + points[i + 1]!.y) * 0.5;
-          mCtx.quadraticCurveTo(points[i]!.x, points[i]!.y, xc, yc);
-        }
-        const last = points[points.length - 1]!;
-        mCtx.lineTo(last.x, last.y);
-      }
-    };
-
-    // Beveled dark under-edge
-    mCtx.lineCap = "round";
-    mCtx.lineJoin = "round";
-    tracePath();
-    mCtx.strokeStyle = isDark ? "rgba(15, 23, 42, 0.72)" : "rgba(30, 41, 59, 0.38)";
-    mCtx.lineWidth = width + 3;
-    mCtx.stroke();
-
-    // Rhodium bridge body
-    const bGrad = mCtx.createLinearGradient(-R, -R, R, R);
-    bGrad.addColorStop(0, steel.hi);
-    bGrad.addColorStop(0.5, steel.mid);
-    bGrad.addColorStop(1, steel.lo);
-    tracePath();
-    mCtx.strokeStyle = bGrad;
-    mCtx.lineWidth = width;
-    mCtx.stroke();
-
-    // Fine bevel highlight centerline
-    tracePath();
-    mCtx.strokeStyle = isDark ? "rgba(241, 245, 249, 0.32)" : "rgba(255, 255, 255, 0.45)";
-    mCtx.lineWidth = Math.max(1, width * 0.16);
-    mCtx.stroke();
-
-    // Blued screws
-    for (const sp of screwPoints) {
-      mCtx.beginPath();
-      mCtx.arc(sp.x, sp.y, Math.max(2, width * 0.24), 0, Math.PI * 2);
-      mCtx.fillStyle = screwBlue;
-      mCtx.fill();
-      mCtx.strokeStyle = isDark ? "rgba(15, 23, 42, 0.7)" : "rgba(255, 255, 255, 0.65)";
-      mCtx.lineWidth = 0.7;
-      mCtx.stroke();
-    }
-
-    // Ruby bearing caps at gear axles
-    for (const jp of jewelPoints) {
-      drawRubyJewel(mCtx, jp.x, jp.y, Math.max(3, width * 0.34), isDark);
-    }
-  };
-
-  const bw = Math.max(8, R * 0.056);
-
-  // Bridge 1: 9:30 bezel to L1 mainspring hub
-  drawBridgeStroke(
-    [
-      { x: -R * 0.8, y: -R * 0.27 },
-      { x: -R * 0.65, y: -R * 0.26 },
-      { x: hubs.l1.x, y: hubs.l1.y }
-    ],
-    bw,
-    [{ x: -R * 0.72, y: -R * 0.265 }],
-    [hubs.l1]
-  );
-
-  // Bridge 2: 8:15 bezel to L2 pinion hub
-  drawBridgeStroke(
-    [
-      { x: -R * 0.81, y: R * 0.24 },
-      { x: hubs.l2.x, y: hubs.l2.y }
-    ],
-    bw * 0.76,
-    [{ x: -R * 0.76, y: R * 0.23 }],
-    [hubs.l2]
-  );
-
-  // Bridge 3: Sweeping right train bridge R1 -> R2 -> R3
-  drawBridgeStroke(
-    [
-      hubs.r1,
-      { x: hubs.r1.x + (hubs.r2.x - hubs.r1.x) * 0.65, y: hubs.r1.y + (hubs.r2.y - hubs.r1.y) * 0.25 },
-      hubs.r2,
-      hubs.r3
-    ],
-    bw * 0.88,
-    [
-      { x: (hubs.r1.x + hubs.r2.x) * 0.54, y: (hubs.r1.y + hubs.r2.y) * 0.4 },
-      { x: (hubs.r2.x + hubs.r3.x) * 0.52, y: (hubs.r2.y + hubs.r3.y) * 0.52 }
-    ],
-    [hubs.r1, hubs.r2, hubs.r3]
-  );
-
-  // Bridge 4: Balance cock cradling the 5 o'clock balance wheel
-  drawBridgeStroke(
-    [
-      { x: hubs.bal.x - R * 0.22, y: hubs.bal.y + R * 0.16 },
-      { x: hubs.bal.x - R * 0.08, y: hubs.bal.y + R * 0.08 },
-      hubs.bal
-    ],
-    bw * 0.74,
-    [{ x: hubs.bal.x - R * 0.17, y: hubs.bal.y + R * 0.13 }],
-    [hubs.bal]
-  );
-
-  return { bezel, bridges, halfSize, radius: R };
-}
-
-/**
- * Pre-renders the static outer vernier scale plate & twin bridge mounts for `tourbillon-cage`.
- */
-export function createTourbillonDialSprite(
+export function createInstrumentArcSprite(
   radius: number,
   isDark: boolean
 ): { canvas: HTMLCanvasElement; halfSize: number; radius: number } | null {
   const R = Math.max(72, Math.round(radius));
-  const halfSize = Math.ceil(R * 1.08);
+  const halfSize = Math.ceil(R * 1.06);
   const size = halfSize * 2;
   const canvas = createOffscreenCanvas(size, size);
   if (!canvas) return null;
@@ -919,94 +622,102 @@ export function createTourbillonDialSprite(
   if (!ctx) return null;
 
   ctx.translate(halfSize, halfSize);
-  const steel = getMetalPalette("steel", isDark);
-  const brass = getMetalPalette("brass", isDark);
+  const steel = getEtchedPalette("steel", isDark);
+  const brass = getEtchedPalette("brass", isDark);
 
-  // Subtle recessed architectural ring field
-  const plateGrad = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
-  if (isDark) {
-    plateGrad.addColorStop(0, "rgba(15, 23, 42, 0.18)");
-    plateGrad.addColorStop(0.7, "rgba(15, 23, 42, 0.34)");
-    plateGrad.addColorStop(1, "rgba(8, 13, 24, 0.05)");
-  } else {
-    plateGrad.addColorStop(0, "rgba(248, 250, 252, 0.16)");
-    plateGrad.addColorStop(0.7, "rgba(226, 232, 240, 0.28)");
-    plateGrad.addColorStop(1, "rgba(226, 232, 240, 0.04)");
-  }
+  // Outer & inner architectural hairline rings
   ctx.beginPath();
   ctx.arc(0, 0, R, 0, Math.PI * 2);
-  ctx.fillStyle = plateGrad;
-  ctx.fill();
-
-  // Outer vernier track rings
-  ctx.beginPath();
-  ctx.arc(0, 0, R * 0.94, 0, Math.PI * 2);
   ctx.strokeStyle = steel.stroke;
-  ctx.lineWidth = Math.max(1.5, R * 0.01);
+  ctx.lineWidth = 1.1;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(0, 0, R * 0.84, 0, Math.PI * 2);
-  ctx.strokeStyle = isDark ? "rgba(203, 213, 225, 0.28)" : "rgba(71, 85, 105, 0.28)";
-  ctx.lineWidth = 1;
+  ctx.arc(0, 0, R * 0.91, 0, Math.PI * 2);
+  ctx.strokeStyle = steel.subStroke;
+  ctx.lineWidth = 0.8;
   ctx.stroke();
 
-  // 60-second precision vernier ticks
-  for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-    const major = i % 5 === 0;
-    const r0 = R * (major ? 0.845 : 0.885);
-    const r1 = R * 0.935;
+  ctx.save();
+  ctx.setLineDash([2, 5]);
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.72, 0, Math.PI * 2);
+  ctx.strokeStyle = brass.subStroke;
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.restore();
+
+  // 120 crisp vernier ticks (every 3 degrees)
+  for (let i = 0; i < 120; i++) {
+    const a = (i / 120) * Math.PI * 2;
+    const major = i % 10 === 0;
+    const mid = i % 5 === 0;
+    const r0 = R * (major ? 0.915 : mid ? 0.945 : 0.968);
+    const r1 = R * 0.996;
     ctx.beginPath();
     ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
     ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-    ctx.strokeStyle = major ? brass.hi : isDark ? "rgba(148, 163, 184, 0.45)" : "rgba(71, 85, 105, 0.42)";
-    ctx.lineWidth = major ? Math.max(1.2, R * 0.0065) : Math.max(0.7, R * 0.003);
+    ctx.strokeStyle = major ? brass.stroke : steel.subStroke;
+    ctx.lineWidth = major ? 1.1 : 0.65;
     ctx.stroke();
   }
 
-  // Cardinal degree numerals (60, 15, 30, 45)
-  const labels = [
-    { text: "60", a: -Math.PI / 2 },
-    { text: "15", a: 0 },
-    { text: "30", a: Math.PI / 2 },
-    { text: "45", a: Math.PI }
-  ];
-  const fontSize = Math.max(8, Math.round(R * 0.052));
-  ctx.font = `600 ${fontSize}px 'JetBrains Mono', ui-monospace, monospace`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = isDark ? "rgba(226, 232, 240, 0.65)" : "rgba(51, 65, 85, 0.65)";
-  for (const lbl of labels) {
-    ctx.fillText(lbl.text, Math.cos(lbl.a) * R * 0.77, Math.sin(lbl.a) * R * 0.77);
-  }
-
-  // Horizontal skeleton suspension bridge across 9 o'clock - 3 o'clock
-  const bridgeGrad = ctx.createLinearGradient(-R, 0, R, 0);
-  bridgeGrad.addColorStop(0, steel.lo);
-  bridgeGrad.addColorStop(0.5, steel.hi);
-  bridgeGrad.addColorStop(1, steel.lo);
+  // Subtle geometric crosshair axes
+  ctx.strokeStyle = steel.subStroke;
+  ctx.lineWidth = 0.65;
   ctx.beginPath();
-  ctx.moveTo(-R * 0.92, -R * 0.032);
-  ctx.lineTo(-R * 0.46, -R * 0.02);
-  ctx.lineTo(-R * 0.46, R * 0.02);
-  ctx.lineTo(-R * 0.92, R * 0.032);
-  ctx.closePath();
-  ctx.moveTo(R * 0.92, -R * 0.032);
-  ctx.lineTo(R * 0.46, -R * 0.02);
-  ctx.lineTo(R * 0.46, R * 0.02);
-  ctx.lineTo(R * 0.92, R * 0.032);
-  ctx.closePath();
-  ctx.fillStyle = bridgeGrad;
-  ctx.fill();
+  ctx.moveTo(-R * 0.64, 0);
+  ctx.lineTo(R * 0.64, 0);
+  ctx.moveTo(0, -R * 0.64);
+  ctx.lineTo(0, R * 0.64);
+  ctx.stroke();
 
-  // Blued screws on suspension anchors
-  const screwBlue = isDark ? "#60a5fa" : "#2563eb";
-  for (const sx of [-R * 0.88, R * 0.88]) {
+  return { canvas, halfSize, radius: R };
+}
+
+/**
+ * Pre-renders a delicate outer vernier ring for `tourbillon-cage` (airy etched drafting lines,
+ * zero opaque circular plate so conversation text stays completely clean).
+ */
+export function createTourbillonDialSprite(
+  radius: number,
+  isDark: boolean
+): { canvas: HTMLCanvasElement; halfSize: number; radius: number } | null {
+  const R = Math.max(64, Math.round(radius));
+  const halfSize = Math.ceil(R * 1.06);
+  const size = halfSize * 2;
+  const canvas = createOffscreenCanvas(size, size);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.translate(halfSize, halfSize);
+  const steel = getEtchedPalette("steel", isDark);
+  const brass = getEtchedPalette("brass", isDark);
+
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.96, 0, Math.PI * 2);
+  ctx.strokeStyle = steel.stroke;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.86, 0, Math.PI * 2);
+  ctx.strokeStyle = steel.subStroke;
+  ctx.lineWidth = 0.75;
+  ctx.stroke();
+
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const major = i % 5 === 0;
+    const r0 = R * (major ? 0.865 : 0.905);
+    const r1 = R * 0.955;
     ctx.beginPath();
-    ctx.arc(sx, 0, Math.max(2, R * 0.018), 0, Math.PI * 2);
-    ctx.fillStyle = screwBlue;
-    ctx.fill();
+    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+    ctx.strokeStyle = major ? brass.stroke : steel.subStroke;
+    ctx.lineWidth = major ? 1 : 0.65;
+    ctx.stroke();
   }
 
   return { canvas, halfSize, radius: R };

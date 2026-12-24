@@ -90,7 +90,7 @@ export type AmbientSceneCatalogEntry = {
 
 export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: string }> = [
   { id: "all", label: "全部" },
-  { id: "mechanical", label: "机械钟表" },
+  { id: "mechanical", label: "精密机械" },
   { id: "minimal", label: "极简微动" },
   { id: "nature", label: "自然光影" },
   { id: "cosmic", label: "宇宙星象" },
@@ -100,41 +100,41 @@ export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: 
 ];
 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
-  // --- 0. 机械钟表 · Mechanical Horology (4) ---
+  // --- 0. 精密机械 · Precision Mechanical (4) ---
   {
     id: "skeleton-clock",
-    name: "镂空机械时钟",
-    enName: "Skeleton Horology",
+    name: "游标卡尺框架",
+    enName: "Precision Caliper",
     category: "mechanical",
-    vibe: "瑞士镂空机芯、咬合黄铜齿轮、红宝石轴眼与实时指针，离屏精灵缓存零卡顿",
-    swatch: ["#d4a84e", "#475569"],
+    vibe: "贴边微米游标尺轨与阻尼滑动测头，中轴对话区 100% 留白零遮挡",
+    swatch: ["#64748b", "#38bdf8"],
     isNew: true
   },
   {
     id: "tourbillon-cage",
-    name: "陀飞轮擒纵",
-    enName: "Tourbillon Escapement",
+    name: "惯性陀螺环",
+    enName: "Inertial Gimbal",
     category: "mechanical",
-    vibe: "悬浮钛金三臂陀飞轮框架与往复游丝摆轮同轴旋转，精密工业美学",
-    swatch: ["#94a3b8", "#c99b43"],
+    vibe: "航天级三轴微机电陀螺线框在对角缓慢进动，极简工业制图美学",
+    swatch: ["#94a3b8", "#60a5fa"],
     isNew: true
   },
   {
     id: "clockwork-gears",
-    name: "精密齿轮阵",
-    enName: "Interlocking Clockwork",
+    name: "CAD 齿轮蓝图",
+    enName: "CAD Epicyclic",
     category: "mechanical",
-    vibe: "边缘行星内齿环与咬合齿轮组低速联动，中轴对话区纯净护眼",
-    swatch: ["#c99b43", "#64748b"],
+    vibe: "边角裁切的行星内齿环与蚀刻工程蓝图齿轮，纯线稿低对比护眼",
+    swatch: ["#64748b", "#cbd5e1"],
     isNew: true
   },
   {
     id: "piston-automaton",
-    name: "蒸汽连杆机芯",
-    enName: "Mechanical Linkage",
+    name: "动能机械翻板",
+    enName: "Kinetic Louvers",
     category: "mechanical",
-    vibe: "双咬合飞轮驱动曲柄连杆活塞与擒纵摆锤，纯粹机械运动学美感",
-    swatch: ["#c98566", "#64748b"],
+    vibe: "灵感源自机械翻牌与动能雕塑墙，四周微型叶片随机械波律动、中轴纯净",
+    swatch: ["#475569", "#94a3b8"],
     isNew: true
   },
 

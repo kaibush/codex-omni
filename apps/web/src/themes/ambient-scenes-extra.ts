@@ -1,15 +1,10 @@
 import type { ExtraAmbientSceneKind } from "./ambient-scenes-catalog";
 import {
   createAnnularGearSprite,
-  createBalanceWheelSprite,
   createGearSprite,
   createRadialGlowSprite,
-  createSkeletonClockLayers,
-  createTourbillonCageSprite,
-  createTourbillonDialSprite,
   type GearSpriteAsset,
-  type GradientStop,
-  type SkeletonClockStaticLayers
+  type GradientStop
 } from "./canvas-sprites";
 
 export type ExtraSceneFrameState = {
@@ -123,130 +118,7 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
     return glowSpriteCache.get(key) ?? null;
   };
 
-  // Offscreen mechanical sprite caches (built lazily once per quantized size & polarity)
-  type SkeletonClockBundle = {
-    R: number;
-    layers: SkeletonClockStaticLayers | null;
-    gC: GearSpriteAsset | null;
-    gL1: GearSpriteAsset | null;
-    gL2: GearSpriteAsset | null;
-    gR1: GearSpriteAsset | null;
-    gR2: GearSpriteAsset | null;
-    gR3: GearSpriteAsset | null;
-    bal: { canvas: HTMLCanvasElement; halfSize: number } | null;
-    hubs: {
-      l1: { x: number; y: number };
-      l2: { x: number; y: number };
-      r1: { x: number; y: number };
-      r2: { x: number; y: number };
-      r3: { x: number; y: number };
-      bal: { x: number; y: number };
-    };
-  };
-  let skeletonCacheKey = "";
-  let skeletonBundle: SkeletonClockBundle | null = null;
-
-  const getSkeletonBundle = (rawR: number, isDark: boolean): SkeletonClockBundle => {
-    const R = Math.max(54, Math.min(340, Math.round(rawR / 16) * 16));
-    const key = `${R}:${isDark ? 1 : 0}`;
-    if (skeletonBundle && skeletonCacheKey === key) return skeletonBundle;
-
-    // Exact shared tooth module so every gear meshes cleanly inside inner chapter ring (0.82 R)
-    const mod = 0.0102 * R;
-    const rC = (mod * 38) * 0.5;
-    const rL1 = (mod * 56) * 0.5;
-    const rL2 = (mod * 22) * 0.5;
-    const rR1 = (mod * 34) * 0.5;
-    const rR2 = (mod * 30) * 0.5;
-    const rR3 = (mod * 16) * 0.5;
-
-    const phiCL1 = -2.74;
-    const l1 = { x: Math.cos(phiCL1) * (rC + rL1), y: Math.sin(phiCL1) * (rC + rL1) };
-    const phiL1L2 = 1.96;
-    const l2 = { x: l1.x + Math.cos(phiL1L2) * (rL1 + rL2), y: l1.y + Math.sin(phiL1L2) * (rL1 + rL2) };
-    const phiCR1 = -0.24;
-    const r1 = { x: Math.cos(phiCR1) * (rC + rR1), y: Math.sin(phiCR1) * (rC + rR1) };
-    const phiR1R2 = 0.72;
-    const r2 = { x: r1.x + Math.cos(phiR1R2) * (rR1 + rR2), y: r1.y + Math.sin(phiR1R2) * (rR1 + rR2) };
-    const phiR2R3 = 1.98;
-    const r3 = { x: r2.x + Math.cos(phiR2R3) * (rR2 + rR3), y: r2.y + Math.sin(phiR2R3) * (rR2 + rR3) };
-    const balPos = { x: R * 0.31, y: R * 0.54 };
-    const hubs = { l1, l2, r1, r2, r3, bal: balPos };
-
-    const toothDepth = mod * 1.85;
-    skeletonBundle = {
-      R,
-      layers: createSkeletonClockLayers(R, isDark, hubs),
-      gC: createGearSprite({ pitchRadius: rC, teeth: 38, toothDepth, spokes: 5, metal: "brass", isDark }),
-      gL1: createGearSprite({ pitchRadius: rL1, teeth: 56, toothDepth, spokes: 6, metal: "brass", isDark }),
-      gL2: createGearSprite({ pitchRadius: rL2, teeth: 22, toothDepth, spokes: 4, metal: "brass", isDark }),
-      gR1: createGearSprite({ pitchRadius: rR1, teeth: 34, toothDepth, spokes: 5, metal: "brass", isDark }),
-      gR2: createGearSprite({ pitchRadius: rR2, teeth: 30, toothDepth, spokes: 5, metal: "brass", isDark }),
-      gR3: createGearSprite({ pitchRadius: rR3, teeth: 16, toothDepth, spokes: 4, metal: "rose-gold", isDark }),
-      bal: createBalanceWheelSprite(R * 0.145, isDark),
-      hubs
-    };
-    skeletonCacheKey = key;
-    return skeletonBundle;
-  };
-
-  type TourbillonBundle = {
-    R: number;
-    dial: { canvas: HTMLCanvasElement; halfSize: number; radius: number } | null;
-    driveRing: GearSpriteAsset | null;
-    satGear: GearSpriteAsset | null;
-    escapeWheel: GearSpriteAsset | null;
-    balance: { canvas: HTMLCanvasElement; halfSize: number } | null;
-    cage: { canvas: HTMLCanvasElement; halfSize: number } | null;
-    satDist: number;
-  };
-  let tourbillonCacheKey = "";
-  let tourbillonBundle: TourbillonBundle | null = null;
-
-  const getTourbillonBundle = (rawR: number, isDark: boolean): TourbillonBundle => {
-    const R = Math.max(54, Math.min(320, Math.round(rawR / 16) * 16));
-    const key = `${R}:${isDark ? 1 : 0}`;
-    if (tourbillonBundle && tourbillonCacheKey === key) return tourbillonBundle;
-
-    const mod = (2 * R * 0.44) / 48;
-    const rDrive = R * 0.44;
-    const rSat = (mod * 24) * 0.5;
-    const toothDepth = mod * 1.85;
-    tourbillonBundle = {
-      R,
-      dial: createTourbillonDialSprite(R, isDark),
-      driveRing: createGearSprite({
-        pitchRadius: rDrive,
-        teeth: 48,
-        toothDepth,
-        spokes: 6,
-        metal: "brass",
-        isDark,
-        rimRatio: 0.13
-      }),
-      satGear: createGearSprite({
-        pitchRadius: rSat,
-        teeth: 24,
-        toothDepth,
-        spokes: 5,
-        metal: "rose-gold",
-        isDark
-      }),
-      escapeWheel: createGearSprite({
-        pitchRadius: R * 0.15,
-        teeth: 15,
-        spokes: 3,
-        metal: "steel",
-        isDark
-      }),
-      balance: createBalanceWheelSprite(R * 0.29, isDark),
-      cage: createTourbillonCageSprite(R * 0.41, isDark),
-      satDist: rDrive + rSat
-    };
-    tourbillonCacheKey = key;
-    return tourbillonBundle;
-  };
-
+  // Offscreen CAD blueprint gear sprite cache (built lazily once per quantized size & polarity)
   type ClockworkBundle = {
     U: number;
     ring: GearSpriteAsset | null;
@@ -255,12 +127,10 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
     g1: GearSpriteAsset | null;
     g2: GearSpriteAsset | null;
     g3: GearSpriteAsset | null;
-    g4: GearSpriteAsset | null;
     orbitR: number;
     trainOffsets: {
       p2: { x: number; y: number };
       p3: { x: number; y: number };
-      p4: { x: number; y: number };
     };
   };
   let clockworkCacheKey = "";
@@ -271,107 +141,55 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
     const key = `${U}:${isDark ? 1 : 0}`;
     if (clockworkBundle && clockworkCacheKey === key) return clockworkBundle;
 
-    // Top-left planetary epicyclic set: Z_ring=54, Z_sun=18, Z_planet=18 -> (54+18)/3=24 exact 3-planet meshing!
+    // Top-left planetary epicyclic set: Z_ring=54, Z_sun=18, Z_planet=18 -> (54+18)/3=24 exact 3-planet meshing
     const rRing = U * 0.96;
     const rSun = rRing / 3;
     const rPlanet = rRing / 3;
     const pMod = (2 * rSun) / 18;
 
-    // Bottom-right 4-gear stepped train
+    // Bottom-right 3-gear stepped CAD train
     const tMod = U * 0.036;
     const r1 = (tMod * 40) * 0.5;
     const r2 = (tMod * 24) * 0.5;
     const r3 = (tMod * 30) * 0.5;
-    const r4 = (tMod * 18) * 0.5;
     const phi12 = -2.42;
     const p2 = { x: Math.cos(phi12) * (r1 + r2), y: Math.sin(phi12) * (r1 + r2) };
     const phi23 = -1.32;
     const p3 = { x: p2.x + Math.cos(phi23) * (r2 + r3), y: p2.y + Math.sin(phi23) * (r2 + r3) };
-    const phi14 = -1.25;
-    const p4 = { x: Math.cos(phi14) * (r1 + r4), y: Math.sin(phi14) * (r1 + r4) };
 
     clockworkBundle = {
       U,
       ring: createAnnularGearSprite({
         innerPitchRadius: rRing,
         teeth: 54,
-        ringWidth: Math.max(10, U * 0.12),
+        ringWidth: Math.max(9, U * 0.11),
         metal: "gunmetal",
         isDark
       }),
       sun: createGearSprite({
         pitchRadius: rSun,
         teeth: 18,
-        toothDepth: pMod * 1.8,
+        toothDepth: pMod * 1.7,
         spokes: 4,
-        metal: "brass",
+        metal: "steel",
         isDark
       }),
       planet: createGearSprite({
         pitchRadius: rPlanet,
         teeth: 18,
-        toothDepth: pMod * 1.8,
+        toothDepth: pMod * 1.7,
         spokes: 4,
-        metal: "steel",
+        metal: "gunmetal",
         isDark
       }),
-      g1: createGearSprite({ pitchRadius: r1, teeth: 40, toothDepth: tMod * 1.85, spokes: 6, metal: "brass", isDark }),
-      g2: createGearSprite({ pitchRadius: r2, teeth: 24, toothDepth: tMod * 1.85, spokes: 5, metal: "steel", isDark }),
-      g3: createGearSprite({ pitchRadius: r3, teeth: 30, toothDepth: tMod * 1.85, spokes: 5, metal: "rose-gold", isDark }),
-      g4: createGearSprite({ pitchRadius: r4, teeth: 18, toothDepth: tMod * 1.85, spokes: 4, metal: "brass", isDark }),
+      g1: createGearSprite({ pitchRadius: r1, teeth: 40, toothDepth: tMod * 1.75, spokes: 6, metal: "steel", isDark }),
+      g2: createGearSprite({ pitchRadius: r2, teeth: 24, toothDepth: tMod * 1.75, spokes: 5, metal: "gunmetal", isDark }),
+      g3: createGearSprite({ pitchRadius: r3, teeth: 30, toothDepth: tMod * 1.75, spokes: 5, metal: "steel", isDark }),
       orbitR: rSun + rPlanet,
-      trainOffsets: { p2, p3, p4 }
+      trainOffsets: { p2, p3 }
     };
     clockworkCacheKey = key;
     return clockworkBundle;
-  };
-
-  type PistonBundle = {
-    R: number;
-    flywheel: GearSpriteAsset | null;
-    companion: GearSpriteAsset | null;
-    escapeGear: GearSpriteAsset | null;
-    flyDist: number;
-  };
-  let pistonCacheKey = "";
-  let pistonBundle: PistonBundle | null = null;
-
-  const getPistonBundle = (rawR: number, isDark: boolean): PistonBundle => {
-    const R = Math.max(36, Math.min(130, Math.round(rawR / 12) * 12));
-    const key = `${R}:${isDark ? 1 : 0}`;
-    if (pistonBundle && pistonCacheKey === key) return pistonBundle;
-
-    const mod = (2 * R) / 36;
-    const rComp = (mod * 24) * 0.5;
-    pistonBundle = {
-      R,
-      flywheel: createGearSprite({
-        pitchRadius: R,
-        teeth: 36,
-        toothDepth: mod * 1.85,
-        spokes: 6,
-        metal: "brass",
-        isDark
-      }),
-      companion: createGearSprite({
-        pitchRadius: rComp,
-        teeth: 24,
-        toothDepth: mod * 1.85,
-        spokes: 5,
-        metal: "steel",
-        isDark
-      }),
-      escapeGear: createGearSprite({
-        pitchRadius: R * 0.44,
-        teeth: 20,
-        spokes: 5,
-        metal: "rose-gold",
-        isDark
-      }),
-      flyDist: R + rComp
-    };
-    pistonCacheKey = key;
-    return pistonBundle;
   };
 
   const blitSprite = (
@@ -1180,182 +998,227 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
       }
 
       case "skeleton-clock": {
-        const cx = w * 0.5;
-        const cy = h * 0.5;
-        const targetR = Math.min(w, h) * 0.43;
-        const bundle = getSkeletonBundle(targetR, isDark);
-        const scale = targetR / bundle.R;
-        const R = bundle.R;
-
-        // Exact mathematically meshed angular kinematics
-        const aC = sec * (0.14 + energy * 0.14);
-        const phiCL1 = -2.74;
-        const aL1 = phiCL1 + Math.PI + Math.PI / 56 - (aC - phiCL1) * (38 / 56);
-        const phiL1L2 = 1.96;
-        const aL2 = phiL1L2 + Math.PI + Math.PI / 22 - (aL1 - phiL1L2) * (56 / 22);
-        const phiCR1 = -0.24;
-        const aR1 = phiCR1 + Math.PI + Math.PI / 34 - (aC - phiCR1) * (38 / 34);
-        const phiR1R2 = 0.72;
-        const aR2 = phiR1R2 + Math.PI + Math.PI / 30 - (aR1 - phiR1R2) * (34 / 30);
-        const phiR2R3 = 1.98;
-        const aR3 = phiR2R3 + Math.PI + Math.PI / 16 - (aR2 - phiR2R3) * (30 / 16);
-        const aBal = Math.sin(sec * (5.2 + energy * 2.2)) * 0.92;
+        // "游标卡尺框架 · Precision Caliper":
+        // Perimeter micrometer / CNC vernier ruler frame hugging the viewport edges.
+        // Leaves 100% of the central conversation column pristine & unobstructed.
+        const strokeMain = isDark ? "rgba(148, 163, 184, 0.24)" : "rgba(71, 85, 105, 0.2)";
+        const strokeFine = isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(71, 85, 105, 0.11)";
+        const accent = isDark ? "rgba(56, 189, 248, 0.55)" : "rgba(37, 99, 235, 0.45)";
+        const marginX = Math.max(14, Math.min(26, w * 0.018));
+        const marginY = Math.max(14, Math.min(24, h * 0.024));
+        const tickStep = 14;
 
         ctx.save();
-        ctx.globalAlpha = isDark ? 0.58 : 0.42;
-        ctx.translate(cx, cy);
-        if (Math.abs(scale - 1) > 0.01) ctx.scale(scale, scale);
+        // 1. Bottom horizontal micrometer rail
+        const railY = h - marginY;
+        const railLeft = marginX + 28;
+        const railRight = w - marginX - 28;
+        ctx.strokeStyle = strokeMain;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(railLeft, railY);
+        ctx.lineTo(railRight, railY);
+        ctx.stroke();
 
-        // 1. Pre-rendered dial plate, guilloché, Roman bezel & screws (1 blit)
-        if (bundle.layers) {
-          ctx.drawImage(bundle.layers.bezel, -bundle.layers.halfSize, -bundle.layers.halfSize);
+        // Fine millimeter graduations along bottom rail
+        let idx = 0;
+        for (let x = railLeft; x <= railRight; x += tickStep) {
+          const major = idx % 10 === 0;
+          const mid = idx % 5 === 0;
+          const tickH = major ? 9 : mid ? 6 : 3.5;
+          ctx.strokeStyle = major ? strokeMain : strokeFine;
+          ctx.beginPath();
+          ctx.moveTo(x, railY);
+          ctx.lineTo(x, railY - tickH);
+          ctx.stroke();
+          idx++;
         }
 
-        // 2. Six meshed gear sprites + oscillating balance wheel (7 blits)
-        blitSprite(ctx, bundle.gL1, bundle.hubs.l1.x, bundle.hubs.l1.y, aL1);
-        blitSprite(ctx, bundle.gL2, bundle.hubs.l2.x, bundle.hubs.l2.y, aL2);
-        blitSprite(ctx, bundle.gR1, bundle.hubs.r1.x, bundle.hubs.r1.y, aR1);
-        blitSprite(ctx, bundle.gR2, bundle.hubs.r2.x, bundle.hubs.r2.y, aR2);
-        blitSprite(ctx, bundle.gR3, bundle.hubs.r3.x, bundle.hubs.r3.y, aR3);
-        blitSprite(ctx, bundle.gC, 0, 0, aC);
-        blitSprite(ctx, bundle.bal, bundle.hubs.bal.x, bundle.hubs.bal.y, aBal);
+        // Spring-damped mechanical sliding caliper jaw along bottom rail
+        const stepWave = (t: number) => t + 0.28 * Math.sin(t * 2);
+        const uX = 0.5 + 0.36 * Math.sin(stepWave(sec * (0.22 + energy * 0.24)));
+        const jawX = railLeft + (railRight - railLeft) * uX;
+        const jawW = 54;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(jawX - jawW * 0.5, railY - 13, jawW, 13);
+        // Vernier sub-ticks inside sliding jaw
+        for (let i = 1; i <= 5; i++) {
+          const vx = jawX - jawW * 0.5 + (jawW / 6) * i;
+          ctx.beginPath();
+          ctx.moveTo(vx, railY);
+          ctx.lineTo(vx, railY - (i === 3 ? 9 : 5));
+          ctx.stroke();
+        }
+        // Tiny vertical index needle
+        ctx.beginPath();
+        ctx.moveTo(jawX, railY - 13);
+        ctx.lineTo(jawX, railY - 21);
+        ctx.stroke();
 
-        // 3. Pre-rendered sculpted rhodium skeleton bridges & ruby axle caps (1 blit)
-        if (bundle.layers) {
-          ctx.drawImage(bundle.layers.bridges, -bundle.layers.halfSize, -bundle.layers.halfSize);
+        // 2. Right & left subtle vertical vernier rails
+        const vTop = marginY + 42;
+        const vBot = h - marginY - 36;
+        for (const side of [-1, 1] as const) {
+          const rx = side === -1 ? marginX : w - marginX;
+          ctx.strokeStyle = strokeFine;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(rx, vTop);
+          ctx.lineTo(rx, vBot);
+          ctx.stroke();
+
+          let vi = 0;
+          for (let y = vTop; y <= vBot; y += tickStep) {
+            const major = vi % 10 === 0;
+            const mid = vi % 5 === 0;
+            const len = major ? 8 : mid ? 5 : 3;
+            ctx.strokeStyle = major ? strokeMain : strokeFine;
+            ctx.beginPath();
+            ctx.moveTo(rx, y);
+            ctx.lineTo(rx - side * len, y);
+            ctx.stroke();
+            vi++;
+          }
+
+          // Sliding vertical vernier marker
+          const uY = 0.5 + 0.35 * Math.sin(sec * (0.19 + energy * 0.22) + (side === -1 ? 0.6 : 2.9));
+          const markerY = vTop + (vBot - vTop) * uY;
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(rx, markerY - 14);
+          ctx.lineTo(rx - side * 9, markerY - 14);
+          ctx.lineTo(rx - side * 9, markerY + 14);
+          ctx.lineTo(rx, markerY + 14);
+          ctx.moveTo(rx - side * 9, markerY);
+          ctx.lineTo(rx - side * 16, markerY);
+          ctx.stroke();
         }
 
-        // 4. Real-time faceted Dauphine hour/minute hands & blued-steel sweeping second hand
-        const now = new Date();
-        const ms = now.getMilliseconds();
-        const seconds = now.getSeconds() + ms / 1000;
-        const minutes = now.getMinutes() + seconds / 60;
-        const hours = (now.getHours() % 12) + minutes / 60;
-
-        const hourAng = (hours / 12) * Math.PI * 2 - Math.PI / 2;
-        const minAng = (minutes / 60) * Math.PI * 2 - Math.PI / 2;
-        const secAng = (seconds / 60) * Math.PI * 2 - Math.PI / 2;
-
-        const drawDauphineHand = (ang: number, len: number, tail: number, halfW: number) => {
-          ctx.save();
-          ctx.rotate(ang);
-          // Bright facet
+        // 3. Four crisp architectural corner registration crosshairs
+        const corners = [
+          [marginX + 10, marginY + 10],
+          [w - marginX - 10, marginY + 10],
+          [marginX + 10, h - marginY - 10],
+          [w - marginX - 10, h - marginY - 10]
+        ] as const;
+        ctx.strokeStyle = strokeMain;
+        ctx.lineWidth = 0.9;
+        for (const [cx0, cy0] of corners) {
           ctx.beginPath();
-          ctx.moveTo(-tail, 0);
-          ctx.lineTo(0, -halfW);
-          ctx.lineTo(len, 0);
-          ctx.closePath();
-          ctx.fillStyle = isDark ? "#f1f5f9" : "#334155";
-          ctx.fill();
-          // Shadow facet
+          ctx.moveTo(cx0 - 6, cy0);
+          ctx.lineTo(cx0 + 6, cy0);
+          ctx.moveTo(cx0, cy0 - 6);
+          ctx.lineTo(cx0, cy0 + 6);
+          ctx.stroke();
           ctx.beginPath();
-          ctx.moveTo(-tail, 0);
-          ctx.lineTo(0, halfW);
-          ctx.lineTo(len, 0);
-          ctx.closePath();
-          ctx.fillStyle = isDark ? "#94a3b8" : "#64748b";
-          ctx.fill();
-          ctx.restore();
-        };
-
-        drawDauphineHand(hourAng, R * 0.48, R * 0.08, Math.max(3, R * 0.026));
-        drawDauphineHand(minAng, R * 0.72, R * 0.1, Math.max(2.4, R * 0.021));
-
-        // Blued-steel second hand with open poise ring tail
-        ctx.save();
-        ctx.rotate(secAng);
-        const secColor = isDark ? "#60a5fa" : "#2563eb";
-        ctx.strokeStyle = secColor;
-        ctx.lineWidth = Math.max(1.1, R * 0.006);
-        ctx.beginPath();
-        ctx.moveTo(-R * 0.18, 0);
-        ctx.lineTo(R * 0.79, 0);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(-R * 0.19, 0, Math.max(2.5, R * 0.022), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        // Center pinion cap
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(4, R * 0.032), 0, Math.PI * 2);
-        ctx.fillStyle = isDark ? "#cbd5e1" : "#475569";
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2, R * 0.017), 0, Math.PI * 2);
-        ctx.fillStyle = secColor;
-        ctx.fill();
+          ctx.arc(cx0, cy0, 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
         ctx.restore();
         return;
       }
 
       case "tourbillon-cage": {
-        const cx = w * 0.5;
-        const cy = h * 0.5;
-        const targetR = Math.min(w, h) * 0.41;
-        const bundle = getTourbillonBundle(targetR, isDark);
-        const scale = targetR / bundle.R;
+        // "惯性陀螺环 · Inertial Gimbal":
+        // Aerospace MEMS 3-axis wireframe gimbal rings precessing smoothly in opposite outer corners.
+        // Ultra-clean monochrome drafting aesthetic, zero chat interference.
+        const strokeMain = isDark ? "rgba(186, 200, 218, 0.32)" : "rgba(71, 85, 105, 0.24)";
+        const strokeSub = isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(71, 85, 105, 0.13)";
+        const accent = isDark ? "rgba(96, 165, 250, 0.56)" : "rgba(37, 99, 235, 0.44)";
 
-        // 1 full carriage revolution per 60 seconds (gently boosted when AI thinks)
-        const cageAng = sec * ((Math.PI * 2) / 60) * (1 + energy * 1.45);
-        const balAng = cageAng + Math.sin(sec * (6.2 + energy * 2.5)) * 1.12;
-        const escAng = -sec * (1.2 + energy * 1.1);
+        const drawGimbalCluster = (gx: number, gy: number, R: number, phaseShift: number) => {
+          ctx.save();
+          ctx.translate(gx, gy);
 
-        const phiL = -2.52;
-        const phiR = -0.62;
-        const satLAng = phiL + Math.PI + Math.PI / 24 - (cageAng - phiL) * (48 / 24);
-        const satRAng = phiR + Math.PI + Math.PI / 24 - (cageAng - phiR) * (48 / 24);
+          // Static outer optical degree ring (dashed)
+          ctx.save();
+          ctx.setLineDash([2, 6]);
+          ctx.strokeStyle = strokeSub;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(0, 0, R, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
 
-        ctx.save();
-        ctx.globalAlpha = isDark ? 0.54 : 0.4;
-        ctx.translate(cx, cy);
-        if (Math.abs(scale - 1) > 0.01) ctx.scale(scale, scale);
+          // 24 fine calibration ticks around outer housing
+          ctx.strokeStyle = strokeSub;
+          ctx.lineWidth = 0.8;
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const r0 = i % 6 === 0 ? R * 0.92 : R * 0.96;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+            ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+            ctx.stroke();
+          }
 
-        // 1. Pre-rendered outer vernier scale plate & suspension bridge
-        if (bundle.dial) {
-          ctx.drawImage(bundle.dial.canvas, -bundle.dial.halfSize, -bundle.dial.halfSize);
-        }
+          // 3 nested 3D-projected precessing gimbal rings (zero heavy fills, pure ellipse strokes)
+          const speed = 0.28 + energy * 0.32;
+          const rings = [
+            { r: R * 0.88, tilt: Math.cos(sec * speed * 0.72 + phaseShift), rot: sec * speed * 0.34 + phaseShift, lw: 1.15, col: strokeMain },
+            { r: R * 0.68, tilt: Math.sin(sec * speed * 0.95 + phaseShift + 1.1), rot: -sec * speed * 0.52 + phaseShift, lw: 1.0, col: strokeMain },
+            { r: R * 0.46, tilt: Math.cos(sec * speed * 1.25 + phaseShift + 2.3), rot: sec * speed * 0.78 + phaseShift, lw: 0.95, col: accent }
+          ];
 
-        // 2. Flanking meshed satellite power gears at 10 & 2 o'clock
-        blitSprite(
-          ctx,
-          bundle.satGear,
-          Math.cos(phiL) * bundle.satDist,
-          Math.sin(phiL) * bundle.satDist,
-          satLAng
-        );
-        blitSprite(
-          ctx,
-          bundle.satGear,
-          Math.cos(phiR) * bundle.satDist,
-          Math.sin(phiR) * bundle.satDist,
-          satRAng
-        );
+          for (const rg of rings) {
+            const ry = Math.max(rg.r * 0.14, Math.abs(rg.tilt) * rg.r);
+            ctx.save();
+            ctx.rotate(rg.rot);
+            ctx.strokeStyle = rg.col;
+            ctx.lineWidth = rg.lw;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rg.r, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
 
-        // 3. Coaxial drive ring + ticking escape wheel + oscillating balance wheel + titanium cage
-        blitSprite(ctx, bundle.driveRing, 0, 0, cageAng);
-        blitSprite(ctx, bundle.escapeWheel, 0, 0, escAng);
-        blitSprite(ctx, bundle.balance, 0, 0, balAng);
-        blitSprite(ctx, bundle.cage, 0, 0, cageAng);
+            // Gimbal trunnion pivot pins on major axis
+            ctx.fillStyle = rg.col;
+            ctx.beginPath();
+            ctx.arc(rg.r, 0, 2, 0, Math.PI * 2);
+            ctx.arc(-rg.r, 0, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
 
-        ctx.restore();
+          // Center inertial reticle crosshair
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(-10, 0);
+          ctx.lineTo(10, 0);
+          ctx.moveTo(0, -10);
+          ctx.lineTo(0, 10);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.restore();
+        };
+
+        const rMain = Math.min(w, h) * 0.22;
+        drawGimbalCluster(w * 0.94, h * 0.11, rMain, 0);
+        drawGimbalCluster(w * 0.05, h * 0.9, rMain * 0.78, 1.9);
         return;
       }
 
       case "clockwork-gears": {
-        const targetU = Math.min(w, h) * 0.24;
+        // "CAD 齿轮蓝图 · CAD Epicyclic":
+        // Strictly monochrome/slate CAD etched-wireframe planetary gear set cropped deeply
+        // into opposite outer corners so the central conversation column remains 100% pure.
+        const targetU = Math.min(w, h) * 0.22;
         const bundle = getClockworkBundle(targetU, isDark);
         const scale = targetU / bundle.U;
 
         ctx.save();
-        ctx.globalAlpha = isDark ? 0.5 : 0.36;
+        ctx.globalAlpha = isDark ? 0.32 : 0.24;
 
-        // --- Cluster A (Top-Left margin): Epicyclic Planetary Annular Ring Gear ---
-        const ax = w * 0.11;
-        const ay = h * 0.16;
-        const sunAng = sec * (0.28 + energy * 0.26);
-        // Exact epicyclic planetary relation with fixed annular ring (Z_ring=54, Z_sun=18, Z_planet=18)
+        // --- Cluster A (Top-Left corner, deeply cropped): 54:18:18 Planetary CAD Ring ---
+        const ax = w * 0.015;
+        const ay = h * 0.04;
+        const sunAng = sec * (0.18 + energy * 0.18);
         const carrierAng = sunAng * 0.25;
 
         ctx.save();
@@ -1365,19 +1228,16 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
         blitSprite(ctx, bundle.ring, 0, 0, 0);
         blitSprite(ctx, bundle.sun, 0, 0, sunAng);
 
-        // 3 meshed planets orbiting simultaneously inside ring & around sun
         for (let i = 0; i < 3; i++) {
           const orbA = carrierAng + (i * Math.PI * 2) / 3;
           const px = Math.cos(orbA) * bundle.orbitR;
           const py = Math.sin(orbA) * bundle.orbitR;
-          // Phase alignment so tooth sits cleanly in valley of both sun and annular ring
           const pAng = orbA + Math.PI + Math.PI / 18 - (sunAng - orbA);
           blitSprite(ctx, bundle.planet, px, py, pAng);
         }
 
-        // Minimal 3-arm carrier spider line connecting planet axles
-        ctx.strokeStyle = isDark ? "rgba(203, 213, 225, 0.38)" : "rgba(71, 85, 105, 0.36)";
-        ctx.lineWidth = Math.max(2, bundle.U * 0.032);
+        ctx.strokeStyle = isDark ? "rgba(186, 200, 218, 0.34)" : "rgba(71, 85, 105, 0.3)";
+        ctx.lineWidth = 0.9;
         ctx.beginPath();
         for (let i = 0; i < 3; i++) {
           const orbA = carrierAng + (i * Math.PI * 2) / 3;
@@ -1387,16 +1247,14 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
         ctx.stroke();
         ctx.restore();
 
-        // --- Cluster B (Bottom-Right margin): 4-Gear Meshed Stepped Train ---
-        const bx = w * 0.89;
-        const by = h * 0.84;
-        const a1 = -sec * (0.18 + energy * 0.18);
+        // --- Cluster B (Bottom-Right corner, deeply cropped): 3-Gear Meshed CAD Train ---
+        const bx = w * 0.985;
+        const by = h * 0.95;
+        const a1 = -sec * (0.12 + energy * 0.14);
         const phi12 = -2.42;
         const a2 = phi12 + Math.PI + Math.PI / 24 - (a1 - phi12) * (40 / 24);
         const phi23 = -1.32;
         const a3 = phi23 + Math.PI + Math.PI / 30 - (a2 - phi23) * (24 / 30);
-        const phi14 = -1.25;
-        const a4 = phi14 + Math.PI + Math.PI / 18 - (a1 - phi14) * (40 / 18);
 
         ctx.save();
         ctx.translate(bx, by);
@@ -1404,7 +1262,6 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
 
         blitSprite(ctx, bundle.g3, bundle.trainOffsets.p3.x, bundle.trainOffsets.p3.y, a3);
         blitSprite(ctx, bundle.g2, bundle.trainOffsets.p2.x, bundle.trainOffsets.p2.y, a2);
-        blitSprite(ctx, bundle.g4, bundle.trainOffsets.p4.x, bundle.trainOffsets.p4.y, a4);
         blitSprite(ctx, bundle.g1, 0, 0, a1);
         ctx.restore();
 
@@ -1413,164 +1270,65 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
       }
 
       case "piston-automaton": {
-        const targetR = Math.min(w, h) * 0.145;
-        const bundle = getPistonBundle(targetR, isDark);
-        const scale = targetR / bundle.R;
-        const R = bundle.R;
+        // "动能机械翻板 · Kinetic Louvers":
+        // Original kinetic sculpture / Braun split-flap micro-vane matrix framing the outer
+        // perimeter while fading completely clear across the central reading zone.
+        const cols = Math.max(10, Math.min(24, Math.floor(w / 68)));
+        const rows = Math.max(7, Math.min(16, Math.floor(h / 68)));
+        const cellW = w / cols;
+        const cellH = h / rows;
+        const vaneHalf = Math.min(cellW, cellH) * 0.24;
+        const waveSpeed = 0.7 + energy * 0.8;
 
-        const theta = sec * (0.95 + energy * 0.75);
-        const phiComp = 2.48;
-        const compAng = phiComp + Math.PI + Math.PI / 24 - (theta - phiComp) * (36 / 24);
-
-        const steelStroke = isDark ? "rgba(203, 213, 225, 0.78)" : "rgba(51, 65, 85, 0.72)";
-        const brassFill = isDark ? "#d9b05b" : "#9e7226";
-        const guideStroke = isDark ? "rgba(148, 163, 184, 0.34)" : "rgba(71, 85, 105, 0.32)";
+        const baseRgb = isDark ? "186, 200, 218" : "71, 85, 105";
+        const accentRgb = isDark ? "96, 165, 250" : "37, 99, 235";
 
         ctx.save();
-        ctx.globalAlpha = isDark ? 0.5 : 0.38;
-
-        // --- Lower-Left: Twin Meshed Flywheels + Slider-Crank Piston Linkage ---
-        const fx = w * 0.2;
-        const fy = h * 0.76;
-        ctx.save();
-        ctx.translate(fx, fy);
-        if (Math.abs(scale - 1) > 0.01) ctx.scale(scale, scale);
-
-        // Meshed companion gear
-        blitSprite(
-          ctx,
-          bundle.companion,
-          Math.cos(phiComp) * bundle.flyDist,
-          Math.sin(phiComp) * bundle.flyDist,
-          compAng
-        );
-        // Primary drive flywheel
-        blitSprite(ctx, bundle.flywheel, 0, 0, theta);
-
-        // Exact slider-crank kinematics: crank pin -> connecting rod -> reciprocating piston
-        const crankR = R * 0.56;
-        const rodL = R * 2.2;
-        const pinX = Math.cos(theta) * crankR;
-        const pinY = Math.sin(theta) * crankR;
-        const pistonX = pinX + Math.sqrt(Math.max(1, rodL * rodL - pinY * pinY));
-
-        // Machined horizontal twin guide rails & cylinder sleeve
-        const railMin = R * 1.45;
-        const railMax = R * 3.1;
-        const railHalfH = R * 0.24;
-        ctx.strokeStyle = guideStroke;
-        ctx.lineWidth = Math.max(2, R * 0.045);
-        ctx.beginPath();
-        ctx.moveTo(railMin, -railHalfH);
-        ctx.lineTo(railMax, -railHalfH);
-        ctx.moveTo(railMin, railHalfH);
-        ctx.lineTo(railMax, railHalfH);
-        ctx.stroke();
-
-        // Cylinder end cap
-        ctx.strokeStyle = steelStroke;
-        ctx.lineWidth = Math.max(1.8, R * 0.036);
-        ctx.beginPath();
-        ctx.moveTo(railMax, -railHalfH * 1.25);
-        ctx.lineTo(railMax, railHalfH * 1.25);
-        ctx.stroke();
-
-        // Reciprocating crosshead piston block
-        const pW = R * 0.44;
-        const pH = railHalfH * 1.68;
-        ctx.fillStyle = isDark ? "rgba(148, 163, 184, 0.42)" : "rgba(71, 85, 105, 0.34)";
-        ctx.strokeStyle = steelStroke;
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(pistonX - pW * 0.5, -pH * 0.5, pW, pH);
-        ctx.strokeRect(pistonX - pW * 0.5, -pH * 0.5, pW, pH);
-
-        // Piston rings
-        ctx.beginPath();
-        ctx.moveTo(pistonX + pW * 0.16, -pH * 0.5);
-        ctx.lineTo(pistonX + pW * 0.16, pH * 0.5);
-        ctx.moveTo(pistonX + pW * 0.32, -pH * 0.5);
-        ctx.lineTo(pistonX + pW * 0.32, pH * 0.5);
-        ctx.stroke();
-
-        // Connecting rod
-        ctx.strokeStyle = steelStroke;
         ctx.lineCap = "round";
-        ctx.lineWidth = Math.max(4, R * 0.095);
-        ctx.beginPath();
-        ctx.moveTo(pinX, pinY);
-        ctx.lineTo(pistonX, 0);
-        ctx.stroke();
 
-        ctx.strokeStyle = isDark ? "rgba(15, 23, 42, 0.55)" : "rgba(255, 255, 255, 0.5)";
-        ctx.lineWidth = Math.max(1.4, R * 0.028);
-        ctx.beginPath();
-        ctx.moveTo(pinX, pinY);
-        ctx.lineTo(pistonX, 0);
-        ctx.stroke();
+        for (let r = 0; r < rows; r++) {
+          const ny = (r + 0.5) / rows;
+          for (let c = 0; c < cols; c++) {
+            const nx = (c + 0.5) / cols;
 
-        // Brass crank & wrist pivot pins
-        for (const [px, py] of [
-          [pinX, pinY],
-          [pistonX, 0]
-        ] as const) {
-          ctx.beginPath();
-          ctx.arc(px, py, Math.max(3.5, R * 0.078), 0, Math.PI * 2);
-          ctx.fillStyle = brassFill;
-          ctx.fill();
-          ctx.strokeStyle = steelStroke;
-          ctx.lineWidth = 1;
-          ctx.stroke();
+            // Elliptical center clear-zone mask: keep central conversation column completely clean
+            const dx = (nx - 0.5) / 0.38;
+            const dy = (ny - 0.5) / 0.44;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 0.72) continue;
+            const edgeFactor = Math.min(1, (distSq - 0.72) / 0.65);
+
+            const x = (c + 0.5) * cellW;
+            const y = (r + 0.5) * cellH;
+
+            // Mechanical traveling phase wave with subtle step-detent snap
+            const rawPhase = nx * 4.2 + ny * 2.8 - sec * waveSpeed;
+            const detentPhase = rawPhase + 0.24 * Math.sin(rawPhase * 2);
+            const angle = Math.sin(detentPhase) * 0.95;
+            const flipTilt = Math.cos(detentPhase); // [-1, 1] mechanical louver tilt
+
+            // Tiny subtle axle dot
+            const alpha = edgeFactor * (isDark ? 0.34 : 0.24);
+            const isCrest = flipTilt > 0.84;
+            ctx.strokeStyle = isCrest
+              ? `rgba(${accentRgb}, ${alpha * 1.45})`
+              : `rgba(${baseRgb}, ${alpha * (0.55 + Math.abs(flipTilt) * 0.55)})`;
+            ctx.lineWidth = isCrest ? 1.4 : 1.05;
+
+            const halfLen = vaneHalf * (0.42 + Math.abs(flipTilt) * 0.58);
+            const ux = Math.cos(angle) * halfLen;
+            const uy = Math.sin(angle) * halfLen;
+
+            ctx.beginPath();
+            ctx.moveTo(x - ux, y - uy);
+            ctx.lineTo(x + ux, y + uy);
+            ctx.stroke();
+
+            // Micro mechanical pivot axle pin
+            ctx.fillStyle = `rgba(${baseRgb}, ${alpha * 0.65})`;
+            ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+          }
         }
-        ctx.restore();
-
-        // --- Upper-Right: Escapement Wheel + Harmonic Anchor Pendulum ---
-        const ex = w * 0.84;
-        const ey = h * 0.18;
-        ctx.save();
-        ctx.translate(ex, ey);
-        if (Math.abs(scale - 1) > 0.01) ctx.scale(scale, scale);
-
-        // Tick-stepped escape wheel advancement in sync with pendulum beat
-        const beatFreq = 1.6 + energy * 0.5;
-        const escStep = sec * beatFreq + 0.18 * Math.sin(sec * beatFreq * Math.PI * 2);
-        const escAng = escStep * ((Math.PI * 2) / 20);
-        blitSprite(ctx, bundle.escapeGear, 0, R * 0.68, escAng);
-
-        // Swinging anchor pendulum
-        const swing = Math.sin(sec * beatFreq * Math.PI) * 0.28;
-        ctx.save();
-        ctx.rotate(swing);
-        // Anchor pallet arms straddling the escape wheel
-        ctx.strokeStyle = steelStroke;
-        ctx.lineWidth = Math.max(2.6, R * 0.055);
-        ctx.beginPath();
-        ctx.arc(0, R * 0.68, R * 0.56, -Math.PI * 0.78, -Math.PI * 0.22);
-        ctx.stroke();
-
-        // Pendulum rod
-        ctx.strokeStyle = brassFill;
-        ctx.lineWidth = Math.max(2, R * 0.042);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, R * 1.95);
-        ctx.stroke();
-
-        // Pendulum bob
-        ctx.beginPath();
-        ctx.arc(0, R * 1.95, Math.max(7, R * 0.19), 0, Math.PI * 2);
-        ctx.fillStyle = brassFill;
-        ctx.fill();
-        ctx.strokeStyle = steelStroke;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        ctx.restore();
-
-        // Upper pivot pin
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(3, R * 0.065), 0, Math.PI * 2);
-        ctx.fillStyle = isDark ? "#60a5fa" : "#2563eb";
-        ctx.fill();
-        ctx.restore();
 
         ctx.restore();
         return;
