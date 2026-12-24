@@ -563,7 +563,7 @@ export function ThemePluginStudioPanel({
               可视化插件开发工作区（可视化 ⇄ JSON 实时双向同步）
             </div>
             <div className="text-[11px] text-muted-foreground">
-              不用手写 JSON：点选布局、气泡、12 套执行样式、配色与 47 套背景动画即可实时预览并导出 `.omni-theme.json`；也可直接改 JSON 同步生效。
+              不用手写 JSON：点选布局、气泡、12 套执行样式、配色与 51 套背景动画即可实时预览并导出 `.omni-theme.json`；也可直接改 JSON 同步生效。
             </div>
           </div>
         </div>

@@ -31,7 +31,7 @@ const INTENSITY_OPACITY: Record<SceneIntensityMode, number> = {
 };
 
 /**
- * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 47 distinct
+ * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 51 distinct
  * procedural worlds — reactive to live AI activity signals, intensity levels, and Chrono dial skins.
  */
 export function ThemeSceneCanvas({
@@ -77,7 +77,17 @@ export function ThemeSceneCanvas({
       "atelier-grid",
       "kinetic-field",
       "chrono-halo",
-      "matrix"
+      "matrix",
+      "skeleton-clock",
+      "tourbillon-cage",
+      "clockwork-gears",
+      "piston-automaton"
+    ]);
+    const MECHANICAL_SCENES = new Set<string>([
+      "skeleton-clock",
+      "tourbillon-cage",
+      "clockwork-gears",
+      "piston-automaton"
     ]);
     const SLOW_DIFFUSE_SCENES = new Set<string>([
       "optical-prism",
@@ -90,10 +100,18 @@ export function ThemeSceneCanvas({
       "kyoto-mist"
     ]);
     const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
+    const isMechanicalScene = MECHANICAL_SCENES.has(scene);
     const isSlowDiffuse = SLOW_DIFFUSE_SCENES.has(scene);
     const maxDpr = isSharpScene && !isEcoStart ? 1.25 : 1;
-    const baseMaxPixels = isSharpScene ? 1_950_000 : isSlowDiffuse ? 750_000 : 1_300_000;
-    const minSceneIntervalMs = isSlowDiffuse ? 29 : 0;
+    // Keep mechanical scenes razor-sharp on GPU desktops while capping backing pixels on 0-GPU browsers
+    const baseMaxPixels = isMechanicalScene && isEcoStart
+      ? 1_100_000
+      : isSharpScene
+        ? 1_950_000
+        : isSlowDiffuse
+          ? 750_000
+          : 1_300_000;
+    const minSceneIntervalMs = isSlowDiffuse || (isMechanicalScene && isEcoStart) ? 29 : 0;
 
     const syncPerfTierAttribute = () => {
       if (governor.tier === "eco") {

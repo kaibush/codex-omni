@@ -809,7 +809,7 @@ export function LayoutCustomizerPanel({
         </div>
       </section>
 
-      {/* Section 7: 47 Modular Ambient Conversation Background Animations */}
+      {/* Section 7: 51 Modular Ambient Conversation Background Animations */}
       <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-foreground">

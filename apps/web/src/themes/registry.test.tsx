@@ -462,13 +462,17 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
   });
 
-  it("supports execRailStyle and 47 modular ambient conversation scenes (theme-auto, none, or custom even on studio)", () => {
-    expect(AMBIENT_SCENE_CATALOG.length).toBeGreaterThanOrEqual(45);
-    expect(EXTRA_AMBIENT_SCENE_IDS.size).toBe(24);
+  it("supports execRailStyle and 51 modular ambient conversation scenes (theme-auto, none, or custom even on studio)", () => {
+    expect(AMBIENT_SCENE_CATALOG.length).toBeGreaterThanOrEqual(51);
+    expect(EXTRA_AMBIENT_SCENE_IDS.size).toBe(28);
     expect(sanitizeAmbientScene("theme-auto")).toBe("theme-auto");
     expect(sanitizeAmbientScene("none")).toBe("none");
     expect(sanitizeAmbientScene("pearl-bokeh")).toBe("pearl-bokeh");
     expect(sanitizeAmbientScene("gold-kintsugi")).toBe("gold-kintsugi");
+    expect(sanitizeAmbientScene("skeleton-clock")).toBe("skeleton-clock");
+    expect(sanitizeAmbientScene("tourbillon-cage")).toBe("tourbillon-cage");
+    expect(sanitizeAmbientScene("clockwork-gears")).toBe("clockwork-gears");
+    expect(sanitizeAmbientScene("piston-automaton")).toBe("piston-automaton");
     expect(sanitizeAmbientScene("unknown-scene")).toBe("theme-auto");
 
     // Default studio stays minimal + no ambient scene unless user opts in
@@ -476,7 +480,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(studioDefault.execRailStyle).toBe("minimal");
     expect(studioDefault.ambientScene).toBe("none");
 
-    // User can opt into any of the 47 ambient scenes + custom execRailStyle even on studio
+    // User can opt into any of the 51 ambient scenes + custom execRailStyle even on studio
     const studioCustom = resolveEffectiveLayout("studio", {
       ...DEFAULT_LAYOUT_PREFERENCES,
       execRailStyle: "left-rail",

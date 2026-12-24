@@ -34,7 +34,12 @@ export type ExtraAmbientSceneKind =
   // Cyber & Telemetry
   | "radar-sweep"
   | "circuit-pulses"
-  | "holo-cubes";
+  | "holo-cubes"
+  // Mechanical & Horology
+  | "skeleton-clock"
+  | "tourbillon-cage"
+  | "clockwork-gears"
+  | "piston-automaton";
 
 export type BuiltinBaseSceneKind =
   | "optical-prism"
@@ -65,6 +70,7 @@ export type ActiveAmbientSceneId = BuiltinBaseSceneKind | ExtraAmbientSceneKind;
 
 export type AmbientSceneCategory =
   | "all"
+  | "mechanical"
   | "minimal"
   | "nature"
   | "cosmic"
@@ -84,6 +90,7 @@ export type AmbientSceneCatalogEntry = {
 
 export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: string }> = [
   { id: "all", label: "全部" },
+  { id: "mechanical", label: "机械钟表" },
   { id: "minimal", label: "极简微动" },
   { id: "nature", label: "自然光影" },
   { id: "cosmic", label: "宇宙星象" },
@@ -93,6 +100,44 @@ export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: 
 ];
 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
+  // --- 0. 机械钟表 · Mechanical Horology (4) ---
+  {
+    id: "skeleton-clock",
+    name: "镂空机械时钟",
+    enName: "Skeleton Horology",
+    category: "mechanical",
+    vibe: "瑞士镂空机芯、咬合黄铜齿轮、红宝石轴眼与实时指针，离屏精灵缓存零卡顿",
+    swatch: ["#d4a84e", "#475569"],
+    isNew: true
+  },
+  {
+    id: "tourbillon-cage",
+    name: "陀飞轮擒纵",
+    enName: "Tourbillon Escapement",
+    category: "mechanical",
+    vibe: "悬浮钛金三臂陀飞轮框架与往复游丝摆轮同轴旋转，精密工业美学",
+    swatch: ["#94a3b8", "#c99b43"],
+    isNew: true
+  },
+  {
+    id: "clockwork-gears",
+    name: "精密齿轮阵",
+    enName: "Interlocking Clockwork",
+    category: "mechanical",
+    vibe: "边缘行星内齿环与咬合齿轮组低速联动，中轴对话区纯净护眼",
+    swatch: ["#c99b43", "#64748b"],
+    isNew: true
+  },
+  {
+    id: "piston-automaton",
+    name: "蒸汽连杆机芯",
+    enName: "Mechanical Linkage",
+    category: "mechanical",
+    vibe: "双咬合飞轮驱动曲柄连杆活塞与擒纵摆锤，纯粹机械运动学美感",
+    swatch: ["#c98566", "#64748b"],
+    isNew: true
+  },
+
   // --- 1. 极简微动 · Minimal Craft (7) ---
   {
     id: "pearl-bokeh",
