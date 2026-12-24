@@ -481,5 +481,27 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       ambientScene: "pearl-bokeh"
     });
     expect(chronoStudioCanvasWithExplicitScene.ambientScene).toBe("pearl-bokeh");
+
+    // All 12 expanded execution rail styles resolve cleanly
+    for (const style of [
+      "minimal",
+      "capsule",
+      "left-rail",
+      "glass-pill",
+      "terminal",
+      "timeline-dot",
+      "soft-chip",
+      "outlined-clean",
+      "accent-ribbon",
+      "dashed-blueprint",
+      "elevated-float",
+      "compact-inline"
+    ] as const) {
+      const r = resolveEffectiveLayout("studio", {
+        ...DEFAULT_LAYOUT_PREFERENCES,
+        execRailStyle: style
+      });
+      expect(r.execRailStyle).toBe(style);
+    }
   });
 });

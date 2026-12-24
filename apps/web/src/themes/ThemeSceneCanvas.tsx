@@ -57,8 +57,23 @@ export function ThemeSceneCanvas({
 
     const pointer = { x: -9999, y: -9999, active: false };
 
+    const SOFT_DIFFUSE_SCENES = new Set<string>([
+      "optical-prism",
+      "monolith-aura",
+      "pearl-bokeh",
+      "breathing-mesh",
+      "nebula-bloom",
+      "watercolor-bloom",
+      "ink-wash",
+      "kyoto-mist",
+      "aurora",
+      "liquid-prism",
+      "dock"
+    ]);
+    const maxDpr = SOFT_DIFFUSE_SCENES.has(scene) ? 1 : 1.25;
+
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.max(1, Math.floor(width * dpr));
@@ -1451,18 +1466,23 @@ export function ThemeSceneCanvas({
       ? createExtraSceneRuntime(width, height)
       : null;
 
-    const renderFrame = () => {
+    // Cap ambient background canvas to smooth ~28fps (~35ms budget) so typing,
+    // scrolling, and React renders stay silky smooth with minimal GPU pressure.
+    const FRAME_INTERVAL_MS = 35;
+    let lastDrawTime = 0;
+
+    const renderFrame = (rafNow = performance.now()) => {
       if (disposed) return;
-      if (!document.hidden) {
-        const now = performance.now();
-        const dt = Math.min(0.05, (now - lastPerf) / 1000);
-        lastPerf = now;
+      if (!document.hidden && (lastDrawTime === 0 || rafNow - lastDrawTime >= FRAME_INTERVAL_MS)) {
+        lastDrawTime = rafNow;
+        const dt = Math.min(0.06, (rafNow - lastPerf) / 1000);
+        lastPerf = rafNow;
         const target = targetEnergyForPhase(activity.phase);
         smoothEnergy += (target - smoothEnergy) * Math.min(1, dt * 4.5);
 
         frame += 1;
         const t = reducedMotion ? 120 : frame;
-        const sec = reducedMotion ? 2.4 : now * 0.001;
+        const sec = reducedMotion ? 2.4 : rafNow * 0.001;
         if (extraRuntime) {
           extraRuntime.draw(ctx, scene as ExtraAmbientSceneKind, {
             width,

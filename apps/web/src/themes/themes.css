@@ -1976,101 +1976,9 @@ html[data-ui-layout="command-split"] .workspace-sidebar {
   border-right: 1px solid var(--live-accent-border);
 }
 
-/* ==========================================================================
-   UNIVERSAL DEEP CHAT-STAGE MORPHOLOGIES (driven by data-ui-chat)
-   Transforms the active conversation timeline & composer for all 30 themes
-   and any third-party theme plugin!
-   ========================================================================== */
-html[data-ui-chat="terminal"] .event-card-user {
-  font-family: var(--font-mono), ui-monospace, monospace;
-  border-radius: 0.25rem !important;
-  border: 1px solid var(--live-accent-border) !important;
-  background: color-mix(in oklab, var(--card) 86%, transparent) !important;
-}
-
-html[data-ui-chat="terminal"] .composer-shell {
-  border-radius: 0.35rem !important;
-  border: 1.5px solid var(--live-accent-border) !important;
-  background: color-mix(in oklab, var(--card) 88%, transparent) !important;
-}
-
-html[data-ui-chat="messenger"] .event-card-user {
-  border-radius: 1.35rem 1.35rem 0.35rem 1.35rem !important;
-  background: color-mix(in oklab, var(--studio-user-bg) 82%, transparent) !important;
-  border: 1px solid color-mix(in oklab, var(--live-accent) 34%, var(--border)) !important;
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 12px 30px -16px color-mix(in oklab, var(--live-accent) 38%, rgba(0, 0, 0, 0.28));
-}
-
-html[data-ui-chat="messenger"] .composer-shell {
-  border-radius: 1.45rem !important;
-  background: color-mix(in oklab, var(--card) 78%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid color-mix(in oklab, var(--live-accent) 32%, var(--border)) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 20px 48px -20px rgba(0, 0, 0, 0.32);
-}
-
-html[data-ui-chat="magazine"] .studio-display,
-html[data-ui-chat="magazine"] .event-card-assistant .markdown h1,
-html[data-ui-chat="magazine"] .event-card-assistant .markdown h2,
-html[data-ui-chat="magazine"] .event-card-assistant .markdown h3 {
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif;
-}
-
-html[data-ui-chat="magazine"] .chat-content-width {
-  max-width: 45rem;
-}
-
-html[data-ui-chat="magazine"] .event-card-user {
-  border-radius: 0.2rem !important;
-  border: none !important;
-  background: color-mix(in oklab, var(--card) 80%, transparent) !important;
-  backdrop-filter: blur(12px);
-}
-
-html[data-ui-chat="architectural"] .event-card-user {
-  border-radius: 0.85rem !important;
-  border: 1px solid var(--studio-user-border, var(--border)) !important;
-  background: var(--studio-user-bg, var(--card)) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 10px 26px -18px rgba(15, 23, 42, 0.14) !important;
-}
-
-html.dark[data-ui-chat="architectural"] .event-card-user {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 12px 30px -18px rgba(0, 0, 0, 0.45) !important;
-}
-
-html[data-ui-chat="architectural"] .markdown-code-block,
-html[data-ui-chat="architectural"] .markdown-code-inline-block,
-html[data-ui-chat="architectural"] .tool-shell {
-  border-radius: 0.75rem !important;
-  border: 1px solid var(--border) !important;
-}
-
-html[data-ui-chat="brutal-zine"] .composer-shell,
-html[data-ui-chat="brutal-zine"] .event-card-user,
-html[data-ui-chat="brutal-zine"] .markdown-code-block {
-  border: 2px solid var(--border) !important;
-  border-radius: 0.3rem !important;
-  box-shadow: 4px 4px 0 0 var(--border) !important;
-}
-
-html[data-ui-chat="cyber-hud"] .event-card-user {
-  border-radius: 0.35rem !important;
-  border: 1px solid var(--live-accent-border) !important;
-  border-left: 3px solid var(--live-accent) !important;
-  backdrop-filter: blur(14px);
-  box-shadow: 0 0 22px -12px color-mix(in oklab, var(--live-accent) 55%, transparent);
-}
+/* Universal chat morphologies (data-ui-chat) moved to layout-engine.css at higher
+   specificity so user overrides in LayoutCustomizerPanel ALWAYS win over every theme
+   and avoid heavy backdrop-filter scroll lag. */
 
 /* ==========================================================================
    21. MATRIX CORE (data-ui-theme="matrix-core")
@@ -3203,10 +3111,8 @@ html[data-ui-theme="optical-prism"][data-ai-phase="streaming"] .composer-shell {
 }
 
 html[data-ui-theme="optical-prism"] .composer-shell {
-  border-radius: 1.5rem !important;
-  background: var(--card) !important;
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border-radius: 1.5rem;
+  background: var(--card);
 }
 
 /* ==========================================================================
@@ -3298,7 +3204,7 @@ html[data-ui-theme="monolith-lens"][data-ai-phase="streaming"] .composer-shell {
 }
 
 html[data-ui-theme="monolith-lens"] .composer-shell {
-  border-radius: 1.65rem !important;
+  border-radius: 1.65rem;
 }
 
 /* ==========================================================================
@@ -3378,42 +3284,27 @@ html[data-ui-theme="chrono-studio"] .workspace-main {
 }
 
 html[data-ui-theme="chrono-studio"] .composer-shell {
-  border-radius: 1.5rem !important;
-  background: var(--card) !important;
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-radius: 1.5rem;
+  background: var(--card);
 }
 
 /* ==========================================================================
-   37. FLAGSHIP ACTIVE-SESSION & WORKBENCH CRAFT
+   37. FLAGSHIP ACTIVE-SESSION & WORKBENCH CRAFT (Zero scroll-jank GPU polish)
        Strictly scoped to optical-prism / monolith-lens / chrono-studio.
        Default "studio" remains 100% untouched.
+       NOTE: Do NOT use backdrop-filter on scrolling chat items or animate
+       box-shadow continuously (prevents GPU compositor frame drops).
    ========================================================================== */
-@keyframes omni-flagship-composer-breathe {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1.5px var(--live-accent-border),
-      0 14px 38px -18px color-mix(in oklab, var(--live-accent) 28%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 0 3.5px var(--live-accent-soft),
-      0 22px 54px -18px color-mix(in oklab, var(--live-accent) 44%, transparent);
-  }
-}
 
-/* --- Elevated User Message Surface --- */
+/* --- Elevated User Message Surface (overridable cleanly by data-ui-chat in layout-engine.css) --- */
 html[data-ui-theme="optical-prism"] .event-card-user,
 html[data-ui-theme="monolith-lens"] .event-card-user,
 html[data-ui-theme="chrono-studio"] .event-card-user {
-  border-radius: 1.15rem !important;
+  border-radius: 1.15rem;
   border-color: var(--studio-user-border);
   background: var(--studio-user-bg);
-  backdrop-filter: blur(18px) saturate(145%);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
   box-shadow:
-    0 12px 30px -20px rgba(15, 23, 42, 0.16),
+    0 8px 22px -18px rgba(15, 23, 42, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
@@ -3421,11 +3312,11 @@ html.dark[data-ui-theme="optical-prism"] .event-card-user,
 html.dark[data-ui-theme="monolith-lens"] .event-card-user,
 html.dark[data-ui-theme="chrono-studio"] .event-card-user {
   box-shadow:
-    0 16px 36px -20px rgba(0, 0, 0, 0.52),
+    0 12px 28px -18px rgba(0, 0, 0, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-/* --- Execution Rail Timeline Accent (capsule/minimal/left-rail/glass-pill/terminal handled by layout-engine.css) --- */
+/* --- Execution Rail Timeline Accent (12 styles handled by layout-engine.css) --- */
 html[data-ui-theme="optical-prism"] .exec-rail-list::before,
 html[data-ui-theme="monolith-lens"] .exec-rail-list::before,
 html[data-ui-theme="chrono-studio"] .exec-rail-list::before {
@@ -3443,7 +3334,7 @@ html[data-ui-theme="chrono-studio"] .exec-rail-step.is-live .exec-rail-node {
   box-shadow: 0 0 0 3px var(--live-accent-soft);
 }
 
-/* --- Live AI Breathing Composer Halo (all 3 flagship suites) --- */
+/* --- Live AI Active Composer Glow (zero box-shadow repaint animation!) --- */
 html[data-ui-theme="chrono-studio"][data-ai-phase="thinking"] .composer-shell,
 html[data-ui-theme="chrono-studio"][data-ai-phase="tool"] .composer-shell,
 html[data-ui-theme="chrono-studio"][data-ai-phase="streaming"] .composer-shell,
@@ -3454,7 +3345,9 @@ html[data-ui-theme="monolith-lens"][data-ai-phase="thinking"] .composer-shell,
 html[data-ui-theme="monolith-lens"][data-ai-phase="tool"] .composer-shell,
 html[data-ui-theme="monolith-lens"][data-ai-phase="streaming"] .composer-shell {
   border-color: var(--live-accent-border) !important;
-  animation: omni-flagship-composer-breathe 2.9s ease-in-out infinite;
+  box-shadow:
+    0 0 0 2px var(--live-accent-soft),
+    0 16px 38px -20px color-mix(in oklab, var(--live-accent) 34%, transparent) !important;
 }
 
 html[data-ui-theme="chrono-studio"][data-ai-phase="done"] .composer-shell,
@@ -3466,21 +3359,11 @@ html[data-ui-theme="monolith-lens"][data-ai-phase="done"] .composer-shell {
     0 16px 38px -20px rgba(16, 185, 129, 0.24) !important;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html[data-ui-theme="chrono-studio"] .composer-shell,
-  html[data-ui-theme="optical-prism"] .composer-shell,
-  html[data-ui-theme="monolith-lens"] .composer-shell {
-    animation: none !important;
-  }
-}
-
-/* --- Right LiveWorkbench Frosted Rounded Craft --- */
+/* --- Right LiveWorkbench Rounded Craft (clean opaque/high-alpha, zero scroll-jank blur) --- */
 html[data-ui-theme="optical-prism"] .live-workbench-panel > div:last-child,
 html[data-ui-theme="monolith-lens"] .live-workbench-panel > div:last-child,
 html[data-ui-theme="chrono-studio"] .live-workbench-panel > div:last-child {
-  background: color-mix(in oklab, var(--card) 78%, transparent);
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  background: color-mix(in oklab, var(--card) 92%, var(--background));
 }
 
 html[data-ui-theme="optical-prism"] .live-workbench-panel .rounded-xl,
@@ -3488,36 +3371,30 @@ html[data-ui-theme="monolith-lens"] .live-workbench-panel .rounded-xl,
 html[data-ui-theme="chrono-studio"] .live-workbench-panel .rounded-xl {
   border-radius: 1rem;
   border-color: var(--border);
-  box-shadow: 0 8px 24px -18px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 6px 18px -16px rgba(15, 23, 42, 0.12);
 }
 
 html.dark[data-ui-theme="optical-prism"] .live-workbench-panel .rounded-xl,
 html.dark[data-ui-theme="monolith-lens"] .live-workbench-panel .rounded-xl,
 html.dark[data-ui-theme="chrono-studio"] .live-workbench-panel .rounded-xl {
-  box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.44);
 }
 
-/* --- Airy Translucent Floating Outline Popover (never feels heavy over right margin) --- */
+/* --- Airy Translucent Floating Outline Popover --- */
 html[data-ui-theme="optical-prism"] .timeline-outline,
 html[data-ui-theme="monolith-lens"] .timeline-outline,
 html[data-ui-theme="chrono-studio"] .timeline-outline {
   width: 12.25rem;
   border-radius: 1rem;
-  background: color-mix(in oklab, var(--card) 82%, transparent);
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  box-shadow:
-    0 14px 34px -18px rgba(15, 23, 42, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  transition: opacity 200ms ease, transform 200ms ease, background-color 200ms ease;
+  background: color-mix(in oklab, var(--card) 92%, var(--background));
+  box-shadow: 0 12px 28px -16px rgba(15, 23, 42, 0.16);
+  transition: opacity 180ms ease;
 }
 
 html.dark[data-ui-theme="optical-prism"] .timeline-outline,
 html.dark[data-ui-theme="monolith-lens"] .timeline-outline,
 html.dark[data-ui-theme="chrono-studio"] .timeline-outline {
-  box-shadow:
-    0 16px 38px -16px rgba(0, 0, 0, 0.56),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 32px -16px rgba(0, 0, 0, 0.52);
 }
 
 @media (hover: hover) and (min-width: 1024px) {

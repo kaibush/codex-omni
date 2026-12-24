@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
+  GripHorizontal,
   LayoutGrid,
   Palette,
   RotateCcw,
@@ -16,10 +17,10 @@ import { LayoutCustomizerPanel } from "./LayoutCustomizerPanel";
 import { getUiThemeMeta } from "./registry";
 
 /**
- * Non-blocking Floating Live Layout Inspector:
- * Floats cleanly in the left or right corner with ZERO dark backdrop overlay,
- * allowing users to watch the REAL Sidebar, Header, Chat, and Right Workbench
- * morph in real time with every single click.
+ * Non-blocking Freely Draggable Floating Live Layout Inspector:
+ * Drag anywhere on screen by its title bar (GPU translate3d, viewport-clamped),
+ * or snap left/right with one click while watching every workspace region flash
+ * and morph live in real time.
  */
 export function LiveLayoutInspector({
   open,
@@ -34,24 +35,129 @@ export function LiveLayoutInspector({
   const { hasCustomOverrides, reset } = useLayoutPreferences();
   const [dockSide, setDockSide] = useState<"left" | "right">("left");
   const [minimized, setMinimized] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const dragOriginRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
+  // Keep dragged panel clamped inside viewport on window resize
+  useEffect(() => {
+    if (!pos) return;
+    const clamp = () => {
+      const rect = panelRef.current?.getBoundingClientRect();
+      const pw = rect?.width ?? 368;
+      const ph = rect?.height ?? 420;
+      setPos((curr) =>
+        curr
+          ? {
+              x: Math.max(8, Math.min(window.innerWidth - pw - 8, curr.x)),
+              y: Math.max(8, Math.min(window.innerHeight - Math.min(ph, 80) - 8, curr.y))
+            }
+          : null
+      );
+    };
+    window.addEventListener("resize", clamp, { passive: true });
+    return () => window.removeEventListener("resize", clamp);
+  }, [pos]);
 
   if (!open || typeof document === "undefined") return null;
   const meta = getUiThemeMeta(uiTheme);
 
+  const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const rect = panelRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragOriginRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: rect.left,
+      startY: rect.top
+    };
+    setPos({ x: rect.left, y: rect.top });
+    setDragging(true);
+  };
+
+  const onHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const origin = dragOriginRef.current;
+    if (!origin || origin.pointerId !== e.pointerId) return;
+    const rect = panelRef.current?.getBoundingClientRect();
+    const pw = rect?.width ?? 368;
+    const ph = rect?.height ?? 420;
+    const nextX = origin.startX + (e.clientX - origin.startClientX);
+    const nextY = origin.startY + (e.clientY - origin.startClientY);
+    setPos({
+      x: Math.max(8, Math.min(window.innerWidth - pw - 8, nextX)),
+      y: Math.max(8, Math.min(window.innerHeight - Math.min(ph, 72) - 8, nextY))
+    });
+  };
+
+  const onHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragOriginRef.current?.pointerId === e.pointerId) {
+      dragOriginRef.current = null;
+      setDragging(false);
+    }
+  };
+
+  const handleToggleDockSide = () => {
+    setPos(null);
+    setDockSide((s) => (s === "left" ? "right" : "left"));
+  };
+
+  const positionStyle: React.CSSProperties | undefined = pos
+    ? {
+        left: 0,
+        top: 0,
+        right: "auto",
+        bottom: "auto",
+        transform: `translate3d(${Math.round(pos.x)}px, ${Math.round(pos.y)}px, 0)`
+      }
+    : undefined;
+
   const content = (
     <aside
+      ref={panelRef}
+      data-live-layout-inspector="true"
       aria-label="无遮挡实时布局调节器"
-      className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35)] transition-all duration-200 ${
-        dockSide === "left" ? "left-3 sm:left-4" : "right-3 sm:right-4"
+      style={positionStyle}
+      className={`fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-[0_24px_64px_-16px_rgba(0,0,0,0.35)] ${
+        dragging ? "select-none" : "transition-shadow duration-150"
+      } ${
+        pos
+          ? ""
+          : dockSide === "left"
+            ? "left-3 sm:left-4"
+            : "right-3 sm:right-4"
       } ${
         minimized
-          ? "bottom-4 w-auto"
-          : "bottom-3 max-h-[min(82dvh,42rem)] w-[min(23rem,calc(100vw-1.5rem))] sm:bottom-4"
+          ? pos
+            ? "w-auto"
+            : "bottom-4 w-auto"
+          : pos
+            ? "max-h-[min(82dvh,42rem)] w-[min(23.5rem,calc(100vw-1rem))]"
+            : "bottom-3 max-h-[min(82dvh,42rem)] w-[min(23.5rem,calc(100vw-1.5rem))] sm:bottom-4"
       }`}
     >
-      {/* Inspector Header Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-card px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* Draggable Inspector Header Bar */}
+      <div
+        onPointerDown={onHeaderPointerDown}
+        onPointerMove={onHeaderPointerMove}
+        onPointerUp={onHeaderPointerUp}
+        onPointerCancel={onHeaderPointerUp}
+        title="按住标题栏可自由拖动到屏幕任意位置"
+        className={`flex shrink-0 touch-none items-center justify-between gap-2 border-b border-border/80 bg-card px-3 py-2 ${
+          dragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <GripHorizontal className="size-3.5 shrink-0 text-muted-foreground/75" />
           <LayoutGrid className="size-3.5 shrink-0" style={{ color: "var(--live-accent)" }} />
           <span className="truncate text-xs font-semibold text-foreground">实时布局调节</span>
           {!minimized ? (
@@ -74,13 +180,21 @@ export function LiveLayoutInspector({
           ) : null}
           <button
             type="button"
-            onClick={() => setDockSide((s) => (s === "left" ? "right" : "left"))}
-            title={dockSide === "left" ? "移到右侧（避免遮挡左侧栏）" : "移到左侧（避免遮挡右侧工作台）"}
+            onClick={handleToggleDockSide}
+            title={
+              pos
+                ? "吸附回屏幕边缘"
+                : dockSide === "left"
+                  ? "移到右侧（避免遮挡左侧栏）"
+                  : "移到左侧（避免遮挡右侧工作台）"
+            }
             aria-label="切换浮窗停靠左右侧"
             className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ArrowLeftRight className="size-3" />
-            <span className="hidden sm:inline">{dockSide === "left" ? "移右" : "移左"}</span>
+            <span className="hidden sm:inline">
+              {pos ? "归位" : dockSide === "left" ? "移右" : "移左"}
+            </span>
           </button>
           <button
             type="button"

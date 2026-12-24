@@ -43,6 +43,7 @@ import {
   type WorkbenchTabStyleMode
 } from "./layout-config";
 import { getUiThemeMeta, type UiChatStyle, type UiLayoutMode } from "./registry";
+import { flashThemeRegion, type ThemeHighlightRegion } from "./region-highlight";
 
 type ChoiceOption<T extends string> = {
   id: T;
@@ -133,10 +134,17 @@ const COMPOSER_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ComposerStyleMode>> = [
 const EXEC_RAIL_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ExecRailStyleMode>> = [
   { id: "theme-auto", label: "跟随主题" },
   { id: "minimal", label: "极简无框", hint: "极简工作室默认，纯净无外框" },
-  { id: "capsule", label: "柔和胶囊", hint: "柔和圆角单层卡片，运行态轻呼吸" },
-  { id: "left-rail", label: "左轨标线", hint: "左侧色轨 + 轻薄底色" },
-  { id: "glass-pill", label: "液态磨砂", hint: "通透磨砂玻璃丸状胶囊" },
-  { id: "terminal", label: "终端指令", hint: "等宽虚线工程遥测条" }
+  { id: "capsule", label: "柔和胶囊", hint: "柔和圆角单层卡片，运行态轻高亮" },
+  { id: "left-rail", label: "左轨标线", hint: "左侧主题色竖轨 + 轻薄底色" },
+  { id: "glass-pill", label: "琉璃丸囊", hint: "全圆角顶部高光丸状胶囊" },
+  { id: "terminal", label: "终端指令", hint: "等宽边框工程遥测条" },
+  { id: "timeline-dot", label: "时间轴节点", hint: "纵向时间连线 + 左侧发光圆点" },
+  { id: "soft-chip", label: "柔和色块", hint: "无边框低饱和圆角轻底块" },
+  { id: "outlined-clean", label: "建筑细框", hint: "利落 1px 小圆角建筑底框" },
+  { id: "accent-ribbon", label: "渐变丝带", hint: "左侧粗色带 + 渐变微光底色" },
+  { id: "dashed-blueprint", label: "蓝图虚框", hint: "工程图纸虚线框 + 主题淡底" },
+  { id: "elevated-float", label: "悬浮浮雕", hint: "微抬升立体阴影卡片，悬停轻浮" },
+  { id: "compact-inline", label: "超紧凑行", hint: "高密度单行省空间日志条" }
 ];
 
 const SCENE_INTENSITY_OPTIONS: ReadonlyArray<ChoiceOption<SceneIntensityMode>> = [
@@ -366,7 +374,38 @@ export function LayoutCustomizerPanel({
     resolved.ambientScene === "none" ? undefined : resolved.ambientScene
   );
 
-  const patch = (next: Partial<ThemeLayoutPreferences>) => updatePreferences(next);
+  const patch = (next: Partial<ThemeLayoutPreferences>) => {
+    updatePreferences(next);
+    // High-contrast visual spotlight on the exact affected live region!
+    const regionMap: Array<[keyof ThemeLayoutPreferences, ThemeHighlightRegion]> = [
+      ["layoutMode", "shell"],
+      ["sidebarSurface", "sidebar"],
+      ["sidebarDensity", "sidebar"],
+      ["sidebarBg", "sidebar"],
+      ["headerSurface", "header"],
+      ["headerBg", "header"],
+      ["workbenchSurface", "workbench"],
+      ["workbenchDensity", "workbench"],
+      ["workbenchBg", "workbench"],
+      ["workbenchTabStyle", "workbenchTabs"],
+      ["chatStyle", "chat"],
+      ["chatWidth", "chat"],
+      ["execRailStyle", "execRail"],
+      ["composerStyle", "composer"],
+      ["composerBg", "composer"],
+      ["canvasBg", "canvas"],
+      ["ambientScene", "canvas"],
+      ["sceneIntensity", "canvas"],
+      ["dialSkin", "dial"],
+      ["settingsSurface", "settings"]
+    ];
+    for (const [key, region] of regionMap) {
+      if (key in next) {
+        flashThemeRegion(region);
+        break;
+      }
+    }
+  };
 
   const pickRandomScene = () => {
     const pool = AMBIENT_SCENE_CATALOG.filter((item) => item.id !== resolved.ambientScene);

@@ -50,21 +50,34 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
     });
     let smoothEnergy = runningRef.current ? 0.85 : 0.14;
     let lastPerf = performance.now();
+    let lastDrawTime = 0;
     let rafId = 0;
     let disposed = false;
 
-    const draw = () => {
+    const draw = (rafNow = performance.now()) => {
       if (disposed) return;
-      const now = performance.now();
-      const dt = Math.min(0.05, (now - lastPerf) / 1000);
-      lastPerf = now;
+      const active =
+        runningRef.current ||
+        activity.phase === "thinking" ||
+        activity.phase === "tool" ||
+        activity.phase === "streaming";
+      // Throttle smoothly: ~30fps when running, ~12fps gentle breath when idle, paused when tab hidden
+      const minInterval = active ? 33 : 85;
+      if (document.hidden || (lastDrawTime !== 0 && rafNow - lastDrawTime < minInterval)) {
+        if (!reducedMotion) {
+          rafId = window.requestAnimationFrame(draw);
+        }
+        return;
+      }
+      lastDrawTime = rafNow;
+      const dt = Math.min(0.08, (rafNow - lastPerf) / 1000);
+      lastPerf = rafNow;
 
-      const active = runningRef.current || activity.phase === "thinking" || activity.phase === "tool" || activity.phase === "streaming";
       const isDone = !active && activity.phase === "done";
       const target = active ? 0.92 : isDone ? 0.42 : 0.14;
       smoothEnergy += (target - smoothEnergy) * Math.min(1, dt * 5);
 
-      const sec = reducedMotion ? 1.8 : now * 0.001;
+      const sec = reducedMotion ? 1.8 : rafNow * 0.001;
       const breathWave = 0.5 - 0.5 * Math.cos(sec * (1.8 + smoothEnergy * 0.8));
       const breath = breathWave * breathWave * (3 - 2 * breathWave);
       const cx = size / 2;
@@ -205,6 +218,7 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
   return (
     <button
       type="button"
+      data-chrono-mini-dial={dialSkin}
       onClick={cycleSkin}
       title={`当前表盘：${SKIN_LABELS[dialSkin]}（点击切换 游标环 / 弧光环 / 星轨环）`}
       aria-label={`切换时仪表盘皮肤（当前：${SKIN_LABELS[dialSkin]}）`}

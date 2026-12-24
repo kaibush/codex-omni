@@ -39,7 +39,14 @@ export type ConcreteExecRailStyle =
   | "capsule"
   | "left-rail"
   | "glass-pill"
-  | "terminal";
+  | "terminal"
+  | "timeline-dot"
+  | "soft-chip"
+  | "outlined-clean"
+  | "accent-ribbon"
+  | "dashed-blueprint"
+  | "elevated-float"
+  | "compact-inline";
 export type ExecRailStyleMode = "theme-auto" | ConcreteExecRailStyle;
 
 export type AmbientSceneMode = "theme-auto" | UiSceneKind;
@@ -254,7 +261,14 @@ const VALID_EXEC_RAIL_STYLES = new Set<ExecRailStyleMode>([
   "capsule",
   "left-rail",
   "glass-pill",
-  "terminal"
+  "terminal",
+  "timeline-dot",
+  "soft-chip",
+  "outlined-clean",
+  "accent-ribbon",
+  "dashed-blueprint",
+  "elevated-float",
+  "compact-inline"
 ]);
 
 const VALID_SCENE_INTENSITIES = new Set<SceneIntensityMode>(["subtle", "balanced", "vivid"]);

@@ -225,41 +225,168 @@ html[data-ui-workbench-density="compact"] .live-workbench-panel section {
 }
 
 /* --------------------------------------------------------------------------
-   4. CHAT STAGE WIDTH & COMPOSER MORPHOLOGY
-      (data-ui-chat-width / data-ui-composer-style)
+   4. CHAT STAGE MORPHOLOGY, WIDTH & COMPOSER SHAPE
+      (data-ui-chat / data-ui-chat-width / data-ui-composer-style)
+      Higher specificity (`html[data-ui-theme][data-ui-...]`) ensures EVERY
+      user selection visibly overrides any active theme with zero scroll-jank.
    -------------------------------------------------------------------------- */
-html[data-ui-chat-width="narrow"] .chat-content-width {
+html[data-ui-theme][data-ui-chat-width="narrow"] .chat-content-width {
   max-width: 42rem !important;
 }
 
-html[data-ui-chat-width="wide"] .chat-content-width {
+html[data-ui-theme][data-ui-chat-width="wide"] .chat-content-width {
   max-width: 66rem !important;
 }
 
-html[data-ui-chat-width="full"] .chat-content-width {
+html[data-ui-theme][data-ui-chat-width="full"] .chat-content-width {
   max-width: 100% !important;
 }
 
-html[data-ui-composer-style="docked"] .composer-shell {
-  border-radius: 0.85rem 0.85rem 0 0 !important;
-  border-bottom: 0 !important;
-  box-shadow: 0 -8px 24px -18px oklch(0 0 0 / 0.16) !important;
+/* --- 4A. ALL 7 CHAT TYPOGRAPHY & MESSAGE MORPHOLOGIES (data-ui-chat) --- */
+/* 1) editorial: Swiss Studio clean frameless prose (native default) */
+html[data-ui-theme][data-ui-chat="editorial"] .event-card-assistant {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
-html[data-ui-composer-style="minimal"] .composer-shell {
-  border-radius: 0.85rem !important;
+/* 2) architectural: Structured drafting spine + subtle architectural framing */
+html[data-ui-theme][data-ui-chat="architectural"] .event-card-user {
+  border-radius: 0.65rem !important;
+  border: 1px solid var(--border) !important;
+  border-left: 3px solid var(--foreground) !important;
+  background: color-mix(in oklab, var(--card) 94%, var(--background)) !important;
+  box-shadow: 0 6px 18px -16px rgba(15, 23, 42, 0.16) !important;
+}
+html[data-ui-theme][data-ui-chat="architectural"] .event-card-assistant {
+  border-left: 1.5px solid color-mix(in oklab, var(--border) 90%, var(--foreground) 12%) !important;
+  padding-left: 0.95rem !important;
+  border-radius: 0 !important;
+}
+html[data-ui-theme][data-ui-chat="architectural"] .markdown-code-block,
+html[data-ui-theme][data-ui-chat="architectural"] .tool-shell {
+  border-radius: 0.55rem !important;
+  border: 1px solid var(--border) !important;
+}
+
+/* 3) terminal: Full engineering console monospace dialogue */
+html[data-ui-theme][data-ui-chat="terminal"] .event-card-user {
+  font-family: var(--font-mono), ui-monospace, monospace !important;
+  border-radius: 0.32rem !important;
+  border: 1px solid var(--live-accent-border) !important;
+  border-left: 3px solid var(--live-accent) !important;
+  background: color-mix(in oklab, var(--muted) 72%, var(--card)) !important;
+  box-shadow: none !important;
+}
+html[data-ui-theme][data-ui-chat="terminal"] .event-card-assistant {
+  font-family: var(--font-mono), ui-monospace, monospace !important;
+  font-size: 0.92em;
+  border: 1px dashed color-mix(in oklab, var(--border) 85%, var(--live-accent) 18%) !important;
+  border-radius: 0.32rem !important;
+  background: color-mix(in oklab, var(--card) 86%, var(--background)) !important;
+  padding: 0.75rem 0.95rem !important;
+}
+
+/* 4) messenger: Distinct two-sided rounded chat bubbles (user accent-tinted, AI soft card) */
+html[data-ui-theme][data-ui-chat="messenger"] .event-card-user {
+  border-radius: 1.35rem 1.35rem 0.35rem 1.35rem !important;
+  border: 1px solid color-mix(in oklab, var(--live-accent) 36%, var(--border)) !important;
+  background: color-mix(in oklab, var(--live-accent-soft) 72%, var(--card)) !important;
+  box-shadow: 0 8px 22px -16px color-mix(in oklab, var(--live-accent) 40%, rgba(0, 0, 0, 0.2)) !important;
+}
+html[data-ui-theme][data-ui-chat="messenger"] .event-card-assistant {
+  border-radius: 1.35rem 1.35rem 1.35rem 0.35rem !important;
+  border: 1px solid var(--border) !important;
+  background: var(--card) !important;
+  padding: 0.85rem 1.1rem !important;
+  box-shadow: 0 6px 20px -16px rgba(15, 23, 42, 0.14) !important;
+}
+
+/* 5) magazine: Literary serif typography + wide breathing editorial dividers */
+html[data-ui-theme][data-ui-chat="magazine"] .event-card-assistant,
+html[data-ui-theme][data-ui-chat="magazine"] .event-card-user,
+html[data-ui-theme][data-ui-chat="magazine"] .studio-display {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, "Times New Roman", serif !important;
+}
+html[data-ui-theme][data-ui-chat="magazine"] .event-card-user {
+  border-radius: 0.2rem !important;
+  border: 0 !important;
+  border-top: 2px solid color-mix(in oklab, var(--foreground) 65%, transparent) !important;
+  border-bottom: 1px solid var(--border) !important;
+  background: color-mix(in oklab, var(--muted) 45%, transparent) !important;
+  box-shadow: none !important;
+}
+html[data-ui-theme][data-ui-chat="magazine"] .event-card-assistant {
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent) !important;
+  padding-bottom: 1rem !important;
+  line-height: 1.85 !important;
+}
+
+/* 6) brutal-zine: Bold 2px ink borders & crisp hard offset drop shadows */
+html[data-ui-theme][data-ui-chat="brutal-zine"] .event-card-user {
+  border: 2px solid var(--foreground) !important;
+  border-radius: 0.25rem !important;
+  background: var(--card) !important;
+  box-shadow: 4px 4px 0 0 var(--foreground) !important;
+}
+html[data-ui-theme][data-ui-chat="brutal-zine"] .event-card-assistant {
+  border: 2px solid var(--border) !important;
+  border-radius: 0.25rem !important;
+  background: var(--card) !important;
+  padding: 0.85rem 1rem !important;
+  box-shadow: 4px 4px 0 0 var(--border) !important;
+}
+html[data-ui-theme][data-ui-chat="brutal-zine"] .markdown-code-block {
+  border: 2px solid var(--border) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: 3px 3px 0 0 var(--border) !important;
+}
+
+/* 7) cyber-hud: Telemetry accent borders + HUD framing */
+html[data-ui-theme][data-ui-chat="cyber-hud"] .event-card-user {
+  border-radius: 0.35rem !important;
+  border: 1px solid var(--live-accent-border) !important;
+  border-left: 3.5px solid var(--live-accent) !important;
+  background: color-mix(in oklab, var(--live-accent-soft) 55%, var(--card)) !important;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--live-accent) 14%, transparent) !important;
+}
+html[data-ui-theme][data-ui-chat="cyber-hud"] .event-card-assistant {
+  border-radius: 0.35rem !important;
+  border: 1px solid color-mix(in oklab, var(--live-accent) 26%, var(--border)) !important;
+  border-top: 2px solid var(--live-accent) !important;
+  background: color-mix(in oklab, var(--card) 92%, var(--background)) !important;
+  padding: 0.85rem 1rem !important;
+}
+
+/* --- 4B. ALL 4 COMPOSER MORPHOLOGIES (data-ui-composer-style) --- */
+html[data-ui-theme][data-ui-composer-style="floating"] .composer-shell {
+  border-radius: 1.5rem !important;
+  border: 1px solid color-mix(in oklab, var(--foreground) 12%, transparent) !important;
+  box-shadow:
+    0 2px 8px -4px rgba(15, 23, 42, 0.08),
+    0 14px 32px -18px rgba(15, 23, 42, 0.18) !important;
+}
+
+html[data-ui-theme][data-ui-composer-style="docked"] .composer-shell {
+  border-radius: 0.85rem 0.85rem 0 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: 0 -8px 24px -18px oklch(0 0 0 / 0.18) !important;
+}
+
+html[data-ui-theme][data-ui-composer-style="minimal"] .composer-shell {
+  border-radius: 0.75rem !important;
   border: 1px solid var(--border) !important;
   background: var(--background) !important;
   box-shadow: none !important;
 }
 
-html[data-ui-composer-style="sharp"] .composer-shell {
-  border-radius: 0.35rem !important;
-  border: 1.5px solid var(--border) !important;
+html[data-ui-theme][data-ui-composer-style="sharp"] .composer-shell {
+  border-radius: 0.25rem !important;
+  border: 1.5px solid var(--foreground) !important;
   box-shadow: none !important;
 }
 
-html[data-ui-composer-style="sharp"] .composer-shell:focus-within {
+html[data-ui-theme][data-ui-composer-style="sharp"] .composer-shell:focus-within {
   border-color: var(--live-accent) !important;
 }
 
@@ -413,34 +540,31 @@ html[data-ui-theme][data-ui-bg-composer="custom"] .composer-shell {
 }
 
 /* --------------------------------------------------------------------------
-   7. EXECUTION & REASONING RAIL CARD STYLES (data-ui-exec-rail)
+   7. EXECUTION & REASONING RAIL CARD STYLES (12 Distinct Styles, Zero Blur Lag)
       Controls `.event-card.exec-rail-card` / `.reasoning-card` / `.activity-rail-card`
-      across ALL themes (including Studio & Flagships). Zero nested double borders.
+      across ALL themes. Pure CSS (no backdrop-filter on scrolling rows).
    -------------------------------------------------------------------------- */
-/* Minimal (Studio native frameless editorial line) — inherits base index.css cleanly */
+/* 1) minimal: Studio native frameless editorial line (inherits base index.css) */
 
-/* Capsule (Single crisp soft-rounded capsule) */
+/* 2) capsule: Single crisp soft-rounded capsule */
 html[data-ui-exec-rail="capsule"] .event-card.exec-rail-card,
 html[data-ui-exec-rail="capsule"] .event-card.reasoning-card {
   margin-block: 0.3rem;
   border-radius: 0.9rem !important;
   border: 1px solid var(--border);
-  background: color-mix(in oklab, var(--card) 86%, transparent);
-  backdrop-filter: blur(12px) saturate(130%);
-  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  background: var(--card);
   padding: 0.14rem 0.25rem !important;
-  box-shadow: 0 4px 14px -12px rgba(15, 23, 42, 0.16);
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 220ms ease;
+  box-shadow: 0 3px 12px -10px rgba(15, 23, 42, 0.16);
+  transition: border-color 160ms ease, background-color 160ms ease;
 }
 html[data-ui-exec-rail="capsule"] .event-card.exec-rail-card:hover,
 html[data-ui-exec-rail="capsule"] .event-card.reasoning-card:hover {
-  border-color: color-mix(in oklab, var(--live-accent) 32%, var(--border));
-  background: var(--card);
+  border-color: color-mix(in oklab, var(--live-accent) 36%, var(--border));
 }
 html[data-ui-exec-rail="capsule"] .event-card.exec-rail-card.is-streaming,
 html[data-ui-exec-rail="capsule"] .event-card.reasoning-card.is-streaming {
   border-color: var(--live-accent-border);
-  box-shadow: 0 6px 20px -14px color-mix(in oklab, var(--live-accent) 42%, transparent);
+  box-shadow: 0 0 0 2px var(--live-accent-soft);
 }
 html[data-ui-exec-rail="capsule"] .exec-rail-card > .event-title,
 html[data-ui-exec-rail="capsule"] .reasoning-card > .event-title {
@@ -452,57 +576,221 @@ html[data-ui-exec-rail="capsule"] .reasoning-card > .event-title:hover {
   background: transparent;
 }
 
-/* Left Rail (Editorial vertical accent mark + whisper wash, no outer box) */
+/* 3) left-rail: Editorial vertical accent mark + whisper wash */
 html[data-ui-exec-rail="left-rail"] .event-card.exec-rail-card,
 html[data-ui-exec-rail="left-rail"] .event-card.reasoning-card {
   margin-block: 0.28rem;
   border: 0;
-  border-left: 2.5px solid color-mix(in oklab, var(--live-accent) 42%, var(--border));
+  border-left: 3px solid color-mix(in oklab, var(--live-accent) 55%, var(--border));
   border-radius: 0 0.65rem 0.65rem 0 !important;
-  background: color-mix(in oklab, var(--muted) 48%, transparent);
-  padding: 0.12rem 0.45rem !important;
+  background: color-mix(in oklab, var(--muted) 62%, transparent);
+  padding: 0.14rem 0.45rem !important;
 }
 html[data-ui-exec-rail="left-rail"] .event-card.exec-rail-card.is-streaming,
 html[data-ui-exec-rail="left-rail"] .event-card.reasoning-card.is-streaming {
   border-left-color: var(--live-accent);
-  background: color-mix(in oklab, var(--live-accent-soft) 65%, transparent);
+  background: color-mix(in oklab, var(--live-accent-soft) 72%, transparent);
 }
 
-/* Glass Pill (Frosted liquid glass pill with top specular hairline) */
+/* 4) glass-pill: Full-rounded luminous pill (zero blur lag, specular top highlight) */
 html[data-ui-exec-rail="glass-pill"] .event-card.exec-rail-card,
 html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card {
   margin-block: 0.34rem;
   border-radius: 999px !important;
-  border: 1px solid color-mix(in oklab, var(--foreground) 11%, transparent);
-  background: color-mix(in oklab, var(--card) 72%, transparent);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  padding: 0.12rem 0.45rem !important;
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  background: color-mix(in oklab, var(--card) 92%, var(--background));
+  padding: 0.12rem 0.5rem !important;
   box-shadow:
-    0 10px 26px -18px rgba(15, 23, 42, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.62);
+    0 8px 20px -16px rgba(15, 23, 42, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.68);
 }
 html[data-ui-exec-rail="glass-pill"] .event-card.exec-rail-card:has(.exec-rail-list),
 html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card:has(.reasoning-body) {
-  border-radius: 1.1rem !important;
+  border-radius: 1.15rem !important;
 }
 html[data-ui-exec-rail="glass-pill"] .exec-rail-card > .event-title:hover,
 html[data-ui-exec-rail="glass-pill"] .reasoning-card > .event-title:hover {
   background: transparent;
 }
 
-/* Terminal (Crisp monospaced engineering telemetry strip) */
+/* 5) terminal: Crisp monospaced engineering telemetry strip */
 html[data-ui-exec-rail="terminal"] .event-card.exec-rail-card,
 html[data-ui-exec-rail="terminal"] .event-card.reasoning-card {
   margin-block: 0.25rem;
-  border-radius: 0.42rem !important;
-  border: 1px dashed color-mix(in oklab, var(--live-accent) 34%, var(--border));
-  background: color-mix(in oklab, var(--card) 75%, transparent);
-  padding: 0.1rem 0.35rem !important;
-  font-family: var(--font-mono);
+  border-radius: 0.35rem !important;
+  border: 1px solid color-mix(in oklab, var(--live-accent) 40%, var(--border));
+  background: color-mix(in oklab, var(--muted) 70%, var(--card));
+  padding: 0.12rem 0.38rem !important;
+  font-family: var(--font-mono), ui-monospace, monospace;
 }
 html[data-ui-exec-rail="terminal"] .event-card.exec-rail-card.is-streaming,
 html[data-ui-exec-rail="terminal"] .event-card.reasoning-card.is-streaming {
-  border-style: solid;
-  border-color: var(--live-accent-border);
+  border-color: var(--live-accent);
+}
+
+/* 6) timeline-dot: Classic vertical timeline spine with glowing left node dot */
+html[data-ui-exec-rail="timeline-dot"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="timeline-dot"] .event-card.reasoning-card {
+  margin-block: 0.28rem;
+  margin-left: 0.55rem;
+  padding-left: 0.9rem !important;
+  border-left: 1.5px solid color-mix(in oklab, var(--live-accent) 35%, var(--border));
+  border-radius: 0 !important;
+  background: transparent;
+}
+html[data-ui-exec-rail="timeline-dot"] .event-card.exec-rail-card::before,
+html[data-ui-exec-rail="timeline-dot"] .event-card.reasoning-card::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 0.72rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--live-accent);
+  box-shadow: 0 0 0 3px var(--background);
+}
+
+/* 7) soft-chip: Borderless low-saturation rounded surface wash (Apple-light feel) */
+html[data-ui-exec-rail="soft-chip"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="soft-chip"] .event-card.reasoning-card {
+  margin-block: 0.28rem;
+  border: 0;
+  border-radius: 0.85rem !important;
+  background: color-mix(in oklab, var(--muted) 88%, transparent);
+  padding: 0.14rem 0.32rem !important;
+}
+html[data-ui-exec-rail="soft-chip"] .event-card.exec-rail-card:hover,
+html[data-ui-exec-rail="soft-chip"] .event-card.reasoning-card:hover {
+  background: color-mix(in oklab, var(--live-accent-soft) 55%, var(--muted));
+}
+html[data-ui-exec-rail="soft-chip"] .exec-rail-card > .event-title:hover,
+html[data-ui-exec-rail="soft-chip"] .reasoning-card > .event-title:hover {
+  background: transparent;
+}
+
+/* 8) outlined-clean: Architectural crisp 1px small-radius card */
+html[data-ui-exec-rail="outlined-clean"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="outlined-clean"] .event-card.reasoning-card {
+  margin-block: 0.3rem;
+  border-radius: 0.45rem !important;
+  border: 1px solid color-mix(in oklab, var(--foreground) 18%, var(--border));
+  background: var(--background);
+  padding: 0.14rem 0.3rem !important;
+  box-shadow: 0 2px 0 0 color-mix(in oklab, var(--border) 85%, transparent);
+}
+
+/* 9) accent-ribbon: Left gradient ribbon + warm/cool subtle accent tint */
+html[data-ui-exec-rail="accent-ribbon"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="accent-ribbon"] .event-card.reasoning-card {
+  margin-block: 0.32rem;
+  border-radius: 0.7rem !important;
+  border: 1px solid color-mix(in oklab, var(--live-accent) 24%, var(--border));
+  border-left: 4px solid var(--live-accent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--live-accent-soft) 75%, var(--card)) 0%,
+    var(--card) 48%
+  );
+  padding: 0.16rem 0.35rem !important;
+}
+
+/* 10) dashed-blueprint: Engineering blueprint dashed frame */
+html[data-ui-exec-rail="dashed-blueprint"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="dashed-blueprint"] .event-card.reasoning-card {
+  margin-block: 0.3rem;
+  border-radius: 0.55rem !important;
+  border: 1px dashed color-mix(in oklab, var(--live-accent) 52%, var(--border));
+  background: color-mix(in oklab, var(--live-accent-soft) 24%, transparent);
+  padding: 0.14rem 0.35rem !important;
+}
+
+/* 11) elevated-float: Tactile lifted card with subtle hover float */
+html[data-ui-exec-rail="elevated-float"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="elevated-float"] .event-card.reasoning-card {
+  margin-block: 0.38rem;
+  border-radius: 0.95rem !important;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  background: var(--card);
+  padding: 0.18rem 0.35rem !important;
+  box-shadow:
+    0 2px 6px -2px rgba(15, 23, 42, 0.08),
+    0 10px 24px -14px rgba(15, 23, 42, 0.18);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+html[data-ui-exec-rail="elevated-float"] .event-card.exec-rail-card:hover,
+html[data-ui-exec-rail="elevated-float"] .event-card.reasoning-card:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 10px -3px rgba(15, 23, 42, 0.1),
+    0 14px 28px -14px rgba(15, 23, 42, 0.22);
+}
+
+/* 12) compact-inline: Ultra-dense space-saving engineering log line */
+html[data-ui-exec-rail="compact-inline"] .event-card.exec-rail-card,
+html[data-ui-exec-rail="compact-inline"] .event-card.reasoning-card {
+  margin-block: 0.06rem;
+  border: 0;
+  border-radius: 0.35rem !important;
+  background: transparent;
+  padding: 0 !important;
+}
+html[data-ui-exec-rail="compact-inline"] .exec-rail-card > .event-title,
+html[data-ui-exec-rail="compact-inline"] .reasoning-card > .event-title {
+  min-height: 1.42rem !important;
+  padding: 0.06rem 0.35rem !important;
+  font-size: 0.71rem !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. HIGH-CONTRAST LIVE REGION FLASH SPOTLIGHT (GPU-only transform/opacity)
+   -------------------------------------------------------------------------- */
+@keyframes omni-region-spotlight-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.988);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  72% {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.004);
+  }
+}
+
+.omni-region-flash-box {
+  position: fixed;
+  z-index: 9998;
+  pointer-events: none;
+  border-radius: 0.9rem;
+  border: 2.5px solid var(--live-accent, #0284c7);
+  background: color-mix(in oklab, var(--live-accent, #0284c7) 14%, transparent);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 0 28px -4px color-mix(in oklab, var(--live-accent, #0284c7) 65%, transparent);
+  animation: omni-region-spotlight-flash 960ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.omni-region-flash-badge {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  background: var(--foreground, #0f172a);
+  color: var(--background, #ffffff);
+  padding: 0.22rem 0.65rem;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
 }
