@@ -221,17 +221,17 @@ describe("RecentSessionsSwitcher", () => {
     expect(css).not.toMatch(/\.timeline-recent-item \{[^}]*min-height: 0/);
   });
 
-  it("keeps recent actions on the first mobile row and moves the raw terminal tab aside", () => {
+  it("keeps recent actions on the first mobile row and unifies desktop/mobile terminal tabs", () => {
     const dir = dirname(fileURLToPath(import.meta.url));
     const header = readFileSync(join(dir, "WorkspaceHeader.tsx"), "utf8");
     const sidebar = readFileSync(join(dir, "WorkspaceSidebar.tsx"), "utf8");
     const settings = readFileSync(join(dir, "SystemSettingsPage.tsx"), "utf8");
     const css = readFileSync(join(dir, "../../styles/index.css"), "utf8");
-    expect(header).not.toContain('value="terminal"');
+    expect(header).toContain('value: "terminal"');
     expect(header).toContain("workspace-header-actions");
     expect(header).toContain("workspace-header-views");
     expect(header).toContain("sm:order-3");
-    expect(header).toContain('aria-current="page"');
+    expect(header).toContain('aria-current={active ? "page" : undefined}');
     expect(header).toContain("打开终端");
     expect(sidebar).toContain('aria-label="打开终端"');
     expect(settings).toContain("settings-page-header");

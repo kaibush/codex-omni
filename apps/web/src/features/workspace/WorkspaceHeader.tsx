@@ -187,7 +187,7 @@ export function WorkspaceHeader({
   );
   const currentViewLabel =
     workspaceView === "terminal-chat"
-      ? "终端"
+      ? "终端对话"
       : workspaceView === "files"
         ? dirtyCount
           ? `文件 ${dirtyCount}`
@@ -383,11 +383,10 @@ export function WorkspaceHeader({
                 <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => changeWorkspaceView("desktop")}>
-                <Monitor /> 虚拟桌面
+                <Monitor /> 桌面
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
-                <TerminalSquare /> 打开终端
+                <TerminalSquare /> 终端
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -401,7 +400,7 @@ export function WorkspaceHeader({
           ariaLabel="工作区视图"
           size="sm"
           className="shrink-0 border border-border/70 bg-card/85 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md"
-          value={workspaceView === "terminal" ? ("" as WorkspaceView) : workspaceView}
+          value={workspaceView}
           onChange={(value) => changeWorkspaceView(value)}
           options={[
             {
@@ -414,7 +413,7 @@ export function WorkspaceHeader({
             {
               value: "terminal-chat",
               label: "终端对话",
-              shortLabel: "终端",
+              shortLabel: "终端对话",
               icon: <BotMessageSquare className="size-3.5" />,
               title: "终端对话"
             },
@@ -440,18 +439,16 @@ export function WorkspaceHeader({
               shortLabel: "桌面",
               icon: <Monitor className="size-3.5" />,
               title: "虚拟桌面"
+            },
+            {
+              value: "terminal",
+              label: "终端",
+              shortLabel: "终端",
+              icon: <TerminalSquare className="size-3.5" />,
+              title: "终端"
             }
           ]}
         />
-        {workspaceView === "terminal" ? (
-          <span
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-foreground px-3 text-xs font-medium text-background shadow-2xs"
-            aria-current="page"
-          >
-            <TerminalSquare className="size-3.5" />
-            终端
-          </span>
-        ) : null}
       </div>
       ) : null}
 
@@ -493,7 +490,7 @@ export function WorkspaceHeader({
           />
         ) : null}
         {showTerminalWidget && onOpenTerminalProcesses ? (
-          <span className="hidden sm:inline-flex">
+          <span className="inline-flex">
             <TerminalProcessesButton
               summary={terminalProcessesSummary}
               onClick={onOpenTerminalProcesses}
@@ -524,12 +521,6 @@ export function WorkspaceHeader({
                 aria-label="Session 更多操作"
               >
                 <MoreHorizontal className="size-4" />
-                {(terminalProcessesSummary?.running ?? 0) > 0 ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-emerald-500 sm:hidden"
-                  />
-                ) : null}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -550,17 +541,6 @@ export function WorkspaceHeader({
               <DropdownMenuItem className="sm:hidden" onSelect={onToggleRecent}>
                 <History /> 最近对话
               </DropdownMenuItem>
-              {onOpenTerminalProcesses ? (
-                <DropdownMenuItem className="sm:hidden" onSelect={onOpenTerminalProcesses}>
-                  <TerminalSquare />
-                  <span className="flex-1">终端进程管理</span>
-                  {(terminalProcessesSummary?.running ?? 0) > 0 ? (
-                    <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground tabular-nums">
-                      {terminalProcessesSummary?.running}
-                    </span>
-                  ) : null}
-                </DropdownMenuItem>
-              ) : null}
               <DropdownMenuItem
                 className="sm:hidden"
                 onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}

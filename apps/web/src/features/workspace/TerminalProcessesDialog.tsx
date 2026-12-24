@@ -88,7 +88,7 @@ export function TerminalProcessesButton({
           type="button"
           onClick={onClick}
           aria-label="终端进程管理"
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs font-medium transition-colors active:scale-[0.97] sm:h-7 sm:px-2.5 ${
+          className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs font-medium transition-colors active:scale-[0.97] sm:px-2.5 ${
             running > 0
               ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
               : "border-border/70 bg-muted/45 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -99,7 +99,7 @@ export function TerminalProcessesButton({
           {running > 0 ? (
             <span
               aria-hidden="true"
-              className="omni-pulse-dot hidden size-1.5 rounded-full bg-emerald-500 text-emerald-500 sm:inline-block"
+              className="omni-pulse-dot size-1.5 rounded-full bg-emerald-500 text-emerald-500"
             />
           ) : null}
         </button>
