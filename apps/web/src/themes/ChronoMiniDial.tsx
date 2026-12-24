@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, subscribeThemeActivity } from "./activity-signal";
-import { detectSoftwareRenderer } from "./canvas-sprites";
 import { useLayoutPreferences, type ChronoDialSkin } from "./layout-config";
+import { useLocalRenderMode } from "./local-render-mode";
 
 const SKIN_ORDER: readonly ChronoDialSkin[] = ["vernier", "arc", "orbit"];
 const SKIN_LABELS: Record<ChronoDialSkin, string> = {
@@ -20,6 +20,7 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { resolvedTheme, resolvedLayout } = useTheme();
   const { updatePreferences } = useLayoutPreferences();
+  const { mode: localRenderMode, isSoftwareGpu } = useLocalRenderMode();
   const dialSkin = resolvedLayout.dialSkin;
   const dialSkinRef = useRef<ChronoDialSkin>(dialSkin);
   dialSkinRef.current = dialSkin;
@@ -33,13 +34,15 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
     if (!ctx) return;
 
     const isDark = resolvedTheme === "dark";
+    const isStaticMode = localRenderMode === "static";
+    const isEcoMode = localRenderMode === "eco" || isSoftwareGpu;
     const reducedMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      isStaticMode ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-    const isSoftwareGpu = detectSoftwareRenderer();
     const size = 44;
-    const dpr = isSoftwareGpu ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = isEcoMode || isStaticMode ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.floor(size * dpr);
     canvas.height = Math.floor(size * dpr);
     canvas.style.width = `${size}px`;
@@ -63,8 +66,8 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
         activity.phase === "thinking" ||
         activity.phase === "tool" ||
         activity.phase === "streaming";
-      // Throttle smoothly: ~30fps (or ~16fps on software-only browsers) when running, gentle breath when idle
-      const minInterval = isSoftwareGpu ? (active ? 62 : 160) : active ? 29 : 85;
+      // Throttle smoothly: ~30fps (or ~16fps in eco/software mode) when running, gentle breath when idle
+      const minInterval = isEcoMode ? (active ? 62 : 160) : active ? 29 : 85;
       if (document.hidden || (lastDrawTime !== 0 && rafNow - lastDrawTime < minInterval)) {
         if (!reducedMotion) {
           rafId = window.requestAnimationFrame(draw);
@@ -209,7 +212,7 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
       unsub();
       window.cancelAnimationFrame(rafId);
     };
-  }, [resolvedTheme]);
+  }, [resolvedTheme, localRenderMode, isSoftwareGpu]);
 
   const cycleSkin = () => {
     const idx = SKIN_ORDER.indexOf(dialSkin);

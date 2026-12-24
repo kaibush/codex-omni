@@ -17,6 +17,7 @@ import {
   detectSoftwareRenderer
 } from "./canvas-sprites";
 import type { ChronoDialSkin, SceneIntensityMode } from "./layout-config";
+import { getLocalRenderMode } from "./local-render-mode";
 import type { UiSceneKind } from "./registry";
 
 export type ActiveSceneKind = Exclude<UiSceneKind, "none">;
@@ -37,12 +38,14 @@ export function ThemeSceneCanvas({
   scene,
   resolvedTheme,
   dialSkin = "vernier",
-  intensity = "balanced"
+  intensity = "balanced",
+  forceEco = false
 }: {
   scene: ActiveSceneKind;
   resolvedTheme: ResolvedTheme;
   dialSkin?: ChronoDialSkin | undefined;
   intensity?: SceneIntensityMode | undefined;
+  forceEco?: boolean | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dialSkinRef = useRef<ChronoDialSkin>(dialSkin);
@@ -67,7 +70,8 @@ export function ThemeSceneCanvas({
 
     const pointer = { x: -9999, y: -9999, active: false };
     const isSoftwareGpu = detectSoftwareRenderer();
-    const governor = new AmbientPerformanceGovernor({ softwareRenderer: isSoftwareGpu });
+    const isEcoStart = isSoftwareGpu || Boolean(forceEco);
+    const governor = new AmbientPerformanceGovernor({ softwareRenderer: isEcoStart });
 
     const SHARP_GEOMETRIC_SCENES = new Set<string>([
       "atelier-grid",
@@ -87,7 +91,7 @@ export function ThemeSceneCanvas({
     ]);
     const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
     const isSlowDiffuse = SLOW_DIFFUSE_SCENES.has(scene);
-    const maxDpr = isSharpScene && !isSoftwareGpu ? 1.25 : 1;
+    const maxDpr = isSharpScene && !isEcoStart ? 1.25 : 1;
     const baseMaxPixels = isSharpScene ? 1_950_000 : isSlowDiffuse ? 750_000 : 1_300_000;
     const minSceneIntervalMs = isSlowDiffuse ? 29 : 0;
 
@@ -160,7 +164,7 @@ export function ThemeSceneCanvas({
     };
 
     const isMobileWidth = width < 640;
-    const density = (isMobileWidth ? 0.65 : 1) * (isSoftwareGpu ? 0.65 : 1);
+    const density = (isMobileWidth ? 0.65 : 1) * (isEcoStart ? 0.65 : 1);
 
     // 1. COSMOS stars & meteors
     const stars = Array.from({ length: Math.round(92 * density) }, () => ({
@@ -1911,16 +1915,18 @@ export function ThemeSceneCanvas({
 
     return () => {
       disposed = true;
-      delete document.documentElement.dataset.omniPerfTier;
+      if (getLocalRenderMode() === "auto" && !isSoftwareGpu) {
+        delete document.documentElement.dataset.omniPerfTier;
+      }
       unsubActivity();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", handleWindowResize);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [scene, resolvedTheme]);
+  }, [scene, resolvedTheme, forceEco]);
 
-  const isSoftwareGpu = detectSoftwareRenderer();
+  const isSoftwareGpu = detectSoftwareRenderer() || Boolean(forceEco);
   return (
     <canvas
       ref={canvasRef}

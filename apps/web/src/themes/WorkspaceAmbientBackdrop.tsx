@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { useTheme } from "@/context/theme-provider";
+import { useLocalRenderMode } from "./local-render-mode";
 import { getUiThemeMeta } from "./registry";
 import { ThemeSceneCanvas, type ActiveSceneKind } from "./ThemeSceneCanvas";
 
@@ -9,17 +11,32 @@ import { ThemeSceneCanvas, type ActiveSceneKind } from "./ThemeSceneCanvas";
  */
 export function WorkspaceAmbientBackdrop() {
   const { uiTheme, resolvedTheme, resolvedLayout } = useTheme();
+  const { mode: localRenderMode, isSoftwareGpu } = useLocalRenderMode();
   const isDark = resolvedTheme === "dark";
   const meta = getUiThemeMeta(uiTheme);
 
   const activeScene = resolvedLayout.ambientScene;
+  const forceEco = localRenderMode === "eco" || localRenderMode === "static";
+
+  // Keep `data-omni-perf-tier` synced at root even when Canvas is unmounted (e.g. "static" mode
+  // or software-rendered browser with no ambient scene).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (localRenderMode === "static" || localRenderMode === "eco" || isSoftwareGpu) {
+      root.dataset.omniPerfTier = "eco";
+    } else if (activeScene === "none") {
+      delete root.dataset.omniPerfTier;
+    }
+  }, [localRenderMode, isSoftwareGpu, activeScene]);
+
   const canvasLayer =
-    activeScene !== "none" ? (
+    activeScene !== "none" && localRenderMode !== "static" ? (
       <ThemeSceneCanvas
         scene={activeScene as ActiveSceneKind}
         resolvedTheme={resolvedTheme}
         dialSkin={resolvedLayout.dialSkin}
         intensity={resolvedLayout.sceneIntensity}
+        forceEco={forceEco}
       />
     ) : null;
 

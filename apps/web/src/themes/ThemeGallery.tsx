@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Check,
+  Cpu,
   LayoutGrid,
   Maximize2,
   Monitor,
@@ -16,6 +17,10 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
+import {
+  LOCAL_RENDER_MODE_OPTIONS,
+  useLocalRenderMode
+} from "@/themes/local-render-mode";
 import { removeCustomThemePlugin } from "@/themes/plugin-sdk";
 import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
 import {
@@ -724,6 +729,8 @@ export function ThemeGallery({
   onOpenStudio?: (tab?: "themes" | "layout" | "header" | "plugins") => void;
 }) {
   const { theme, setTheme, uiTheme, setUiTheme, allUiThemes } = useTheme();
+  const { mode: localRenderMode, setMode: setLocalRenderMode, isSoftwareGpu } =
+    useLocalRenderMode();
   const [category, setCategory] = useState<UiThemeCategory>("all");
   const [search, setSearch] = useState("");
   const [showPluginStudio, setShowPluginStudio] = useState(defaultPluginStudioOpen);
@@ -836,6 +843,55 @@ export function ThemeGallery({
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* Per-Browser Local Render Performance Mode (saved ONLY in localStorage, never synced) */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-2 py-1">
+        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Cpu className="size-3 shrink-0" style={{ color: "var(--live-accent)" }} />
+          <span className="font-medium text-foreground">本机渲染</span>
+          <span
+            className={`rounded px-1 py-px font-mono text-[9.5px] ${
+              isSoftwareGpu
+                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                : "bg-muted text-muted-foreground"
+            }`}
+            title={
+              isSoftwareGpu
+                ? "当前浏览器处于纯 CPU 软件渲染（无 GPU），推荐选择「自动」或「静态」，仅本机生效不同步"
+                : "仅保存在当前浏览器本地，不会同步到其他电脑或手机"
+            }
+          >
+            {isSoftwareGpu ? "无GPU · 仅本机" : "仅本机"}
+          </span>
+        </div>
+        <div
+          role="radiogroup"
+          aria-label="本机浏览器渲染模式"
+          className="inline-flex rounded-md border border-border/70 bg-background/70 p-0.5"
+        >
+          {LOCAL_RENDER_MODE_OPTIONS.map((opt) => {
+            const active = localRenderMode === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                data-local-render-mode={opt.id}
+                title={opt.shortDesc}
+                onClick={() => setLocalRenderMode(opt.id)}
+                className={`rounded px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
+                  active
+                    ? "bg-foreground text-background shadow-2xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

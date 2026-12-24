@@ -1,9 +1,20 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   AmbientPerformanceGovernor,
   computeAmbientRenderScale
 } from "./canvas-sprites";
+import {
+  getLocalRenderMode,
+  LOCAL_RENDER_MODE_STORAGE_KEY,
+  resetLocalRenderModeForTests,
+  setLocalRenderMode
+} from "./local-render-mode";
+
+afterEach(() => {
+  localStorage.clear();
+  resetLocalRenderModeForTests();
+});
 
 describe("ambient canvas performance helpers", () => {
   it("caps backing store resolution on high-DPI / 2K / 4K viewports to prevent fill-rate stalls", () => {
@@ -80,5 +91,20 @@ describe("ambient canvas performance helpers", () => {
       expect(gov.recordFrame(5000, 1)).toBe(false);
     }
     expect(gov.tier).toBe("normal");
+  });
+
+  it("persists local render mode strictly in browser localStorage without touching server sync", () => {
+    expect(getLocalRenderMode()).toBe("auto");
+    setLocalRenderMode("static");
+    expect(getLocalRenderMode()).toBe("static");
+    expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("static");
+
+    // Re-hydrates cleanly from localStorage on reload
+    resetLocalRenderModeForTests();
+    expect(getLocalRenderMode()).toBe("static");
+
+    setLocalRenderMode("eco");
+    expect(getLocalRenderMode()).toBe("eco");
+    expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("eco");
   });
 });

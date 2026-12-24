@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   Ban,
   Columns2,
+  Cpu,
   LayoutGrid,
   MessageSquare,
   PanelLeft,
@@ -21,6 +22,10 @@ import {
   getAmbientSceneEntry,
   type AmbientSceneCategory
 } from "./ambient-scenes-catalog";
+import {
+  LOCAL_RENDER_MODE_OPTIONS,
+  useLocalRenderMode
+} from "./local-render-mode";
 import {
   resolveEffectiveLayout,
   useLayoutPreferences,
@@ -354,6 +359,8 @@ export function LayoutCustomizerPanel({
   const { preferences, updatePreferences, reset, hasCustomOverrides } = useLayoutPreferences();
   const [sceneCategory, setSceneCategory] = useState<AmbientSceneCategory>("all");
   const [sceneQuery, setSceneQuery] = useState("");
+  const { mode: localRenderMode, setMode: setLocalRenderMode, isSoftwareGpu } =
+    useLocalRenderMode();
   const meta = getUiThemeMeta(uiTheme);
   const resolved = resolveEffectiveLayout(uiTheme, preferences);
 
@@ -866,6 +873,60 @@ export function LayoutCustomizerPanel({
                   key={opt.id}
                   type="button"
                   onClick={() => patch({ sceneIntensity: opt.id })}
+                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-all ${
+                    active
+                      ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-foreground"
+                      : "border-border/60 bg-background/70 text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Local-Only Browser Render Mode (Cloud Desktop / No-GPU Protection) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/25 px-2.5 py-2">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-foreground">
+              <Cpu className="size-3.5 shrink-0" style={{ color: "var(--live-accent)" }} />
+              <span>本机渲染模式</span>
+              <span
+                className={`rounded px-1.5 py-px font-mono text-[9.5px] ${
+                  isSoftwareGpu
+                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {isSoftwareGpu ? "检测到无 GPU · 仅本机保存" : "仅当前浏览器生效，不同步"}
+              </span>
+            </div>
+            <p className="text-[10.5px] text-muted-foreground">
+              {localRenderMode === "static"
+                ? "已仅在本机关闭动态画布与毛玻璃（适合云桌面/软件渲染），不影响其他设备配置。"
+                : localRenderMode === "eco"
+                  ? "保留轻量背景动画并关闭毛玻璃模糊，仅当前浏览器生效。"
+                  : isSoftwareGpu
+                    ? "当前浏览器为纯 CPU 软件渲染，已自动启用省电降载；切到「静态」可彻底停掉背景画布。"
+                    : "有 GPU 时满帧渲染，检测到软件渲染或持续掉帧时自动降载。"}
+            </p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="本机渲染模式"
+            className="flex shrink-0 items-center gap-1"
+          >
+            {LOCAL_RENDER_MODE_OPTIONS.map((opt) => {
+              const active = localRenderMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  title={opt.shortDesc}
+                  onClick={() => setLocalRenderMode(opt.id)}
                   className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-all ${
                     active
                       ? "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-foreground"
