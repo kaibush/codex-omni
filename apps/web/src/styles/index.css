@@ -254,8 +254,7 @@ input[type="checkbox"] {
   min-height: var(--app-header-height, 3.5rem);
   height: auto;
   border-bottom: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
-  background: color-mix(in oklab, var(--background) 88%, transparent);
-  backdrop-filter: blur(18px);
+  background: color-mix(in oklab, var(--background) 96%, transparent);
 }
 .workspace-header-views {
   scrollbar-width: none;
@@ -1139,12 +1138,11 @@ button.composer-chip:hover,
   gap: 0.4rem;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background: color-mix(in oklab, var(--card) 90%, transparent);
+  background: color-mix(in oklab, var(--card) 96%, transparent);
   padding: 0.35rem 0.75rem;
   color: var(--muted-foreground);
   font-size: 0.75rem;
   line-height: 1rem;
-  backdrop-filter: blur(8px);
 }
 .event-card.compact {
   gap: 0.35rem;
@@ -2348,10 +2346,9 @@ button.user-attachment-path {
   gap: 0.12rem;
   border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
   border-radius: 999px;
-  background: color-mix(in oklab, var(--card) 92%, transparent);
+  background: color-mix(in oklab, var(--card) 97%, transparent);
   padding: 0.16rem;
   box-shadow: 0 6px 20px -6px color-mix(in oklab, var(--foreground) 12%, transparent);
-  backdrop-filter: blur(16px);
 }
 .timeline-view-toggle button {
   flex: none;
@@ -2382,8 +2379,7 @@ button.user-attachment-path {
   width: 2rem;
   height: 2rem;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--card) 92%, transparent);
-  backdrop-filter: blur(16px);
+  background: color-mix(in oklab, var(--card) 97%, transparent);
   box-shadow: 0 6px 20px -6px color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 .timeline-outline-toggle.is-open {
@@ -2450,10 +2446,9 @@ button.user-attachment-path {
   scrollbar-width: none;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
-  background: color-mix(in oklab, var(--card) 96%, transparent);
+  background: color-mix(in oklab, var(--card) 98%, transparent);
   padding: 0.4rem;
   box-shadow: 0 12px 32px color-mix(in oklab, var(--foreground) 12%, transparent);
-  backdrop-filter: blur(16px);
 }
 .timeline-outline::-webkit-scrollbar {
   display: none;
@@ -3310,9 +3305,8 @@ button.user-attachment-path {
 
 .omni-glass-surface {
   border-color: var(--border);
-  background: color-mix(in oklab, var(--card) 92%, transparent);
+  background: color-mix(in oklab, var(--card) 96%, transparent);
   box-shadow: 0 8px 24px -10px oklch(0 0 0 / 0.16);
-  backdrop-filter: blur(14px);
 }
 
 .omni-pulse-dot {

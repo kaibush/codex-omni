@@ -183,7 +183,7 @@ export function WorkspaceHome({
           className="flex flex-col gap-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/85 px-3 py-1 font-mono text-[11px] text-muted-foreground shadow-2xs backdrop-blur-xs">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card/95 px-3 py-1 font-mono text-[11px] text-muted-foreground shadow-2xs">
               <span
                 aria-hidden="true"
                 className={`size-1.5 rounded-full ${

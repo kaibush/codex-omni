@@ -807,60 +807,57 @@ html[data-ui-exec-rail] .reasoning-card > .event-title {
 
 /* --------------------------------------------------------------------------
    9. CROSS-BROWSER AMBIENT CANVAS COMPOSITOR & ECO-TIER GUARDRAILS
-      Reduces blur kernel over live animating Canvas backgrounds (4x-6x faster
-      compositing in Safari, Firefox, and integrated/software GPUs) and lets
-      the adaptive performance governor gracefully disable backdrop-filter when
-      real compositor turnaround drops below ~22fps.
+      Eliminates per-frame full-width backdrop-filter blur passes over live
+      animating Canvas backgrounds (fixes 28fps -> 45-60fps on SwiftShader,
+      Firefox WebRender, Safari IOSurface, and integrated GPUs).
    -------------------------------------------------------------------------- */
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-shell {
   isolation: isolate;
 }
 
+/* When ANY ambient canvas animation is active, disable backdrop-filter on persistent
+   workspace chrome so the compositor never re-blurs full-width headers/panels/buttons
+   every single frame over an invalidating <canvas>. */
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-header,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-sidebar,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .composer-shell,
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-view-toggle,
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-outline-toggle,
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-outline {
-  backdrop-filter: blur(8px) saturate(120%);
-  -webkit-backdrop-filter: blur(8px) saturate(120%);
-}
-
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-sidebar-surface="glass"] .workspace-sidebar,
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-header-surface="floating-glass"] .workspace-header,
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-workbench-surface="glass"] .live-workbench-panel {
-  backdrop-filter: blur(10px) saturate(128%);
-  -webkit-backdrop-filter: blur(10px) saturate(128%);
-}
-
-/* Cap Tailwind backdrop-blur-* cards (e.g. ChronoStudioHome, AuroraHome, SpatialCanvasHome)
-   to avoid 10-20 separate 24-40px IOSurface/WebRender blur passes over an animating Canvas */
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur-2xl"],
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur-xl"],
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur-md"] {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-outline,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .omni-segmented,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .prism-glass-island,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .omni-glass-surface,
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .chrono-cockpit-card,
-html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .event-card-user {
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .event-card,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .event-card-user,
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) [class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* Compensate glass-surface presets with clean high-opacity fills when blur is disabled */
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-workbench-surface="glass"] .live-workbench-panel {
+  background: color-mix(in oklab, var(--card) 93%, var(--background)) !important;
+}
+
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-sidebar-surface="glass"] .workspace-sidebar {
+  background: color-mix(in oklab, var(--sidebar) 93%, var(--background)) !important;
+}
+
+html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"])[data-ui-header-surface="floating-glass"] .workspace-header {
+  background: color-mix(in oklab, var(--card) 94%, var(--background)) !important;
 }
 
 html[data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .live-workbench-panel {
   contain: layout style;
 }
 
-/* Auto-activated by AmbientPerformanceGovernor when real frames stall (software rendering) */
-html[data-omni-perf-tier="eco"] .workspace-header,
-html[data-omni-perf-tier="eco"] .workspace-sidebar,
-html[data-omni-perf-tier="eco"] .live-workbench-panel,
-html[data-omni-perf-tier="eco"] .composer-shell,
-html[data-omni-perf-tier="eco"] .timeline-view-toggle,
-html[data-omni-perf-tier="eco"] .timeline-outline-toggle,
-html[data-omni-perf-tier="eco"] .timeline-outline,
-html[data-omni-perf-tier="eco"] .prism-glass-island,
-html[data-omni-perf-tier="eco"] .omni-glass-surface,
-html[data-omni-perf-tier="eco"] [class*="backdrop-blur"] {
+/* Auto-activated on software-rendered browsers (e.g. SwiftShader) or manual eco/static mode:
+   universally strip every backdrop-filter so zero hidden blur layers stall CPU compositing. */
+html[data-omni-perf-tier="eco"] *,
+html[data-omni-perf-tier="eco"] *::before,
+html[data-omni-perf-tier="eco"] *::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

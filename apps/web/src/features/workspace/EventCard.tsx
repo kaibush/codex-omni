@@ -318,7 +318,7 @@ function MarkdownCodeBlock({
                 <button
                   type="button"
                   onClick={() => setExpanded(true)}
-                  className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-background/95 px-3 font-mono text-[11px] font-medium text-foreground shadow-sm backdrop-blur-sm transition-transform hover:-translate-y-0.5 active:scale-95"
+                  className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-background/98 px-3 font-mono text-[11px] font-medium text-foreground shadow-sm transition-transform hover:-translate-y-0.5 active:scale-95"
                 >
                   展开剩余 {lines.length - 24} 行
                 </button>

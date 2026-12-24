@@ -54,7 +54,7 @@ export function ScrollableWorkbenchPane({
               if (!node) return;
               node.scrollBy({ top: Math.max(220, node.clientHeight * 0.72), behavior: "smooth" });
             }}
-            className="pointer-events-auto inline-flex size-7 items-center justify-center rounded-full border border-border/90 bg-background/95 text-muted-foreground shadow-sm backdrop-blur-sm transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:text-foreground active:scale-95"
+            className="pointer-events-auto inline-flex size-7 items-center justify-center rounded-full border border-border/90 bg-background/98 text-muted-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:text-foreground active:scale-95"
           >
             <ArrowDown className="size-3.5" />
           </button>

@@ -399,7 +399,7 @@ export function WorkspaceHeader({
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"
-          className="shrink-0 border border-border/70 bg-card/85 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.08)] backdrop-blur-md"
+          className="shrink-0 border border-border/70 bg-card/95 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.08)]"
           value={workspaceView}
           onChange={(value) => changeWorkspaceView(value)}
           options={[
