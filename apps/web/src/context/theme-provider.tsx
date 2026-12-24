@@ -72,7 +72,17 @@ const initialState: ThemeProviderState = {
 
 const ThemeContext = createContext<ThemeProviderState>(initialState);
 
-function resolveThemeColorMeta(uiTheme: UiThemeId, resolved: ResolvedTheme): string {
+function resolveThemeColorMeta(
+  uiTheme: UiThemeId,
+  resolved: ResolvedTheme,
+  canvasBg?: string
+): string {
+  if (canvasBg === "studio-default") {
+    return resolved === "dark" ? "#161618" : "#ffffff";
+  }
+  if (canvasBg && canvasBg !== "theme-auto" && canvasBg !== "transparent") {
+    return canvasBg;
+  }
   const meta = getUiThemeMeta(uiTheme);
   return resolved === "dark" ? meta.themeColorDark : meta.themeColorLight;
 }
@@ -236,7 +246,7 @@ export function ThemeProvider({
         root.style.setProperty(cssVar, value);
       }
     }
-    const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
+    const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme, resolvedLayout.canvasBg);
     syncDocumentThemeColor(themeColor, resolvedTheme);
     // Re-sync once after the 520ms View Transition animation finishes so iOS
     // WebKit's status-bar chrome always repaints cleanly.

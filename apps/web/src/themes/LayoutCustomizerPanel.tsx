@@ -810,7 +810,9 @@ export function LayoutCustomizerPanel({
             <span>当前生效：</span>
             <span className="font-semibold text-foreground">
               {resolved.ambientScene === "none"
-                ? "无背景动画（纯净静默）"
+                ? preferences.ambientScene === "theme-auto" && resolved.canvasBg === "studio-default"
+                  ? "无背景动画（已随「极简默认」画布保持纯净，可在下方自选）"
+                  : "无背景动画（纯净静默）"
                 : `${activeSceneEntry?.name ?? resolved.ambientScene}${preferences.ambientScene === "theme-auto" ? " · 随主题" : " · 自选"}`}
             </span>
           </div>

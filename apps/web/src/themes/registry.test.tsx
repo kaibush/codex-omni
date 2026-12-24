@@ -465,5 +465,21 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     });
     expect(chronoQuiet.execRailStyle).toBe("minimal");
     expect(chronoQuiet.ambientScene).toBe("none");
+
+    // Switching Main Canvas to studio-default while ambientScene is theme-auto also stays pure ("none")
+    const chronoStudioCanvas = resolveEffectiveLayout("chrono-studio", {
+      ...DEFAULT_LAYOUT_PREFERENCES,
+      canvasBg: "studio-default"
+    });
+    expect(chronoStudioCanvas.canvasBg).toBe("studio-default");
+    expect(chronoStudioCanvas.ambientScene).toBe("none");
+
+    // Explicit ambientScene still works on top of studio-default canvas when user explicitly picks one
+    const chronoStudioCanvasWithExplicitScene = resolveEffectiveLayout("chrono-studio", {
+      ...DEFAULT_LAYOUT_PREFERENCES,
+      canvasBg: "studio-default",
+      ambientScene: "pearl-bokeh"
+    });
+    expect(chronoStudioCanvasWithExplicitScene.ambientScene).toBe("pearl-bokeh");
   });
 });

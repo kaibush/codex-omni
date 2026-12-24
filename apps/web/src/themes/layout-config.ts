@@ -553,6 +553,16 @@ export function resolveEffectiveLayout(
   prefs: ThemeLayoutPreferences
 ): ResolvedLayoutState {
   const base = resolveThemeDefaultLayout(uiTheme);
+  const resolvedCanvasBg = prefs.canvasBg === "theme-auto" ? base.canvasBg : prefs.canvasBg;
+  // When user switches Main Canvas background to "studio-default" while ambientScene
+  // is still "theme-auto", match Studio's pure static canvas ("none") instead of
+  // leaking the previous theme's background animation rings onto the clean canvas.
+  const resolvedAmbientScene =
+    prefs.ambientScene === "theme-auto"
+      ? resolvedCanvasBg === "studio-default"
+        ? "none"
+        : base.ambientScene
+      : prefs.ambientScene;
   return {
     layoutMode: prefs.layoutMode === "theme-auto" ? base.layoutMode : prefs.layoutMode,
     homeStyle: prefs.homeStyle === "theme-auto" ? base.homeStyle : prefs.homeStyle,
@@ -580,10 +590,9 @@ export function resolveEffectiveLayout(
     settingsSurface:
       prefs.settingsSurface === "theme-auto" ? base.settingsSurface : prefs.settingsSurface,
     dialSkin: prefs.dialSkin === "theme-auto" ? base.dialSkin : prefs.dialSkin,
-    ambientScene:
-      prefs.ambientScene === "theme-auto" ? base.ambientScene : prefs.ambientScene,
+    ambientScene: resolvedAmbientScene,
     sceneIntensity: prefs.sceneIntensity,
-    canvasBg: prefs.canvasBg === "theme-auto" ? base.canvasBg : prefs.canvasBg,
+    canvasBg: resolvedCanvasBg,
     sidebarBg: prefs.sidebarBg === "theme-auto" ? base.sidebarBg : prefs.sidebarBg,
     headerBg: prefs.headerBg === "theme-auto" ? base.headerBg : prefs.headerBg,
     workbenchBg: prefs.workbenchBg === "theme-auto" ? base.workbenchBg : prefs.workbenchBg,

@@ -330,12 +330,25 @@ html.dark {
   --studio-def-composer: #1d1d21;
 }
 
-/* Main Canvas Background — always sits cleanly BEHIND any active 60fps ambient Canvas (z-0) */
+/* Main Canvas Background — override `--background` & `--studio-canvas` at higher specificity
+   than any theme block (`html.dark[data-ui-theme="..."]`) so EVERY Tailwind `bg-background`,
+   project-switching skeleton (`bg-background/88`), `.composer-dock`, and shell surface matches
+   100% seamlessly with ZERO color seam. */
 html[data-ui-theme][data-ui-bg-canvas="studio-default"],
+html.dark[data-ui-theme][data-ui-bg-canvas="studio-default"] {
+  --background: var(--studio-def-canvas);
+  --studio-canvas: var(--studio-def-canvas);
+  background-color: var(--studio-def-canvas) !important;
+}
 html[data-ui-theme][data-ui-bg-canvas="studio-default"] body {
   background-color: var(--studio-def-canvas) !important;
 }
 html[data-ui-theme][data-ui-bg-canvas="custom"],
+html.dark[data-ui-theme][data-ui-bg-canvas="custom"] {
+  --background: var(--omni-bg-canvas);
+  --studio-canvas: var(--omni-bg-canvas);
+  background-color: var(--omni-bg-canvas) !important;
+}
 html[data-ui-theme][data-ui-bg-canvas="custom"] body {
   background-color: var(--omni-bg-canvas) !important;
 }
