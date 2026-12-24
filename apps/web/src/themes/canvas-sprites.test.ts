@@ -1,0 +1,67 @@
+/** @vitest-environment jsdom */
+import { describe, expect, it } from "vitest";
+import {
+  AmbientPerformanceGovernor,
+  computeAmbientRenderScale
+} from "./canvas-sprites";
+
+describe("ambient canvas performance helpers", () => {
+  it("caps backing store resolution on high-DPI / 2K / 4K viewports to prevent fill-rate stalls", () => {
+    // 1440x900 @ 2x DPR with 1.4M pixel budget -> stays crisp at ~1.0x
+    const laptopScale = computeAmbientRenderScale(1440, 900, 2, 1, 1_400_000);
+    expect(laptopScale).toBe(1);
+
+    // 2560x1440 @ 2x DPR -> automatically downscales within pixel budget (~0.616)
+    const monitor2kScale = computeAmbientRenderScale(2560, 1440, 2, 1.25, 1_400_000);
+    expect(monitor2kScale).toBeLessThan(0.7);
+    expect(monitor2kScale).toBeGreaterThan(0.5);
+    expect(Math.round(2560 * monitor2kScale) * Math.round(1440 * monitor2kScale)).toBeLessThanOrEqual(
+      1_420_000
+    );
+
+    // Never drops below 0.5x floor even on ultra-wide 8K screens
+    const ultraScale = computeAmbientRenderScale(7680, 4320, 2, 1, 1_400_000);
+    expect(ultraScale).toBe(0.5);
+  });
+
+  it("uses VSync-aligned 13.5ms normal cadence (never 35ms) and adapts cleanly under sustained lag", () => {
+    const gov = new AmbientPerformanceGovernor();
+    expect(gov.tier).toBe("normal");
+    // 13.5ms hits every 60Hz VSync (16.67ms) and every 2nd 120Hz VSync (16.67ms) cleanly
+    expect(gov.frameIntervalMs).toBeLessThan(16);
+    expect(gov.pixelBudgetMultiplier).toBe(1);
+
+    // Healthy 60fps frames stay in normal tier
+    for (let i = 0; i < 40; i++) {
+      expect(gov.recordFrame(16.7, 0.8)).toBe(false);
+    }
+    expect(gov.tier).toBe("normal");
+
+    // Sustained slow frames (~36ms compositor turnaround) step down to clean 30fps reduced tier
+    let degraded = false;
+    for (let i = 0; i < 40; i++) {
+      if (gov.recordFrame(36, 4)) degraded = true;
+    }
+    expect(degraded).toBe(true);
+    expect(gov.tier).toBe("reduced");
+    expect(gov.frameIntervalMs).toBe(29);
+    expect(gov.pixelBudgetMultiplier).toBeLessThan(1);
+
+    // Persistently stalled software rendering (~65ms / 15fps) escalates to eco tier
+    let escalatedEco = false;
+    for (let i = 0; i < 40; i++) {
+      if (gov.recordFrame(65, 16)) escalatedEco = true;
+    }
+    expect(escalatedEco).toBe(true);
+    expect(gov.tier).toBe("eco");
+    expect(gov.pixelBudgetMultiplier).toBeLessThan(0.6);
+  });
+
+  it("ignores background tab sleep spikes (>250ms) so switching tabs never falsely degrades", () => {
+    const gov = new AmbientPerformanceGovernor();
+    for (let i = 0; i < 30; i++) {
+      expect(gov.recordFrame(5000, 1)).toBe(false);
+    }
+    expect(gov.tier).toBe("normal");
+  });
+});

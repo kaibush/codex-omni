@@ -196,7 +196,8 @@ function MiniPreviewSceneCanvas({
 
     const tick = (now = performance.now()) => {
       if (disposed) return;
-      if (!document.hidden && (lastDraw === 0 || now - lastDraw >= 48)) {
+      if (!document.hidden && (lastDraw === 0 || now - lastDraw >= 29)) {
+        const dt = lastDraw === 0 ? 1 / 30 : Math.min(0.06, Math.max(0.008, (now - lastDraw) / 1000));
         lastDraw = now;
         frame += 1;
         const sec = now * 0.001;
@@ -216,6 +217,7 @@ function MiniPreviewSceneCanvas({
             height: h,
             sec,
             frame,
+            dt,
             isDark,
             energy: 0.35,
             pointer: { x: -999, y: -999, active: false }

@@ -61,8 +61,8 @@ export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
         activity.phase === "thinking" ||
         activity.phase === "tool" ||
         activity.phase === "streaming";
-      // Throttle smoothly: ~30fps when running, ~12fps gentle breath when idle, paused when tab hidden
-      const minInterval = active ? 33 : 85;
+      // Throttle smoothly: ~30fps (29ms hits exact 2nd VSync on 60Hz) when running, ~12fps when idle
+      const minInterval = active ? 29 : 85;
       if (document.hidden || (lastDrawTime !== 0 && rafNow - lastDrawTime < minInterval)) {
         if (!reducedMotion) {
           rafId = window.requestAnimationFrame(draw);

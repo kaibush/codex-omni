@@ -7,6 +7,14 @@ import {
   type ExtraAmbientSceneKind
 } from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
+import {
+  AmbientPerformanceGovernor,
+  computeAmbientRenderScale,
+  createGlyphAtlas,
+  createRadialGlowSprite,
+  createSakuraPetalSprite,
+  createVerticalStreakSprite
+} from "./canvas-sprites";
 import type { ChronoDialSkin, SceneIntensityMode } from "./layout-config";
 import type { UiSceneKind } from "./registry";
 
@@ -57,26 +65,36 @@ export function ThemeSceneCanvas({
     let disposed = false;
 
     const pointer = { x: -9999, y: -9999, active: false };
+    const governor = new AmbientPerformanceGovernor();
 
-    const SOFT_DIFFUSE_SCENES = new Set<string>([
-      "optical-prism",
-      "monolith-aura",
-      "pearl-bokeh",
-      "breathing-mesh",
-      "nebula-bloom",
-      "watercolor-bloom",
-      "ink-wash",
-      "kyoto-mist",
-      "aurora",
-      "liquid-prism",
-      "dock"
+    const SHARP_GEOMETRIC_SCENES = new Set<string>([
+      "atelier-grid",
+      "kinetic-field",
+      "chrono-halo",
+      "matrix"
     ]);
-    const maxDpr = SOFT_DIFFUSE_SCENES.has(scene) ? 1 : 1.25;
+    const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
+    const maxDpr = isSharpScene ? 1.25 : 1;
+    const baseMaxPixels = isSharpScene ? 1_950_000 : 1_400_000;
+
+    const syncPerfTierAttribute = () => {
+      if (governor.tier === "eco") {
+        document.documentElement.dataset.omniPerfTier = "eco";
+      } else {
+        delete document.documentElement.dataset.omniPerfTier;
+      }
+    };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       width = window.innerWidth;
       height = window.innerHeight;
+      dpr = computeAmbientRenderScale(
+        width,
+        height,
+        window.devicePixelRatio || 1,
+        maxDpr,
+        Math.round(baseMaxPixels * governor.pixelBudgetMultiplier)
+      );
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       canvas.style.width = `${width}px`;
@@ -254,33 +272,294 @@ export function ThemeSceneCanvas({
       phase: rand() * Math.PI * 2
     }));
 
-    let frame = 0;
+    // Pre-rendered offscreen sprites created ONLY for the currently active scene
+    // so Safari / Firefox / software Canvas2D backends never allocate dozens of
+    // CanvasGradient objects or call fillText hundreds of times per frame.
+    const cosmosNebulaSprite =
+      scene === "cosmos"
+        ? createRadialGlowSprite(
+            128,
+            isDark
+              ? [
+                  [0, "rgba(96, 165, 250, 0.22)"],
+                  [0.5, "rgba(139, 92, 246, 0.11)"],
+                  [1, "rgba(0, 0, 0, 0)"]
+                ]
+              : [
+                  [0, "rgba(59, 130, 246, 0.15)"],
+                  [0.5, "rgba(139, 92, 246, 0.085)"],
+                  [1, "rgba(255, 255, 255, 0)"]
+                ]
+          )
+        : null;
 
-    const drawCosmos = (t: number) => {
+    const sakuraPetalSprite = scene === "sakura" ? createSakuraPetalSprite(48) : null;
+
+    const cyberPrimaryStreak =
+      scene === "cyber" || scene === "neon-tokyo"
+        ? createVerticalStreakSprite(
+            4,
+            64,
+            scene === "neon-tokyo"
+              ? [
+                  [0, "rgba(6, 182, 212, 0)"],
+                  [0.75, "rgba(6, 182, 212, 0.55)"],
+                  [1, "rgba(6, 182, 212, 1)"]
+                ]
+              : isDark
+                ? [
+                    [0, "rgba(16, 185, 129, 0)"],
+                    [0.75, "rgba(16, 185, 129, 0.55)"],
+                    [1, "rgba(16, 185, 129, 1)"]
+                  ]
+                : [
+                    [0, "rgba(13, 148, 136, 0)"],
+                    [0.75, "rgba(13, 148, 136, 0.55)"],
+                    [1, "rgba(13, 148, 136, 1)"]
+                  ]
+          )
+        : null;
+
+    const cyberPinkStreak =
+      scene === "neon-tokyo"
+        ? createVerticalStreakSprite(4, 64, [
+            [0, "rgba(244, 63, 148, 0)"],
+            [0.75, "rgba(244, 63, 148, 0.55)"],
+            [1, "rgba(244, 63, 148, 1)"]
+          ])
+        : null;
+
+    const oceanCyanSprite =
+      scene === "ocean"
+        ? createRadialGlowSprite(48, [
+            [0, `rgba(34, 211, 238, ${isDark ? 0.65 : 0.38})`],
+            [1, "rgba(34, 211, 238, 0)"]
+          ])
+        : null;
+    const oceanBlueSprite =
+      scene === "ocean"
+        ? createRadialGlowSprite(48, [
+            [0, `rgba(56, 189, 248, ${isDark ? 0.65 : 0.38})`],
+            [1, "rgba(56, 189, 248, 0)"]
+          ])
+        : null;
+
+    const solarCoronaSprite =
+      scene === "solar"
+        ? createRadialGlowSprite(128, [
+            [0, isDark ? "rgba(249, 115, 22, 0.28)" : "rgba(217, 119, 6, 0.14)"],
+            [0.55, isDark ? "rgba(239, 68, 68, 0.1)" : "rgba(245, 158, 11, 0.06)"],
+            [1, "rgba(0, 0, 0, 0)"]
+          ])
+        : null;
+    const emberHotSprite =
+      scene === "solar"
+        ? createRadialGlowSprite(36, [
+            [0, `rgba(255, 247, 237, ${isDark ? 0.85 : 0.45})`],
+            [0.4, `rgba(251, 191, 36, ${isDark ? 0.7 : 0.38})`],
+            [1, "rgba(251, 191, 36, 0)"]
+          ])
+        : null;
+    const emberWarmSprite =
+      scene === "solar"
+        ? createRadialGlowSprite(36, [
+            [0, `rgba(255, 247, 237, ${isDark ? 0.85 : 0.45})`],
+            [0.4, `rgba(249, 115, 22, ${isDark ? 0.7 : 0.38})`],
+            [1, "rgba(249, 115, 22, 0)"]
+          ])
+        : null;
+
+    const matrixHeadAtlas =
+      scene === "matrix"
+        ? createGlyphAtlas(
+            MATRIX_GLYPHS,
+            isDark ? "rgba(220, 252, 231, 0.88)" : "rgba(21, 128, 61, 0.58)"
+          )
+        : null;
+    const matrixTrailAtlas =
+      scene === "matrix"
+        ? createGlyphAtlas(
+            MATRIX_GLYPHS,
+            isDark ? "rgba(34, 197, 94, 0.55)" : "rgba(22, 163, 74, 0.28)"
+          )
+        : null;
+
+    const snowSprite =
+      scene === "snowfall"
+        ? createRadialGlowSprite(
+            32,
+            isDark
+              ? [
+                  [0, "rgba(240, 249, 255, 1)"],
+                  [1, "rgba(186, 230, 253, 0)"]
+                ]
+              : [
+                  [0, "rgba(255, 255, 255, 1)"],
+                  [0.55, "rgba(125, 211, 252, 0.42)"],
+                  [1, "rgba(186, 230, 253, 0)"]
+                ]
+          )
+        : null;
+
+    const rainWarmBokeh =
+      scene === "rain-glass"
+        ? createRadialGlowSprite(96, [
+            [0, `rgba(245, 158, 11, ${isDark ? 0.16 : 0.1})`],
+            [1, "rgba(245, 158, 11, 0)"]
+          ])
+        : null;
+    const rainCoolBokeh =
+      scene === "rain-glass"
+        ? createRadialGlowSprite(96, [
+            [0, `rgba(56, 189, 248, ${isDark ? 0.16 : 0.1})`],
+            [1, "rgba(56, 189, 248, 0)"]
+          ])
+        : null;
+    const rainStreakSprite =
+      scene === "rain-glass"
+        ? createVerticalStreakSprite(4, 64, [
+            [0, "rgba(255, 255, 255, 0)"],
+            [
+              1,
+              isDark ? "rgba(254, 243, 199, 0.38)" : "rgba(120, 113, 108, 0.26)"
+            ]
+          ])
+        : null;
+
+    const fireflyLimeSprite =
+      scene === "fireflies"
+        ? createRadialGlowSprite(48, [
+            [0, `rgba(240, 253, 244, ${isDark ? 0.9 : 0.5})`],
+            [0.35, `rgba(163, 230, 53, ${isDark ? 0.65 : 0.36})`],
+            [1, "rgba(163, 230, 53, 0)"]
+          ])
+        : null;
+    const fireflyMintSprite =
+      scene === "fireflies"
+        ? createRadialGlowSprite(48, [
+            [0, `rgba(240, 253, 244, ${isDark ? 0.9 : 0.5})`],
+            [0.35, `rgba(52, 211, 153, ${isDark ? 0.65 : 0.36})`],
+            [1, "rgba(52, 211, 153, 0)"]
+          ])
+        : null;
+
+    const inkCloudSprite =
+      scene === "ink-wash"
+        ? createRadialGlowSprite(
+            128,
+            isDark
+              ? [
+                  [0, "rgba(214, 211, 209, 0.09)"],
+                  [0.6, "rgba(120, 113, 108, 0.04)"],
+                  [1, "rgba(0, 0, 0, 0)"]
+                ]
+              : [
+                  [0, "rgba(41, 37, 36, 0.085)"],
+                  [0.6, "rgba(87, 83, 78, 0.035)"],
+                  [1, "rgba(255, 255, 255, 0)"]
+                ]
+          )
+        : null;
+
+    const kyotoBeamSprite =
+      scene === "kyoto-mist"
+        ? createRadialGlowSprite(
+            128,
+            isDark
+              ? [
+                  [0, "rgba(52, 211, 153, 0.07)"],
+                  [0.5, "rgba(148, 163, 184, 0.03)"],
+                  [1, "rgba(0, 0, 0, 0)"]
+                ]
+              : [
+                  [0, "rgba(255, 255, 255, 0.65)"],
+                  [0.55, "rgba(29, 99, 84, 0.045)"],
+                  [1, "rgba(246, 247, 245, 0)"]
+                ]
+          )
+        : null;
+    const kyotoCloudSprite =
+      scene === "kyoto-mist"
+        ? createRadialGlowSprite(
+            96,
+            isDark
+              ? [
+                  [0, "rgba(203, 213, 225, 0.055)"],
+                  [1, "rgba(0, 0, 0, 0)"]
+                ]
+              : [
+                  [0, "rgba(29, 99, 84, 0.045)"],
+                  [1, "rgba(246, 247, 245, 0)"]
+                ]
+          )
+        : null;
+
+    const kineticHaloSprite =
+      scene === "kinetic-field"
+        ? createRadialGlowSprite(
+            128,
+            isDark
+              ? [
+                  [0, "rgba(96, 165, 250, 0.09)"],
+                  [0.5, "rgba(59, 130, 246, 0.03)"],
+                  [1, "rgba(0, 0, 0, 0)"]
+                ]
+              : [
+                  [0, "rgba(37, 99, 235, 0.075)"],
+                  [0.55, "rgba(37, 99, 235, 0.022)"],
+                  [1, "rgba(255, 255, 255, 0)"]
+                ]
+          )
+        : null;
+
+    const prismCyanSprite =
+      scene === "optical-prism"
+        ? createRadialGlowSprite(128, [
+            [0, "rgba(56, 189, 248, 1)"],
+            [1, "rgba(56, 189, 248, 0)"]
+          ])
+        : null;
+    const prismIndigoSprite =
+      scene === "optical-prism"
+        ? createRadialGlowSprite(128, [
+            [0, isDark ? "rgba(129, 140, 248, 1)" : "rgba(99, 102, 241, 1)"],
+            [1, "rgba(99, 102, 241, 0)"]
+          ])
+        : null;
+
+    const monolithHotSprite =
+      scene === "monolith-aura"
+        ? createRadialGlowSprite(128, [
+            [0, isDark ? "rgba(240, 90, 54, 1)" : "rgba(217, 72, 38, 1)"],
+            [0.55, isDark ? "rgba(240, 90, 54, 0.25)" : "rgba(217, 72, 38, 0.2)"],
+            [1, "rgba(0, 0, 0, 0)"]
+          ])
+        : null;
+    const monolithBaseSprite =
+      scene === "monolith-aura"
+        ? createRadialGlowSprite(128, [
+            [0, isDark ? "rgba(255, 255, 255, 1)" : "rgba(17, 18, 20, 1)"],
+            [0.6, isDark ? "rgba(255, 255, 255, 0.35)" : "rgba(17, 18, 20, 0.35)"],
+            [1, "rgba(0, 0, 0, 0)"]
+          ])
+        : null;
+
+    let simFrame = 0;
+    let meteorCooldown = 45;
+
+    const drawCosmos = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
-      const neb = ctx.createRadialGradient(
-        width * 0.72,
-        height * 0.22,
-        20,
-        width * 0.72,
-        height * 0.22,
-        Math.max(width, height) * 0.55
-      );
-      if (isDark) {
-        neb.addColorStop(0, "rgba(96, 165, 250, 0.2)");
-        neb.addColorStop(0.5, "rgba(139, 92, 246, 0.1)");
-        neb.addColorStop(1, "rgba(0, 0, 0, 0)");
-      } else {
-        neb.addColorStop(0, "rgba(59, 130, 246, 0.14)");
-        neb.addColorStop(0.5, "rgba(139, 92, 246, 0.08)");
-        neb.addColorStop(1, "rgba(255, 255, 255, 0)");
+      const nebR = Math.max(width, height) * 0.55;
+      const nebX = width * 0.72;
+      const nebY = height * 0.22;
+      if (cosmosNebulaSprite) {
+        ctx.drawImage(cosmosNebulaSprite, nebX - nebR, nebY - nebR, nebR * 2, nebR * 2);
       }
-      ctx.fillStyle = neb;
-      ctx.fillRect(0, 0, width, height);
 
+      const pointerRadSq = 155 * 155;
       for (const s of stars) {
-        s.x = (s.x + s.vx + width) % width;
-        s.y = (s.y + s.vy + height) % height;
+        s.x = (s.x + s.vx * step + width) % width;
+        s.y = (s.y + s.vy * step + height) % height;
         const twinkle = 0.45 + 0.55 * Math.sin(t * s.speed + s.phase);
         const alpha = (isDark ? 0.85 : 0.48) * twinkle;
         ctx.beginPath();
@@ -291,8 +570,11 @@ export function ThemeSceneCanvas({
         ctx.fill();
 
         if (pointer.active) {
-          const dist = Math.hypot(s.x - pointer.x, s.y - pointer.y);
-          if (dist < 155) {
+          const dx = s.x - pointer.x;
+          const dy = s.y - pointer.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < pointerRadSq) {
+            const dist = Math.sqrt(distSq);
             ctx.beginPath();
             ctx.moveTo(s.x, s.y);
             ctx.lineTo(pointer.x, pointer.y);
@@ -305,7 +587,9 @@ export function ThemeSceneCanvas({
         }
       }
 
-      if (!reducedMotion && frame % 165 === 45 && meteors.length < 2) {
+      meteorCooldown -= step;
+      if (!reducedMotion && meteorCooldown <= 0 && meteors.length < 2) {
+        meteorCooldown = 165;
         meteors.push({
           x: width * (0.2 + Math.random() * 0.75),
           y: height * (0.04 + Math.random() * 0.28),
@@ -318,9 +602,9 @@ export function ThemeSceneCanvas({
       }
       for (let i = meteors.length - 1; i >= 0; i--) {
         const m = meteors[i]!;
-        m.x += m.vx;
-        m.y += m.vy;
-        m.life += 1;
+        m.x += m.vx * step;
+        m.y += m.vy * step;
+        m.life += step;
         const alpha = Math.sin((m.life / m.maxLife) * Math.PI) * (isDark ? 0.9 : 0.55);
         const norm = Math.hypot(m.vx, m.vy) || 1;
         const tx = m.x - (m.vx / norm) * m.len;
@@ -397,13 +681,13 @@ export function ThemeSceneCanvas({
       }
     };
 
-    const drawSakura = (t: number) => {
+    const drawSakura = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       for (const p of petals) {
-        p.x += p.vx + Math.sin(t * p.swaySpeed + p.swayPhase) * 0.55;
-        p.y += p.vy;
-        p.rot += p.vRot;
-        p.tilt += 0.022;
+        p.x += (p.vx + Math.sin(t * p.swaySpeed + p.swayPhase) * 0.55) * step;
+        p.y += p.vy * step;
+        p.rot += p.vRot * step;
+        p.tilt += 0.022 * step;
         if (p.y > height + 24) {
           p.y = -20;
           p.x = Math.random() * width;
@@ -413,25 +697,21 @@ export function ThemeSceneCanvas({
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
         ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.cos(p.tilt)));
-        const grad = ctx.createRadialGradient(0, -p.size * 0.2, 0.5, 0, 0, p.size);
-        grad.addColorStop(0, `rgba(255, 236, 244, ${p.alpha})`);
-        grad.addColorStop(0.62, `rgba(251, 113, 133, ${p.alpha * 0.78})`);
-        grad.addColorStop(1, `rgba(244, 114, 182, ${p.alpha * 0.22})`);
-        const s = p.size;
-        ctx.beginPath();
-        ctx.moveTo(0, s * 0.55);
-        ctx.bezierCurveTo(-s * 0.75, s * 0.15, -s * 0.65, -s * 0.65, -s * 0.12, -s * 0.52);
-        ctx.lineTo(0, -s * 0.34);
-        ctx.lineTo(s * 0.12, -s * 0.52);
-        ctx.bezierCurveTo(s * 0.65, -s * 0.65, s * 0.75, s * 0.15, 0, s * 0.55);
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
+        if (sakuraPetalSprite) {
+          const drawSize = p.size * 2.2;
+          ctx.globalAlpha = p.alpha;
+          ctx.drawImage(sakuraPetalSprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+        } else {
+          ctx.fillStyle = `rgba(251, 113, 133, ${p.alpha})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
     };
 
-    const drawCyberRain = (t: number) => {
+    const drawCyberRain = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       const isTokyo = scene === "neon-tokyo";
       const sweepY = ((t * 1.15) % (height + 160)) - 80;
@@ -451,34 +731,46 @@ export function ThemeSceneCanvas({
       ctx.fillStyle = sweepGrad;
       ctx.fillRect(0, sweepY - 50, width, 100);
 
+      const lineW = isTokyo ? 1.8 : 1.5;
+      const halfW = lineW * 0.5;
       for (const s of streaks) {
-        s.y += s.speed;
+        s.y += s.speed * step;
         if (s.y - s.len > height) s.y = -Math.random() * 140;
-        const rgb = isTokyo
-          ? s.pink
-            ? "244, 63, 148"
-            : "6, 182, 212"
-          : isDark
-            ? "16, 185, 129"
-            : "13, 148, 136";
-        const grad = ctx.createLinearGradient(s.x, s.y - s.len, s.x, s.y);
-        grad.addColorStop(0, `rgba(${rgb}, 0)`);
-        grad.addColorStop(0.75, `rgba(${rgb}, ${s.alpha * 0.55})`);
-        grad.addColorStop(1, `rgba(${rgb}, ${s.alpha})`);
-        ctx.beginPath();
-        ctx.moveTo(s.x, s.y - s.len);
-        ctx.lineTo(s.x, s.y);
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = isTokyo ? 1.7 : 1.4;
-        ctx.stroke();
-        ctx.beginPath();
+        const sprite = isTokyo && s.pink ? cyberPinkStreak : cyberPrimaryStreak;
+        if (sprite) {
+          ctx.globalAlpha = s.alpha;
+          ctx.drawImage(sprite, s.x - halfW, s.y - s.len, lineW, s.len);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Batch droplet heads into 1-2 paths instead of per-streak fill calls
+      ctx.beginPath();
+      for (const s of streaks) {
+        if (isTokyo && s.pink) continue;
+        ctx.moveTo(s.x + 1.8, s.y);
         ctx.arc(s.x, s.y, 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${rgb}, ${Math.min(1, s.alpha * 1.45)})`;
+      }
+      ctx.fillStyle = isTokyo
+        ? "rgba(6, 182, 212, 0.65)"
+        : isDark
+          ? "rgba(16, 185, 129, 0.65)"
+          : "rgba(13, 148, 136, 0.38)";
+      ctx.fill();
+
+      if (isTokyo) {
+        ctx.beginPath();
+        for (const s of streaks) {
+          if (!s.pink) continue;
+          ctx.moveTo(s.x + 1.8, s.y);
+          ctx.arc(s.x, s.y, 1.8, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = "rgba(244, 63, 148, 0.65)";
         ctx.fill();
       }
     };
 
-    const drawOcean = (t: number) => {
+    const drawOcean = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       for (let i = 0; i < 4; i++) {
         const baseX = width * (0.16 + i * 0.24) + Math.sin(t * 0.008 + i * 1.6) * 45;
@@ -495,58 +787,52 @@ export function ThemeSceneCanvas({
         ctx.fill();
       }
       for (const b of plankton) {
-        b.y += b.vy;
-        b.x += Math.sin(t * 0.015 + b.phase) * 0.35;
+        b.y += b.vy * step;
+        b.x += Math.sin(t * 0.015 + b.phase) * 0.35 * step;
         if (b.y < -20) {
           b.y = height + 20;
           b.x = Math.random() * width;
         }
         const pulse = 0.55 + 0.45 * Math.sin(t * 0.025 + b.phase);
-        const rgb = b.cyan ? "34, 211, 238" : "56, 189, 248";
-        const g = ctx.createRadialGradient(b.x, b.y, 0.5, b.x, b.y, b.r * 2.2);
-        g.addColorStop(0, `rgba(${rgb}, ${(isDark ? 0.65 : 0.38) * pulse})`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * 2.2, 0, Math.PI * 2);
-        ctx.fill();
+        const sprite = b.cyan ? oceanCyanSprite : oceanBlueSprite;
+        if (sprite) {
+          const rad = b.r * 2.2;
+          ctx.globalAlpha = pulse;
+          ctx.drawImage(sprite, b.x - rad, b.y - rad, rad * 2, rad * 2);
+        }
       }
+      ctx.globalAlpha = 1;
     };
 
-    const drawSolar = (t: number) => {
+    const drawSolar = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
-      const corona = ctx.createRadialGradient(
-        width * 0.5,
-        height * 1.05,
-        30,
-        width * 0.5,
-        height * 1.05,
-        Math.max(width, height) * 0.72
-      );
-      corona.addColorStop(0, isDark ? "rgba(249, 115, 22, 0.28)" : "rgba(217, 119, 6, 0.14)");
-      corona.addColorStop(0.55, isDark ? "rgba(239, 68, 68, 0.1)" : "rgba(245, 158, 11, 0.06)");
-      corona.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = corona;
-      ctx.fillRect(0, 0, width, height);
+      if (solarCoronaSprite) {
+        const coronaR = Math.max(width, height) * 0.72;
+        ctx.drawImage(
+          solarCoronaSprite,
+          width * 0.5 - coronaR,
+          height * 1.05 - coronaR,
+          coronaR * 2,
+          coronaR * 2
+        );
+      }
       for (const e of embers) {
-        e.y += e.vy;
-        e.x += e.vx + Math.sin(t * 0.03 + e.phase) * 0.45;
+        e.y += e.vy * step;
+        e.x += (e.vx + Math.sin(t * 0.03 + e.phase) * 0.45) * step;
         if (e.y < -15) {
           e.y = height + 10;
           e.x = Math.random() * width;
         }
         const flicker = 0.5 + 0.5 * Math.sin(t * 0.08 + e.phase);
         const fade = Math.max(0.15, Math.min(1, (e.y / height) * 1.25));
-        const rgb = e.hot ? "251, 191, 36" : "249, 115, 22";
-        const g = ctx.createRadialGradient(e.x, e.y, 0.3, e.x, e.y, e.r * 3);
-        g.addColorStop(0, `rgba(255, 247, 237, ${(isDark ? 0.85 : 0.45) * flicker * fade})`);
-        g.addColorStop(0.4, `rgba(${rgb}, ${(isDark ? 0.7 : 0.38) * flicker * fade})`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r * 3, 0, Math.PI * 2);
-        ctx.fill();
+        const sprite = e.hot ? emberHotSprite : emberWarmSprite;
+        if (sprite) {
+          const rad = e.r * 3;
+          ctx.globalAlpha = flicker * fade;
+          ctx.drawImage(sprite, e.x - rad, e.y - rad, rad * 2, rad * 2);
+        }
       }
+      ctx.globalAlpha = 1;
     };
 
     const drawFluidRibbons = (t: number) => {
@@ -585,23 +871,23 @@ export function ThemeSceneCanvas({
       }
     };
 
-    const drawObsidianGold = (t: number) => {
+    const drawObsidianGold = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       ctx.save();
       ctx.strokeStyle = isDark ? "rgba(212, 175, 55, 0.11)" : "rgba(161, 98, 7, 0.09)";
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (let r = 80; r <= 320; r += 60) {
-        ctx.beginPath();
+        ctx.moveTo(r, 0);
         ctx.arc(0, 0, r, 0, Math.PI / 2);
-        ctx.stroke();
-        ctx.beginPath();
+        ctx.moveTo(width - r, height);
         ctx.arc(width, height, r, Math.PI, Math.PI * 1.5);
-        ctx.stroke();
       }
+      ctx.stroke();
       ctx.restore();
       for (const m of goldMotes) {
-        m.y += m.vy;
-        m.x += Math.sin(t * 0.012 + m.phase) * 0.22;
+        m.y += m.vy * step;
+        m.x += Math.sin(t * 0.012 + m.phase) * 0.22 * step;
         if (m.y < -12) {
           m.y = height + 12;
           m.x = Math.random() * width;
@@ -616,107 +902,107 @@ export function ThemeSceneCanvas({
       }
     };
 
-    // NEW SCENE #1: Matrix Katakana/Hex Digital Waterfall
-    const drawMatrix = (t: number) => {
+    // NEW SCENE #1: Matrix Katakana/Hex Digital Waterfall (pre-rendered glyph atlas — zero per-frame fillText!)
+    const drawMatrix = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
-      ctx.font = "13px 'JetBrains Mono', ui-monospace, monospace";
+      const tickShift = Math.floor(t * 0.08);
       for (const drop of matrixDrops) {
-        drop.y += drop.speed;
+        drop.y += drop.speed * step;
         if (drop.y - drop.trail * 16 > height) {
           drop.y = -Math.random() * 120;
         }
         for (let k = 0; k < drop.trail; k++) {
           const gy = drop.y - k * 16;
           if (gy < -16 || gy > height + 16) continue;
-          const idx = (drop.offset + k + Math.floor(t * 0.08)) % MATRIX_GLYPHS.length;
-          const ch = MATRIX_GLYPHS[idx] ?? "1";
-          const fade = 1 - k / drop.trail;
-          if (k === 0) {
-            ctx.fillStyle = isDark ? "rgba(220, 252, 231, 0.85)" : "rgba(21, 128, 61, 0.55)";
-          } else {
-            ctx.fillStyle = isDark
-              ? `rgba(34, 197, 94, ${fade * 0.48})`
-              : `rgba(22, 163, 74, ${fade * 0.24})`;
+          const idx = (drop.offset + k + tickShift) % MATRIX_GLYPHS.length;
+          if (matrixHeadAtlas && matrixTrailAtlas) {
+            const atlas = k === 0 ? matrixHeadAtlas : matrixTrailAtlas;
+            ctx.globalAlpha = k === 0 ? 1 : 1 - k / drop.trail;
+            ctx.drawImage(
+              atlas.canvas,
+              idx * atlas.cellW,
+              0,
+              atlas.cellW,
+              atlas.cellH,
+              drop.x - atlas.cellW * 0.5,
+              gy - atlas.cellH * 0.72,
+              atlas.cellW,
+              atlas.cellH
+            );
           }
-          ctx.fillText(ch, drop.x, gy);
         }
       }
+      ctx.globalAlpha = 1;
     };
 
-    // NEW SCENE #2: Nordic Frost 3D Depth-of-Field Snowfall
-    const drawSnowfall = (t: number) => {
+    // NEW SCENE #2: Nordic Frost 3D Depth-of-Field Snowfall (offscreen sprite blit)
+    const drawSnowfall = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       for (const f of flakes) {
-        f.y += f.vy;
-        f.x += f.vx + Math.sin(t * 0.014 + f.phase) * 0.5;
+        f.y += f.vy * step;
+        f.x += (f.vx + Math.sin(t * 0.014 + f.phase) * 0.5) * step;
         if (f.y > height + 16) {
           f.y = -14;
           f.x = Math.random() * width;
         }
         if (f.x > width + 16) f.x = -14;
         if (f.x < -16) f.x = width + 14;
-        const g = ctx.createRadialGradient(f.x, f.y, 0.2, f.x, f.y, f.r * 2);
-        if (isDark) {
-          g.addColorStop(0, `rgba(240, 249, 255, ${f.alpha})`);
-          g.addColorStop(1, "rgba(186, 230, 253, 0)");
-        } else {
-          g.addColorStop(0, `rgba(255, 255, 255, ${f.alpha})`);
-          g.addColorStop(0.55, `rgba(125, 211, 252, ${f.alpha * 0.42})`);
-          g.addColorStop(1, "rgba(186, 230, 253, 0)");
+        if (snowSprite) {
+          const rad = f.r * 2;
+          ctx.globalAlpha = f.alpha;
+          ctx.drawImage(snowSprite, f.x - rad, f.y - rad, rad * 2, rad * 2);
         }
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r * 2, 0, Math.PI * 2);
-        ctx.fill();
       }
+      ctx.globalAlpha = 1;
     };
 
-    // NEW SCENE #3: Rainy Lo-Fi Window Droplets + Warm City Bokeh
-    const drawRainGlass = (t: number) => {
+    // NEW SCENE #3: Rainy Lo-Fi Window Droplets + Warm City Bokeh (0 gradients/frame + batched heads)
+    const drawRainGlass = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
-      // Warm soft cafe window bokeh lights
+      // Warm soft cafe window bokeh lights via pre-rendered glow sprites
       for (const b of bokeh) {
         const pulse = 0.72 + 0.28 * Math.sin(t * 0.015 + b.phase);
-        const rgb = b.warm ? "245, 158, 11" : "56, 189, 248";
-        const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, b.r);
-        g.addColorStop(0, `rgba(${rgb}, ${(isDark ? 0.16 : 0.1) * pulse})`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fill();
+        const sprite = b.warm ? rainWarmBokeh : rainCoolBokeh;
+        if (sprite) {
+          ctx.globalAlpha = pulse;
+          ctx.drawImage(sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+        }
       }
-      // Glass raindrops sliding down with specular trails
+      ctx.globalAlpha = 1;
+
+      // Glass raindrops sliding down with specular trails via stretched pre-rendered streak sprite
       for (const d of glassDrops) {
-        d.y += d.vy;
+        d.y += d.vy * step;
         if (d.y - d.len > height) {
           d.y = -Math.random() * 80;
           d.x = Math.random() * width;
         }
-        const grad = ctx.createLinearGradient(d.x, d.y - d.len, d.x, d.y);
-        grad.addColorStop(0, "rgba(255,255,255,0)");
-        grad.addColorStop(1, isDark ? "rgba(254, 243, 199, 0.38)" : "rgba(120, 113, 108, 0.26)");
-        ctx.beginPath();
-        ctx.moveTo(d.x, d.y - d.len);
-        ctx.lineTo(d.x, d.y);
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = d.r * 0.9;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fillStyle = isDark ? "rgba(254, 243, 199, 0.55)" : "rgba(120, 113, 108, 0.35)";
-        ctx.fill();
+        if (rainStreakSprite) {
+          const wStroke = Math.max(1, d.r * 0.95);
+          ctx.drawImage(rainStreakSprite, d.x - wStroke * 0.5, d.y - d.len, wStroke, d.len);
+        }
       }
+
+      // Single batched path for all raindrop specular heads
+      ctx.beginPath();
+      for (const d of glassDrops) {
+        ctx.moveTo(d.x + d.r, d.y);
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = isDark ? "rgba(254, 243, 199, 0.55)" : "rgba(120, 113, 108, 0.35)";
+      ctx.fill();
     };
 
-    // NEW SCENE #4: Hyperdrive 3D Star-Tunnel Warp Speed
-    const drawWarpSpeed = () => {
+    // NEW SCENE #4: Hyperdrive 3D Star-Tunnel Warp Speed (depth-bucketed batched strokes)
+    const drawWarpSpeed = (step: number) => {
       ctx.clearRect(0, 0, width, height);
       const cx = width * 0.5;
       const cy = height * 0.48;
+      // 3 depth tiers × 2 hues = 6 draw calls instead of 115
+      const buckets: Array<Array<[number, number, number, number]>> = [[], [], [], [], [], []];
       for (const s of warpStars) {
         const prevZ = s.z;
-        s.z -= 0.011;
+        s.z -= 0.011 * step;
         if (s.z <= 0.04) {
           s.x = (Math.random() - 0.5) * width * 1.4;
           s.y = (Math.random() - 0.5) * height * 1.4;
@@ -727,100 +1013,116 @@ export function ThemeSceneCanvas({
         const sy = cy + (s.y / s.z) * 0.45;
         const px = cx + (s.x / prevZ) * 0.45;
         const py = cy + (s.y / prevZ) * 0.45;
-        const alpha = (1 - s.z) * (isDark ? 0.78 : 0.42);
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(sx, sy);
-        ctx.strokeStyle = isDark
-          ? `hsla(${s.hue}, 95%, 78%, ${alpha})`
-          : `hsla(${s.hue}, 82%, 45%, ${alpha})`;
-        ctx.lineWidth = Math.max(0.8, (1 - s.z) * 2.4);
-        ctx.stroke();
+        const tier = s.z < 0.35 ? 2 : s.z < 0.68 ? 1 : 0;
+        const hueOffset = s.hue === 200 ? 0 : 3;
+        buckets[hueOffset + tier]!.push([px, py, sx, sy]);
+      }
+      const tiers: Array<[number, number]> = [
+        [0.24, 0.9],
+        [0.52, 1.5],
+        [0.85, 2.2]
+      ];
+      for (let hIdx = 0; hIdx < 2; hIdx++) {
+        const hue = hIdx === 0 ? 200 : 250;
+        for (let tier = 0; tier < 3; tier++) {
+          const lines = buckets[hIdx * 3 + tier]!;
+          if (lines.length === 0) continue;
+          const [alphaScale, lw] = tiers[tier]!;
+          const alpha = alphaScale * (isDark ? 0.85 : 0.46);
+          ctx.beginPath();
+          for (const [px, py, sx, sy] of lines) {
+            ctx.moveTo(px, py);
+            ctx.lineTo(sx, sy);
+          }
+          ctx.strokeStyle = isDark
+            ? `hsla(${hue}, 95%, 78%, ${alpha})`
+            : `hsla(${hue}, 82%, 45%, ${alpha})`;
+          ctx.lineWidth = lw;
+          ctx.stroke();
+        }
       }
     };
 
-    // NEW SCENE #5: Emerald Forest Glowing Fireflies Swarm
-    const drawFireflies = (t: number) => {
+    // NEW SCENE #5: Emerald Forest Glowing Fireflies Swarm (offscreen sprite blit)
+    const drawFireflies = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       for (const f of fireflies) {
-        f.x += f.vx + Math.sin(t * 0.012 + f.phase) * 0.35;
-        f.y += f.vy + Math.cos(t * 0.015 + f.phase) * 0.3;
+        f.x += (f.vx + Math.sin(t * 0.012 + f.phase) * 0.35) * step;
+        f.y += (f.vy + Math.cos(t * 0.015 + f.phase) * 0.3) * step;
         if (f.x < -20) f.x = width + 20;
         if (f.x > width + 20) f.x = -20;
         if (f.y < -20) f.y = height + 20;
         if (f.y > height + 20) f.y = -20;
-        const glow = 0.25 + 0.75 * Math.pow(0.5 + 0.5 * Math.sin(t * f.speed + f.phase), 2);
-        const rgb = f.lime ? "163, 230, 53" : "52, 211, 153";
-        const g = ctx.createRadialGradient(f.x, f.y, 0.3, f.x, f.y, f.r * 4.5);
-        g.addColorStop(0, `rgba(240, 253, 244, ${(isDark ? 0.9 : 0.5) * glow})`);
-        g.addColorStop(0.35, `rgba(${rgb}, ${(isDark ? 0.65 : 0.36) * glow})`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r * 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        const sWave = 0.5 + 0.5 * Math.sin(t * f.speed + f.phase);
+        const glow = 0.25 + 0.75 * sWave * sWave;
+        const sprite = f.lime ? fireflyLimeSprite : fireflyMintSprite;
+        if (sprite) {
+          const rad = f.r * 4.5;
+          ctx.globalAlpha = glow;
+          ctx.drawImage(sprite, f.x - rad, f.y - rad, rad * 2, rad * 2);
+        }
       }
+      ctx.globalAlpha = 1;
     };
 
-    // NEW SCENE #6: Eastern Sumi-e Drifting Ink-Wash Clouds
-    const drawInkWash = (t: number) => {
+    // NEW SCENE #6: Eastern Sumi-e Drifting Ink-Wash Clouds (direct ellipse sprite blit)
+    const drawInkWash = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
+      if (!inkCloudSprite) return;
       for (const c of inkClouds) {
-        c.x += c.vx;
+        c.x += c.vx * step;
         if (c.x < -c.rx) c.x = width + c.rx;
         if (c.x > width + c.rx) c.x = -c.rx;
         const cy = c.y + Math.sin(t * 0.006 + c.phase) * 24;
-        ctx.save();
-        ctx.translate(c.x, cy);
-        ctx.scale(1, c.ry / c.rx);
-        const g = ctx.createRadialGradient(0, 0, 10, 0, 0, c.rx);
-        if (isDark) {
-          g.addColorStop(0, "rgba(214, 211, 209, 0.09)");
-          g.addColorStop(0.6, "rgba(120, 113, 108, 0.04)");
-          g.addColorStop(1, "rgba(0, 0, 0, 0)");
-        } else {
-          g.addColorStop(0, "rgba(41, 37, 36, 0.085)");
-          g.addColorStop(0.6, "rgba(87, 83, 78, 0.035)");
-          g.addColorStop(1, "rgba(255, 255, 255, 0)");
-        }
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, c.rx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.drawImage(inkCloudSprite, c.x - c.rx, cy - c.ry, c.rx * 2, c.ry * 2);
       }
     };
 
-    // NEW SCENE #7: Atelier Silver — Precision Drafting Crosshairs & Sapphire/Cyan Optical Reticle
+    // NEW SCENE #7: Atelier Silver — Precision Drafting Crosshairs (batched background grid)
     let smoothX = width * 0.55;
     let smoothY = height * 0.42;
-    const drawAtelierGrid = (t: number) => {
+    const drawAtelierGrid = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       const targetX = pointer.active ? pointer.x : width * (0.52 + 0.14 * Math.sin(t * 0.008));
       const targetY = pointer.active ? pointer.y : height * (0.44 + 0.1 * Math.cos(t * 0.006));
-      smoothX += (targetX - smoothX) * 0.09;
-      smoothY += (targetY - smoothY) * 0.09;
+      const ease = Math.min(1, 0.09 * step);
+      smoothX += (targetX - smoothX) * ease;
+      smoothY += (targetY - smoothY) * ease;
 
-      const step = 48;
+      const gridStep = 48;
       const accentRgb = isDark ? "56, 189, 248" : "37, 99, 235";
+      const radSq = 180 * 180;
       ctx.lineWidth = 1;
 
-      for (let gx = step; gx < width; gx += step) {
-        for (let gy = step; gy < height; gy += step) {
-          const dist = Math.hypot(gx - smoothX, gy - smoothY);
-          if (dist < 180) {
-            const boost = (1 - dist / 180) * (isDark ? 0.5 : 0.36);
-            ctx.strokeStyle = `rgba(${accentRgb}, ${boost.toFixed(3)})`;
+      const hot: Array<[number, number, number]> = [];
+      ctx.beginPath();
+      for (let gx = gridStep; gx < width; gx += gridStep) {
+        for (let gy = gridStep; gy < height; gy += gridStep) {
+          const dx = gx - smoothX;
+          const dy = gy - smoothY;
+          const distSq = dx * dx + dy * dy;
+          if (distSq < radSq) {
+            hot.push([gx, gy, Math.sqrt(distSq)]);
           } else {
-            ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.075)" : "rgba(15, 23, 42, 0.07)";
+            ctx.moveTo(gx - 3, gy);
+            ctx.lineTo(gx + 3, gy);
+            ctx.moveTo(gx, gy - 3);
+            ctx.lineTo(gx, gy + 3);
           }
-          ctx.beginPath();
-          ctx.moveTo(gx - 3, gy);
-          ctx.lineTo(gx + 3, gy);
-          ctx.moveTo(gx, gy - 3);
-          ctx.lineTo(gx, gy + 3);
-          ctx.stroke();
         }
+      }
+      ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.075)" : "rgba(15, 23, 42, 0.07)";
+      ctx.stroke();
+
+      for (const [gx, gy, dist] of hot) {
+        const boost = (1 - dist / 180) * (isDark ? 0.5 : 0.36);
+        ctx.strokeStyle = `rgba(${accentRgb}, ${boost.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.moveTo(gx - 3, gy);
+        ctx.lineTo(gx + 3, gy);
+        ctx.moveTo(gx, gy - 3);
+        ctx.lineTo(gx, gy + 3);
+        ctx.stroke();
       }
 
       const horizGrad = ctx.createLinearGradient(smoothX - 260, smoothY, smoothX + 260, smoothY);
@@ -851,109 +1153,94 @@ export function ThemeSceneCanvas({
     };
 
     // NEW SCENE #8: Kyoto Editorial — Cool Jade-Silver Gallery Daylight & Drifting Ink Mist
-    const drawKyotoMist = (t: number) => {
+    const drawKyotoMist = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
-      const beamX = width * (0.72 + Math.sin(t * 0.004) * 0.05);
-      const beam = ctx.createRadialGradient(beamX, height * 0.12, 20, beamX, height * 0.25, width * 0.65);
-      if (isDark) {
-        beam.addColorStop(0, "rgba(52, 211, 153, 0.07)");
-        beam.addColorStop(0.5, "rgba(148, 163, 184, 0.03)");
-        beam.addColorStop(1, "rgba(0, 0, 0, 0)");
-      } else {
-        beam.addColorStop(0, "rgba(255, 255, 255, 0.65)");
-        beam.addColorStop(0.55, "rgba(29, 99, 84, 0.045)");
-        beam.addColorStop(1, "rgba(246, 247, 245, 0)");
+      if (kyotoBeamSprite) {
+        const beamX = width * (0.72 + Math.sin(t * 0.004) * 0.05);
+        const beamR = width * 0.65;
+        ctx.drawImage(kyotoBeamSprite, beamX - beamR, height * 0.25 - beamR, beamR * 2, beamR * 2);
       }
-      ctx.fillStyle = beam;
-      ctx.fillRect(0, 0, width, height);
-
-      for (const c of inkClouds) {
-        c.x += c.vx * 0.65;
-        if (c.x < -c.rx) c.x = width + c.rx;
-        if (c.x > width + c.rx) c.x = -c.rx;
-        const cy = c.y + Math.sin(t * 0.005 + c.phase) * 18;
-        ctx.save();
-        ctx.translate(c.x, cy);
-        ctx.scale(1, c.ry / c.rx);
-        const g = ctx.createRadialGradient(0, 0, 8, 0, 0, c.rx);
-        if (isDark) {
-          g.addColorStop(0, "rgba(203, 213, 225, 0.055)");
-          g.addColorStop(1, "rgba(0, 0, 0, 0)");
-        } else {
-          g.addColorStop(0, "rgba(29, 99, 84, 0.045)");
-          g.addColorStop(1, "rgba(246, 247, 245, 0)");
+      if (kyotoCloudSprite) {
+        for (const c of inkClouds) {
+          c.x += c.vx * 0.65 * step;
+          if (c.x < -c.rx) c.x = width + c.rx;
+          if (c.x > width + c.rx) c.x = -c.rx;
+          const cy = c.y + Math.sin(t * 0.005 + c.phase) * 18;
+          ctx.drawImage(kyotoCloudSprite, c.x - c.rx, cy - c.ry, c.rx * 2, c.ry * 2);
         }
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, c.rx, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
       }
     };
 
-    // NEW SCENE #9: Kinetic Atelier — Pointer-Reactive Magnetic Vector Compass Field & Soft Tonal Caustics
+    // NEW SCENE #9: Kinetic Atelier — Pointer-Reactive Magnetic Vector Compass Field (batched strokes)
     let fieldCursorX = width * 0.62;
     let fieldCursorY = height * 0.34;
-    const drawKineticField = (t: number) => {
+    const drawKineticField = (t: number, step: number) => {
       ctx.clearRect(0, 0, width, height);
       const targetX = pointer.active ? pointer.x : width * (0.58 + Math.cos(t * 0.006) * 0.18);
       const targetY = pointer.active ? pointer.y : height * (0.34 + Math.sin(t * 0.008) * 0.14);
-      fieldCursorX += (targetX - fieldCursorX) * 0.085;
-      fieldCursorY += (targetY - fieldCursorY) * 0.085;
+      const ease = Math.min(1, 0.085 * step);
+      fieldCursorX += (targetX - fieldCursorX) * ease;
+      fieldCursorY += (targetY - fieldCursorY) * ease;
 
-      // Single-hue ultra-low-opacity optical caustic halo (creative-web-craft <= 8% tonal discipline)
-      const halo = ctx.createRadialGradient(
-        fieldCursorX,
-        fieldCursorY,
-        12,
-        fieldCursorX,
-        fieldCursorY,
-        Math.min(width, height) * 0.48
-      );
-      if (isDark) {
-        halo.addColorStop(0, "rgba(96, 165, 250, 0.09)");
-        halo.addColorStop(0.5, "rgba(59, 130, 246, 0.03)");
-        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-      } else {
-        halo.addColorStop(0, "rgba(37, 99, 235, 0.075)");
-        halo.addColorStop(0.55, "rgba(37, 99, 235, 0.022)");
-        halo.addColorStop(1, "rgba(255, 255, 255, 0)");
+      if (kineticHaloSprite) {
+        const haloR = Math.min(width, height) * 0.48;
+        ctx.drawImage(
+          kineticHaloSprite,
+          fieldCursorX - haloR,
+          fieldCursorY - haloR,
+          haloR * 2,
+          haloR * 2
+        );
       }
-      ctx.fillStyle = halo;
-      ctx.fillRect(0, 0, width, height);
 
-      // Magnetic gossamer vector needles that orient smoothly toward the focal field
-      const step = width < 640 ? 52 : 44;
+      // Magnetic gossamer vector needles batched into 1 base path + 4 accent alpha buckets
+      const gridStep = width < 640 ? 52 : 44;
       const radius = 260;
+      const radiusSq = radius * radius;
+      const accentBuckets: Array<Array<[number, number, number, number]>> = [[], [], [], []];
       ctx.lineWidth = 1;
-      for (let gx = step * 0.6; gx < width; gx += step) {
-        for (let gy = step * 0.6; gy < height; gy += step) {
+      ctx.beginPath();
+      for (let gx = gridStep * 0.6; gx < width; gx += gridStep) {
+        for (let gy = gridStep * 0.6; gy < height; gy += gridStep) {
           const dx = fieldCursorX - gx;
           const dy = fieldCursorY - gy;
-          const dist = Math.hypot(dx, dy);
-          const influence = Math.max(0, 1 - dist / radius);
+          const distSq = dx * dx + dy * dy;
           const baseWave = Math.sin(gx * 0.008 + gy * 0.006 + t * 0.012) * 0.35;
-          const angle =
-            influence > 0.01
-              ? Math.atan2(dy, dx) * influence + baseWave * (1 - influence)
-              : baseWave;
-          const halfLen = 3.2 + influence * 4.2;
-          const cos = Math.cos(angle) * halfLen;
-          const sin = Math.sin(angle) * halfLen;
-
-          if (influence > 0.04) {
-            const alpha = (isDark ? 0.11 : 0.085) + influence * (isDark ? 0.34 : 0.26);
-            ctx.strokeStyle = isDark
-              ? `rgba(96, 165, 250, ${alpha.toFixed(3)})`
-              : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
-          } else {
-            ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.075)" : "rgba(15, 23, 42, 0.055)";
+          if (distSq < radiusSq) {
+            const influence = 1 - Math.sqrt(distSq) / radius;
+            const angle = Math.atan2(dy, dx) * influence + baseWave * (1 - influence);
+            const halfLen = 3.2 + influence * 4.2;
+            const cos = Math.cos(angle) * halfLen;
+            const sin = Math.sin(angle) * halfLen;
+            if (influence > 0.04) {
+              const bIdx = Math.min(3, Math.floor(influence * 4));
+              accentBuckets[bIdx]!.push([gx - cos, gy - sin, gx + cos, gy + sin]);
+              continue;
+            }
           }
-          ctx.beginPath();
+          const cos = Math.cos(baseWave) * 3.2;
+          const sin = Math.sin(baseWave) * 3.2;
           ctx.moveTo(gx - cos, gy - sin);
           ctx.lineTo(gx + cos, gy + sin);
-          ctx.stroke();
         }
+      }
+      ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.075)" : "rgba(15, 23, 42, 0.055)";
+      ctx.stroke();
+
+      for (let b = 0; b < 4; b++) {
+        const segs = accentBuckets[b]!;
+        if (segs.length === 0) continue;
+        const midInf = (b + 0.5) / 4;
+        const alpha = (isDark ? 0.11 : 0.085) + midInf * (isDark ? 0.34 : 0.26);
+        ctx.beginPath();
+        for (const [x1, y1, x2, y2] of segs) {
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+        }
+        ctx.strokeStyle = isDark
+          ? `rgba(96, 165, 250, ${alpha.toFixed(3)})`
+          : `rgba(37, 99, 235, ${alpha.toFixed(3)})`;
+        ctx.stroke();
       }
     };
 
@@ -963,7 +1250,6 @@ export function ThemeSceneCanvas({
       activity = next;
     });
     let smoothEnergy = 0.08;
-    let lastPerf = performance.now();
 
     const targetEnergyForPhase = (phase: typeof activity.phase) =>
       phase === "streaming"
@@ -976,33 +1262,32 @@ export function ThemeSceneCanvas({
               ? 0.28
               : 0.08;
 
-    // NEW SCENE #10: Optical Prism — Soft Volumetric Floating Prism Clouds (Zero horizontal lines!)
+    // NEW SCENE #10: Optical Prism — Soft Volumetric Floating Prism Clouds (sprite blits, zero full-screen fillRect)
     const drawOpticalPrism = (sec: number, energy: number) => {
       ctx.clearRect(0, 0, width, height);
       const pxNorm = pointer.active ? pointer.x / Math.max(1, width) : 0.5;
       const a = isDark ? 0.065 + energy * 0.22 : 0.045 + energy * 0.14;
-      const blobs = isDark
-        ? [
-            { x: 0.24, y: 0.14, r: 0.48, c: `rgba(56, 189, 248, ${a})`, p: 0 },
-            { x: 0.78, y: 0.22, r: 0.44, c: `rgba(129, 140, 248, ${a * 0.72})`, p: 1.4 }
-          ]
-        : [
-            { x: 0.22, y: 0.14, r: 0.5, c: `rgba(56, 189, 248, ${a})`, p: 0 },
-            { x: 0.8, y: 0.24, r: 0.44, c: `rgba(99, 102, 241, ${a * 0.55})`, p: 1.4 }
-          ];
+      const blobs = [
+        { x: isDark ? 0.24 : 0.22, y: 0.14, r: isDark ? 0.48 : 0.5, alpha: a, p: 0, sprite: prismCyanSprite },
+        {
+          x: isDark ? 0.78 : 0.8,
+          y: isDark ? 0.22 : 0.24,
+          r: 0.44,
+          alpha: a * (isDark ? 0.72 : 0.55),
+          p: 1.4,
+          sprite: prismIndigoSprite
+        }
+      ];
 
-      ctx.save();
       for (const b of blobs) {
+        if (!b.sprite) continue;
         const cx = width * b.x + Math.sin(sec * 0.28 + b.p) * 48 + (pxNorm - 0.5) * 60;
         const cy = height * b.y + Math.cos(sec * 0.22 + b.p) * 32;
         const rad = Math.max(width * b.r, 300) + energy * 80;
-        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, rad);
-        g.addColorStop(0, b.c);
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = b.alpha;
+        ctx.drawImage(b.sprite, cx - rad, cy - rad, rad * 2, rad * 2);
       }
-      ctx.restore();
+      ctx.globalAlpha = 1;
     };
 
     // NEW SCENE #11: Monolith Lens — Centered Sculptural Dome Halo & Vermilion Breathing Pulse
@@ -1013,23 +1298,21 @@ export function ThemeSceneCanvas({
       const cy = height * 0.46;
       const rad = Math.min(width * 0.52, 440) * (1 + Math.sin(sec * 0.9) * 0.04);
 
-      ctx.save();
-      const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, rad);
-      g.addColorStop(
-        0,
-        isDark
-          ? `rgba(240, 90, 54, ${energy > 0.2 ? energy * 0.16 : 0.02})`
-          : `rgba(217, 72, 38, ${energy > 0.2 ? energy * 0.095 : 0.012})`
-      );
-      g.addColorStop(
-        0.55,
-        isDark
-          ? `rgba(255, 255, 255, ${0.03 + energy * 0.05})`
-          : `rgba(17, 18, 20, ${0.018 + energy * 0.03})`
-      );
-      g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, width, height);
+      if (monolithBaseSprite) {
+        ctx.globalAlpha = isDark ? 0.04 + energy * 0.06 : 0.025 + energy * 0.04;
+        ctx.drawImage(monolithBaseSprite, cx - rad, cy - rad, rad * 2, rad * 2);
+      }
+      if (monolithHotSprite) {
+        ctx.globalAlpha = isDark
+          ? energy > 0.2
+            ? energy * 0.16
+            : 0.02
+          : energy > 0.2
+            ? energy * 0.095
+            : 0.012;
+        ctx.drawImage(monolithHotSprite, cx - rad * 0.8, cy - rad * 0.8, rad * 1.6, rad * 1.6);
+      }
+      ctx.globalAlpha = 1;
 
       if (energy > 0.22) {
         for (let k = 0; k < 2; k++) {
@@ -1043,7 +1326,6 @@ export function ThemeSceneCanvas({
           ctx.stroke();
         }
       }
-      ctx.restore();
     };
 
     // NEW SCENE #12: Chrono Studio — Premium Breathing Halo Skin + Switchable 3-Skin Precision Core
@@ -1151,15 +1433,20 @@ export function ThemeSceneCanvas({
         }
 
         ctx.save();
-        ctx.shadowColor = isDone
-          ? `rgba(16, 185, 129, ${0.42 * breatheAmp})`
-          : `rgba(125, 211, 252, ${0.42 * auraStrength * breatheAmp})`;
-        ctx.shadowBlur = 14 + breath * 10;
+        const haloLineW = (isDesktop ? 6 : 4) * (0.75 + breath * 0.35);
+        // Layered soft glow stroke instead of costly Canvas2D shadowBlur Gaussian pass
+        ctx.beginPath();
+        ctx.arc(cx, cy, rHalo + breath * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = isDone
+          ? `rgba(16, 185, 129, ${0.18 * breatheAmp})`
+          : `rgba(125, 211, 252, ${0.18 * auraStrength * breatheAmp})`;
+        ctx.lineWidth = haloLineW * 2.4;
+        ctx.stroke();
 
         ctx.beginPath();
         ctx.arc(cx, cy, rHalo + breath * 4, 0, Math.PI * 2);
         ctx.strokeStyle = conic;
-        ctx.lineWidth = (isDesktop ? 6 : 4) * (0.75 + breath * 0.35);
+        ctx.lineWidth = haloLineW;
         ctx.stroke();
 
         const conic2 = ctx.createConicGradient(revAura, cx, cy);
@@ -1269,12 +1556,14 @@ export function ThemeSceneCanvas({
           ctx.stroke();
 
           if (lit > 0.04) {
-            ctx.save();
             if (lit > 0.35) {
-              ctx.shadowColor = isDone
-                ? `rgba(16, 185, 129, ${0.42 * lit})`
-                : `rgba(${isDark ? "186, 230, 253" : "51, 65, 85"}, ${0.34 * lit})`;
-              ctx.shadowBlur = 10;
+              ctx.beginPath();
+              ctx.arc(cx, cy, rSeg, a0, a1);
+              ctx.strokeStyle = isDone
+                ? `rgba(16, 185, 129, ${0.18 * lit})`
+                : `rgba(${isDark ? "186, 230, 253" : "51, 65, 85"}, ${0.14 * lit})`;
+              ctx.lineWidth = (isDesktop ? 6 : 4.2) * 1.9;
+              ctx.stroke();
             }
             ctx.beginPath();
             ctx.arc(cx, cy, rSeg, a0, a1);
@@ -1287,7 +1576,6 @@ export function ThemeSceneCanvas({
                 : `rgba(15, 23, 42, ${0.62 * lit})`;
             ctx.lineWidth = isDesktop ? 6 : 4.2;
             ctx.stroke();
-            ctx.restore();
           }
         }
 
@@ -1468,23 +1756,36 @@ export function ThemeSceneCanvas({
       : null;
     const customRenderer = getCustomAmbientSceneRenderer(scene);
 
-    // Cap ambient background canvas to smooth ~28fps (~35ms budget) so typing,
-    // scrolling, and React renders stay silky smooth with minimal GPU pressure.
-    const FRAME_INTERVAL_MS = 35;
+    // VSync-aligned adaptive loop:
+    // - Normal: 13.5ms gate hits exact integer VSyncs (60fps on 60Hz/120Hz, 72fps on 144Hz)
+    //   instead of 35ms (which skipped 2/3 frames on 60Hz -> choppy 20fps!).
+    // - Physics steps scale by delta time (`step = dt * 48`) so motion stays silky at any FPS.
+    // - Adaptive governor detects slow browsers / software rendering and smoothly downscales
+    //   pixel budget + disables expensive backdrop-filter blur (`data-omni-perf-tier="eco"`).
     let lastDrawTime = 0;
+    let prevRafTick = 0;
 
     const renderFrame = (rafNow = performance.now()) => {
       if (disposed) return;
-      if (!document.hidden && (lastDrawTime === 0 || rafNow - lastDrawTime >= FRAME_INTERVAL_MS)) {
+      const rawRafDelta = prevRafTick > 0 ? rafNow - prevRafTick : 16.7;
+      prevRafTick = rafNow;
+
+      if (
+        !document.hidden &&
+        (lastDrawTime === 0 || rafNow - lastDrawTime >= governor.frameIntervalMs)
+      ) {
+        const elapsedMs = lastDrawTime === 0 ? 16.7 : rafNow - lastDrawTime;
         lastDrawTime = rafNow;
-        const dt = Math.min(0.06, (rafNow - lastPerf) / 1000);
-        lastPerf = rafNow;
+        const dt = Math.min(0.06, Math.max(0.004, elapsedMs / 1000));
         const target = targetEnergyForPhase(activity.phase);
         smoothEnergy += (target - smoothEnergy) * Math.min(1, dt * 4.5);
 
-        frame += 1;
-        const t = reducedMotion ? 120 : frame;
+        const step = reducedMotion ? 0 : Math.min(2.5, dt * 48);
+        simFrame += step;
+        const t = reducedMotion ? 120 : simFrame;
         const sec = reducedMotion ? 2.4 : rafNow * 0.001;
+
+        const drawStart = performance.now();
         if (customRenderer) {
           customRenderer(ctx, {
             width,
@@ -1501,30 +1802,37 @@ export function ThemeSceneCanvas({
             height,
             sec,
             frame: t,
+            dt,
             isDark,
             energy: smoothEnergy,
             pointer
           });
-        } else if (scene === "cosmos") drawCosmos(t);
+        } else if (scene === "cosmos") drawCosmos(t, step);
         else if (scene === "vaporwave") drawVaporwave(t);
-        else if (scene === "sakura") drawSakura(t);
-        else if (scene === "cyber" || scene === "neon-tokyo") drawCyberRain(t);
-        else if (scene === "ocean") drawOcean(t);
-        else if (scene === "solar") drawSolar(t);
-        else if (scene === "obsidian-gold") drawObsidianGold(t);
-        else if (scene === "matrix") drawMatrix(t);
-        else if (scene === "snowfall") drawSnowfall(t);
-        else if (scene === "rain-glass") drawRainGlass(t);
-        else if (scene === "warp-speed") drawWarpSpeed();
-        else if (scene === "fireflies") drawFireflies(t);
-        else if (scene === "ink-wash") drawInkWash(t);
-        else if (scene === "atelier-grid") drawAtelierGrid(t);
-        else if (scene === "kyoto-mist") drawKyotoMist(t);
-        else if (scene === "kinetic-field") drawKineticField(t);
+        else if (scene === "sakura") drawSakura(t, step);
+        else if (scene === "cyber" || scene === "neon-tokyo") drawCyberRain(t, step);
+        else if (scene === "ocean") drawOcean(t, step);
+        else if (scene === "solar") drawSolar(t, step);
+        else if (scene === "obsidian-gold") drawObsidianGold(t, step);
+        else if (scene === "matrix") drawMatrix(t, step);
+        else if (scene === "snowfall") drawSnowfall(t, step);
+        else if (scene === "rain-glass") drawRainGlass(t, step);
+        else if (scene === "warp-speed") drawWarpSpeed(step);
+        else if (scene === "fireflies") drawFireflies(t, step);
+        else if (scene === "ink-wash") drawInkWash(t, step);
+        else if (scene === "atelier-grid") drawAtelierGrid(t, step);
+        else if (scene === "kyoto-mist") drawKyotoMist(t, step);
+        else if (scene === "kinetic-field") drawKineticField(t, step);
         else if (scene === "optical-prism") drawOpticalPrism(sec, smoothEnergy);
         else if (scene === "monolith-aura") drawMonolithAura(sec, smoothEnergy);
         else if (scene === "chrono-halo") drawChronoHalo(sec, smoothEnergy);
         else drawFluidRibbons(t);
+
+        const drawCostMs = performance.now() - drawStart;
+        if (!reducedMotion && governor.recordFrame(rawRafDelta, drawCostMs)) {
+          syncPerfTierAttribute();
+          resize();
+        }
       }
       if (!reducedMotion) {
         rafId = window.requestAnimationFrame(renderFrame);
@@ -1535,6 +1843,7 @@ export function ThemeSceneCanvas({
 
     return () => {
       disposed = true;
+      delete document.documentElement.dataset.omniPerfTier;
       unsubActivity();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
@@ -1548,7 +1857,12 @@ export function ThemeSceneCanvas({
       ref={canvasRef}
       aria-hidden="true"
       data-ambient-scene={scene}
-      style={{ opacity: INTENSITY_OPACITY[intensity] ?? 0.88 }}
+      style={{
+        opacity: INTENSITY_OPACITY[intensity] ?? 0.88,
+        transform: "translate3d(0, 0, 0)",
+        contain: "strict",
+        willChange: "transform"
+      }}
       className={`pointer-events-none fixed inset-0 transition-opacity duration-300 ${scene === "chrono-halo" ? "z-[3]" : "z-0"}`}
     />
   );

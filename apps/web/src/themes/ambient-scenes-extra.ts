@@ -1,10 +1,12 @@
 import type { ExtraAmbientSceneKind } from "./ambient-scenes-catalog";
+import { createRadialGlowSprite, type GradientStop } from "./canvas-sprites";
 
 export type ExtraSceneFrameState = {
   width: number;
   height: number;
   sec: number;
   frame: number;
+  dt?: number | undefined;
   isDark: boolean;
   energy: number;
   pointer: { x: number; y: number; active: boolean };
@@ -102,12 +104,21 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
     };
   });
 
+  const glowSpriteCache = new Map<string, HTMLCanvasElement | null>();
+  const getGlowSprite = (key: string, size: number, stops: readonly GradientStop[]) => {
+    if (!glowSpriteCache.has(key)) {
+      glowSpriteCache.set(key, createRadialGlowSprite(size, stops));
+    }
+    return glowSpriteCache.get(key) ?? null;
+  };
+
   const draw = (
     ctx: CanvasRenderingContext2D,
     scene: ExtraAmbientSceneKind,
     s: ExtraSceneFrameState
   ) => {
     const { width: w, height: h, sec, isDark, energy, pointer } = s;
+    const step = Math.min(2.5, Math.max(0.25, (s.dt ?? 1 / 48) * 48));
     const boost = 1 + energy * 0.65;
     ctx.clearRect(0, 0, w, h);
 
@@ -124,21 +135,24 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
               [226, 232, 240],
               [221, 214, 254]
             ];
+        const alpha = (isDark ? 0.095 : 0.18) * (0.85 + energy * 0.35);
+        ctx.globalAlpha = alpha;
         for (const p of bokehOrbs) {
           const x = ((p.x + Math.sin(sec * 0.18 * p.speed + p.phase) * 70) % (w + 180) + w + 180) % (w + 180) - 90;
           const y = ((p.y + Math.cos(sec * 0.14 * p.speed + p.phase) * 55) % (h + 180) + h + 180) % (h + 180) - 90;
           const radius = (65 + p.r * 130) * (1 + Math.sin(sec * 0.5 + p.phase) * 0.08);
-          const col = palettes[Math.floor(p.hue * palettes.length) % palettes.length]!;
-          const alpha = (isDark ? 0.095 : 0.18) * (0.85 + energy * 0.35);
-          const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-          g.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${alpha})`);
-          g.addColorStop(0.6, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${alpha * 0.35})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(x, y, radius, 0, Math.PI * 2);
-          ctx.fill();
+          const colIdx = Math.floor(p.hue * palettes.length) % palettes.length;
+          const col = palettes[colIdx]!;
+          const sprite = getGlowSprite(`pearl-${isDark ? "d" : "l"}-${colIdx}`, 128, [
+            [0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, 1)`],
+            [0.6, `rgba(${col[0]}, ${col[1]}, ${col[2]}, 0.35)`],
+            [1, "rgba(0,0,0,0)"]
+          ]);
+          if (sprite) {
+            ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+          }
         }
+        ctx.globalAlpha = 1;
         return;
       }
 
@@ -161,12 +175,16 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
           const bx = b.x * w + ox;
           const by = b.y * h + oy;
           const br = minDim * b.r * (1 + Math.sin(sec * 0.4 + i) * 0.07 + energy * 0.08);
-          const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
-          g.addColorStop(0, `rgba(${b.c[0]}, ${b.c[1]}, ${b.c[2]}, ${b.a * (1 + energy * 0.3)})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, w, h);
+          const sprite = getGlowSprite(`mesh-${isDark ? "d" : "l"}-${i}`, 128, [
+            [0, `rgba(${b.c[0]}, ${b.c[1]}, ${b.c[2]}, 1)`],
+            [1, "rgba(0,0,0,0)"]
+          ]);
+          if (sprite) {
+            ctx.globalAlpha = b.a * (1 + energy * 0.3);
+            ctx.drawImage(sprite, bx - br, by - br, br * 2, br * 2);
+          }
         });
+        ctx.globalAlpha = 1;
         return;
       }
 
@@ -220,15 +238,16 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
       case "dandelion-drift": {
         const col = isDark ? "226, 232, 240" : "100, 116, 139";
         for (const p of dandelionSeeds) {
-          p.x += (0.28 + p.speed * 0.25) * boost;
-          p.y -= (0.14 + Math.sin(sec * 0.8 + p.phase) * 0.22);
+          p.x += (0.28 + p.speed * 0.25) * boost * step;
+          p.y -= (0.14 + Math.sin(sec * 0.8 + p.phase) * 0.22) * step;
           if (pointer.active) {
             const dx = p.x - pointer.x;
             const dy = p.y - pointer.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 110 && dist > 1) {
-              p.x += (dx / dist) * 0.9;
-              p.y += (dy / dist) * 0.9;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 12100 && distSq > 1) {
+              const dist = Math.sqrt(distSq);
+              p.x += (dx / dist) * 0.9 * step;
+              p.y += (dy / dist) * 0.9 * step;
             }
           }
           if (p.x > w + 24) p.x = -20;
@@ -242,19 +261,15 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
           ctx.rotate(Math.sin(sec * 0.6 + p.phase) * 0.35);
           ctx.strokeStyle = `rgba(${col}, ${alpha})`;
           ctx.lineWidth = 0.85;
-          // Stem
           ctx.beginPath();
           ctx.moveTo(0, 0);
           ctx.lineTo(0, size * 1.45);
-          ctx.stroke();
-          // Plume wisps
           for (let k = -2; k <= 2; k++) {
             const a = -Math.PI / 2 + k * 0.32;
-            ctx.beginPath();
             ctx.moveTo(0, 0);
             ctx.lineTo(Math.cos(a) * size, Math.sin(a) * size);
-            ctx.stroke();
           }
+          ctx.stroke();
           ctx.restore();
         }
         return;
@@ -262,8 +277,8 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
 
       case "autumn-ginkgo": {
         for (const p of ginkgoLeaves) {
-          p.x += (0.22 + Math.sin(sec * 0.7 + p.phase) * 0.35) * boost;
-          p.y += (0.34 + p.speed * 0.28) * boost;
+          p.x += (0.22 + Math.sin(sec * 0.7 + p.phase) * 0.35) * boost * step;
+          p.y += (0.34 + p.speed * 0.28) * boost * step;
           if (p.x > w + 30) p.x = -24;
           if (p.y > h + 30) {
             p.y = -24;
@@ -288,100 +303,137 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
       }
 
       case "mist-lanterns": {
+        const sprite = getGlowSprite(
+          `lantern-${isDark ? "d" : "l"}`,
+          64,
+          isDark
+            ? [
+                [0, "rgba(253, 224, 71, 0.24)"],
+                [0.45, "rgba(251, 146, 60, 0.09)"],
+                [1, "rgba(0,0,0,0)"]
+              ]
+            : [
+                [0, "rgba(249, 115, 22, 0.18)"],
+                [0.45, "rgba(251, 191, 36, 0.08)"],
+                [1, "rgba(0,0,0,0)"]
+              ]
+        );
         for (const p of lanterns) {
-          p.y -= (0.22 + p.speed * 0.24) * boost;
-          p.x += Math.sin(sec * 0.45 + p.phase) * 0.18;
+          p.y -= (0.22 + p.speed * 0.24) * boost * step;
+          p.x += Math.sin(sec * 0.45 + p.phase) * 0.18 * step;
           if (p.y < -40) {
             p.y = h + 36;
             p.x = (p.x + w * 0.29) % w;
           }
-          const glowR = 22 + p.r * 36;
-          const flicker = 0.86 + Math.sin(sec * 2.2 + p.phase) * 0.14;
-          const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, glowR);
-          g.addColorStop(
-            0,
-            isDark
-              ? `rgba(253, 224, 71, ${0.24 * flicker})`
-              : `rgba(249, 115, 22, ${0.18 * flicker})`
-          );
-          g.addColorStop(
-            0.45,
-            isDark
-              ? `rgba(251, 146, 60, ${0.09 * flicker})`
-              : `rgba(251, 191, 36, ${0.08 * flicker})`
-          );
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, glowR, 0, Math.PI * 2);
-          ctx.fill();
+          if (sprite) {
+            const glowR = 22 + p.r * 36;
+            const flicker = 0.86 + Math.sin(sec * 2.2 + p.phase) * 0.14;
+            ctx.globalAlpha = flicker;
+            ctx.drawImage(sprite, p.x - glowR, p.y - glowR, glowR * 2, glowR * 2);
+          }
         }
+        ctx.globalAlpha = 1;
         return;
       }
 
       case "bioluminescent-tide": {
+        const spriteTeal = getGlowSprite(`bio-teal-${isDark ? "d" : "l"}`, 48, [
+          [0, `rgba(45, 212, 191, ${isDark ? 0.36 : 0.24})`],
+          [1, "rgba(0,0,0,0)"]
+        ]);
+        const spriteSky = getGlowSprite(`bio-sky-${isDark ? "d" : "l"}`, 48, [
+          [0, `rgba(56, 189, 248, ${isDark ? 0.36 : 0.24})`],
+          [1, "rgba(0,0,0,0)"]
+        ]);
         for (const p of bioNodes) {
-          p.x += (0.28 + Math.cos(sec * 0.4 + p.phase) * 0.25) * boost;
-          p.y += Math.sin(sec * 0.55 + p.x * 0.008 + p.phase) * 0.35;
+          p.x += (0.28 + Math.cos(sec * 0.4 + p.phase) * 0.25) * boost * step;
+          p.y += Math.sin(sec * 0.55 + p.x * 0.008 + p.phase) * 0.35 * step;
           if (p.x > w + 18) p.x = -18;
           if (p.y < -18) p.y = h + 18;
           if (p.y > h + 18) p.y = -18;
 
           const pulse = 0.5 + 0.5 * Math.sin(sec * 1.4 + p.phase);
-          const rad = 2.5 + p.r * 5.5;
-          const c = p.alt > 0.5 ? "45, 212, 191" : "56, 189, 248";
-          const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 3.2);
-          g.addColorStop(0, `rgba(${c}, ${(isDark ? 0.36 : 0.24) * pulse})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, rad * 3.2, 0, Math.PI * 2);
-          ctx.fill();
+          const rad = (2.5 + p.r * 5.5) * 3.2;
+          const sprite = p.alt > 0.5 ? spriteTeal : spriteSky;
+          if (sprite) {
+            ctx.globalAlpha = pulse;
+            ctx.drawImage(sprite, p.x - rad, p.y - rad, rad * 2, rad * 2);
+          }
         }
+        ctx.globalAlpha = 1;
         return;
       }
 
       case "constellation-web": {
         const dotCol = isDark ? "165, 180, 252" : "79, 70, 229";
         const linkDist = w < 640 ? 95 : 135;
+        const linkDistSq = linkDist * linkDist;
+        const ptrDist = linkDist * 1.2;
+        const ptrDistSq = ptrDist * ptrDist;
+
         for (const p of starNodes) {
-          p.x += p.vx * boost;
-          p.y += p.vy * boost;
+          p.x += p.vx * boost * step;
+          p.y += p.vy * boost * step;
           if (p.x < 0 || p.x > w) p.vx *= -1;
           if (p.y < 0 || p.y > h) p.vy *= -1;
           p.x = Math.max(0, Math.min(w, p.x));
           p.y = Math.max(0, Math.min(h, p.y));
         }
-        ctx.lineWidth = 0.75;
+
+        const nearLines: Array<[number, number, number, number]> = [];
+        const farLines: Array<[number, number, number, number]> = [];
         for (let i = 0; i < starNodes.length; i++) {
           const a = starNodes[i]!;
           for (let j = i + 1; j < starNodes.length; j++) {
             const b = starNodes[j]!;
-            const d = Math.hypot(a.x - b.x, a.y - b.y);
-            if (d < linkDist) {
-              const alpha = (1 - d / linkDist) * (isDark ? 0.18 : 0.14);
-              ctx.strokeStyle = `rgba(${dotCol}, ${alpha})`;
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < linkDistSq) {
+              if (dSq < linkDistSq * 0.35) {
+                nearLines.push([a.x, a.y, b.x, b.y]);
+              } else {
+                farLines.push([a.x, a.y, b.x, b.y]);
+              }
             }
           }
           if (pointer.active) {
-            const dp = Math.hypot(a.x - pointer.x, a.y - pointer.y);
-            if (dp < linkDist * 1.2) {
-              ctx.strokeStyle = `rgba(${dotCol}, ${(1 - dp / (linkDist * 1.2)) * 0.24})`;
-              ctx.beginPath();
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(pointer.x, pointer.y);
-              ctx.stroke();
+            const dx = a.x - pointer.x;
+            const dy = a.y - pointer.y;
+            if (dx * dx + dy * dy < ptrDistSq) {
+              nearLines.push([a.x, a.y, pointer.x, pointer.y]);
             }
           }
-          ctx.fillStyle = `rgba(${dotCol}, ${isDark ? 0.42 : 0.3})`;
-          ctx.beginPath();
-          ctx.arc(a.x, a.y, 1.2 + a.r * 1.4, 0, Math.PI * 2);
-          ctx.fill();
         }
+
+        ctx.lineWidth = 0.75;
+        if (farLines.length > 0) {
+          ctx.beginPath();
+          for (const [x1, y1, x2, y2] of farLines) {
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+          }
+          ctx.strokeStyle = `rgba(${dotCol}, ${isDark ? 0.08 : 0.065})`;
+          ctx.stroke();
+        }
+        if (nearLines.length > 0) {
+          ctx.beginPath();
+          for (const [x1, y1, x2, y2] of nearLines) {
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+          }
+          ctx.strokeStyle = `rgba(${dotCol}, ${isDark ? 0.17 : 0.14})`;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        for (const a of starNodes) {
+          const r = 1.2 + a.r * 1.4;
+          ctx.moveTo(a.x + r, a.y);
+          ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = `rgba(${dotCol}, ${isDark ? 0.42 : 0.3})`;
+        ctx.fill();
         return;
       }
 
@@ -422,19 +474,21 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
           { x: 0.52, y: 0.22, r: 0.34, c: isDark ? [236, 72, 153] : [251, 207, 232] }
         ];
         const minDim = Math.min(w, h);
+        ctx.globalAlpha = isDark ? 0.12 : 0.18;
         layers.forEach((l, i) => {
           const ang = sec * 0.16 * (i % 2 === 0 ? 1 : -1) + i * 2;
           const x = l.x * w + Math.cos(ang) * 65;
           const y = l.y * h + Math.sin(ang) * 50;
           const rad = minDim * l.r * (1 + energy * 0.12);
-          const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-          g.addColorStop(0, `rgba(${l.c[0]}, ${l.c[1]}, ${l.c[2]}, ${isDark ? 0.12 : 0.18})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(x, y, rad, 0, Math.PI * 2);
-          ctx.fill();
+          const sprite = getGlowSprite(`nebula-${isDark ? "d" : "l"}-${i}`, 128, [
+            [0, `rgba(${l.c[0]}, ${l.c[1]}, ${l.c[2]}, 1)`],
+            [1, "rgba(0,0,0,0)"]
+          ]);
+          if (sprite) {
+            ctx.drawImage(sprite, x - rad, y - rad, rad * 2, rad * 2);
+          }
         });
+        ctx.globalAlpha = 1;
         return;
       }
 
@@ -471,8 +525,8 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
       case "floating-prisms": {
         const stroke = isDark ? "125, 211, 252" : "56, 189, 248";
         for (const p of prismShapes) {
-          p.x += p.vx * 0.5 * boost;
-          p.y += p.vy * 0.5 * boost;
+          p.x += p.vx * 0.5 * boost * step;
+          p.y += p.vy * 0.5 * boost * step;
           if (p.x < -50) p.x = w + 50;
           if (p.x > w + 50) p.x = -50;
           if (p.y < -50) p.y = h + 50;
@@ -506,24 +560,44 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
         const gap = w < 640 ? 40 : 48;
         const col = isDark ? "148, 163, 184" : "100, 116, 139";
         const accent = isDark ? "56, 189, 248" : "2, 132, 199";
+        const lowDots: Array<[number, number, number]> = [];
+        const highDots: Array<[number, number, number]> = [];
+        const accentDots: Array<[number, number, number]> = [];
+        const ptrRadSq = 150 * 150;
+
         for (let x = gap * 0.5; x < w; x += gap) {
           for (let y = gap * 0.5; y < h; y += gap) {
             const wave = Math.sin(x * 0.012 + y * 0.01 + sec * 1.1 * boost) * 0.5 + 0.5;
             let prox = 0;
             if (pointer.active) {
-              const d = Math.hypot(x - pointer.x, y - pointer.y);
-              if (d < 150) prox = 1 - d / 150;
+              const dx = x - pointer.x;
+              const dy = y - pointer.y;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < ptrRadSq) prox = 1 - Math.sqrt(dSq) / 150;
             }
             const r = 1.1 + wave * 0.8 + prox * 2.1 + energy * 0.5;
-            ctx.fillStyle =
-              prox > 0.15
-                ? `rgba(${accent}, ${0.22 + prox * 0.45})`
-                : `rgba(${col}, ${(isDark ? 0.14 : 0.12) + wave * 0.08})`;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
+            if (prox > 0.15) {
+              accentDots.push([x, y, r]);
+            } else if (wave > 0.55) {
+              highDots.push([x, y, r]);
+            } else {
+              lowDots.push([x, y, r]);
+            }
           }
         }
+        const drawDotBatch = (dots: Array<[number, number, number]>, fill: string) => {
+          if (dots.length === 0) return;
+          ctx.beginPath();
+          for (const [x, y, r] of dots) {
+            ctx.moveTo(x + r, y);
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = fill;
+          ctx.fill();
+        };
+        drawDotBatch(lowDots, `rgba(${col}, ${isDark ? 0.14 : 0.12})`);
+        drawDotBatch(highDots, `rgba(${col}, ${isDark ? 0.21 : 0.19})`);
+        drawDotBatch(accentDots, `rgba(${accent}, 0.45)`);
         return;
       }
 
@@ -614,24 +688,29 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
               [167, 243, 208]
             ];
         for (let i = 0; i < 6; i++) {
-          const tCol = tones[i % tones.length]!;
+          const toneIdx = i % tones.length;
+          const tCol = tones[toneIdx]!;
           const x = w * (0.16 + ((i * 0.19) % 0.72)) + Math.sin(sec * 0.16 + i * 1.7) * 55;
           const y = h * (0.2 + ((i * 0.27) % 0.65)) + Math.cos(sec * 0.14 + i * 1.3) * 45;
           const rad = Math.min(w, h) * (0.22 + (i % 3) * 0.06) * (0.94 + Math.sin(sec * 0.35 + i) * 0.09);
-          const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-          g.addColorStop(0, `rgba(${tCol[0]}, ${tCol[1]}, ${tCol[2]}, ${isDark ? 0.1 : 0.24})`);
-          g.addColorStop(0.65, `rgba(${tCol[0]}, ${tCol[1]}, ${tCol[2]}, ${isDark ? 0.04 : 0.1})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(x, y, rad, 0, Math.PI * 2);
-          ctx.fill();
+          const sprite = getGlowSprite(`watercolor-${isDark ? "d" : "l"}-${toneIdx}`, 128, [
+            [0, `rgba(${tCol[0]}, ${tCol[1]}, ${tCol[2]}, ${isDark ? 0.1 : 0.24})`],
+            [0.65, `rgba(${tCol[0]}, ${tCol[1]}, ${tCol[2]}, ${isDark ? 0.04 : 0.1})`],
+            [1, "rgba(0,0,0,0)"]
+          ]);
+          if (sprite) {
+            ctx.drawImage(sprite, x - rad, y - rad, rad * 2, rad * 2);
+          }
         }
         return;
       }
 
       case "gold-kintsugi": {
         const baseGold = isDark ? "250, 204, 21" : "180, 83, 9";
+        const sparkSprite = getGlowSprite(`kintsugi-spark-${isDark ? "d" : "l"}`, 32, [
+          [0, `rgba(253, 224, 71, ${isDark ? 0.5 : 0.36})`],
+          [1, "rgba(0,0,0,0)"]
+        ]);
         for (const b of kintsugiBranches) {
           ctx.beginPath();
           b.pts.forEach((pt, idx) => {
@@ -652,21 +731,17 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
           const pB = b.pts[segIdx + 1]!;
           const sx = pA.x + (pB.x - pA.x) * segT;
           const sy = pA.y + (pB.y - pA.y) * segT;
-          const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, 14);
-          sg.addColorStop(0, `rgba(253, 224, 71, ${isDark ? 0.5 : 0.36})`);
-          sg.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = sg;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 14, 0, Math.PI * 2);
-          ctx.fill();
+          if (sparkSprite) {
+            ctx.drawImage(sparkSprite, sx - 14, sy - 14, 28, 28);
+          }
         }
         return;
       }
 
       case "paper-origami": {
         for (const p of origamiPieces) {
-          p.x += (0.2 + p.vx * 0.4) * boost;
-          p.y += (0.18 + Math.sin(sec * 0.5 + p.phase) * 0.25);
+          p.x += (0.2 + p.vx * 0.4) * boost * step;
+          p.y += (0.18 + Math.sin(sec * 0.5 + p.phase) * 0.25) * step;
           if (p.x > w + 40) p.x = -35;
           if (p.y > h + 40) p.y = -35;
           if (p.y < -40) p.y = h + 35;

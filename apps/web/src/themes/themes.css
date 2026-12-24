@@ -136,8 +136,6 @@ html[data-ui-theme="aurora"] .workspace-shell {
     border-radius: 1.25rem;
     border: 1px solid var(--border);
     background: var(--studio-surface);
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
     box-shadow:
       inset 0 1px 0 color-mix(in oklab, #ffffff 35%, transparent),
       0 22px 54px -26px rgba(15, 23, 42, 0.36);
@@ -145,13 +143,15 @@ html[data-ui-theme="aurora"] .workspace-shell {
 }
 
 html[data-ui-theme="aurora"] .workspace-header {
-  background: color-mix(in oklab, var(--card) 72%, transparent);
-  backdrop-filter: blur(18px) saturate(150%);
+  background: color-mix(in oklab, var(--card) 76%, transparent);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
 }
 
 html[data-ui-theme="aurora"] .composer-shell {
-  background: color-mix(in oklab, var(--card) 84%, transparent);
-  backdrop-filter: blur(24px) saturate(180%);
+  background: color-mix(in oklab, var(--card) 86%, transparent);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid color-mix(in oklab, var(--live-accent) 24%, var(--border));
   box-shadow:
     inset 0 1px 0 color-mix(in oklab, #ffffff 42%, transparent),
@@ -168,7 +168,6 @@ html[data-ui-theme="aurora"] .composer-shell:focus-within {
 }
 
 html[data-ui-theme="aurora"] .event-card-user {
-  backdrop-filter: blur(16px) saturate(150%);
   box-shadow:
     inset 0 1px 0 color-mix(in oklab, #ffffff 36%, transparent),
     0 10px 28px -18px rgba(14, 165, 233, 0.32);
@@ -1790,10 +1789,9 @@ html[data-ui-theme="liquid-prism"] .composer-shell {
 
 html[data-ui-theme="liquid-prism"] .event-card-user {
   background:
-    linear-gradient(color-mix(in oklab, var(--studio-user-bg) 82%, transparent), color-mix(in oklab, var(--studio-user-bg) 82%, transparent)) padding-box,
+    linear-gradient(color-mix(in oklab, var(--studio-user-bg) 90%, transparent), color-mix(in oklab, var(--studio-user-bg) 90%, transparent)) padding-box,
     linear-gradient(135deg, rgba(232, 121, 249, 0.65), rgba(34, 211, 238, 0.65)) border-box !important;
   border: 1px solid transparent !important;
-  backdrop-filter: blur(16px);
 }
 
 html[data-ui-theme="liquid-prism"] .studio-display {
@@ -1833,7 +1831,6 @@ html[data-ui-theme="neon-tokyo"] .composer-shell {
 
 html[data-ui-theme="vaporwave"] .event-card-user,
 html[data-ui-theme="neon-tokyo"] .event-card-user {
-  backdrop-filter: blur(14px);
   border: 1px solid color-mix(in oklab, var(--live-accent) 55%, transparent) !important;
   box-shadow:
     0 0 22px -10px color-mix(in oklab, var(--live-accent) 58%, transparent),
@@ -1907,8 +1904,6 @@ html[data-ui-theme="cosmos"] .event-card-user,
 html[data-ui-theme="ocean"] .event-card-user,
 html[data-ui-theme="sakura"] .event-card-user,
 html[data-ui-theme="solar"] .event-card-user {
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
   box-shadow:
     inset 0 1px 0 color-mix(in oklab, #ffffff 24%, transparent),
     0 10px 26px -16px color-mix(in oklab, var(--live-accent) 34%, transparent);
