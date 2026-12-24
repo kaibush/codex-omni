@@ -79,8 +79,10 @@ export function SkillsManagerPanel({
   const qc = useQueryClient();
   const [scopeType, setScopeType] = useState<SkillScopeType>("global");
   const [scopeClient, setScopeClient] = useState<ClientType>("codex");
-  const [scopeProjectId, setScopeProjectId] = useState(initialProjectId || projects[0]?.id || "");
-  const [scopeProviderId, setScopeProviderId] = useState(providers[0]?.id || "");
+  // `null` means user has not explicitly picked a project yet -> fall back to `initialProjectId`.
+  // Once user selects a project (or "" for "不限定工程"), their explicit choice always wins.
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<"all" | SkillSource>("all");
   const [query, setQuery] = useState("");
   const [customRootDraft, setCustomRootDraft] = useState("");
@@ -109,7 +111,10 @@ export function SkillsManagerPanel({
   const [editCompat, setEditCompat] = useState<SkillClientCompat>("all");
 
   const effectiveProjectId =
-    scopeType === "project" ? scopeProjectId || projects[0]?.id || "" : initialProjectId || scopeProjectId || "";
+    scopeType === "project"
+      ? (selectedProjectId ?? initialProjectId ?? projects[0]?.id ?? "") || projects[0]?.id || ""
+      : selectedProjectId ?? initialProjectId ?? "";
+  const effectiveProviderId = selectedProviderId ?? providers[0]?.id ?? "";
   const effectiveScopeId =
     scopeType === "global"
       ? "global"
@@ -117,7 +122,7 @@ export function SkillsManagerPanel({
         ? scopeClient
         : scopeType === "project"
           ? effectiveProjectId || "global"
-          : scopeProviderId || providers[0]?.id || "global";
+          : effectiveProviderId || "global";
 
   const catalogUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -509,7 +514,7 @@ export function SkillsManagerPanel({
           ) : null}
 
           {scopeType === "project" ? (
-            <Select value={effectiveProjectId} onValueChange={setScopeProjectId}>
+            <Select value={effectiveProjectId} onValueChange={setSelectedProjectId}>
               <SelectTrigger className="h-9 w-full sm:w-56">
                 <SelectValue placeholder="选择工程" />
               </SelectTrigger>
@@ -524,7 +529,7 @@ export function SkillsManagerPanel({
           ) : null}
 
           {scopeType === "provider" ? (
-            <Select value={scopeProviderId} onValueChange={setScopeProviderId}>
+            <Select value={effectiveProviderId} onValueChange={setSelectedProviderId}>
               <SelectTrigger className="h-9 w-full sm:w-60">
                 <SelectValue placeholder="选择供应商" />
               </SelectTrigger>
@@ -542,7 +547,10 @@ export function SkillsManagerPanel({
           ) : null}
 
           {scopeType !== "project" && projects.length > 0 ? (
-            <Select value={effectiveProjectId || "__none__"} onValueChange={(v) => setScopeProjectId(v === "__none__" ? "" : v)}>
+            <Select
+              value={effectiveProjectId || "__none__"}
+              onValueChange={(v) => setSelectedProjectId(v === "__none__" ? "" : v)}
+            >
               <SelectTrigger className="h-9 w-full sm:w-52">
                 <SelectValue placeholder="附带查看某项目 Skills" />
               </SelectTrigger>
