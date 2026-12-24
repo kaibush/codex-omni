@@ -492,7 +492,12 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
       chatWidth: resolvedLayout.chatWidth,
       composerStyle: resolvedLayout.composerStyle,
       settingsSurface: resolvedLayout.settingsSurface,
-      dialSkin: resolvedLayout.dialSkin
+      dialSkin: resolvedLayout.dialSkin,
+      canvasBg: resolvedLayout.canvasBg,
+      sidebarBg: resolvedLayout.sidebarBg,
+      headerBg: resolvedLayout.headerBg,
+      workbenchBg: resolvedLayout.workbenchBg,
+      composerBg: resolvedLayout.composerBg
     },
     description: `基于「${meta.name}」二次创作的个性化主题插件，可自由调整布局、对话形态、60fps 画布与 CSS 变量。`,
     layoutHint: meta.layoutHint,

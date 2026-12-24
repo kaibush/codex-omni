@@ -3383,3 +3383,182 @@ html[data-ui-theme="chrono-studio"] .composer-shell {
   backdrop-filter: blur(20px) saturate(150%);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
+
+/* ==========================================================================
+   37. FLAGSHIP ACTIVE-SESSION & WORKBENCH CRAFT
+       Strictly scoped to optical-prism / monolith-lens / chrono-studio.
+       Default "studio" remains 100% untouched.
+   ========================================================================== */
+@keyframes omni-flagship-composer-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1.5px var(--live-accent-border),
+      0 14px 38px -18px color-mix(in oklab, var(--live-accent) 28%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3.5px var(--live-accent-soft),
+      0 22px 54px -18px color-mix(in oklab, var(--live-accent) 44%, transparent);
+  }
+}
+
+/* --- Elevated User Message Surface --- */
+html[data-ui-theme="optical-prism"] .event-card-user,
+html[data-ui-theme="monolith-lens"] .event-card-user,
+html[data-ui-theme="chrono-studio"] .event-card-user {
+  border-radius: 1.15rem !important;
+  border-color: var(--studio-user-border);
+  background: var(--studio-user-bg);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  box-shadow:
+    0 12px 30px -20px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+html.dark[data-ui-theme="optical-prism"] .event-card-user,
+html.dark[data-ui-theme="monolith-lens"] .event-card-user,
+html.dark[data-ui-theme="chrono-studio"] .event-card-user {
+  box-shadow:
+    0 16px 36px -20px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* --- Tactile Execution Rail Capsules (.exec-rail-card / .activity-rail-card) --- */
+html[data-ui-theme="optical-prism"] .event-card.exec-rail-card,
+html[data-ui-theme="monolith-lens"] .event-card.exec-rail-card,
+html[data-ui-theme="chrono-studio"] .event-card.exec-rail-card {
+  margin-block: 0.35rem;
+  border-radius: 0.95rem !important;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 84%, transparent);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  padding: 0.25rem 0.55rem !important;
+  box-shadow: 0 6px 20px -16px rgba(15, 23, 42, 0.14);
+  transition:
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-ui-theme="optical-prism"] .event-card.exec-rail-card:hover,
+html[data-ui-theme="monolith-lens"] .event-card.exec-rail-card:hover,
+html[data-ui-theme="chrono-studio"] .event-card.exec-rail-card:hover {
+  border-color: color-mix(in oklab, var(--live-accent) 32%, var(--border));
+  background: var(--card);
+  box-shadow: 0 10px 24px -16px rgba(15, 23, 42, 0.2);
+}
+
+html[data-ui-theme="optical-prism"] .event-card.exec-rail-card.is-streaming,
+html[data-ui-theme="monolith-lens"] .event-card.exec-rail-card.is-streaming,
+html[data-ui-theme="chrono-studio"] .event-card.exec-rail-card.is-streaming {
+  border-color: var(--live-accent-border);
+  box-shadow:
+    0 0 0 2px var(--live-accent-soft),
+    0 12px 28px -18px color-mix(in oklab, var(--live-accent) 34%, transparent);
+}
+
+html[data-ui-theme="optical-prism"] .exec-rail-list::before,
+html[data-ui-theme="monolith-lens"] .exec-rail-list::before,
+html[data-ui-theme="chrono-studio"] .exec-rail-list::before {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--live-accent) 42%, var(--border)),
+    var(--border)
+  );
+}
+
+html[data-ui-theme="optical-prism"] .exec-rail-step.is-live .exec-rail-node,
+html[data-ui-theme="monolith-lens"] .exec-rail-step.is-live .exec-rail-node,
+html[data-ui-theme="chrono-studio"] .exec-rail-step.is-live .exec-rail-node {
+  border-color: var(--live-accent);
+  box-shadow: 0 0 0 3px var(--live-accent-soft);
+}
+
+/* --- Live AI Breathing Composer Halo (all 3 flagship suites) --- */
+html[data-ui-theme="chrono-studio"][data-ai-phase="thinking"] .composer-shell,
+html[data-ui-theme="chrono-studio"][data-ai-phase="tool"] .composer-shell,
+html[data-ui-theme="chrono-studio"][data-ai-phase="streaming"] .composer-shell,
+html[data-ui-theme="optical-prism"][data-ai-phase="thinking"] .composer-shell,
+html[data-ui-theme="optical-prism"][data-ai-phase="tool"] .composer-shell,
+html[data-ui-theme="optical-prism"][data-ai-phase="streaming"] .composer-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="thinking"] .composer-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="tool"] .composer-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="streaming"] .composer-shell {
+  border-color: var(--live-accent-border) !important;
+  animation: omni-flagship-composer-breathe 2.9s ease-in-out infinite;
+}
+
+html[data-ui-theme="chrono-studio"][data-ai-phase="done"] .composer-shell,
+html[data-ui-theme="optical-prism"][data-ai-phase="done"] .composer-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="done"] .composer-shell {
+  border-color: rgba(16, 185, 129, 0.42) !important;
+  box-shadow:
+    0 0 0 2px rgba(16, 185, 129, 0.14),
+    0 16px 38px -20px rgba(16, 185, 129, 0.24) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-theme="chrono-studio"] .composer-shell,
+  html[data-ui-theme="optical-prism"] .composer-shell,
+  html[data-ui-theme="monolith-lens"] .composer-shell {
+    animation: none !important;
+  }
+}
+
+/* --- Right LiveWorkbench Frosted Rounded Craft --- */
+html[data-ui-theme="optical-prism"] .live-workbench-panel > div:last-child,
+html[data-ui-theme="monolith-lens"] .live-workbench-panel > div:last-child,
+html[data-ui-theme="chrono-studio"] .live-workbench-panel > div:last-child {
+  background: color-mix(in oklab, var(--card) 78%, transparent);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+}
+
+html[data-ui-theme="optical-prism"] .live-workbench-panel .rounded-xl,
+html[data-ui-theme="monolith-lens"] .live-workbench-panel .rounded-xl,
+html[data-ui-theme="chrono-studio"] .live-workbench-panel .rounded-xl {
+  border-radius: 1rem;
+  border-color: var(--border);
+  box-shadow: 0 8px 24px -18px rgba(15, 23, 42, 0.12);
+}
+
+html.dark[data-ui-theme="optical-prism"] .live-workbench-panel .rounded-xl,
+html.dark[data-ui-theme="monolith-lens"] .live-workbench-panel .rounded-xl,
+html.dark[data-ui-theme="chrono-studio"] .live-workbench-panel .rounded-xl {
+  box-shadow: 0 12px 28px -18px rgba(0, 0, 0, 0.48);
+}
+
+/* --- Airy Translucent Floating Outline Popover (never feels heavy over right margin) --- */
+html[data-ui-theme="optical-prism"] .timeline-outline,
+html[data-ui-theme="monolith-lens"] .timeline-outline,
+html[data-ui-theme="chrono-studio"] .timeline-outline {
+  width: 12.25rem;
+  border-radius: 1rem;
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  box-shadow:
+    0 14px 34px -18px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: opacity 200ms ease, transform 200ms ease, background-color 200ms ease;
+}
+
+html.dark[data-ui-theme="optical-prism"] .timeline-outline,
+html.dark[data-ui-theme="monolith-lens"] .timeline-outline,
+html.dark[data-ui-theme="chrono-studio"] .timeline-outline {
+  box-shadow:
+    0 16px 38px -16px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+@media (hover: hover) and (min-width: 1024px) {
+  html[data-ui-theme="optical-prism"] .timeline-outline:not(:hover):not(:focus-within),
+  html[data-ui-theme="monolith-lens"] .timeline-outline:not(:hover):not(:focus-within),
+  html[data-ui-theme="chrono-studio"] .timeline-outline:not(:hover):not(:focus-within) {
+    opacity: 0.78;
+  }
+}

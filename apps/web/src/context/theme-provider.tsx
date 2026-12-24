@@ -213,6 +213,26 @@ export function ThemeProvider({
     root.dataset.uiComposerStyle = resolvedLayout.composerStyle;
     root.dataset.uiSettingsSurface = resolvedLayout.settingsSurface;
     root.dataset.uiDialSkin = resolvedLayout.dialSkin;
+
+    const regionPairs: Array<[string, string, string]> = [
+      ["uiBgCanvas", "--omni-bg-canvas", resolvedLayout.canvasBg],
+      ["uiBgSidebar", "--omni-bg-sidebar", resolvedLayout.sidebarBg],
+      ["uiBgHeader", "--omni-bg-header", resolvedLayout.headerBg],
+      ["uiBgWorkbench", "--omni-bg-workbench", resolvedLayout.workbenchBg],
+      ["uiBgComposer", "--omni-bg-composer", resolvedLayout.composerBg]
+    ];
+    for (const [dataKey, cssVar, value] of regionPairs) {
+      if (value === "theme-auto") {
+        delete root.dataset[dataKey];
+        root.style.removeProperty(cssVar);
+      } else if (value === "studio-default") {
+        root.dataset[dataKey] = "studio-default";
+        root.style.removeProperty(cssVar);
+      } else {
+        root.dataset[dataKey] = "custom";
+        root.style.setProperty(cssVar, value);
+      }
+    }
     const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
     syncDocumentThemeColor(themeColor, resolvedTheme);
     // Re-sync once after the 520ms View Transition animation finishes so iOS

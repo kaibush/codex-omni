@@ -52,6 +52,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ClientIcon } from "@/components/ClientIcon";
+import { useTheme } from "@/context/theme-provider";
+import { resolveWorkbenchStatusOrb } from "@/themes/surface-registry";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -636,6 +638,8 @@ function LiveExecutionTab({
     [summary, isRunning]
   );
 
+  const { uiTheme } = useTheme();
+  const ThemedStatusOrb = resolveWorkbenchStatusOrb(uiTheme);
   const watchKey = `${summary.reasoningCount}:${summary.reasoningText.length}:${summary.steps.length}:${summary.planItems.length}:${summary.pendingApprovals.length}:${selectedStepId ?? ""}:${outputCollapsed ? 1 : 0}:${stepsCollapsed ? 1 : 0}:${showAllSteps ? 1 : 0}:${runningAgents.length}`;
 
   return (
@@ -645,7 +649,17 @@ function LiveExecutionTab({
         {isRunning ? <BorderBeam active duration={4.5} /> : null}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            {isRunning ? (
+            {ThemedStatusOrb ? (
+              <Suspense
+                fallback={
+                  <span className="grid size-6 shrink-0 place-items-center rounded-md border border-border/75 bg-muted/50 text-foreground">
+                    <ClientIcon client={clientType} />
+                  </span>
+                }
+              >
+                <ThemedStatusOrb isRunning={isRunning} />
+              </Suspense>
+            ) : isRunning ? (
               <span
                 aria-hidden="true"
                 className="flex h-4 items-end gap-[2px] rounded-md bg-[var(--live-accent-soft)] px-1.5 py-0.5"

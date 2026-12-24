@@ -38,6 +38,14 @@ export type SettingsSurfaceMode = "theme-auto" | ConcreteSettingsSurface;
 export type ChronoDialSkin = "vernier" | "arc" | "orbit";
 export type DialSkinMode = "theme-auto" | ChronoDialSkin;
 
+/**
+ * Per-region background control:
+ * - "theme-auto": follow active theme's native background
+ * - "studio-default": force Swiss Studio (`studio`) default background for this region
+ * - "#rrggbb" / safe CSS color: custom user-defined background color
+ */
+export type RegionBackgroundValue = "theme-auto" | "studio-default" | (string & {});
+
 export type HomeSurfaceMode = "theme-auto" | UiHomeStyle;
 export type LoginSurfaceMode = "theme-auto" | UiLoginStyle;
 export type EmptyStageSurfaceMode = "theme-auto" | UiEmptyStageStyle;
@@ -58,6 +66,11 @@ export type ThemeLayoutPreferences = {
   composerStyle: ComposerStyleMode;
   settingsSurface: SettingsSurfaceMode;
   dialSkin: DialSkinMode;
+  canvasBg: RegionBackgroundValue;
+  sidebarBg: RegionBackgroundValue;
+  headerBg: RegionBackgroundValue;
+  workbenchBg: RegionBackgroundValue;
+  composerBg: RegionBackgroundValue;
 };
 
 /** Optional layout defaults that any built-in theme or third-party JSON plugin can declare. */
@@ -72,6 +85,11 @@ export type ThemePluginLayoutDefaults = {
   composerStyle?: ConcreteComposerStyle | undefined;
   settingsSurface?: ConcreteSettingsSurface | undefined;
   dialSkin?: ChronoDialSkin | undefined;
+  canvasBg?: RegionBackgroundValue | undefined;
+  sidebarBg?: RegionBackgroundValue | undefined;
+  headerBg?: RegionBackgroundValue | undefined;
+  workbenchBg?: RegionBackgroundValue | undefined;
+  composerBg?: RegionBackgroundValue | undefined;
 };
 
 export type ResolvedLayoutState = {
@@ -90,6 +108,11 @@ export type ResolvedLayoutState = {
   composerStyle: ConcreteComposerStyle;
   settingsSurface: ConcreteSettingsSurface;
   dialSkin: ChronoDialSkin;
+  canvasBg: RegionBackgroundValue;
+  sidebarBg: RegionBackgroundValue;
+  headerBg: RegionBackgroundValue;
+  workbenchBg: RegionBackgroundValue;
+  composerBg: RegionBackgroundValue;
 };
 
 export const LAYOUT_CONFIG_STORAGE_KEY = "codex-omni-layout-config-v1";
@@ -110,7 +133,12 @@ export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   chatWidth: "standard",
   composerStyle: "theme-auto",
   settingsSurface: "theme-auto",
-  dialSkin: "theme-auto"
+  dialSkin: "theme-auto",
+  canvasBg: "theme-auto",
+  sidebarBg: "theme-auto",
+  headerBg: "theme-auto",
+  workbenchBg: "theme-auto",
+  composerBg: "theme-auto"
 };
 
 const VALID_LAYOUT_MODES = new Set<ThemeLayoutPreferences["layoutMode"]>([
@@ -196,6 +224,18 @@ const VALID_SETTINGS_SURFACES = new Set<SettingsSurfaceMode>([
 const VALID_DIAL_SKINS = new Set<DialSkinMode>(["theme-auto", "vernier", "arc", "orbit"]);
 
 const SAFE_SURFACE_ID = /^[a-z][a-z0-9-]{1,35}$/;
+const SAFE_REGION_BG = /^(#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\([0-9.,\s%]+\)|transparent)$/i;
+
+export function sanitizeRegionBackground(raw: unknown): RegionBackgroundValue {
+  if (raw === "theme-auto" || raw === "studio-default") return raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed.length <= 48 && SAFE_REGION_BG.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return "theme-auto";
+}
 
 export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -248,7 +288,12 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
       : DEFAULT_LAYOUT_PREFERENCES.settingsSurface,
     dialSkin: VALID_DIAL_SKINS.has(obj.dialSkin as DialSkinMode)
       ? (obj.dialSkin as DialSkinMode)
-      : DEFAULT_LAYOUT_PREFERENCES.dialSkin
+      : DEFAULT_LAYOUT_PREFERENCES.dialSkin,
+    canvasBg: sanitizeRegionBackground(obj.canvasBg),
+    sidebarBg: sanitizeRegionBackground(obj.sidebarBg),
+    headerBg: sanitizeRegionBackground(obj.headerBg),
+    workbenchBg: sanitizeRegionBackground(obj.workbenchBg),
+    composerBg: sanitizeRegionBackground(obj.composerBg)
   };
 }
 
@@ -321,6 +366,10 @@ export function sanitizeThemePluginLayoutDefaults(
     VALID_DIAL_SKINS.has(obj.dialSkin as DialSkinMode)
   ) {
     out.dialSkin = obj.dialSkin as ChronoDialSkin;
+  }
+  for (const key of ["canvasBg", "sidebarBg", "headerBg", "workbenchBg", "composerBg"] as const) {
+    const val = sanitizeRegionBackground(obj[key]);
+    if (val !== "theme-auto") out[key] = val;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -413,7 +462,12 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
             : isGlassTheme
               ? "glass"
               : "classic"),
-    dialSkin: declared?.dialSkin ?? "vernier"
+    dialSkin: declared?.dialSkin ?? "vernier",
+    canvasBg: declared?.canvasBg ?? "theme-auto",
+    sidebarBg: declared?.sidebarBg ?? "theme-auto",
+    headerBg: declared?.headerBg ?? "theme-auto",
+    workbenchBg: declared?.workbenchBg ?? "theme-auto",
+    composerBg: declared?.composerBg ?? "theme-auto"
   };
 }
 
@@ -446,7 +500,12 @@ export function resolveEffectiveLayout(
       prefs.composerStyle === "theme-auto" ? base.composerStyle : prefs.composerStyle,
     settingsSurface:
       prefs.settingsSurface === "theme-auto" ? base.settingsSurface : prefs.settingsSurface,
-    dialSkin: prefs.dialSkin === "theme-auto" ? base.dialSkin : prefs.dialSkin
+    dialSkin: prefs.dialSkin === "theme-auto" ? base.dialSkin : prefs.dialSkin,
+    canvasBg: prefs.canvasBg === "theme-auto" ? base.canvasBg : prefs.canvasBg,
+    sidebarBg: prefs.sidebarBg === "theme-auto" ? base.sidebarBg : prefs.sidebarBg,
+    headerBg: prefs.headerBg === "theme-auto" ? base.headerBg : prefs.headerBg,
+    workbenchBg: prefs.workbenchBg === "theme-auto" ? base.workbenchBg : prefs.workbenchBg,
+    composerBg: prefs.composerBg === "theme-auto" ? base.composerBg : prefs.composerBg
   };
 }
 
@@ -528,7 +587,12 @@ export function useLayoutPreferences() {
       preferences.chatWidth !== "standard" ||
       preferences.composerStyle !== "theme-auto" ||
       preferences.settingsSurface !== "theme-auto" ||
-      preferences.dialSkin !== "theme-auto",
+      preferences.dialSkin !== "theme-auto" ||
+      preferences.canvasBg !== "theme-auto" ||
+      preferences.sidebarBg !== "theme-auto" ||
+      preferences.headerBg !== "theme-auto" ||
+      preferences.workbenchBg !== "theme-auto" ||
+      preferences.composerBg !== "theme-auto",
     [preferences]
   );
 

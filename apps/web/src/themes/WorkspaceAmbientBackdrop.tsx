@@ -23,6 +23,12 @@ export function WorkspaceAmbientBackdrop() {
       />
     ) : null;
 
+  // If user explicitly overrode the main canvas background (studio-default or custom),
+  // suppress the opaque theme base backdrop so their chosen background shows cleanly.
+  if (resolvedLayout.canvasBg !== "theme-auto") {
+    return canvasLayer;
+  }
+
   // Atmospheric gradient backdrop keyed by theme or scene
   const baseBackdrop = (() => {
     if (uiTheme === "optical-prism") {

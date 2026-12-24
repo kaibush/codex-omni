@@ -57,6 +57,7 @@ import type {
   RuntimeInfo
 } from "@/types";
 import { DESKTOP_RESOLUTION_OPTIONS } from "./desktop-panel";
+import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { getUiThemeMeta } from "@/themes/registry";
 import { ApprovalAuditDialog } from "./ApprovalAuditDialog";
@@ -669,6 +670,12 @@ export function SystemSettingsPage() {
                     description="自由切换不同的界面风格、布局结构与交互动效；所有后端与会话功能完全保持一致。"
                   >
                     <ThemeGallery />
+                  </SettingsCard>
+                  <SettingsCard
+                    title="主题引擎深度定制与区域背景"
+                    description="支持时仪表盘皮肤切换（游标环 / 弧光环 / 星轨环），以及主画布、侧栏、顶栏、右侧工作台与输入框的背景独立设置（随主题 / 极简默认 / 自定义）。"
+                  >
+                    <LayoutCustomizerPanel />
                   </SettingsCard>
                   <SettingsCard title="界面与对话" description="只影响当前浏览器中的工作台显示。">
                   <SettingsFormGrid>

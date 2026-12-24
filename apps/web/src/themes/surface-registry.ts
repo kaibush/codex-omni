@@ -10,22 +10,27 @@ export type ThemeLoginViewProps = {
   onLogin: () => void;
 };
 
+export type ThemeWorkbenchStatusOrbProps = {
+  isRunning: boolean;
+};
+
 type AnyComponent<P> = ComponentType<P> | LazyExoticComponent<ComponentType<P>>;
 
 /**
  * Decoupled Full-Frontend Theme Surface Registry (Theme Engine SDK v2).
  *
- * Core application views (`WorkspaceHome`, `Login`, `WorkspaceTimeline`) query
- * this registry instead of hardcoding theme IDs or giant `if/else` chains:
+ * Core application views (`WorkspaceHome`, `Login`, `WorkspaceTimeline`, `LiveWorkbench`)
+ * query this registry instead of hardcoding theme IDs or giant `if/else` chains:
  * - Default `"studio"` surfaces return `null` so the native `studio` experience
  *   renders 100% untouched with zero coupling.
  * - Any built-in theme OR runtime TypeScript / JSON theme plugin can switch or
- *   register custom Login, Home, Empty Project, and Empty Session surfaces.
+ *   register custom Login, Home, Empty Project, Empty Session, and Workbench Orb surfaces.
  */
 const HOME_SURFACES = new Map<string, AnyComponent<ThemeHomeViewProps>>();
 const LOGIN_SURFACES = new Map<string, AnyComponent<ThemeLoginViewProps>>();
 const EMPTY_PROJECT_SURFACES = new Map<string, AnyComponent<ThemeEmptyProjectStageProps>>();
 const EMPTY_SESSION_SURFACES = new Map<string, AnyComponent<ThemeEmptySessionStageProps>>();
+const WORKBENCH_STATUS_ORBS = new Map<string, AnyComponent<ThemeWorkbenchStatusOrbProps>>();
 
 export function registerHomeSurface(
   id: UiHomeStyle,
@@ -53,6 +58,20 @@ export function registerEmptySessionSurface(
   component: AnyComponent<ThemeEmptySessionStageProps>
 ): void {
   EMPTY_SESSION_SURFACES.set(id, component);
+}
+
+export function registerWorkbenchStatusOrb(
+  themeId: string,
+  component: AnyComponent<ThemeWorkbenchStatusOrbProps>
+): void {
+  WORKBENCH_STATUS_ORBS.set(themeId, component);
+}
+
+export function resolveWorkbenchStatusOrb(
+  themeId: string | undefined
+): AnyComponent<ThemeWorkbenchStatusOrbProps> | null {
+  if (!themeId || themeId === "studio") return null;
+  return WORKBENCH_STATUS_ORBS.get(themeId) ?? null;
 }
 
 export function resolveHomeSurface(
@@ -189,4 +208,10 @@ registerEmptySessionSurface(
       default: m.KineticDraftEmptySessionStage
     }))
   )
+);
+
+// Bespoke LiveWorkbench Status Orb Widget (Zero text occlusion in active conversations)
+registerWorkbenchStatusOrb(
+  "chrono-studio",
+  lazy(() => import("./ChronoMiniDial").then((m) => ({ default: m.ChronoMiniDial })))
 );

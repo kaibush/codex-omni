@@ -308,3 +308,76 @@ html[data-ui-settings-surface="editorial"] .settings-surface-scope [data-slot="c
   border-bottom: 1px solid var(--border);
   background: transparent;
 }
+
+/* --------------------------------------------------------------------------
+   6. PER-REGION BACKGROUND OVERRIDES (data-ui-bg-canvas/sidebar/header/workbench/composer)
+      "studio-default" inherits Swiss Studio's exact clean light/dark palette;
+      "custom" applies the user's chosen CSS color cleanly per region.
+   -------------------------------------------------------------------------- */
+:root {
+  --studio-def-canvas: #ffffff;
+  --studio-def-sidebar: #f7f7f8;
+  --studio-def-header: #ffffff;
+  --studio-def-workbench: #ffffff;
+  --studio-def-composer: #ffffff;
+}
+
+html.dark {
+  --studio-def-canvas: #161618;
+  --studio-def-sidebar: #131316;
+  --studio-def-header: #161618;
+  --studio-def-workbench: #161618;
+  --studio-def-composer: #1d1d21;
+}
+
+/* Main Canvas Background */
+html[data-ui-theme][data-ui-bg-canvas="studio-default"] .workspace-shell,
+html[data-ui-theme][data-ui-bg-canvas="studio-default"] .workspace-main {
+  background: var(--studio-def-canvas) !important;
+}
+html[data-ui-theme][data-ui-bg-canvas="custom"] .workspace-shell,
+html[data-ui-theme][data-ui-bg-canvas="custom"] .workspace-main {
+  background: var(--omni-bg-canvas) !important;
+}
+
+/* Sidebar Background */
+html[data-ui-theme][data-ui-bg-sidebar="studio-default"] .workspace-sidebar {
+  background: var(--studio-def-sidebar) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-theme][data-ui-bg-sidebar="custom"] .workspace-sidebar {
+  background: var(--omni-bg-sidebar) !important;
+}
+
+/* Header Background */
+html[data-ui-theme][data-ui-bg-header="studio-default"] .workspace-header {
+  background: var(--studio-def-header) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-theme][data-ui-bg-header="custom"] .workspace-header {
+  background: var(--omni-bg-header) !important;
+}
+
+/* Right LiveWorkbench Background */
+html[data-ui-theme][data-ui-bg-workbench="studio-default"] .live-workbench-panel,
+html[data-ui-theme][data-ui-bg-workbench="studio-default"] .live-workbench-panel > div:last-child {
+  background: var(--studio-def-workbench) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-theme][data-ui-bg-workbench="custom"] .live-workbench-panel,
+html[data-ui-theme][data-ui-bg-workbench="custom"] .live-workbench-panel > div:last-child {
+  background: var(--omni-bg-workbench) !important;
+}
+
+/* Bottom Composer Background */
+html[data-ui-theme][data-ui-bg-composer="studio-default"] .composer-shell {
+  background: var(--studio-def-composer) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-ui-theme][data-ui-bg-composer="custom"] .composer-shell {
+  background: var(--omni-bg-composer) !important;
+}

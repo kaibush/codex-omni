@@ -20,6 +20,7 @@ import {
   type HeaderSurfaceMode,
   type HomeSurfaceMode,
   type LoginSurfaceMode,
+  type RegionBackgroundValue,
   type SettingsSurfaceMode,
   type SidebarDensityMode,
   type SidebarSurfaceMode,
@@ -137,6 +138,110 @@ const DIAL_SKIN_OPTIONS: ReadonlyArray<ChoiceOption<DialSkinMode>> = [
   { id: "arc", label: "B 弧光环" },
   { id: "orbit", label: "C 星轨环" }
 ];
+
+const REGION_BG_SWATCHES: ReadonlyArray<{ label: string; color: string }> = [
+  { label: "纯白", color: "#ffffff" },
+  { label: "极简灰", color: "#f7f7f8" },
+  { label: "瓷白蓝", color: "#f3f6fb" },
+  { label: "宣纸白", color: "#f6f5f0" },
+  { label: "极简深", color: "#161618" },
+  { label: "曜石黑", color: "#0b0e14" }
+];
+
+const REGION_BG_SLOTS: ReadonlyArray<{
+  key: "canvasBg" | "sidebarBg" | "headerBg" | "workbenchBg" | "composerBg";
+  label: string;
+}> = [
+  { key: "canvasBg", label: "主画布背景" },
+  { key: "sidebarBg", label: "工程侧栏背景" },
+  { key: "headerBg", label: "顶部导航栏背景" },
+  { key: "workbenchBg", label: "右侧实时工作台背景" },
+  { key: "composerBg", label: "底部输入框背景" }
+];
+
+function RegionBackgroundRow({
+  label,
+  value,
+  onChange
+}: {
+  label: string;
+  value: RegionBackgroundValue;
+  onChange: (next: RegionBackgroundValue) => void;
+}) {
+  const isCustom = value !== "theme-auto" && value !== "studio-default";
+  const pickerColor = isCustom && value.startsWith("#") && value.length === 7 ? value : "#f7f7f8";
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/70 px-2.5 py-2">
+      <span className="text-[11.5px] font-medium text-foreground">{label}</span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          aria-pressed={value === "theme-auto"}
+          onClick={() => onChange("theme-auto")}
+          className={`h-6 rounded-md border px-2 text-[10.5px] font-medium transition-colors ${
+            value === "theme-auto"
+              ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+              : "border-border/80 bg-card text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          跟随主题
+        </button>
+        <button
+          type="button"
+          aria-pressed={value === "studio-default"}
+          onClick={() => onChange("studio-default")}
+          className={`h-6 rounded-md border px-2 text-[10.5px] font-medium transition-colors ${
+            value === "studio-default"
+              ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+              : "border-border/80 bg-card text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          极简默认
+        </button>
+        <div className="flex items-center gap-1 pl-0.5">
+          {REGION_BG_SWATCHES.map((swatch) => {
+            const selected = value.toLowerCase() === swatch.color;
+            return (
+              <button
+                key={swatch.color}
+                type="button"
+                title={`自定义：${swatch.label} (${swatch.color})`}
+                aria-label={`${label} 自定义 ${swatch.label}`}
+                onClick={() => onChange(swatch.color)}
+                className={`size-4.5 rounded-full border transition-transform hover:scale-110 ${
+                  selected ? "ring-2 ring-[var(--live-accent)] ring-offset-1" : "border-border"
+                }`}
+                style={{ backgroundColor: swatch.color }}
+              />
+            );
+          })}
+          <label
+            title="自定义任意颜色"
+            className={`relative ml-0.5 inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border px-1.5 font-mono text-[10px] ${
+              isCustom
+                ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                : "border-border/80 bg-card text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span
+              className="size-3 rounded-full border border-border/80"
+              style={{ backgroundColor: pickerColor }}
+            />
+            <span>{isCustom ? value : "自选"}</span>
+            <input
+              type="color"
+              aria-label={`${label} 颜色选择器`}
+              value={pickerColor}
+              onChange={(e) => onChange(e.target.value)}
+              className="sr-only"
+            />
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const EMPTY_STAGE_OPTIONS: ReadonlyArray<ChoiceOption<EmptyStageSurfaceMode>> = [
   { id: "theme-auto", label: "跟随主题" },
@@ -570,6 +675,29 @@ export function LayoutCustomizerPanel({
             dataAttr="composerStyle"
             onChange={(composerStyle) => patch({ composerStyle })}
           />
+        </div>
+      </section>
+
+      {/* Section 6: Independent Per-Region Background Customization (Theme / Studio Default / Custom) */}
+      <section className="space-y-2.5 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <Sparkles className="size-3.5 text-[var(--live-accent)]" />
+            <span>各区域背景独立设置（随主题 / 极简默认 / 自定义）</span>
+          </div>
+          <span className="text-[10.5px] text-muted-foreground">
+            「极简默认」自动采用极简工作室浅/深配色
+          </span>
+        </div>
+        <div className="space-y-1.5">
+          {REGION_BG_SLOTS.map((slot) => (
+            <RegionBackgroundRow
+              key={slot.key}
+              label={slot.label}
+              value={preferences[slot.key]}
+              onChange={(next) => patch({ [slot.key]: next })}
+            />
+          ))}
         </div>
       </section>
     </div>

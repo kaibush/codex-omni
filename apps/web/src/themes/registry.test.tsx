@@ -18,10 +18,16 @@ import {
   validateThemePlugin
 } from "./plugin-sdk";
 import {
+  DEFAULT_LAYOUT_PREFERENCES,
+  resolveEffectiveLayout,
+  sanitizeRegionBackground
+} from "./layout-config";
+import {
   resolveEmptyProjectSurface,
   resolveEmptySessionSurface,
   resolveHomeSurface,
-  resolveLoginSurface
+  resolveLoginSurface,
+  resolveWorkbenchStatusOrb
 } from "./surface-registry";
 import {
   getAllUiThemes,
@@ -51,6 +57,16 @@ afterEach(() => {
   delete document.documentElement.dataset.uiEmptyStage;
   delete document.documentElement.dataset.uiSettingsSurface;
   delete document.documentElement.dataset.uiDialSkin;
+  delete document.documentElement.dataset.uiBgCanvas;
+  delete document.documentElement.dataset.uiBgSidebar;
+  delete document.documentElement.dataset.uiBgHeader;
+  delete document.documentElement.dataset.uiBgWorkbench;
+  delete document.documentElement.dataset.uiBgComposer;
+  document.documentElement.style.removeProperty("--omni-bg-canvas");
+  document.documentElement.style.removeProperty("--omni-bg-sidebar");
+  document.documentElement.style.removeProperty("--omni-bg-header");
+  document.documentElement.style.removeProperty("--omni-bg-workbench");
+  document.documentElement.style.removeProperty("--omni-bg-composer");
   delete document.documentElement.dataset.aiPhase;
   delete document.documentElement.dataset.uiChat;
   publishThemeActivity({ phase: "idle", label: "READY", activeRunsCount: 0 });
@@ -332,5 +348,75 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     );
     expect(putCall).toBeTruthy();
     expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ uiTheme: "matrix-core" });
+  });
+
+  it("supports per-region background customization (theme-auto, studio-default, custom) and workbench status orb slot", async () => {
+    expect(sanitizeRegionBackground("theme-auto")).toBe("theme-auto");
+    expect(sanitizeRegionBackground("studio-default")).toBe("studio-default");
+    expect(sanitizeRegionBackground("#f3f6fb")).toBe("#f3f6fb");
+    expect(sanitizeRegionBackground("rgba(15, 23, 42, 0.8)")).toBe("rgba(15, 23, 42, 0.8)");
+    expect(sanitizeRegionBackground("javascript:alert(1)")).toBe("theme-auto");
+    expect(sanitizeRegionBackground("url(https://evil.test)")).toBe("theme-auto");
+
+    const resolved = resolveEffectiveLayout("chrono-studio", {
+      ...DEFAULT_LAYOUT_PREFERENCES,
+      canvasBg: "studio-default",
+      sidebarBg: "#eef2f7",
+      workbenchBg: "studio-default"
+    });
+    expect(resolved.canvasBg).toBe("studio-default");
+    expect(resolved.sidebarBg).toBe("#eef2f7");
+    expect(resolved.headerBg).toBe("theme-auto");
+    expect(resolved.workbenchBg).toBe("studio-default");
+    expect(resolved.composerBg).toBe("theme-auto");
+
+    // Decoupled LiveWorkbench status orb slot: Chrono Studio ships ChronoMiniDial, Studio returns null
+    expect(resolveWorkbenchStatusOrb("chrono-studio")).toBeTruthy();
+    expect(resolveWorkbenchStatusOrb("studio")).toBeNull();
+
+    // Verify ThemeProvider stamps data-ui-bg-* and --omni-bg-* on documentElement from server appearance
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/appearance" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            themeMode: "light",
+            uiTheme: "chrono-studio",
+            layoutConfig: {
+              canvasBg: "studio-default",
+              sidebarBg: "#f5f0e8",
+              workbenchBg: "studio-default"
+            }
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      });
+    });
+
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    await act(async () => {
+      root!.render(
+        <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
+          <div />
+        </ThemeProvider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(document.documentElement.dataset.uiTheme).toBe("chrono-studio");
+    expect(document.documentElement.dataset.uiBgCanvas).toBe("studio-default");
+    expect(document.documentElement.dataset.uiBgSidebar).toBe("custom");
+    expect(document.documentElement.style.getPropertyValue("--omni-bg-sidebar")).toBe("#f5f0e8");
+    expect(document.documentElement.dataset.uiBgWorkbench).toBe("studio-default");
+    expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
   });
 });

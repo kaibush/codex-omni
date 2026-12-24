@@ -1019,9 +1019,37 @@ export function ThemeSceneCanvas({
 
     // NEW SCENE #12: Chrono Studio — Premium Breathing Halo Skin + Switchable 3-Skin Precision Core
     // (A: vernier 游标环 | B: arc 弧光环 | C: orbit 星轨环)
+    // Automatically yields to the embedded LiveWorkbench ChronoMiniDial inside active sessions
+    // so it NEVER overlaps Right LiveWorkbench step lists or conversation text!
     const drawChronoHalo = (sec: number, energy: number) => {
       ctx.clearRect(0, 0, width, height);
       const isDesktop = width > 900;
+      const inProjectOrSettings =
+        window.location.pathname.includes("/projects/") ||
+        window.location.pathname.includes("/settings") ||
+        Boolean(document.querySelector(".live-workbench-panel"));
+
+      if (inProjectOrSettings) {
+        // Whisper-soft top-edge ambient breathing glow ONLY (zero occlusion over text or workbench!)
+        const breathWave = 0.5 - 0.5 * Math.cos(sec * (1.5 + energy * 0.7));
+        const breath = breathWave * breathWave * (3 - 2 * breathWave);
+        const isDone = activity.phase === "done";
+        const alpha = (isDone ? 0.14 : 0.04 + energy * 0.12) * (0.65 + breath * 0.35);
+        const gx = width * 0.55;
+        const gy = 0;
+        const gr = Math.max(width * 0.42, 320);
+        const g = ctx.createRadialGradient(gx, gy, 8, gx, gy, gr);
+        if (isDone) {
+          g.addColorStop(0, `rgba(16, 185, 129, ${alpha})`);
+        } else {
+          g.addColorStop(0, isDark ? `rgba(147, 197, 253, ${alpha})` : `rgba(59, 130, 246, ${alpha * 0.75})`);
+        }
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, width, Math.min(height, gr));
+        return;
+      }
+
       const cx = isDesktop ? width * 0.85 : width * 0.86;
       const cy = isDesktop ? height * 0.78 : height * 0.84;
       const rDial = isDesktop ? 132 : 76;
