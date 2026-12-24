@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ResolvedTheme } from "@/context/theme-provider";
+import { getThemeActivitySnapshot, subscribeThemeActivity } from "./activity-signal";
+import type { ChronoDialSkin } from "./layout-config";
 import type { UiSceneKind } from "./registry";
 
 export type ActiveSceneKind = Exclude<UiSceneKind, "none">;
@@ -7,17 +9,21 @@ export type ActiveSceneKind = Exclude<UiSceneKind, "none">;
 const MATRIX_GLYPHS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホABCDEF";
 
 /**
- * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 17 distinct
- * procedural worlds — available to both all 30 built-in themes and third-party plugins.
+ * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 20+ distinct
+ * procedural worlds — reactive to live AI activity signals and Chrono dial skins.
  */
 export function ThemeSceneCanvas({
   scene,
-  resolvedTheme
+  resolvedTheme,
+  dialSkin = "vernier"
 }: {
   scene: ActiveSceneKind;
   resolvedTheme: ResolvedTheme;
+  dialSkin?: ChronoDialSkin | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dialSkinRef = useRef<ChronoDialSkin>(dialSkin);
+  dialSkinRef.current = dialSkin;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -922,11 +928,496 @@ export function ThemeSceneCanvas({
       }
     };
 
+    // Live AI Activity Signal integration (zero React re-renders!)
+    let activity = getThemeActivitySnapshot();
+    const unsubActivity = subscribeThemeActivity((next) => {
+      activity = next;
+    });
+    let smoothEnergy = 0.08;
+    let lastPerf = performance.now();
+
+    const targetEnergyForPhase = (phase: typeof activity.phase) =>
+      phase === "streaming"
+        ? 1.0
+        : phase === "tool"
+          ? 0.88
+          : phase === "thinking"
+            ? 0.72
+            : phase === "done"
+              ? 0.28
+              : 0.08;
+
+    // NEW SCENE #10: Optical Prism — Soft Volumetric Floating Prism Clouds (Zero horizontal lines!)
+    const drawOpticalPrism = (sec: number, energy: number) => {
+      ctx.clearRect(0, 0, width, height);
+      const pxNorm = pointer.active ? pointer.x / Math.max(1, width) : 0.5;
+      const a = isDark ? 0.065 + energy * 0.22 : 0.045 + energy * 0.14;
+      const blobs = isDark
+        ? [
+            { x: 0.24, y: 0.14, r: 0.48, c: `rgba(56, 189, 248, ${a})`, p: 0 },
+            { x: 0.78, y: 0.22, r: 0.44, c: `rgba(129, 140, 248, ${a * 0.72})`, p: 1.4 }
+          ]
+        : [
+            { x: 0.22, y: 0.14, r: 0.5, c: `rgba(56, 189, 248, ${a})`, p: 0 },
+            { x: 0.8, y: 0.24, r: 0.44, c: `rgba(99, 102, 241, ${a * 0.55})`, p: 1.4 }
+          ];
+
+      ctx.save();
+      for (const b of blobs) {
+        const cx = width * b.x + Math.sin(sec * 0.28 + b.p) * 48 + (pxNorm - 0.5) * 60;
+        const cy = height * b.y + Math.cos(sec * 0.22 + b.p) * 32;
+        const rad = Math.max(width * b.r, 300) + energy * 80;
+        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, rad);
+        g.addColorStop(0, b.c);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.restore();
+    };
+
+    // NEW SCENE #11: Monolith Lens — Centered Sculptural Dome Halo & Vermilion Breathing Pulse
+    const drawMonolithAura = (sec: number, energy: number) => {
+      ctx.clearRect(0, 0, width, height);
+      const pxNorm = pointer.active ? pointer.x / Math.max(1, width) : 0.5;
+      const cx = width * 0.5 + (pxNorm - 0.5) * 42;
+      const cy = height * 0.46;
+      const rad = Math.min(width * 0.52, 440) * (1 + Math.sin(sec * 0.9) * 0.04);
+
+      ctx.save();
+      const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, rad);
+      g.addColorStop(
+        0,
+        isDark
+          ? `rgba(240, 90, 54, ${energy > 0.2 ? energy * 0.16 : 0.02})`
+          : `rgba(217, 72, 38, ${energy > 0.2 ? energy * 0.095 : 0.012})`
+      );
+      g.addColorStop(
+        0.55,
+        isDark
+          ? `rgba(255, 255, 255, ${0.03 + energy * 0.05})`
+          : `rgba(17, 18, 20, ${0.018 + energy * 0.03})`
+      );
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      if (energy > 0.22) {
+        for (let k = 0; k < 2; k++) {
+          const ph = (sec * 0.24 + k * 0.5) % 1;
+          const r = 80 + ph * rad * 0.72;
+          const al = Math.sin(ph * Math.PI) * (energy - 0.18) * (isDark ? 0.22 : 0.14);
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = isDark ? `rgba(240, 90, 54, ${al})` : `rgba(217, 72, 38, ${al})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    };
+
+    // NEW SCENE #12: Chrono Studio — Premium Breathing Halo Skin + Switchable 3-Skin Precision Core
+    // (A: vernier 游标环 | B: arc 弧光环 | C: orbit 星轨环)
+    const drawChronoHalo = (sec: number, energy: number) => {
+      ctx.clearRect(0, 0, width, height);
+      const isDesktop = width > 900;
+      const cx = isDesktop ? width * 0.85 : width * 0.86;
+      const cy = isDesktop ? height * 0.78 : height * 0.84;
+      const rDial = isDesktop ? 132 : 76;
+      const rHalo = rDial + (isDesktop ? 18 : 12);
+
+      const breathWave = 0.5 - 0.5 * Math.cos(sec * (1.5 + energy * 0.7));
+      const breath = breathWave * breathWave * (3 - 2 * breathWave);
+      const auraRot = sec * (0.18 + energy * 0.14);
+      const revAura = -sec * (0.12 + energy * 0.09);
+
+      const isDone = activity.phase === "done";
+      const auraStrength = isDone ? 0.8 : 0.18 + energy * 0.82;
+      const breatheAmp = 0.62 + breath * 0.38;
+      const inkRGB = isDark ? "232, 238, 248" : "22, 29, 42";
+
+      ctx.save();
+
+      // 1) Outer Breathing Halo Bloom (Battle of Balls inspired luminous aura)
+      const auraBloomR = rHalo + (isDesktop ? 44 : 28) + breath * 20 + energy * 16;
+      const auraInnerR = Math.max(10, rDial - 14);
+      const bloomGrad = ctx.createRadialGradient(cx, cy, auraInnerR, cx, cy, auraBloomR);
+      const rimStop = (rHalo - auraInnerR) / Math.max(1, auraBloomR - auraInnerR);
+
+      if (isDone) {
+        bloomGrad.addColorStop(0, "rgba(0,0,0,0)");
+        bloomGrad.addColorStop(
+          Math.max(0.05, rimStop - 0.14),
+          `rgba(52, 211, 153, ${(isDark ? 0.08 : 0.06) * breatheAmp})`
+        );
+        bloomGrad.addColorStop(
+          rimStop,
+          `rgba(16, 185, 129, ${(isDark ? 0.34 : 0.24) * breatheAmp})`
+        );
+        bloomGrad.addColorStop(
+          Math.min(0.95, rimStop + 0.26),
+          `rgba(110, 231, 183, ${(isDark ? 0.12 : 0.09) * breatheAmp})`
+        );
+        bloomGrad.addColorStop(1, "rgba(0,0,0,0)");
+      } else {
+        const a1 = (isDark ? 0.36 : 0.24) * auraStrength * breatheAmp;
+        const a2 = (isDark ? 0.16 : 0.11) * auraStrength * breatheAmp;
+        bloomGrad.addColorStop(0, "rgba(0,0,0,0)");
+        bloomGrad.addColorStop(Math.max(0.05, rimStop - 0.14), `rgba(125, 211, 252, ${a2 * 0.55})`);
+        bloomGrad.addColorStop(rimStop, `rgba(96, 165, 250, ${a1})`);
+        bloomGrad.addColorStop(Math.min(0.95, rimStop + 0.22), `rgba(167, 139, 250, ${a2})`);
+        bloomGrad.addColorStop(1, "rgba(0,0,0,0)");
+      }
+      ctx.fillStyle = bloomGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, auraBloomR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2) Multi-layered Conic Iridescent Breathing Ring Belt + Silk Filament
+      if (typeof ctx.createConicGradient === "function" && auraStrength > 0.12) {
+        const ringAlpha = (isDark ? 0.78 : 0.58) * auraStrength * breatheAmp;
+        const conic = ctx.createConicGradient(auraRot, cx, cy);
+        if (isDone) {
+          conic.addColorStop(0.0, `rgba(167, 243, 208, ${ringAlpha})`);
+          conic.addColorStop(0.25, `rgba(16, 185, 129, ${ringAlpha * 0.4})`);
+          conic.addColorStop(0.5, `rgba(255, 255, 255, ${ringAlpha})`);
+          conic.addColorStop(0.75, `rgba(52, 211, 153, ${ringAlpha * 0.45})`);
+          conic.addColorStop(1.0, `rgba(167, 243, 208, ${ringAlpha})`);
+        } else {
+          conic.addColorStop(0.0, `rgba(186, 230, 253, ${ringAlpha})`);
+          conic.addColorStop(0.22, `rgba(196, 181, 253, ${ringAlpha * 0.68})`);
+          conic.addColorStop(0.45, `rgba(255, 255, 255, ${ringAlpha * 0.95})`);
+          conic.addColorStop(0.7, `rgba(125, 211, 252, ${ringAlpha * 0.65})`);
+          conic.addColorStop(0.88, `rgba(165, 180, 252, ${ringAlpha * 0.55})`);
+          conic.addColorStop(1.0, `rgba(186, 230, 253, ${ringAlpha})`);
+        }
+
+        ctx.save();
+        ctx.shadowColor = isDone
+          ? `rgba(16, 185, 129, ${0.42 * breatheAmp})`
+          : `rgba(125, 211, 252, ${0.42 * auraStrength * breatheAmp})`;
+        ctx.shadowBlur = 14 + breath * 10;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rHalo + breath * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = conic;
+        ctx.lineWidth = (isDesktop ? 6 : 4) * (0.75 + breath * 0.35);
+        ctx.stroke();
+
+        const conic2 = ctx.createConicGradient(revAura, cx, cy);
+        const fAlpha = (isDark ? 0.65 : 0.45) * auraStrength * breatheAmp;
+        conic2.addColorStop(0.0, `rgba(255, 255, 255, ${fAlpha})`);
+        conic2.addColorStop(0.18, "rgba(255, 255, 255, 0)");
+        conic2.addColorStop(
+          0.5,
+          isDone ? `rgba(110, 231, 183, ${fAlpha})` : `rgba(165, 243, 252, ${fAlpha})`
+        );
+        conic2.addColorStop(0.68, "rgba(255, 255, 255, 0)");
+        conic2.addColorStop(1.0, `rgba(255, 255, 255, ${fAlpha})`);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rHalo + (isDesktop ? 12 : 8) + breath * 6, 0, Math.PI * 2);
+        ctx.strokeStyle = conic2;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3) Expanding Breathing Ripple + 6 Twinkling Orbiting Stardust Pearls (Active / Done)
+      if (auraStrength > 0.28) {
+        const ripPhase = (sec * 0.35) % 1;
+        const ripR = rHalo + 8 + ripPhase * (isDesktop ? 48 : 30);
+        const ripA = Math.sin(ripPhase * Math.PI) * auraStrength * (isDark ? 0.34 : 0.24);
+        ctx.beginPath();
+        ctx.arc(cx, cy, ripR, 0, Math.PI * 2);
+        ctx.strokeStyle = isDone
+          ? `rgba(110, 231, 183, ${ripA})`
+          : `rgba(186, 230, 253, ${ripA})`;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        for (let p = 0; p < 6; p++) {
+          const baseAng =
+            (p / 6) * Math.PI * 2 + (p % 2 === 0 ? auraRot * 1.15 : revAura * 0.9);
+          const orbitR =
+            rHalo + (p % 2 === 0 ? 13 : 22) + Math.sin(sec * 1.8 + p * 1.4) * 4.5;
+          const px = cx + Math.cos(baseAng) * orbitR;
+          const py = cy + Math.sin(baseAng) * orbitR;
+          const twinkle = 0.55 + 0.45 * Math.sin(sec * 2.4 + p * 1.9);
+          const pAlpha = auraStrength * twinkle * (isDark ? 0.88 : 0.7);
+
+          const pBloom = ctx.createRadialGradient(px, py, 0, px, py, 13 + breath * 5);
+          if (isDone) {
+            pBloom.addColorStop(0, `rgba(167, 243, 208, ${pAlpha})`);
+            pBloom.addColorStop(0.5, `rgba(16, 185, 129, ${pAlpha * 0.32})`);
+            pBloom.addColorStop(1, "rgba(0,0,0,0)");
+          } else {
+            pBloom.addColorStop(0, `rgba(255, 255, 255, ${pAlpha})`);
+            pBloom.addColorStop(
+              0.45,
+              p % 2 === 0
+                ? `rgba(125, 211, 252, ${pAlpha * 0.42})`
+                : `rgba(196, 181, 253, ${pAlpha * 0.38})`
+            );
+            pBloom.addColorStop(1, "rgba(0,0,0,0)");
+          }
+          ctx.fillStyle = pBloom;
+          ctx.beginPath();
+          ctx.arc(px, py, 13 + breath * 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(px, py, p % 2 === 0 ? 2.2 : 1.6, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${pAlpha})`;
+          ctx.fill();
+        }
+      }
+
+      // 4) Switchable Inner Precision Core (vernier | arc | orbit)
+      const dialAlpha = isDark ? 0.2 + energy * 0.16 : 0.17 + energy * 0.14;
+      const skin = dialSkinRef.current;
+      const labelText = activity.label || "READY";
+
+      if (skin === "arc") {
+        // B · 12 Sculpted Rounded Ceramic Bezel Segments
+        const segCount = 12;
+        const rSeg = rDial - 12;
+        const gap = 0.12;
+        const step = (Math.PI * 2) / segCount;
+        const head = (sec * (1.2 + energy * 1.4)) % segCount;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rDial * 0.62, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${inkRGB}, ${dialAlpha * 0.45})`;
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+
+        ctx.lineCap = "round";
+        for (let i = 0; i < segCount; i++) {
+          const a0 = i * step - Math.PI * 0.5 + gap * 0.5;
+          const a1 = (i + 1) * step - Math.PI * 0.5 - gap * 0.5;
+          const dist = (head - i + segCount) % segCount;
+          const trail = dist < 4.5 ? Math.pow(1 - dist / 4.5, 1.7) : 0;
+          const lit = isDone
+            ? 0.65 + breath * 0.35
+            : energy > 0.15
+              ? trail
+              : breath * 0.22;
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, rSeg, a0, a1);
+          ctx.strokeStyle = `rgba(${inkRGB}, ${isDark ? 0.12 : 0.11})`;
+          ctx.lineWidth = isDesktop ? 6 : 4.2;
+          ctx.stroke();
+
+          if (lit > 0.04) {
+            ctx.save();
+            if (lit > 0.35) {
+              ctx.shadowColor = isDone
+                ? `rgba(16, 185, 129, ${0.42 * lit})`
+                : `rgba(${isDark ? "186, 230, 253" : "51, 65, 85"}, ${0.34 * lit})`;
+              ctx.shadowBlur = 10;
+            }
+            ctx.beginPath();
+            ctx.arc(cx, cy, rSeg, a0, a1);
+            ctx.strokeStyle = isDone
+              ? isDark
+                ? `rgba(110, 231, 183, ${0.85 * lit})`
+                : `rgba(16, 185, 129, ${0.78 * lit})`
+              : isDark
+                ? `rgba(248, 251, 255, ${0.88 * lit})`
+                : `rgba(15, 23, 42, ${0.62 * lit})`;
+            ctx.lineWidth = isDesktop ? 6 : 4.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        ctx.font = `500 ${isDesktop ? 10.5 : 8.5}px "JetBrains Mono", monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = isDone
+          ? isDark
+            ? "#6ee7b7"
+            : "#059669"
+          : `rgba(${inkRGB}, ${0.55 + energy * 0.35})`;
+        ctx.fillText(labelText, cx, cy);
+      } else if (skin === "orbit") {
+        // C · Clean Coaxial 2D Planetary Orbit Core
+        const rOuterTrack = rDial - 6;
+        const rInnerTrack = rDial * 0.58;
+        const primaryAng = sec * (0.22 + energy * 0.16) - Math.PI * 0.35;
+        const moonAng = -sec * (0.14 + energy * 0.1) + Math.PI * 0.7;
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rOuterTrack, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${inkRGB}, ${dialAlpha * 0.55})`;
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rInnerTrack, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${inkRGB}, ${dialAlpha * 0.4})`;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+
+        for (let c = 0; c < 4; c++) {
+          const ca = (c / 4) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(
+            cx + Math.cos(ca) * rOuterTrack,
+            cy + Math.sin(ca) * rOuterTrack,
+            1.5,
+            0,
+            Math.PI * 2
+          );
+          ctx.fillStyle = `rgba(${inkRGB}, ${dialAlpha * 1.1})`;
+          ctx.fill();
+        }
+
+        const tailSpan = 0.65 + energy * 0.4;
+        if (typeof ctx.createConicGradient === "function") {
+          const tailGrad = ctx.createConicGradient(primaryAng - tailSpan, cx, cy);
+          const tCol = isDone ? "110, 231, 183" : isDark ? "255, 255, 255" : "30, 41, 59";
+          tailGrad.addColorStop(0, `rgba(${tCol}, 0)`);
+          tailGrad.addColorStop(tailSpan / (Math.PI * 2), `rgba(${tCol}, ${0.65 + energy * 0.3})`);
+          tailGrad.addColorStop(
+            Math.min(0.99, tailSpan / (Math.PI * 2) + 0.01),
+            `rgba(${tCol}, 0)`
+          );
+          ctx.beginPath();
+          ctx.arc(cx, cy, rOuterTrack, primaryAng - tailSpan, primaryAng);
+          ctx.strokeStyle = tailGrad;
+          ctx.lineWidth = 2.1;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        }
+
+        const ox = cx + Math.cos(primaryAng) * rOuterTrack;
+        const oy = cy + Math.sin(primaryAng) * rOuterTrack;
+        const oGlow = ctx.createRadialGradient(ox, oy, 0, ox, oy, 15);
+        oGlow.addColorStop(
+          0,
+          isDone
+            ? "rgba(110, 231, 183, 0.9)"
+            : isDark
+              ? "rgba(255,255,255,0.9)"
+              : "rgba(30,41,59,0.55)"
+        );
+        oGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = oGlow;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(ox, oy, 3, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? "#ffffff" : "#0f172a";
+        ctx.fill();
+
+        const mx = cx + Math.cos(moonAng) * rInnerTrack;
+        const my = cy + Math.sin(moonAng) * rInnerTrack;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${inkRGB}, ${0.55 + energy * 0.35})`;
+        ctx.fill();
+
+        const coreR = (isDesktop ? 10 : 7) + breath * 2.2;
+        const coreGlow = ctx.createRadialGradient(cx, cy, 1, cx, cy, coreR * 2.6);
+        coreGlow.addColorStop(
+          0,
+          isDone
+            ? "rgba(110, 231, 183, 0.55)"
+            : isDark
+              ? `rgba(186, 224, 255, ${0.32 + energy * 0.3})`
+              : `rgba(100, 116, 139, ${0.18 + energy * 0.18})`
+        );
+        coreGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = coreGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = isDone
+          ? isDark
+            ? "#6ee7b7"
+            : "#10b981"
+          : isDark
+            ? "#ffffff"
+            : "#0f172a";
+        ctx.fill();
+      } else {
+        // A · Handless Orbital Vernier Focus Ring (Default)
+        const vernierRot = sec * (0.2 + energy * 0.16);
+        for (let i = 0; i < 72; i++) {
+          const ang = (i / 72) * Math.PI * 2;
+          const major = i % 6 === 0;
+          const len = major ? 8.5 : 3.8;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * (rDial - len), cy + Math.sin(ang) * (rDial - len));
+          ctx.lineTo(cx + Math.cos(ang) * rDial, cy + Math.sin(ang) * rDial);
+          ctx.strokeStyle = `rgba(${inkRGB}, ${dialAlpha * (major ? 1.25 : 0.45)})`;
+          ctx.lineWidth = major ? 1.05 : 0.65;
+          ctx.stroke();
+        }
+
+        const rTrack = rDial - 15;
+        const arcSpan = 0.52 + energy * 0.28;
+        ctx.lineCap = "round";
+        for (const offset of [0, Math.PI]) {
+          ctx.beginPath();
+          ctx.arc(
+            cx,
+            cy,
+            rTrack,
+            vernierRot + offset - arcSpan * 0.5,
+            vernierRot + offset + arcSpan * 0.5
+          );
+          ctx.strokeStyle = isDone
+            ? isDark
+              ? `rgba(110, 231, 183, ${0.75 * breatheAmp})`
+              : `rgba(16, 185, 129, ${0.7 * breatheAmp})`
+            : isDark
+              ? `rgba(255, 255, 255, ${0.58 + energy * 0.35})`
+              : `rgba(15, 23, 42, ${0.46 + energy * 0.35})`;
+          ctx.lineWidth = 2.3;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rDial * 0.56, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${inkRGB}, ${dialAlpha * 0.55})`;
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+
+        ctx.font = `500 ${isDesktop ? 10.5 : 8.5}px "JetBrains Mono", monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = isDone
+          ? isDark
+            ? "#6ee7b7"
+            : "#059669"
+          : `rgba(${inkRGB}, ${0.55 + energy * 0.35})`;
+        ctx.fillText(labelText, cx, cy);
+      }
+
+      ctx.restore();
+    };
+
     const renderFrame = () => {
       if (disposed) return;
       if (!document.hidden) {
+        const now = performance.now();
+        const dt = Math.min(0.05, (now - lastPerf) / 1000);
+        lastPerf = now;
+        const target = targetEnergyForPhase(activity.phase);
+        smoothEnergy += (target - smoothEnergy) * Math.min(1, dt * 4.5);
+
         frame += 1;
         const t = reducedMotion ? 120 : frame;
+        const sec = reducedMotion ? 2.4 : now * 0.001;
         if (scene === "cosmos") drawCosmos(t);
         else if (scene === "vaporwave") drawVaporwave(t);
         else if (scene === "sakura") drawSakura(t);
@@ -943,6 +1434,9 @@ export function ThemeSceneCanvas({
         else if (scene === "atelier-grid") drawAtelierGrid(t);
         else if (scene === "kyoto-mist") drawKyotoMist(t);
         else if (scene === "kinetic-field") drawKineticField(t);
+        else if (scene === "optical-prism") drawOpticalPrism(sec, smoothEnergy);
+        else if (scene === "monolith-aura") drawMonolithAura(sec, smoothEnergy);
+        else if (scene === "chrono-halo") drawChronoHalo(sec, smoothEnergy);
         else drawFluidRibbons(t);
       }
       if (!reducedMotion) {
@@ -954,6 +1448,7 @@ export function ThemeSceneCanvas({
 
     return () => {
       disposed = true;
+      unsubActivity();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
@@ -965,7 +1460,7 @@ export function ThemeSceneCanvas({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
+      className={`pointer-events-none fixed inset-0 ${scene === "chrono-halo" ? "z-[3]" : "z-0"}`}
     />
   );
 }

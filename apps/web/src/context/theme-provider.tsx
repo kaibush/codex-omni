@@ -212,6 +212,7 @@ export function ThemeProvider({
     root.dataset.uiChatWidth = resolvedLayout.chatWidth;
     root.dataset.uiComposerStyle = resolvedLayout.composerStyle;
     root.dataset.uiSettingsSurface = resolvedLayout.settingsSurface;
+    root.dataset.uiDialSkin = resolvedLayout.dialSkin;
     const themeColor = resolveThemeColorMeta(uiTheme, resolvedTheme);
     syncDocumentThemeColor(themeColor, resolvedTheme);
     // Re-sync once after the 520ms View Transition animation finishes so iOS

@@ -15,6 +15,7 @@ import {
   useLayoutPreferences,
   type ChatWidthMode,
   type ComposerStyleMode,
+  type DialSkinMode,
   type EmptyStageSurfaceMode,
   type HeaderSurfaceMode,
   type HomeSurfaceMode,
@@ -118,6 +119,9 @@ const COMPOSER_STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ComposerStyleMode>> = [
 const HOME_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<HomeSurfaceMode>> = [
   { id: "theme-auto", label: "跟随主题" },
   { id: "studio", label: "极简工作室" },
+  { id: "optical-prism", label: "曜镜 · 孤岛" },
+  { id: "monolith-lens", label: "玄台 · 单焦点" },
+  { id: "chrono-studio", label: "时仪 · 双栏舱" },
   { id: "kinetic-draft", label: "光影星枢展台" },
   { id: "atelier-noir", label: "银曜控制台" },
   { id: "kyoto-editorial", label: "京都画报刊" },
@@ -125,6 +129,13 @@ const HOME_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<HomeSurfaceMode>> = [
   { id: "dock", label: "Spotlight 桌面" },
   { id: "terminal-os", label: "终端指令台" },
   { id: "gallery-magazine", label: "高定封面刊" }
+];
+
+const DIAL_SKIN_OPTIONS: ReadonlyArray<ChoiceOption<DialSkinMode>> = [
+  { id: "theme-auto", label: "跟随主题" },
+  { id: "vernier", label: "A 游标环" },
+  { id: "arc", label: "B 弧光环" },
+  { id: "orbit", label: "C 星轨环" }
 ];
 
 const EMPTY_STAGE_OPTIONS: ReadonlyArray<ChoiceOption<EmptyStageSurfaceMode>> = [
@@ -441,6 +452,13 @@ export function LayoutCustomizerPanel({
             onChange={(settingsSurface) => patch({ settingsSurface })}
           />
         </div>
+        <PillGroup
+          label="时仪表盘皮肤（呼吸光环内核）"
+          value={preferences.dialSkin}
+          options={DIAL_SKIN_OPTIONS}
+          dataAttr="dialSkin"
+          onChange={(dialSkin) => patch({ dialSkin })}
+        />
       </section>
 
       {/* Section 2 & 3: Sidebar + Header */}

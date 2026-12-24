@@ -30,6 +30,102 @@ import {
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
+  // 01 Optical Prism — Floating Glass Pill Header + Asymmetric Frosted Glass Islands
+  if (id === "optical-prism" || homeStyle === "optical-prism") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col gap-1.5 overflow-hidden rounded-xl border p-1.5"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <div
+          className="mx-auto flex h-2.5 w-11/12 items-center justify-between rounded-full border px-1.5"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        >
+          <span className="size-1.5 rounded-full" style={{ background: preview.accent }} />
+          <span className="h-1 w-6 rounded-full" style={{ background: preview.text, opacity: 0.45 }} />
+        </div>
+        <div className="grid flex-1 grid-cols-5 gap-1.5">
+          <div
+            className="col-span-3 flex flex-col justify-between rounded-lg border p-1.5"
+            style={{ background: preview.surface, borderColor: preview.accentSoft }}
+          >
+            <span className="h-1.5 w-10 rounded-full" style={{ background: preview.text, opacity: 0.8 }} />
+            <span className="h-2 w-full rounded-full" style={{ background: preview.accentSoft }} />
+          </div>
+          <div
+            className="col-span-2 flex flex-col gap-1 rounded-lg border p-1.5"
+            style={{ background: preview.surface, borderColor: preview.border }}
+          >
+            <span className="h-1.5 w-full rounded-full" style={{ background: preview.text, opacity: 0.35 }} />
+            <span className="h-1.5 w-3/4 rounded-full" style={{ background: preview.text, opacity: 0.22 }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 02 Monolith Lens — 70% Zen Negative Space + Centered Dynamic Morphing Pill
+  if (id === "monolith-lens" || homeStyle === "monolith-lens") {
+    return (
+      <div
+        className="relative flex h-16 w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl border p-2"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <span className="h-1.5 w-12 rounded-full" style={{ background: preview.text, opacity: 0.85 }} />
+        <div
+          className="flex h-5 w-4/5 items-center justify-between rounded-full border px-2 shadow-2xs"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        >
+          <span className="size-1.5 rounded-full" style={{ background: preview.accent }} />
+          <span className="h-1 w-10 rounded-full" style={{ background: preview.text, opacity: 0.35 }} />
+          <span className="h-2.5 w-4 rounded-full" style={{ background: preview.text }} />
+        </div>
+        <div className="flex items-center gap-1">
+          <span className="h-1.5 w-5 rounded-full" style={{ background: preview.surface, border: `1px solid ${preview.border}` }} />
+          <span className="h-1.5 w-6 rounded-full" style={{ background: preview.surface, border: `1px solid ${preview.border}` }} />
+          <span className="h-1.5 w-5 rounded-full" style={{ background: preview.surface, border: `1px solid ${preview.border}` }} />
+        </div>
+      </div>
+    );
+  }
+
+  // 03 Chrono Studio — Dual-Pane Rounded Titanium Cockpit + Lower-Right Breathing Halo Ring
+  if (id === "chrono-studio" || homeStyle === "chrono-studio") {
+    return (
+      <div
+        className="relative flex h-16 w-full gap-1.5 overflow-hidden rounded-xl border p-1.5"
+        style={{ background: preview.canvas, borderColor: preview.border }}
+      >
+        <div
+          className="flex h-full w-7 shrink-0 flex-col gap-1 rounded-lg border p-1"
+          style={{ background: preview.sidebar, borderColor: preview.border }}
+        >
+          <span className="h-1.5 w-full rounded-full" style={{ background: preview.text, opacity: 0.7 }} />
+          <span className="h-1 w-4/5 rounded-full" style={{ background: preview.text, opacity: 0.3 }} />
+          <span className="h-1 w-3/4 rounded-full" style={{ background: preview.text, opacity: 0.22 }} />
+        </div>
+        <div
+          className="relative flex flex-1 flex-col justify-between overflow-hidden rounded-lg border p-1.5"
+          style={{ background: preview.surface, borderColor: preview.border }}
+        >
+          <span className="h-1.5 w-10 rounded-full" style={{ background: preview.text, opacity: 0.8 }} />
+          <div className="grid grid-cols-2 gap-1">
+            <span className="h-3 rounded-md border" style={{ borderColor: preview.border }} />
+            <span className="h-3 rounded-md border" style={{ borderColor: preview.border }} />
+          </div>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-2 -right-2 size-7 rounded-full border-2"
+            style={{
+              borderColor: "rgba(96,165,250,0.55)",
+              boxShadow: "0 0 8px rgba(96,165,250,0.45)"
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   // Kinetic Atelier optical constellation & 3D gallery plates wireframe
   if (id === "kinetic-draft" || homeStyle === "kinetic-draft") {
     return (

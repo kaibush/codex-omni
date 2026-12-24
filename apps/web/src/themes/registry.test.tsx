@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/context/theme-provider";
+import { getThemeActivitySnapshot, publishThemeActivity } from "./activity-signal";
 import { ThemeGallery } from "./ThemeGallery";
 import {
   resolveAppearanceScope,
@@ -49,13 +50,16 @@ afterEach(() => {
   delete document.documentElement.dataset.uiLogin;
   delete document.documentElement.dataset.uiEmptyStage;
   delete document.documentElement.dataset.uiSettingsSurface;
+  delete document.documentElement.dataset.uiDialSkin;
+  delete document.documentElement.dataset.aiPhase;
   delete document.documentElement.dataset.uiChat;
+  publishThemeActivity({ phase: "idle", label: "READY", activeRunsCount: 0 });
   localStorage.clear();
 });
 
 describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
-  it("validates theme ids and exposes metadata for all 33 built-in themes", () => {
-    expect(UI_THEMES).toHaveLength(33);
+  it("validates theme ids and exposes metadata for all 36 built-in themes", () => {
+    expect(UI_THEMES).toHaveLength(36);
     expect(UI_THEME_CATEGORIES.map((c) => c.id)).toEqual([
       "all",
       "spatial",
@@ -69,6 +73,24 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       expect(isValidUiTheme(meta.id)).toBe(true);
     }
     expect(isValidUiTheme("unknown")).toBe(false);
+    // New Creative Flagship Suites: Optical Prism, Monolith Lens, Chrono Studio (with 3 dial skins & live AI signal)
+    expect(getUiThemeMeta("optical-prism").homeStyle).toBe("optical-prism");
+    expect(getUiThemeMeta("optical-prism").scene).toBe("optical-prism");
+    expect(resolveHomeSurface("optical-prism")).toBeTruthy();
+
+    expect(getUiThemeMeta("monolith-lens").homeStyle).toBe("monolith-lens");
+    expect(getUiThemeMeta("monolith-lens").scene).toBe("monolith-aura");
+    expect(resolveHomeSurface("monolith-lens")).toBeTruthy();
+
+    expect(getUiThemeMeta("chrono-studio").homeStyle).toBe("chrono-studio");
+    expect(getUiThemeMeta("chrono-studio").scene).toBe("chrono-halo");
+    expect(getUiThemeMeta("chrono-studio").layoutConfig?.dialSkin).toBe("vernier");
+    expect(resolveHomeSurface("chrono-studio")).toBeTruthy();
+
+    publishThemeActivity({ phase: "thinking", label: "THINKING", activeRunsCount: 1 });
+    expect(document.documentElement.dataset.aiPhase).toBe("thinking");
+    expect(getThemeActivitySnapshot().phase).toBe("thinking");
+
     expect(getUiThemeMeta("kinetic-draft").homeStyle).toBe("kinetic-draft");
     expect(getUiThemeMeta("kinetic-draft").loginStyle).toBe("kinetic-atelier");
     expect(getUiThemeMeta("kinetic-draft").emptyStageStyle).toBe("kinetic-atelier");
@@ -130,7 +152,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     });
     expect(installed.ok).toBe(true);
     expect(isValidUiTheme("community-neon-jade")).toBe(true);
-    expect(getAllUiThemes()).toHaveLength(34);
+    expect(getAllUiThemes()).toHaveLength(37);
     const styleEl = document.head.querySelector(
       'style[data-omni-theme-plugin="community-neon-jade"]'
     );
@@ -186,7 +208,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiTheme).toBe("studio");
     expect(document.documentElement.dataset.uiLayout).toBe("left-rail");
     expect(document.documentElement.dataset.uiChat).toBe("editorial");
-    expect(host.querySelectorAll("[data-theme-card]").length).toBe(33);
+    expect(host.querySelectorAll("[data-theme-card]").length).toBe(36);
 
     // Filter to scifi category and select matrix-core -> command-split + terminal chat
     const scifiTab = Array.from(host.querySelectorAll('[role="tab"]')).find((el) =>

@@ -33,7 +33,10 @@ export type BuiltinUiThemeId =
   | "vogue-noir"
   | "arcade-8bit"
   | "dune-sand"
-  // Wave 3 — Creative Web Craft Flagship Suites (#31-#33)
+  // Wave 3 — Creative Web Craft Flagship Suites (#31-#36)
+  | "optical-prism"
+  | "monolith-lens"
+  | "chrono-studio"
   | "kinetic-draft"
   | "atelier-noir"
   | "kyoto-editorial";
@@ -71,6 +74,9 @@ export type UiHomeStyle =
   | "terminal-os"
   | "canvas-spatial"
   | "gallery-magazine"
+  | "optical-prism"
+  | "monolith-lens"
+  | "chrono-studio"
   | "kinetic-draft"
   | "atelier-noir"
   | "kyoto-editorial"
@@ -108,6 +114,9 @@ export type UiSceneKind =
   | "warp-speed"
   | "fireflies"
   | "ink-wash"
+  | "optical-prism"
+  | "monolith-aura"
+  | "chrono-halo"
   | "kinetic-field"
   | "atelier-grid"
   | "kyoto-mist";
@@ -217,6 +226,116 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
       accentSoft: "rgba(17,18,21,0.08)",
       text: "#18181b",
       border: "rgba(24,24,27,0.14)"
+    }
+  },
+  {
+    id: "optical-prism",
+    name: "曜镜 · 孤岛",
+    enName: "Spatial Glass",
+    badge: "✦ 琉璃孤岛",
+    category: "glass",
+    layoutMode: "zen-focus",
+    homeStyle: "optical-prism",
+    loginStyle: "kinetic-atelier",
+    emptyStageStyle: "kinetic-atelier",
+    chatStyle: "editorial",
+    scene: "optical-prism",
+    headerPreset: "adaptive",
+    layoutConfig: {
+      sidebarSurface: "glass",
+      headerSurface: "floating-glass",
+      workbenchSurface: "glass",
+      workbenchTabStyle: "pill",
+      composerStyle: "floating",
+      settingsSurface: "glass"
+    },
+    liveFxLabel: "✦ 体积棱镜折光",
+    description: "独立悬浮胶囊顶栏、非对称磨砂玻璃孤岛与柔和圆角秩序；AI 运行时棱镜柔光沿岛屿边缘平滑唤醒",
+    layoutHint: "无框孤岛 · 非对称琉璃展台",
+    themeColorLight: "#f3f6fb",
+    themeColorDark: "#080b12",
+    preview: {
+      canvas: "linear-gradient(145deg, #f3f6fb 0%, #e7effa 100%)",
+      surface: "rgba(255,255,255,0.82)",
+      sidebar: "rgba(255,255,255,0.72)",
+      accent: "#0284c7",
+      accentSoft: "rgba(2,132,199,0.12)",
+      text: "#0d121b",
+      border: "rgba(15,23,42,0.1)"
+    }
+  },
+  {
+    id: "monolith-lens",
+    name: "玄台 · 单焦点",
+    enName: "Monolith Lens",
+    badge: "✦ 灵动焦点",
+    category: "spatial",
+    layoutMode: "zen-focus",
+    homeStyle: "monolith-lens",
+    loginStyle: "kinetic-atelier",
+    emptyStageStyle: "kinetic-atelier",
+    chatStyle: "editorial",
+    scene: "monolith-aura",
+    headerPreset: "minimal",
+    layoutConfig: {
+      sidebarSurface: "minimal",
+      headerSurface: "minimal",
+      workbenchSurface: "floating",
+      workbenchTabStyle: "pill",
+      chatWidth: "narrow",
+      composerStyle: "floating",
+      settingsSurface: "classic"
+    },
+    liveFxLabel: "✦ 灵动焦点光环",
+    description: "70% 呼吸留白的单焦点居中指令透镜；运行态如灵动岛般平滑展开实时状态托盘，背后扩散克制微光环",
+    layoutHint: "极致留白 · 单焦点灵动台",
+    themeColorLight: "#f6f6f7",
+    themeColorDark: "#0c0c0e",
+    preview: {
+      canvas: "#f6f6f7",
+      surface: "#ffffff",
+      sidebar: "#f1f2f4",
+      accent: "#d94826",
+      accentSoft: "rgba(217,72,38,0.12)",
+      text: "#111214",
+      border: "rgba(17,18,20,0.12)"
+    }
+  },
+  {
+    id: "chrono-studio",
+    name: "时仪 · 双栏舱",
+    enName: "Chrono Studio",
+    badge: "✦ 呼吸星环",
+    category: "spatial",
+    layoutMode: "left-rail",
+    homeStyle: "chrono-studio",
+    loginStyle: "kinetic-atelier",
+    emptyStageStyle: "kinetic-atelier",
+    chatStyle: "editorial",
+    scene: "chrono-halo",
+    headerPreset: "adaptive",
+    layoutConfig: {
+      sidebarSurface: "glass",
+      headerSurface: "flat",
+      workbenchSurface: "floating",
+      workbenchTabStyle: "pill",
+      composerStyle: "floating",
+      settingsSurface: "glass",
+      dialSkin: "vernier"
+    },
+    liveFxLabel: "✦ 3 款可切表盘 + 呼吸光环",
+    description: "柔和圆角钛银双栏驾驶舱，内置游标环 / 弧光环 / 星轨环 3 套可切表盘皮肤与外圈呼吸星云光环特效",
+    layoutHint: "双栏精密舱 · 3 款呼吸光环表盘",
+    themeColorLight: "#e9edf3",
+    themeColorDark: "#090c12",
+    preview: {
+      canvas: "#e9edf3",
+      surface: "#ffffff",
+      sidebar: "#f4f6f9",
+      accent: "#18202c",
+      accentSoft: "rgba(100,116,139,0.14)",
+      text: "#10151f",
+      border: "rgba(16,21,31,0.12)"
     }
   },
   {

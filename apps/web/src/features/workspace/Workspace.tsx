@@ -61,6 +61,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
+import { publishThemeActivity, type ThemeActivityPhase } from "@/themes/activity-signal";
 import { getUiThemeMeta } from "@/themes/registry";
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
@@ -787,6 +788,51 @@ export function Workspace() {
       setWorkbenchOpen(true);
     }
   }, [runState?.status, workbenchMode]);
+
+  const prevRunStatusRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const runningCount = activeRuns.data?.length ?? 0;
+    const status = runState?.status;
+    let phase: ThemeActivityPhase = "idle";
+    let label = "READY";
+
+    if (status === "running") {
+      phase = "thinking";
+      label = "THINKING";
+      for (let i = events.length - 1; i >= 0; i -= 1) {
+        const entry = events[i]!;
+        if (entry.kind === "user") break;
+        if (entry.streaming && entry.kind === "assistant") {
+          phase = "streaming";
+          label = "STREAMING";
+          break;
+        }
+        if (entry.streaming && entry.kind === "tool") {
+          phase = "tool";
+          label = "TOOL";
+          break;
+        }
+        if (entry.streaming && entry.kind === "reasoning") {
+          phase = "thinking";
+          label = "THINKING";
+          break;
+        }
+      }
+      if (phase === "thinking" && runState?.firstResponseAt) {
+        phase = "tool";
+        label = "WORKING";
+      }
+    } else if (runningCount > 0) {
+      phase = "tool";
+      label = `${runningCount} RUNNING`;
+    } else if (prevRunStatusRef.current === "running" && status) {
+      phase = "done";
+      label = "DONE";
+    }
+
+    prevRunStatusRef.current = status;
+    publishThemeActivity({ phase, label, activeRunsCount: runningCount });
+  }, [activeRuns.data?.length, events, runState?.firstResponseAt, runState?.status]);
   useEffect(() => {
     const previous = cachedSessionId.current;
     if (previous && previous !== sessionId) {

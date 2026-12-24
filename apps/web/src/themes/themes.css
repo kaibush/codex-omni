@@ -3094,3 +3094,292 @@ html.dark .omni-specimen-window {
     transform: none !important;
   }
 }
+
+/* ==========================================================================
+   34. OPTICAL PRISM (data-ui-theme="optical-prism")
+   Spatial Glass Islands — soft rounded frosted surfaces & AI-reactive optical prism rim.
+   ========================================================================== */
+html[data-ui-theme="optical-prism"] {
+  --radius: 1rem;
+  --background: #f3f6fb;
+  --foreground: #0d121b;
+  --card: rgba(255, 255, 255, 0.76);
+  --card-foreground: #0d121b;
+  --popover: #ffffff;
+  --popover-foreground: #0d121b;
+  --primary: #111827;
+  --primary-foreground: #ffffff;
+  --secondary: #e9eff8;
+  --secondary-foreground: #1e293b;
+  --muted: rgba(15, 23, 42, 0.045);
+  --muted-foreground: #4a5464;
+  --accent: rgba(2, 132, 199, 0.09);
+  --accent-foreground: #0d121b;
+  --border: rgba(15, 23, 42, 0.085);
+  --input: rgba(15, 23, 42, 0.14);
+  --ring: #0284c7;
+  --sidebar: rgba(255, 255, 255, 0.74);
+  --sidebar-foreground: #0d121b;
+  --sidebar-accent: rgba(2, 132, 199, 0.09);
+  --sidebar-accent-foreground: #0d121b;
+  --sidebar-border: rgba(15, 23, 42, 0.08);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(255, 255, 255, 0.78);
+  --studio-user-bg: rgba(255, 255, 255, 0.88);
+  --studio-user-border: rgba(15, 23, 42, 0.12);
+  --live-accent: #0284c7;
+  --live-accent-soft: rgba(2, 132, 199, 0.1);
+  --live-accent-border: rgba(2, 132, 199, 0.34);
+}
+
+html.dark[data-ui-theme="optical-prism"] {
+  --background: #080b12;
+  --foreground: #eff3fa;
+  --card: rgba(19, 25, 38, 0.7);
+  --card-foreground: #eff3fa;
+  --popover: #111726;
+  --popover-foreground: #eff3fa;
+  --primary: #f8fafc;
+  --primary-foreground: #080b12;
+  --secondary: rgba(255, 255, 255, 0.07);
+  --secondary-foreground: #e2e8f0;
+  --muted: rgba(255, 255, 255, 0.055);
+  --muted-foreground: #9ba6b8;
+  --accent: rgba(56, 189, 248, 0.15);
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.095);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #38bdf8;
+  --sidebar: rgba(15, 20, 32, 0.74);
+  --sidebar-foreground: #e2e8f0;
+  --sidebar-accent: rgba(56, 189, 248, 0.14);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(17, 23, 36, 0.72);
+  --studio-user-bg: rgba(24, 32, 48, 0.86);
+  --studio-user-border: rgba(255, 255, 255, 0.14);
+  --live-accent: #38bdf8;
+  --live-accent-soft: rgba(56, 189, 248, 0.14);
+  --live-accent-border: rgba(56, 189, 248, 0.38);
+}
+
+html[data-ui-theme="optical-prism"] .workspace-shell,
+html[data-ui-theme="optical-prism"] .workspace-main {
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
+}
+
+.prism-glass-island {
+  border: 1px solid var(--border);
+  background: var(--card);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  box-shadow:
+    0 18px 46px -22px rgba(15, 23, 42, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  transition:
+    border-color 320ms ease,
+    box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark .prism-glass-island {
+  box-shadow:
+    0 22px 54px -22px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+html[data-ui-theme="optical-prism"][data-ai-phase="thinking"] .prism-hero-island,
+html[data-ui-theme="optical-prism"][data-ai-phase="tool"] .prism-hero-island,
+html[data-ui-theme="optical-prism"][data-ai-phase="streaming"] .prism-hero-island,
+html[data-ui-theme="optical-prism"][data-ai-phase="thinking"] .composer-shell,
+html[data-ui-theme="optical-prism"][data-ai-phase="tool"] .composer-shell,
+html[data-ui-theme="optical-prism"][data-ai-phase="streaming"] .composer-shell {
+  border-color: var(--live-accent-border) !important;
+  box-shadow:
+    0 0 0 2px var(--live-accent-soft),
+    0 24px 60px -22px color-mix(in oklab, var(--live-accent) 32%, transparent) !important;
+}
+
+html[data-ui-theme="optical-prism"] .composer-shell {
+  border-radius: 1.5rem !important;
+  background: var(--card) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+/* ==========================================================================
+   35. MONOLITH LENS (data-ui-theme="monolith-lens")
+   70% Zen Negative Space + Single Sculptural Rounded Focus Lens + Vermilion Pulse
+   ========================================================================== */
+html[data-ui-theme="monolith-lens"] {
+  --radius: 1.15rem;
+  --background: #f6f6f7;
+  --foreground: #111214;
+  --card: rgba(255, 255, 255, 0.92);
+  --card-foreground: #111214;
+  --popover: #ffffff;
+  --popover-foreground: #111214;
+  --primary: #111214;
+  --primary-foreground: #ffffff;
+  --secondary: #ededef;
+  --secondary-foreground: #1f2024;
+  --muted: rgba(17, 18, 20, 0.045);
+  --muted-foreground: #54575f;
+  --accent: rgba(17, 18, 20, 0.06);
+  --accent-foreground: #111214;
+  --border: rgba(17, 18, 20, 0.09);
+  --input: rgba(17, 18, 20, 0.16);
+  --ring: #d94826;
+  --sidebar: rgba(255, 255, 255, 0.9);
+  --sidebar-foreground: #111214;
+  --sidebar-accent: rgba(17, 18, 20, 0.06);
+  --sidebar-accent-foreground: #111214;
+  --sidebar-border: rgba(17, 18, 20, 0.08);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(255, 255, 255, 0.92);
+  --studio-user-bg: #ffffff;
+  --studio-user-border: rgba(17, 18, 20, 0.12);
+  --live-accent: #d94826;
+  --live-accent-soft: rgba(217, 72, 38, 0.11);
+  --live-accent-border: rgba(217, 72, 38, 0.38);
+}
+
+html.dark[data-ui-theme="monolith-lens"] {
+  --background: #0c0c0e;
+  --foreground: #f3f4f6;
+  --card: rgba(24, 24, 28, 0.88);
+  --card-foreground: #f3f4f6;
+  --popover: #16161a;
+  --popover-foreground: #f3f4f6;
+  --primary: #f3f4f6;
+  --primary-foreground: #0c0c0e;
+  --secondary: rgba(255, 255, 255, 0.07);
+  --secondary-foreground: #e4e5e9;
+  --muted: rgba(255, 255, 255, 0.055);
+  --muted-foreground: #9b9fa8;
+  --accent: rgba(255, 255, 255, 0.08);
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.16);
+  --ring: #f05a36;
+  --sidebar: rgba(18, 18, 22, 0.9);
+  --sidebar-foreground: #f3f4f6;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(22, 22, 26, 0.88);
+  --studio-user-bg: rgba(28, 28, 34, 0.92);
+  --studio-user-border: rgba(255, 255, 255, 0.14);
+  --live-accent: #f05a36;
+  --live-accent-soft: rgba(240, 90, 54, 0.15);
+  --live-accent-border: rgba(240, 90, 54, 0.44);
+}
+
+html[data-ui-theme="monolith-lens"] .workspace-shell,
+html[data-ui-theme="monolith-lens"] .workspace-main {
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
+}
+
+html[data-ui-theme="monolith-lens"][data-ai-phase="thinking"] .monolith-lens-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="tool"] .monolith-lens-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="streaming"] .monolith-lens-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="thinking"] .composer-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="tool"] .composer-shell,
+html[data-ui-theme="monolith-lens"][data-ai-phase="streaming"] .composer-shell {
+  border-color: var(--live-accent-border) !important;
+  box-shadow:
+    0 0 0 3px var(--live-accent-soft),
+    0 28px 70px -24px color-mix(in oklab, var(--live-accent) 24%, rgba(0, 0, 0, 0.22)) !important;
+}
+
+html[data-ui-theme="monolith-lens"] .composer-shell {
+  border-radius: 1.65rem !important;
+}
+
+/* ==========================================================================
+   36. CHRONO STUDIO (data-ui-theme="chrono-studio")
+   Rounded Titanium Dual-Pane Cockpit + 3 Switchable Breathing-Halo Dial Skins
+   ========================================================================== */
+html[data-ui-theme="chrono-studio"] {
+  --radius: 1rem;
+  --background: #e9edf3;
+  --foreground: #10151f;
+  --card: rgba(255, 255, 255, 0.72);
+  --card-foreground: #10151f;
+  --popover: #ffffff;
+  --popover-foreground: #10151f;
+  --primary: #18202c;
+  --primary-foreground: #f8fafc;
+  --secondary: rgba(16, 21, 31, 0.055);
+  --secondary-foreground: #1e293b;
+  --muted: rgba(16, 21, 31, 0.048);
+  --muted-foreground: #4c5564;
+  --accent: rgba(16, 21, 31, 0.065);
+  --accent-foreground: #10151f;
+  --border: rgba(16, 21, 31, 0.095);
+  --input: rgba(16, 21, 31, 0.16);
+  --ring: #334155;
+  --sidebar: rgba(255, 255, 255, 0.76);
+  --sidebar-foreground: #10151f;
+  --sidebar-accent: rgba(16, 21, 31, 0.07);
+  --sidebar-accent-foreground: #10151f;
+  --sidebar-border: rgba(16, 21, 31, 0.085);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(255, 255, 255, 0.76);
+  --studio-user-bg: rgba(255, 255, 255, 0.9);
+  --studio-user-border: rgba(16, 21, 31, 0.13);
+  --live-accent: #334155;
+  --live-accent-soft: rgba(51, 65, 85, 0.11);
+  --live-accent-border: rgba(51, 65, 85, 0.34);
+}
+
+html.dark[data-ui-theme="chrono-studio"] {
+  --background: #090c12;
+  --foreground: #e9edf4;
+  --card: rgba(18, 22, 31, 0.68);
+  --card-foreground: #e9edf4;
+  --popover: #141821;
+  --popover-foreground: #e9edf4;
+  --primary: #e9edf4;
+  --primary-foreground: #090c12;
+  --secondary: rgba(255, 255, 255, 0.06);
+  --secondary-foreground: #dbe2ee;
+  --muted: rgba(255, 255, 255, 0.055);
+  --muted-foreground: #949dad;
+  --accent: rgba(255, 255, 255, 0.08);
+  --accent-foreground: #ffffff;
+  --border: rgba(233, 237, 244, 0.095);
+  --input: rgba(233, 237, 244, 0.17);
+  --ring: #cbd5e1;
+  --sidebar: rgba(15, 19, 28, 0.74);
+  --sidebar-foreground: #e9edf4;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(233, 237, 244, 0.085);
+  --studio-canvas: transparent;
+  --studio-surface: rgba(18, 22, 31, 0.72);
+  --studio-user-bg: rgba(24, 30, 42, 0.86);
+  --studio-user-border: rgba(233, 237, 244, 0.14);
+  --live-accent: #cbd5e1;
+  --live-accent-soft: rgba(203, 213, 225, 0.14);
+  --live-accent-border: rgba(203, 213, 225, 0.36);
+}
+
+html[data-ui-theme="chrono-studio"] .workspace-shell,
+html[data-ui-theme="chrono-studio"] .workspace-main {
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
+}
+
+html[data-ui-theme="chrono-studio"] .composer-shell {
+  border-radius: 1.5rem !important;
+  background: var(--card) !important;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+}

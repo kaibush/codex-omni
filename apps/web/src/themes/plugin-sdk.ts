@@ -64,6 +64,9 @@ const VALID_HOME_STYLES = new Set<UiHomeStyle>([
   "terminal-os",
   "canvas-spatial",
   "gallery-magazine",
+  "optical-prism",
+  "monolith-lens",
+  "chrono-studio",
   "kinetic-draft",
   "atelier-noir",
   "kyoto-editorial"
@@ -98,6 +101,9 @@ const VALID_SCENES = new Set<UiSceneKind>([
   "warp-speed",
   "fireflies",
   "ink-wash",
+  "optical-prism",
+  "monolith-aura",
+  "chrono-halo",
   "kinetic-field",
   "atelier-grid",
   "kyoto-mist"
@@ -485,7 +491,8 @@ export function exportThemeAsPluginTemplate(themeId: UiThemeId): ThemePluginMani
       workbenchDensity: resolvedLayout.workbenchDensity,
       chatWidth: resolvedLayout.chatWidth,
       composerStyle: resolvedLayout.composerStyle,
-      settingsSurface: resolvedLayout.settingsSurface
+      settingsSurface: resolvedLayout.settingsSurface,
+      dialSkin: resolvedLayout.dialSkin
     },
     description: `基于「${meta.name}」二次创作的个性化主题插件，可自由调整布局、对话形态、60fps 画布与 CSS 变量。`,
     layoutHint: meta.layoutHint,

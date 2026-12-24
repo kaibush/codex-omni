@@ -151,6 +151,18 @@ registerHomeSurface(
   lazy(() => import("./KyotoEditorialHome").then((m) => ({ default: m.KyotoEditorialHome })))
 );
 registerHomeSurface(
+  "optical-prism",
+  lazy(() => import("./OpticalPrismHome").then((m) => ({ default: m.OpticalPrismHome })))
+);
+registerHomeSurface(
+  "monolith-lens",
+  lazy(() => import("./MonolithLensHome").then((m) => ({ default: m.MonolithLensHome })))
+);
+registerHomeSurface(
+  "chrono-studio",
+  lazy(() => import("./ChronoStudioHome").then((m) => ({ default: m.ChronoStudioHome })))
+);
+registerHomeSurface(
   "kinetic-draft",
   lazy(() => import("./KineticDraftHome").then((m) => ({ default: m.KineticDraftHome })))
 );

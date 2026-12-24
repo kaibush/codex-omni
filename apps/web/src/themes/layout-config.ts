@@ -35,6 +35,9 @@ export type ComposerStyleMode = "theme-auto" | ConcreteComposerStyle;
 export type ConcreteSettingsSurface = "classic" | "glass" | "console" | "editorial";
 export type SettingsSurfaceMode = "theme-auto" | ConcreteSettingsSurface;
 
+export type ChronoDialSkin = "vernier" | "arc" | "orbit";
+export type DialSkinMode = "theme-auto" | ChronoDialSkin;
+
 export type HomeSurfaceMode = "theme-auto" | UiHomeStyle;
 export type LoginSurfaceMode = "theme-auto" | UiLoginStyle;
 export type EmptyStageSurfaceMode = "theme-auto" | UiEmptyStageStyle;
@@ -54,6 +57,7 @@ export type ThemeLayoutPreferences = {
   chatWidth: ChatWidthMode;
   composerStyle: ComposerStyleMode;
   settingsSurface: SettingsSurfaceMode;
+  dialSkin: DialSkinMode;
 };
 
 /** Optional layout defaults that any built-in theme or third-party JSON plugin can declare. */
@@ -67,6 +71,7 @@ export type ThemePluginLayoutDefaults = {
   chatWidth?: ChatWidthMode | undefined;
   composerStyle?: ConcreteComposerStyle | undefined;
   settingsSurface?: ConcreteSettingsSurface | undefined;
+  dialSkin?: ChronoDialSkin | undefined;
 };
 
 export type ResolvedLayoutState = {
@@ -84,6 +89,7 @@ export type ResolvedLayoutState = {
   chatWidth: ChatWidthMode;
   composerStyle: ConcreteComposerStyle;
   settingsSurface: ConcreteSettingsSurface;
+  dialSkin: ChronoDialSkin;
 };
 
 export const LAYOUT_CONFIG_STORAGE_KEY = "codex-omni-layout-config-v1";
@@ -103,7 +109,8 @@ export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   chatStyle: "theme-auto",
   chatWidth: "standard",
   composerStyle: "theme-auto",
-  settingsSurface: "theme-auto"
+  settingsSurface: "theme-auto",
+  dialSkin: "theme-auto"
 };
 
 const VALID_LAYOUT_MODES = new Set<ThemeLayoutPreferences["layoutMode"]>([
@@ -186,6 +193,8 @@ const VALID_SETTINGS_SURFACES = new Set<SettingsSurfaceMode>([
   "editorial"
 ]);
 
+const VALID_DIAL_SKINS = new Set<DialSkinMode>(["theme-auto", "vernier", "arc", "orbit"]);
+
 const SAFE_SURFACE_ID = /^[a-z][a-z0-9-]{1,35}$/;
 
 export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences {
@@ -236,7 +245,10 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
       : DEFAULT_LAYOUT_PREFERENCES.composerStyle,
     settingsSurface: VALID_SETTINGS_SURFACES.has(obj.settingsSurface as SettingsSurfaceMode)
       ? (obj.settingsSurface as SettingsSurfaceMode)
-      : DEFAULT_LAYOUT_PREFERENCES.settingsSurface
+      : DEFAULT_LAYOUT_PREFERENCES.settingsSurface,
+    dialSkin: VALID_DIAL_SKINS.has(obj.dialSkin as DialSkinMode)
+      ? (obj.dialSkin as DialSkinMode)
+      : DEFAULT_LAYOUT_PREFERENCES.dialSkin
   };
 }
 
@@ -302,6 +314,13 @@ export function sanitizeThemePluginLayoutDefaults(
     VALID_SETTINGS_SURFACES.has(obj.settingsSurface as SettingsSurfaceMode)
   ) {
     out.settingsSurface = obj.settingsSurface as ConcreteSettingsSurface;
+  }
+  if (
+    typeof obj.dialSkin === "string" &&
+    obj.dialSkin !== "theme-auto" &&
+    VALID_DIAL_SKINS.has(obj.dialSkin as DialSkinMode)
+  ) {
+    out.dialSkin = obj.dialSkin as ChronoDialSkin;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -393,7 +412,8 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
             ? "editorial"
             : isGlassTheme
               ? "glass"
-              : "classic")
+              : "classic"),
+    dialSkin: declared?.dialSkin ?? "vernier"
   };
 }
 
@@ -425,7 +445,8 @@ export function resolveEffectiveLayout(
     composerStyle:
       prefs.composerStyle === "theme-auto" ? base.composerStyle : prefs.composerStyle,
     settingsSurface:
-      prefs.settingsSurface === "theme-auto" ? base.settingsSurface : prefs.settingsSurface
+      prefs.settingsSurface === "theme-auto" ? base.settingsSurface : prefs.settingsSurface,
+    dialSkin: prefs.dialSkin === "theme-auto" ? base.dialSkin : prefs.dialSkin
   };
 }
 
@@ -506,7 +527,8 @@ export function useLayoutPreferences() {
       preferences.chatStyle !== "theme-auto" ||
       preferences.chatWidth !== "standard" ||
       preferences.composerStyle !== "theme-auto" ||
-      preferences.settingsSurface !== "theme-auto",
+      preferences.settingsSurface !== "theme-auto" ||
+      preferences.dialSkin !== "theme-auto",
     [preferences]
   );
 

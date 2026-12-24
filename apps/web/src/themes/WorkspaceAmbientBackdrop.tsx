@@ -8,7 +8,7 @@ import { ThemeSceneCanvas, type ActiveSceneKind } from "./ThemeSceneCanvas";
  * plugins automatically render live procedural worlds.
  */
 export function WorkspaceAmbientBackdrop() {
-  const { uiTheme, resolvedTheme } = useTheme();
+  const { uiTheme, resolvedTheme, resolvedLayout } = useTheme();
   const isDark = resolvedTheme === "dark";
   const meta = getUiThemeMeta(uiTheme);
 
@@ -16,11 +16,55 @@ export function WorkspaceAmbientBackdrop() {
 
   const canvasLayer =
     meta.scene !== "none" ? (
-      <ThemeSceneCanvas scene={meta.scene as ActiveSceneKind} resolvedTheme={resolvedTheme} />
+      <ThemeSceneCanvas
+        scene={meta.scene as ActiveSceneKind}
+        resolvedTheme={resolvedTheme}
+        dialSkin={resolvedLayout.dialSkin}
+      />
     ) : null;
 
   // Atmospheric gradient backdrop keyed by theme or scene
   const baseBackdrop = (() => {
+    if (uiTheme === "optical-prism") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "radial-gradient(110% 85% at 50% 0%, #111829 0%, #090d16 58%, #070a10 100%)"
+              : "radial-gradient(110% 85% at 50% 0%, #ffffff 0%, #f3f6fb 60%, #e9f0fa 100%)"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "monolith-lens") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark ? "#0c0c0e" : "#f6f6f7"
+          }}
+        />
+      );
+    }
+
+    if (uiTheme === "chrono-studio") {
+      return (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          style={{
+            background: isDark
+              ? "linear-gradient(160deg, #0b0e15 0%, #090c12 100%)"
+              : "linear-gradient(160deg, #edf1f6 0%, #e7ecf3 100%)"
+          }}
+        />
+      );
+    }
+
     if (uiTheme === "kinetic-draft") {
       return (
         <div
