@@ -273,10 +273,20 @@ const VALID_EXEC_RAIL_STYLES = new Set<ExecRailStyleMode>([
 
 const VALID_SCENE_INTENSITIES = new Set<SceneIntensityMode>(["subtle", "balanced", "vivid"]);
 
+const LEGACY_MECHANICAL_SCENE_MAP: Record<string, UiSceneKind> = {
+  "skeleton-clock": "escapement-atelier",
+  "tourbillon-cage": "cam-follower",
+  "clockwork-gears": "geneva-index",
+  "piston-automaton": "harmonic-wave"
+};
+
 export function sanitizeAmbientScene(raw: unknown): AmbientSceneMode {
   if (raw === "theme-auto" || raw === "none") return raw;
-  if (typeof raw === "string" && ACTIVE_AMBIENT_SCENE_IDS.has(raw)) {
-    return raw as UiSceneKind;
+  if (typeof raw === "string") {
+    if (LEGACY_MECHANICAL_SCENE_MAP[raw]) return LEGACY_MECHANICAL_SCENE_MAP[raw];
+    if (ACTIVE_AMBIENT_SCENE_IDS.has(raw)) {
+      return raw as UiSceneKind;
+    }
   }
   return "theme-auto";
 }

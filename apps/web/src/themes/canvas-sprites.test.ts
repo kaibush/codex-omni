@@ -3,13 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AMBIENT_SCENE_CATALOG, EXTRA_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
 import {
   AmbientPerformanceGovernor,
-  computeAmbientRenderScale,
-  createAnnularGearSprite,
-  createBalanceWheelSprite,
-  createGearSprite,
-  createInstrumentArcSprite,
-  createTourbillonCageSprite,
-  createTourbillonDialSprite
+  computeAmbientRenderScale
 } from "./canvas-sprites";
 import {
   getLocalRenderMode,
@@ -115,12 +109,12 @@ describe("ambient canvas performance helpers", () => {
     expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("eco");
   });
 
-  it("registers the 4 mechanical horology scenes and guards offscreen sprite builders safely in jsdom", () => {
+  it("registers the 4 new mechanical scenes and removes all legacy mechanical IDs", () => {
     const mechanicalIds = [
-      "skeleton-clock",
-      "tourbillon-cage",
-      "clockwork-gears",
-      "piston-automaton"
+      "escapement-atelier",
+      "cam-follower",
+      "geneva-index",
+      "harmonic-wave"
     ];
     for (const id of mechanicalIds) {
       expect(EXTRA_AMBIENT_SCENE_IDS.has(id)).toBe(true);
@@ -128,14 +122,8 @@ describe("ambient canvas performance helpers", () => {
       expect(entry?.category).toBe("mechanical");
     }
 
-    // In jsdom (no 2d context), all mechanical offscreen sprite builders fail gracefully with null
-    expect(createGearSprite({ pitchRadius: 40, teeth: 24, isDark: true })).toBeNull();
-    expect(
-      createAnnularGearSprite({ innerPitchRadius: 80, teeth: 54, ringWidth: 12, isDark: true })
-    ).toBeNull();
-    expect(createBalanceWheelSprite(36, false)).toBeNull();
-    expect(createTourbillonCageSprite(60, true)).toBeNull();
-    expect(createTourbillonDialSprite(120, true)).toBeNull();
-    expect(createInstrumentArcSprite(140, true)).toBeNull();
+    for (const legacyId of ["skeleton-clock", "tourbillon-cage", "clockwork-gears", "piston-automaton"]) {
+      expect(AMBIENT_SCENE_CATALOG.some((item) => item.id === legacyId)).toBe(false);
+    }
   });
 });

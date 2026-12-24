@@ -35,11 +35,11 @@ export type ExtraAmbientSceneKind =
   | "radar-sweep"
   | "circuit-pulses"
   | "holo-cubes"
-  // Mechanical & Horology
-  | "skeleton-clock"
-  | "tourbillon-cage"
-  | "clockwork-gears"
-  | "piston-automaton";
+  // Mechanical & Horology (4 套原创精密机构线稿 · 无 GPU 友好)
+  | "escapement-atelier"
+  | "cam-follower"
+  | "geneva-index"
+  | "harmonic-wave";
 
 export type BuiltinBaseSceneKind =
   | "optical-prism"
@@ -102,39 +102,39 @@ export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
   // --- 0. 精密机械 · Precision Mechanical (4) ---
   {
-    id: "skeleton-clock",
-    name: "游标卡尺轨",
-    enName: "Precision Caliper",
+    id: "escapement-atelier",
+    name: "天文钟擒纵",
+    enName: "Escapement Atelier",
     category: "mechanical",
-    vibe: "瑞士工程制图微米游标轨道与阻尼滑块测头，极细线稿清晰不挡字",
-    swatch: ["#64748b", "#38bdf8"],
+    vibe: "宝玑游丝同心呼吸形变与摆轮微调螺钉，15 齿瑞士杠杆擒纵按节拍跳动锁止",
+    swatch: ["#b45309", "#e11d48"],
     isNew: true
   },
   {
-    id: "tourbillon-cage",
-    name: "惯性陀螺环",
-    enName: "Inertial Gimbal",
+    id: "cam-follower",
+    name: "凸轮随动台",
+    enName: "Cam & Follower Bench",
     category: "mechanical",
-    vibe: "三组航天 MEMS 3D 陀螺线框缓慢进动与光学准星联动，纯线稿通透质感",
-    swatch: ["#94a3b8", "#60a5fa"],
+    vibe: "心形匀速凸轮与蜗形凸轮驱动滚子推杆压缩弹簧，百分表指针实时偏转",
+    swatch: ["#475569", "#0284c7"],
     isNew: true
   },
   {
-    id: "clockwork-gears",
-    name: "CAD 齿轮蓝图",
-    enName: "CAD Epicyclic",
+    id: "geneva-index",
+    name: "槽轮分度仪",
+    enName: "Geneva Index Drive",
     category: "mechanical",
-    vibe: "镂空 CAD 行星内齿环与咬合齿轮组低速传动，虚线分度圆与切线联结",
-    swatch: ["#64748b", "#cbd5e1"],
+    vibe: "马耳他十字槽轮精确分度与停歇锁止，双工位由齿形同步带实时联动",
+    swatch: ["#334155", "#d97706"],
     isNew: true
   },
   {
-    id: "piston-automaton",
-    name: "动能机械翻板",
-    enName: "Kinetic Louvers",
+    id: "harmonic-wave",
+    name: "谐波柔轮传动",
+    enName: "Harmonic Strain Wave",
     category: "mechanical",
-    vibe: "灵感源自机械翻牌与动能雕塑墙，全屏稀疏微型叶片随机械波与鼠标律动",
-    swatch: ["#475569", "#38bdf8"],
+    vibe: "机器人关节谐波减速器薄壁柔轮椭圆化应变波、滚珠保持架与实时波形图",
+    swatch: ["#64748b", "#0ea5e9"],
     isNew: true
   },
 

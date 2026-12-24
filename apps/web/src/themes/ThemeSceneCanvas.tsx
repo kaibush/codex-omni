@@ -8,6 +8,10 @@ import {
 } from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
 import {
+  createMechanicalRuntime,
+  isMechanicalSceneKind
+} from "./ambient-scenes-mechanical";
+import {
   AmbientPerformanceGovernor,
   computeAmbientRenderScale,
   createGlyphAtlas,
@@ -78,16 +82,10 @@ export function ThemeSceneCanvas({
       "kinetic-field",
       "chrono-halo",
       "matrix",
-      "skeleton-clock",
-      "tourbillon-cage",
-      "clockwork-gears",
-      "piston-automaton"
-    ]);
-    const MECHANICAL_SCENES = new Set<string>([
-      "skeleton-clock",
-      "tourbillon-cage",
-      "clockwork-gears",
-      "piston-automaton"
+      "escapement-atelier",
+      "cam-follower",
+      "geneva-index",
+      "harmonic-wave"
     ]);
     const SLOW_DIFFUSE_SCENES = new Set<string>([
       "optical-prism",
@@ -100,18 +98,20 @@ export function ThemeSceneCanvas({
       "kyoto-mist"
     ]);
     const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
-    const isMechanicalScene = MECHANICAL_SCENES.has(scene);
+    const isMechanicalScene = isMechanicalSceneKind(scene);
     const isSlowDiffuse = SLOW_DIFFUSE_SCENES.has(scene);
     const maxDpr = isSharpScene && !isEcoStart ? 1.25 : 1;
     // Keep mechanical scenes razor-sharp on GPU desktops while capping backing pixels on 0-GPU browsers
     const baseMaxPixels = isMechanicalScene && isEcoStart
-      ? 1_100_000
+      ? 850_000
       : isSharpScene
         ? 1_950_000
         : isSlowDiffuse
           ? 750_000
           : 1_300_000;
-    const minSceneIntervalMs = isSlowDiffuse || (isMechanicalScene && isEcoStart) ? 29 : 0;
+    // Mechanical scenes run on pure analytic geometry with static plate blitting -> cheap per frame;
+    // even on 0-GPU cloud desktops we keep ~30fps crisp motion instead of choppy 20fps.
+    const minSceneIntervalMs = isSlowDiffuse ? 29 : isMechanicalScene && isEcoStart ? 29 : 0;
 
     const syncPerfTierAttribute = () => {
       if (governor.tier === "eco") {
@@ -1840,7 +1840,8 @@ export function ThemeSceneCanvas({
       ctx.restore();
     };
 
-    const extraRuntime = EXTRA_AMBIENT_SCENE_IDS.has(scene)
+    const mechanicalRuntime = isMechanicalScene ? createMechanicalRuntime() : null;
+    const extraRuntime = !isMechanicalScene && EXTRA_AMBIENT_SCENE_IDS.has(scene)
       ? createExtraSceneRuntime(width, height)
       : null;
     const customRenderer = getCustomAmbientSceneRenderer(scene);
@@ -1882,6 +1883,15 @@ export function ThemeSceneCanvas({
             height,
             sec,
             frame: t,
+            isDark,
+            energy: smoothEnergy,
+            pointer
+          });
+        } else if (mechanicalRuntime) {
+          mechanicalRuntime.draw(ctx, scene as Parameters<typeof mechanicalRuntime.draw>[1], {
+            width,
+            height,
+            sec,
             isDark,
             energy: smoothEnergy,
             pointer

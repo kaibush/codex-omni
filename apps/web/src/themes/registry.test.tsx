@@ -469,10 +469,10 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(sanitizeAmbientScene("none")).toBe("none");
     expect(sanitizeAmbientScene("pearl-bokeh")).toBe("pearl-bokeh");
     expect(sanitizeAmbientScene("gold-kintsugi")).toBe("gold-kintsugi");
-    expect(sanitizeAmbientScene("skeleton-clock")).toBe("skeleton-clock");
-    expect(sanitizeAmbientScene("tourbillon-cage")).toBe("tourbillon-cage");
-    expect(sanitizeAmbientScene("clockwork-gears")).toBe("clockwork-gears");
-    expect(sanitizeAmbientScene("piston-automaton")).toBe("piston-automaton");
+    expect(sanitizeAmbientScene("escapement-atelier")).toBe("escapement-atelier");
+    expect(sanitizeAmbientScene("cam-follower")).toBe("cam-follower");
+    expect(sanitizeAmbientScene("geneva-index")).toBe("geneva-index");
+    expect(sanitizeAmbientScene("harmonic-wave")).toBe("harmonic-wave");
     expect(sanitizeAmbientScene("unknown-scene")).toBe("theme-auto");
 
     // Default studio stays minimal + no ambient scene unless user opts in
