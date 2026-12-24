@@ -103,10 +103,10 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
   // --- 0. 精密机械 · Precision Mechanical (4) ---
   {
     id: "skeleton-clock",
-    name: "游标卡尺框架",
+    name: "游标卡尺轨",
     enName: "Precision Caliper",
     category: "mechanical",
-    vibe: "贴边微米游标尺轨与阻尼滑动测头，中轴对话区 100% 留白零遮挡",
+    vibe: "瑞士工程制图微米游标轨道与阻尼滑块测头，极细线稿清晰不挡字",
     swatch: ["#64748b", "#38bdf8"],
     isNew: true
   },
@@ -115,7 +115,7 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     name: "惯性陀螺环",
     enName: "Inertial Gimbal",
     category: "mechanical",
-    vibe: "航天级三轴微机电陀螺线框在对角缓慢进动，极简工业制图美学",
+    vibe: "三组航天 MEMS 3D 陀螺线框缓慢进动与光学准星联动，纯线稿通透质感",
     swatch: ["#94a3b8", "#60a5fa"],
     isNew: true
   },
@@ -124,7 +124,7 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     name: "CAD 齿轮蓝图",
     enName: "CAD Epicyclic",
     category: "mechanical",
-    vibe: "边角裁切的行星内齿环与蚀刻工程蓝图齿轮，纯线稿低对比护眼",
+    vibe: "镂空 CAD 行星内齿环与咬合齿轮组低速传动，虚线分度圆与切线联结",
     swatch: ["#64748b", "#cbd5e1"],
     isNew: true
   },
@@ -133,8 +133,8 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     name: "动能机械翻板",
     enName: "Kinetic Louvers",
     category: "mechanical",
-    vibe: "灵感源自机械翻牌与动能雕塑墙，四周微型叶片随机械波律动、中轴纯净",
-    swatch: ["#475569", "#94a3b8"],
+    vibe: "灵感源自机械翻牌与动能雕塑墙，全屏稀疏微型叶片随机械波与鼠标律动",
+    swatch: ["#475569", "#38bdf8"],
     isNew: true
   },
 

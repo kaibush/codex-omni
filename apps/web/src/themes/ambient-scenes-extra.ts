@@ -998,123 +998,157 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
       }
 
       case "skeleton-clock": {
-        // "游标卡尺框架 · Precision Caliper":
-        // Perimeter micrometer / CNC vernier ruler frame hugging the viewport edges.
-        // Leaves 100% of the central conversation column pristine & unobstructed.
-        const strokeMain = isDark ? "rgba(148, 163, 184, 0.24)" : "rgba(71, 85, 105, 0.2)";
-        const strokeFine = isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(71, 85, 105, 0.11)";
-        const accent = isDark ? "rgba(56, 189, 248, 0.55)" : "rgba(37, 99, 235, 0.45)";
-        const marginX = Math.max(14, Math.min(26, w * 0.018));
-        const marginY = Math.max(14, Math.min(24, h * 0.024));
+        // "游标卡尺轨 · Precision Caliper":
+        // Floating Swiss CNC / drafting micrometer tracks positioned well inside the
+        // visible workspace (never hidden behind opaque sidebars or right workbench).
+        const strokeMain = isDark ? "rgba(186, 200, 218, 0.34)" : "rgba(71, 85, 105, 0.28)";
+        const strokeFine = isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(71, 85, 105, 0.15)";
+        const accent = isDark ? "rgba(56, 189, 248, 0.68)" : "rgba(37, 99, 235, 0.56)";
+        const accentSoft = isDark ? "rgba(56, 189, 248, 0.16)" : "rgba(37, 99, 235, 0.12)";
         const tickStep = 14;
 
+        const yTop = h * 0.19;
+        const yBot = h * 0.81;
+        const xLeft = w * 0.19;
+        const xRight = w * 0.66;
+
         ctx.save();
-        // 1. Bottom horizontal micrometer rail
-        const railY = h - marginY;
-        const railLeft = marginX + 28;
-        const railRight = w - marginX - 28;
-        ctx.strokeStyle = strokeMain;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(railLeft, railY);
-        ctx.lineTo(railRight, railY);
-        ctx.stroke();
 
-        // Fine millimeter graduations along bottom rail
-        let idx = 0;
-        for (let x = railLeft; x <= railRight; x += tickStep) {
-          const major = idx % 10 === 0;
-          const mid = idx % 5 === 0;
-          const tickH = major ? 9 : mid ? 6 : 3.5;
-          ctx.strokeStyle = major ? strokeMain : strokeFine;
+        // 1. Horizontal micrometer tracks (top & bottom of visible workspace)
+        for (const [ry, dir] of [
+          [yTop, 1],
+          [yBot, -1]
+        ] as const) {
+          ctx.strokeStyle = strokeMain;
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(x, railY);
-          ctx.lineTo(x, railY - tickH);
+          ctx.moveTo(0, ry);
+          ctx.lineTo(w, ry);
           ctx.stroke();
-          idx++;
+
+          let i = 0;
+          for (let x = 0; x <= w; x += tickStep) {
+            const major = i % 10 === 0;
+            const mid = i % 5 === 0;
+            const th = major ? 10 : mid ? 6.5 : 3.5;
+            ctx.strokeStyle = major ? strokeMain : strokeFine;
+            ctx.beginPath();
+            ctx.moveTo(x, ry);
+            ctx.lineTo(x, ry + dir * th);
+            ctx.stroke();
+            i++;
+          }
         }
 
-        // Spring-damped mechanical sliding caliper jaw along bottom rail
-        const stepWave = (t: number) => t + 0.28 * Math.sin(t * 2);
-        const uX = 0.5 + 0.36 * Math.sin(stepWave(sec * (0.22 + energy * 0.24)));
-        const jawX = railLeft + (railRight - railLeft) * uX;
-        const jawW = 54;
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 1.1;
-        ctx.strokeRect(jawX - jawW * 0.5, railY - 13, jawW, 13);
-        // Vernier sub-ticks inside sliding jaw
-        for (let i = 1; i <= 5; i++) {
-          const vx = jawX - jawW * 0.5 + (jawW / 6) * i;
-          ctx.beginPath();
-          ctx.moveTo(vx, railY);
-          ctx.lineTo(vx, railY - (i === 3 ? 9 : 5));
-          ctx.stroke();
-        }
-        // Tiny vertical index needle
-        ctx.beginPath();
-        ctx.moveTo(jawX, railY - 13);
-        ctx.lineTo(jawX, railY - 21);
-        ctx.stroke();
-
-        // 2. Right & left subtle vertical vernier rails
-        const vTop = marginY + 42;
-        const vBot = h - marginY - 36;
-        for (const side of [-1, 1] as const) {
-          const rx = side === -1 ? marginX : w - marginX;
+        // 2. Vertical vernier tracks
+        for (const [rx, dir] of [
+          [xLeft, 1],
+          [xRight, -1]
+        ] as const) {
           ctx.strokeStyle = strokeFine;
           ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.moveTo(rx, vTop);
-          ctx.lineTo(rx, vBot);
+          ctx.moveTo(rx, 0);
+          ctx.lineTo(rx, h);
           ctx.stroke();
 
-          let vi = 0;
-          for (let y = vTop; y <= vBot; y += tickStep) {
-            const major = vi % 10 === 0;
-            const mid = vi % 5 === 0;
-            const len = major ? 8 : mid ? 5 : 3;
+          let i = 0;
+          for (let y = 0; y <= h; y += tickStep) {
+            const major = i % 10 === 0;
+            const mid = i % 5 === 0;
+            const tw = major ? 9 : mid ? 5.5 : 3;
             ctx.strokeStyle = major ? strokeMain : strokeFine;
             ctx.beginPath();
             ctx.moveTo(rx, y);
-            ctx.lineTo(rx - side * len, y);
+            ctx.lineTo(rx + dir * tw, y);
             ctx.stroke();
-            vi++;
+            i++;
           }
+        }
 
-          // Sliding vertical vernier marker
-          const uY = 0.5 + 0.35 * Math.sin(sec * (0.19 + energy * 0.22) + (side === -1 ? 0.6 : 2.9));
-          const markerY = vTop + (vBot - vTop) * uY;
+        // 3. Spring-damped sliding vernier jaws & moving coordinate intersection
+        const detent = (t: number) => t + 0.3 * Math.sin(t * 2);
+        const speed = 0.24 + energy * 0.26;
+        const targetX = xLeft + (xRight - xLeft) * (0.5 + 0.36 * Math.sin(detent(sec * speed)));
+        const targetY = yTop + (yBot - yTop) * (0.5 + 0.34 * Math.cos(detent(sec * speed * 0.83 + 0.8)));
+
+        // Faint alignment guide hairlines tracking the sliding vernier jaws
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = accentSoft;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(targetX, yTop);
+        ctx.lineTo(targetX, yBot);
+        ctx.moveTo(xLeft, targetY);
+        ctx.lineTo(xRight, targetY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top & bottom sliding vernier caliper jaws
+        const jawW = 62;
+        for (const [ry, dir] of [
+          [yTop, 1],
+          [yBot, -1]
+        ] as const) {
+          const jx = ry === yTop ? targetX : xLeft + xRight - targetX;
           ctx.strokeStyle = accent;
-          ctx.lineWidth = 1.1;
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(jx - jawW * 0.5, dir === 1 ? ry : ry - 14, jawW, 14);
+          for (let k = 1; k <= 5; k++) {
+            const vx = jx - jawW * 0.5 + (jawW / 6) * k;
+            ctx.beginPath();
+            ctx.moveTo(vx, ry);
+            ctx.lineTo(vx, ry + dir * (k === 3 ? 11 : 6));
+            ctx.stroke();
+          }
+        }
+
+        // Left & right sliding vertical vernier markers
+        for (const [rx, dir] of [
+          [xLeft, 1],
+          [xRight, -1]
+        ] as const) {
+          const jy = rx === xLeft ? targetY : yTop + yBot - targetY;
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.moveTo(rx, markerY - 14);
-          ctx.lineTo(rx - side * 9, markerY - 14);
-          ctx.lineTo(rx - side * 9, markerY + 14);
-          ctx.lineTo(rx, markerY + 14);
-          ctx.moveTo(rx - side * 9, markerY);
-          ctx.lineTo(rx - side * 16, markerY);
+          ctx.moveTo(rx, jy - 16);
+          ctx.lineTo(rx + dir * 11, jy - 16);
+          ctx.lineTo(rx + dir * 11, jy + 16);
+          ctx.lineTo(rx, jy + 16);
+          ctx.moveTo(rx + dir * 11, jy);
+          ctx.lineTo(rx + dir * 20, jy);
           ctx.stroke();
         }
 
-        // 3. Four crisp architectural corner registration crosshairs
-        const corners = [
-          [marginX + 10, marginY + 10],
-          [w - marginX - 10, marginY + 10],
-          [marginX + 10, h - marginY - 10],
-          [w - marginX - 10, h - marginY - 10]
-        ] as const;
+        // Rotating miniature precision reticle at the moving intersection
+        ctx.save();
+        ctx.translate(targetX, targetY);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.rotate(sec * (0.45 + energy * 0.4));
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7);
+          ctx.lineTo(Math.cos(a) * 19, Math.sin(a) * 19);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Corner intersection registration nodes
         ctx.strokeStyle = strokeMain;
-        ctx.lineWidth = 0.9;
-        for (const [cx0, cy0] of corners) {
-          ctx.beginPath();
-          ctx.moveTo(cx0 - 6, cy0);
-          ctx.lineTo(cx0 + 6, cy0);
-          ctx.moveTo(cx0, cy0 - 6);
-          ctx.lineTo(cx0, cy0 + 6);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(cx0, cy0, 3, 0, Math.PI * 2);
-          ctx.stroke();
+        ctx.lineWidth = 1;
+        for (const cx0 of [xLeft, xRight]) {
+          for (const cy0 of [yTop, yBot]) {
+            ctx.beginPath();
+            ctx.arc(cx0, cy0, 4.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         }
 
         ctx.restore();
@@ -1123,44 +1157,64 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
 
       case "tourbillon-cage": {
         // "惯性陀螺环 · Inertial Gimbal":
-        // Aerospace MEMS 3-axis wireframe gimbal rings precessing smoothly in opposite outer corners.
-        // Ultra-clean monochrome drafting aesthetic, zero chat interference.
-        const strokeMain = isDark ? "rgba(186, 200, 218, 0.32)" : "rgba(71, 85, 105, 0.24)";
-        const strokeSub = isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(71, 85, 105, 0.13)";
-        const accent = isDark ? "rgba(96, 165, 250, 0.56)" : "rgba(37, 99, 235, 0.44)";
+        // Three airy 3D-projected aerospace MEMS gyro gimbals distributed naturally inside
+        // the visible workspace so they are immediately visible regardless of open panels.
+        const strokeMain = isDark ? "rgba(186, 200, 218, 0.38)" : "rgba(71, 85, 105, 0.3)";
+        const strokeSub = isDark ? "rgba(148, 163, 184, 0.19)" : "rgba(71, 85, 105, 0.16)";
+        const accent = isDark ? "rgba(56, 189, 248, 0.65)" : "rgba(37, 99, 235, 0.52)";
 
-        const drawGimbalCluster = (gx: number, gy: number, R: number, phaseShift: number) => {
-          ctx.save();
-          ctx.translate(gx, gy);
+        const minDim = Math.min(w, h);
+        const clusters = [
+          { x: w * 0.25, y: h * 0.28, r: minDim * 0.145, phase: 0.2 },
+          { x: w * 0.58, y: h * 0.44, r: minDim * 0.19, phase: 1.7 },
+          { x: w * 0.34, y: h * 0.74, r: minDim * 0.125, phase: 3.1 }
+        ];
 
-          // Static outer optical degree ring (dashed)
+        // Faint telemetry alignment vectors linking the 3 gyro nodes
+        ctx.save();
+        ctx.setLineDash([4, 7]);
+        ctx.strokeStyle = strokeSub;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(clusters[0]!.x, clusters[0]!.y);
+        ctx.lineTo(clusters[1]!.x, clusters[1]!.y);
+        ctx.lineTo(clusters[2]!.x, clusters[2]!.y);
+        ctx.stroke();
+        ctx.restore();
+
+        const speed = 0.32 + energy * 0.35;
+
+        for (const cl of clusters) {
           ctx.save();
-          ctx.setLineDash([2, 6]);
+          ctx.translate(cl.x, cl.y);
+
+          // Outer optical calibration circle
+          ctx.save();
+          ctx.setLineDash([3, 6]);
           ctx.strokeStyle = strokeSub;
-          ctx.lineWidth = 0.9;
+          ctx.lineWidth = 0.95;
           ctx.beginPath();
-          ctx.arc(0, 0, R, 0, Math.PI * 2);
+          ctx.arc(0, 0, cl.r, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
 
-          // 24 fine calibration ticks around outer housing
+          // 24 calibration ticks around outer housing
           ctx.strokeStyle = strokeSub;
-          ctx.lineWidth = 0.8;
+          ctx.lineWidth = 0.85;
           for (let i = 0; i < 24; i++) {
             const a = (i / 24) * Math.PI * 2;
-            const r0 = i % 6 === 0 ? R * 0.92 : R * 0.96;
+            const r0 = i % 6 === 0 ? cl.r * 0.9 : cl.r * 0.95;
             ctx.beginPath();
             ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-            ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R);
+            ctx.lineTo(Math.cos(a) * cl.r, Math.sin(a) * cl.r);
             ctx.stroke();
           }
 
-          // 3 nested 3D-projected precessing gimbal rings (zero heavy fills, pure ellipse strokes)
-          const speed = 0.28 + energy * 0.32;
+          // 3 nested 3D-projected precessing gimbal rings
           const rings = [
-            { r: R * 0.88, tilt: Math.cos(sec * speed * 0.72 + phaseShift), rot: sec * speed * 0.34 + phaseShift, lw: 1.15, col: strokeMain },
-            { r: R * 0.68, tilt: Math.sin(sec * speed * 0.95 + phaseShift + 1.1), rot: -sec * speed * 0.52 + phaseShift, lw: 1.0, col: strokeMain },
-            { r: R * 0.46, tilt: Math.cos(sec * speed * 1.25 + phaseShift + 2.3), rot: sec * speed * 0.78 + phaseShift, lw: 0.95, col: accent }
+            { r: cl.r * 0.88, tilt: Math.cos(sec * speed * 0.72 + cl.phase), rot: sec * speed * 0.34 + cl.phase, lw: 1.25, col: strokeMain },
+            { r: cl.r * 0.67, tilt: Math.sin(sec * speed * 0.95 + cl.phase + 1.1), rot: -sec * speed * 0.52 + cl.phase, lw: 1.1, col: strokeMain },
+            { r: cl.r * 0.44, tilt: Math.cos(sec * speed * 1.25 + cl.phase + 2.3), rot: sec * speed * 0.78 + cl.phase, lw: 1.05, col: accent }
           ];
 
           for (const rg of rings) {
@@ -1173,52 +1227,63 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
             ctx.ellipse(0, 0, rg.r, ry, 0, 0, Math.PI * 2);
             ctx.stroke();
 
-            // Gimbal trunnion pivot pins on major axis
             ctx.fillStyle = rg.col;
             ctx.beginPath();
-            ctx.arc(rg.r, 0, 2, 0, Math.PI * 2);
-            ctx.arc(-rg.r, 0, 2, 0, Math.PI * 2);
+            ctx.arc(rg.r, 0, 2.2, 0, Math.PI * 2);
+            ctx.arc(-rg.r, 0, 2.2, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
 
-          // Center inertial reticle crosshair
+          // Center inertial crosshair
           ctx.strokeStyle = accent;
-          ctx.lineWidth = 0.9;
+          ctx.lineWidth = 0.95;
           ctx.beginPath();
-          ctx.moveTo(-10, 0);
-          ctx.lineTo(10, 0);
-          ctx.moveTo(0, -10);
-          ctx.lineTo(0, 10);
+          ctx.moveTo(-9, 0);
+          ctx.lineTo(9, 0);
+          ctx.moveTo(0, -9);
+          ctx.lineTo(0, 9);
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+          ctx.arc(0, 0, 3, 0, Math.PI * 2);
           ctx.stroke();
 
           ctx.restore();
-        };
-
-        const rMain = Math.min(w, h) * 0.22;
-        drawGimbalCluster(w * 0.94, h * 0.11, rMain, 0);
-        drawGimbalCluster(w * 0.05, h * 0.9, rMain * 0.78, 1.9);
+        }
         return;
       }
 
       case "clockwork-gears": {
         // "CAD 齿轮蓝图 · CAD Epicyclic":
-        // Strictly monochrome/slate CAD etched-wireframe planetary gear set cropped deeply
-        // into opposite outer corners so the central conversation column remains 100% pure.
-        const targetU = Math.min(w, h) * 0.22;
+        // Monochrome CAD etched-wireframe planetary gear set & stepped meshed gear train
+        // positioned cleanly inside the visible workspace (never buried behind sidebars)
+        // with airy hollow interiors so conversation text stays 100% crisp.
+        const targetU = Math.min(w, h) * 0.175;
         const bundle = getClockworkBundle(targetU, isDark);
         const scale = targetU / bundle.U;
 
-        ctx.save();
-        ctx.globalAlpha = isDark ? 0.32 : 0.24;
+        const ax = w * 0.24;
+        const ay = h * 0.3;
+        const bx = w * 0.62;
+        const by = h * 0.72;
 
-        // --- Cluster A (Top-Left corner, deeply cropped): 54:18:18 Planetary CAD Ring ---
-        const ax = w * 0.015;
-        const ay = h * 0.04;
-        const sunAng = sec * (0.18 + energy * 0.18);
+        ctx.save();
+
+        // Faint CAD centerline & dimension reference linking the two assemblies
+        ctx.save();
+        ctx.setLineDash([5, 7]);
+        ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.16)" : "rgba(71, 85, 105, 0.14)";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.globalAlpha = isDark ? 0.56 : 0.48;
+
+        // --- Assembly A (Upper-Left of visible canvas): 54:18:18 Planetary CAD Ring ---
+        const sunAng = sec * (0.24 + energy * 0.22);
         const carrierAng = sunAng * 0.25;
 
         ctx.save();
@@ -1236,8 +1301,9 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
           blitSprite(ctx, bundle.planet, px, py, pAng);
         }
 
-        ctx.strokeStyle = isDark ? "rgba(186, 200, 218, 0.34)" : "rgba(71, 85, 105, 0.3)";
-        ctx.lineWidth = 0.9;
+        // Minimal 3-arm carrier spider
+        ctx.strokeStyle = isDark ? "rgba(186, 200, 218, 0.42)" : "rgba(71, 85, 105, 0.36)";
+        ctx.lineWidth = 1;
         ctx.beginPath();
         for (let i = 0; i < 3; i++) {
           const orbA = carrierAng + (i * Math.PI * 2) / 3;
@@ -1247,10 +1313,8 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
         ctx.stroke();
         ctx.restore();
 
-        // --- Cluster B (Bottom-Right corner, deeply cropped): 3-Gear Meshed CAD Train ---
-        const bx = w * 0.985;
-        const by = h * 0.95;
-        const a1 = -sec * (0.12 + energy * 0.14);
+        // --- Assembly B (Lower-Right of visible canvas): 3-Gear Meshed CAD Train ---
+        const a1 = -sec * (0.16 + energy * 0.16);
         const phi12 = -2.42;
         const a2 = phi12 + Math.PI + Math.PI / 24 - (a1 - phi12) * (40 / 24);
         const phi23 = -1.32;
@@ -1271,51 +1335,49 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
 
       case "piston-automaton": {
         // "动能机械翻板 · Kinetic Louvers":
-        // Original kinetic sculpture / Braun split-flap micro-vane matrix framing the outer
-        // perimeter while fading completely clear across the central reading zone.
-        const cols = Math.max(10, Math.min(24, Math.floor(w / 68)));
-        const rows = Math.max(7, Math.min(16, Math.floor(h / 68)));
-        const cellW = w / cols;
-        const cellH = h / rows;
-        const vaneHalf = Math.min(cellW, cellH) * 0.24;
-        const waveSpeed = 0.7 + energy * 0.8;
+        // Full-field sparse architectural grid of tiny rotating mechanical micro-vanes
+        // (inspired by Dieter Rams / kinetic sculpture walls). Generously spaced so text
+        // breathes cleanly while mechanical wave & pointer response are unmistakably alive.
+        const gap = w < 640 ? 52 : 62;
+        const vaneHalf = gap * 0.22;
+        const waveSpeed = 0.78 + energy * 0.85;
+        const ptrRadSq = 180 * 180;
 
         const baseRgb = isDark ? "186, 200, 218" : "71, 85, 105";
-        const accentRgb = isDark ? "96, 165, 250" : "37, 99, 235";
+        const accentRgb = isDark ? "56, 189, 248" : "37, 99, 235";
 
         ctx.save();
         ctx.lineCap = "round";
 
-        for (let r = 0; r < rows; r++) {
-          const ny = (r + 0.5) / rows;
-          for (let c = 0; c < cols; c++) {
-            const nx = (c + 0.5) / cols;
+        for (let y = gap * 0.5; y < h; y += gap) {
+          for (let x = gap * 0.5; x < w; x += gap) {
+            const rawPhase = x * 0.0046 + y * 0.0038 - sec * waveSpeed;
+            const detentPhase = rawPhase + 0.28 * Math.sin(rawPhase * 2);
+            let angle = Math.sin(detentPhase) * 1.1;
+            const flipTilt = Math.cos(detentPhase);
 
-            // Elliptical center clear-zone mask: keep central conversation column completely clean
-            const dx = (nx - 0.5) / 0.38;
-            const dy = (ny - 0.5) / 0.44;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < 0.72) continue;
-            const edgeFactor = Math.min(1, (distSq - 0.72) / 0.65);
+            let prox = 0;
+            if (pointer.active) {
+              const dx = pointer.x - x;
+              const dy = pointer.y - y;
+              const dSq = dx * dx + dy * dy;
+              if (dSq < ptrRadSq) {
+                prox = 1 - Math.sqrt(dSq) / 180;
+                const aim = Math.atan2(dy, dx);
+                angle = angle * (1 - prox * 0.75) + aim * (prox * 0.75);
+              }
+            }
 
-            const x = (c + 0.5) * cellW;
-            const y = (r + 0.5) * cellH;
+            const isCrest = flipTilt > 0.78 || prox > 0.25;
+            const baseAlpha = isDark ? 0.34 : 0.26;
+            const alpha = Math.min(0.75, baseAlpha * (0.55 + Math.abs(flipTilt) * 0.55) + prox * 0.35);
 
-            // Mechanical traveling phase wave with subtle step-detent snap
-            const rawPhase = nx * 4.2 + ny * 2.8 - sec * waveSpeed;
-            const detentPhase = rawPhase + 0.24 * Math.sin(rawPhase * 2);
-            const angle = Math.sin(detentPhase) * 0.95;
-            const flipTilt = Math.cos(detentPhase); // [-1, 1] mechanical louver tilt
-
-            // Tiny subtle axle dot
-            const alpha = edgeFactor * (isDark ? 0.34 : 0.24);
-            const isCrest = flipTilt > 0.84;
             ctx.strokeStyle = isCrest
-              ? `rgba(${accentRgb}, ${alpha * 1.45})`
-              : `rgba(${baseRgb}, ${alpha * (0.55 + Math.abs(flipTilt) * 0.55)})`;
-            ctx.lineWidth = isCrest ? 1.4 : 1.05;
+              ? `rgba(${accentRgb}, ${Math.min(0.78, alpha * 1.45)})`
+              : `rgba(${baseRgb}, ${alpha})`;
+            ctx.lineWidth = isCrest ? 1.55 : 1.15;
 
-            const halfLen = vaneHalf * (0.42 + Math.abs(flipTilt) * 0.58);
+            const halfLen = vaneHalf * (0.45 + Math.abs(flipTilt) * 0.55 + prox * 0.2);
             const ux = Math.cos(angle) * halfLen;
             const uy = Math.sin(angle) * halfLen;
 
@@ -1324,9 +1386,9 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
             ctx.lineTo(x + ux, y + uy);
             ctx.stroke();
 
-            // Micro mechanical pivot axle pin
-            ctx.fillStyle = `rgba(${baseRgb}, ${alpha * 0.65})`;
-            ctx.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+            // Tiny precision pivot pin at vane axle
+            ctx.fillStyle = `rgba(${baseRgb}, ${alpha * 0.7})`;
+            ctx.fillRect(x - 1, y - 1, 2, 2);
           }
         }
 
