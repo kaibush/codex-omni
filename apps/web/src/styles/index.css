@@ -1438,13 +1438,16 @@ button.user-attachment-path {
 .event-card-bot:hover {
   border-color: color-mix(in oklab, var(--border) 74%, var(--foreground) 16%);
 }
+:root {
+  --timeline-edge-r: 1rem;
+}
 /* OMNI KINETIC STUDIO: Borderless Editorial AI Reply */
 .event-card-assistant {
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  padding: 0.45rem 0.5rem 0.75rem;
+  padding: 0.45rem var(--timeline-edge-r) 0.75rem 0.5rem;
   gap: 0.55rem;
 }
 .event-card-assistant:hover {
@@ -1496,7 +1499,7 @@ button.user-attachment-path {
   border-radius: 1rem;
   background: var(--studio-user-bg, var(--muted));
   color: var(--foreground);
-  padding: 0.78rem 1rem 0.85rem;
+  padding: 0.78rem var(--timeline-edge-r) 0.85rem 1rem;
   box-shadow: none;
 }
 .event-card-user .event-title {
@@ -1986,12 +1989,13 @@ button.user-attachment-path {
     flex: none;
   }
   .event-card {
+    --timeline-edge-r: 0.75rem;
     border-radius: 0.9rem;
-    padding: 0.55rem 0.75rem 0.6rem;
+    padding: 0.55rem var(--timeline-edge-r) 0.6rem 0.75rem;
   }
   .event-card.event-card-assistant {
     border-radius: 0;
-    padding: 0.35rem 0.5rem 0.7rem;
+    padding: 0.35rem var(--timeline-edge-r) 0.7rem 0.5rem;
   }
   .event-card.compact {
     padding: 0.42rem 0.65rem;
@@ -3025,7 +3029,7 @@ button.user-attachment-path {
 .reasoning-card > .event-title {
   min-height: 1.85rem;
   border-radius: 0.5rem;
-  padding: 0.18rem 0.5rem;
+  padding: 0.18rem var(--timeline-edge-r) 0.18rem 0.5rem;
   font-size: 0.77rem;
   font-weight: 500;
   color: var(--muted-foreground);

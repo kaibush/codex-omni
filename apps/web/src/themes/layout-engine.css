@@ -284,7 +284,7 @@ html[data-ui-theme][data-ui-chat="terminal"] .event-card-assistant {
   border: 1px dashed color-mix(in oklab, var(--border) 85%, var(--live-accent) 18%) !important;
   border-radius: 0.32rem !important;
   background: color-mix(in oklab, var(--card) 86%, var(--background)) !important;
-  padding: 0.75rem 0.95rem !important;
+  padding: 0.75rem var(--timeline-edge-r, 1rem) 0.75rem 0.95rem !important;
 }
 
 /* 4) messenger: Distinct two-sided rounded chat bubbles (user accent-tinted, AI soft card) */
@@ -298,7 +298,7 @@ html[data-ui-theme][data-ui-chat="messenger"] .event-card-assistant {
   border-radius: 1.35rem 1.35rem 1.35rem 0.35rem !important;
   border: 1px solid var(--border) !important;
   background: var(--card) !important;
-  padding: 0.85rem 1.1rem !important;
+  padding: 0.85rem var(--timeline-edge-r, 1rem) 0.85rem 1.1rem !important;
   box-shadow: 0 6px 20px -16px rgba(15, 23, 42, 0.14) !important;
 }
 
@@ -740,6 +740,16 @@ html[data-ui-exec-rail="compact-inline"] .reasoning-card > .event-title {
   min-height: 1.42rem !important;
   padding: 0.06rem 0.35rem !important;
   font-size: 0.71rem !important;
+}
+
+/* Keep right timestamp column razor-aligned across ALL 12 execution rail styles */
+html[data-ui-exec-rail] .event-card.exec-rail-card,
+html[data-ui-exec-rail] .event-card.reasoning-card {
+  padding-right: 0 !important;
+}
+html[data-ui-exec-rail] .exec-rail-card > .event-title,
+html[data-ui-exec-rail] .reasoning-card > .event-title {
+  padding-right: var(--timeline-edge-r, 1rem) !important;
 }
 
 /* --------------------------------------------------------------------------

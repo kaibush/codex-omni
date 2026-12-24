@@ -988,11 +988,11 @@ function ReasoningCard({
             {charCount.toLocaleString()} 字
           </span>
         </span>
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {isStreaming ? (
             <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" />
           ) : null}
+          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
         </span>
       </button>
       {open ? (
@@ -1240,9 +1240,9 @@ function ActivityRailCard({
             · {activeStep ? activityStepSummary(activeStep) : previews.join(" · ")}
           </span>
         ) : null}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {isStreaming ? <span className="stream-dot" /> : null}
+          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
         </span>
       </button>
       {open ? (
@@ -1460,24 +1460,26 @@ function EventCardComponent({
           {showProviderLabel && providerName && (
             <span className="provider-pill max-w-40 truncate">{providerName}</span>
           )}
-          {item.createdAt ? <EventTime value={item.createdAt} className="ml-auto" /> : null}
-          <MessageActionsMenu
-            copyText={
-              userVisibleText ||
-              userAttachments.map((file) => file.path).join("\n") ||
-              item.text ||
-              ""
-            }
-            exportId={item.id}
-            createdAt={item.createdAt}
-            providerName={providerName}
-            onEdit={onEdit}
-            onRetry={onRetry}
-            onQuote={onQuote}
-            onFork={onFork}
-            onRewind={onRewind}
-            onCopyLink={onCopyLink}
-          />
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            <MessageActionsMenu
+              copyText={
+                userVisibleText ||
+                userAttachments.map((file) => file.path).join("\n") ||
+                item.text ||
+                ""
+              }
+              exportId={item.id}
+              createdAt={item.createdAt}
+              providerName={providerName}
+              onEdit={onEdit}
+              onRetry={onRetry}
+              onQuote={onQuote}
+              onFork={onFork}
+              onRewind={onRewind}
+              onCopyLink={onCopyLink}
+            />
+            {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+          </span>
         </header>
         <div className="markdown">
           {userVisibleText ? (
@@ -1513,16 +1515,18 @@ function EventCardComponent({
             <span className="provider-pill max-w-40 truncate">{providerName}</span>
           )}
           {item.streaming && <span className="stream-dot" />}
-          {item.createdAt ? <EventTime value={item.createdAt} className="ml-auto" /> : null}
-          <MessageActionsMenu
-            copyText={item.text ?? ""}
-            exportId={item.id}
-            createdAt={item.createdAt}
-            providerName={providerName}
-            onQuote={onQuote}
-            onRewind={onRewind}
-            onCopyLink={onCopyLink}
-          />
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            <MessageActionsMenu
+              copyText={item.text ?? ""}
+              exportId={item.id}
+              createdAt={item.createdAt}
+              providerName={providerName}
+              onQuote={onQuote}
+              onRewind={onRewind}
+              onCopyLink={onCopyLink}
+            />
+            {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+          </span>
         </header>
         <div className="markdown">
           <MarkdownContent
@@ -1833,13 +1837,13 @@ function EventCardComponent({
         {showProviderLabel && providerName && (
           <span className="provider-pill max-w-28 truncate">{providerName}</span>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {isLiveTool ? (
             <LoaderCircle className="size-3.5 animate-spin text-foreground" />
           ) : status === "failed" ? (
             <CircleAlert className="size-3.5 text-destructive" />
           ) : null}
+          {item.createdAt ? <EventTime value={item.createdAt} /> : null}
         </span>
       </button>
       {open &&
