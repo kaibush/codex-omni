@@ -926,4 +926,63 @@ describe("EventCard copy controls", () => {
       container.remove();
     }
   });
+
+  it("renders raw unfenced standalone HTML replies as structured syntax-highlighted code blocks with HTML preview", () => {
+    const rawHtml = [
+      "<!DOCTYPE html>",
+      '<html lang="zh-CN">',
+      "<head>",
+      '  <meta charset="UTF-8" />',
+      "  <title>潮汐孤岛 · 昼夜循环</title>",
+      "  <style>",
+      ...Array.from({ length: 24 }, (_, idx) => `    .rule-${idx} { opacity: 1; }`),
+      "  </style>",
+      "</head>",
+      "<body><canvas></canvas></body>",
+      "</html>"
+    ].join("\n");
+
+    const html = renderToStaticMarkup(
+      <EventCard
+        item={{
+          id: "assistant-raw-html",
+          kind: "assistant",
+          text: rawHtml
+        }}
+      />
+    );
+
+    expect(html).toContain("markdown-code-block");
+    expect(html).toContain('class="markdown-code-language">html</span>');
+    expect(html).toContain("预览 HTML");
+    expect(html).toContain("展开剩余");
+    expect(html).toContain('aria-label="下载代码"');
+    expect(html).toContain('aria-label="复制代码"');
+
+    // Streaming raw HTML stays inside a clean code pre instead of collapsing into prose
+    const streamingHtml = renderToStaticMarkup(
+      <EventCard
+        item={{
+          id: "assistant-raw-html-stream",
+          kind: "assistant",
+          streaming: true,
+          text: "<!DOCTYPE html>\n<html>\n<body>"
+        }}
+      />
+    );
+    expect(streamingHtml).toContain("markdown-stream-code");
+    expect(streamingHtml).toContain("&lt;!DOCTYPE html&gt;");
+
+    // Normal prose mentioning HTML tags mid-sentence is NOT misclassified as a standalone document
+    const proseHtml = renderToStaticMarkup(
+      <EventCard
+        item={{
+          id: "assistant-prose",
+          kind: "assistant",
+          text: "这段说明提到了 <!DOCTYPE html> 和 <html> 标签。"
+        }}
+      />
+    );
+    expect(proseHtml).not.toContain("markdown-code-block");
+  });
 });

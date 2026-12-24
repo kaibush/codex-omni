@@ -211,14 +211,20 @@ const PRISM_LANGUAGE: Record<string, Language> = {
 function MarkdownCodeBlock({
   children,
   node,
-  onCreateFile
+  onCreateFile,
+  rawCode,
+  rawLanguage
 }: ComponentProps<"pre"> &
-  ExtraProps & { onCreateFile?: ((content: string, language: string) => void) | undefined }) {
+  ExtraProps & {
+    onCreateFile?: ((content: string, language: string) => void) | undefined;
+    rawCode?: string | undefined;
+    rawLanguage?: string | undefined;
+  }) {
   const { resolvedTheme } = useTheme();
   const preview = useChatPreview();
   const [expanded, setExpanded] = useState(false);
-  const code = (hastNodeText(node) || reactNodeText(children)).replace(/\n$/, "");
-  const language = codeLanguage(children);
+  const code = (rawCode ?? (hastNodeText(node) || reactNodeText(children))).replace(/\n$/, "");
+  const language = rawLanguage ?? codeLanguage(children);
   const lines = code.split("\n");
   const collapsed = lines.length > 24 && !expanded;
   const shown = collapsed ? lines.slice(0, 24).join("\n") : code;
@@ -338,6 +344,61 @@ function stabilizeStreamingMarkdown(text: string) {
   return text;
 }
 
+/**
+ * Detects when an assistant replied with a raw, unfenced standalone code document
+ * (e.g. "只输出完整 HTML 代码" producing `<!DOCTYPE html>...</html>` without ``` fences).
+ * Rendering it directly via MarkdownCodeBlock preserves newlines, syntax highlighting,
+ * 24-line folding, copy/download/create-file actions, and live HTML preview.
+ */
+function detectStandaloneRawDocument(
+  text: string,
+  streaming = false
+): { language: string; code: string } | null {
+  const trimmed = text.trim();
+  if (!trimmed || /^(`{3,}|~{3,})/.test(trimmed)) return null;
+
+  // 1. Standalone HTML document
+  if (/^<!doctype\s+html\b/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
+    if (
+      streaming ||
+      trimmed.includes("\n") ||
+      /<\/?(head|body|style|script|html|meta|title|canvas|div)\b/i.test(trimmed)
+    ) {
+      return { language: "html", code: trimmed };
+    }
+  }
+
+  // 2. Standalone SVG document
+  if (/^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(trimmed)) {
+    if (streaming || /<\/svg>\s*$/i.test(trimmed)) {
+      return { language: "svg", code: trimmed };
+    }
+  }
+
+  // 3. Standalone XML document
+  if (/^<\?xml\s+/i.test(trimmed) && (streaming || /<\/[a-zA-Z][\w:.-]*>\s*$/.test(trimmed))) {
+    return { language: "xml", code: trimmed };
+  }
+
+  // 4. Standalone multi-line JSON document (completed only to avoid partial parse cost)
+  if (
+    !streaming &&
+    trimmed.length >= 40 &&
+    trimmed.includes("\n") &&
+    ((trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+      (trimmed.startsWith("[") && trimmed.endsWith("]")))
+  ) {
+    try {
+      JSON.parse(trimmed);
+      return { language: "json", code: trimmed };
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
 const STREAM_MARKDOWN_MAX_CHARS = 24_000;
 
 const STREAM_MARKDOWN_COMPONENTS: Components = {
@@ -363,7 +424,25 @@ const MarkdownContent = memo(function MarkdownContent({
     }),
     [onCreateFile]
   );
+  const rawDoc = useMemo(
+    () => detectStandaloneRawDocument(text, streaming),
+    [text, streaming]
+  );
   if (streaming) {
+    if (rawDoc) {
+      const source =
+        rawDoc.code.length > STREAM_MARKDOWN_MAX_CHARS
+          ? rawDoc.code.slice(rawDoc.code.length - 16_000)
+          : rawDoc.code;
+      return (
+        <div className="markdown-streaming">
+          <pre className="markdown-stream-code">
+            <code>{source}</code>
+          </pre>
+          <span className="stream-cursor" aria-hidden="true" />
+        </div>
+      );
+    }
     if (text.length > STREAM_MARKDOWN_MAX_CHARS) {
       const source = text.slice(text.length - 16_000);
       return (
@@ -384,6 +463,15 @@ const MarkdownContent = memo(function MarkdownContent({
         </ReactMarkdown>
         <span className="stream-cursor" aria-hidden="true" />
       </div>
+    );
+  }
+  if (rawDoc) {
+    return (
+      <MarkdownCodeBlock
+        rawCode={rawDoc.code}
+        rawLanguage={rawDoc.language}
+        onCreateFile={onCreateFile}
+      />
     );
   }
   const enableMath = hasMarkdownMath(text);
