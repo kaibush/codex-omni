@@ -903,7 +903,11 @@ export function ThemeGallery({
         <div
           role="tablist"
           aria-label="主题分类筛选"
-          className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5"
+          className={
+            compact
+              ? "flex flex-wrap items-center gap-1"
+              : "no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5"
+          }
         >
           {UI_THEME_CATEGORIES.map((cat) => {
             const count =
@@ -919,7 +923,9 @@ export function ThemeGallery({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setCategory(cat.id)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border font-medium transition-colors ${
+                  compact ? "h-6 px-2 text-[10.5px]" : "h-7 px-2.5 text-[11px]"
+                } ${
                   active
                     ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
                     : "border-border/70 bg-card/70 text-muted-foreground hover:border-foreground/25 hover:text-foreground"
