@@ -103,7 +103,7 @@ export function ThemeSwitch() {
         <DropdownMenuContent
           align="end"
           sideOffset={8}
-          className="max-h-[80dvh] w-[min(23.5rem,calc(100vw-1rem))] overflow-y-auto rounded-2xl border-border/85 bg-popover p-2.5 shadow-2xl"
+          className="flex max-h-[80dvh] w-[min(23.5rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border-border/85 bg-popover p-0 shadow-2xl"
         >
           <ThemeGallery
             compact

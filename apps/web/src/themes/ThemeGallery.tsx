@@ -754,9 +754,23 @@ export function ThemeGallery({
   };
 
   return (
-    <div className={compact ? "space-y-2.5 p-1" : "space-y-4"}>
-      {/* Header: Color Mode Segmented Control + Random Shuffle + Plugin Creator Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div
+      className={
+        compact
+          ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+          : "space-y-4"
+      }
+    >
+      {/* Top Controls (Pinned in compact popover so mode, shuffle & categories never scroll away) */}
+      <div
+        className={
+          compact
+            ? "shrink-0 space-y-2 border-b border-border/75 bg-popover px-3 pt-2.5 pb-2"
+            : "space-y-4"
+        }
+      >
+        {/* Header: Color Mode Segmented Control + Random Shuffle + Plugin Creator Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <Sparkles className="size-3.5 shrink-0" style={{ color: "var(--live-accent)" }} />
           <span className="text-xs font-medium text-muted-foreground">
@@ -884,8 +898,16 @@ export function ThemeGallery({
           </label>
         ) : null}
       </div>
+      </div>
 
-      {/* Multi-Theme Visual Cards */}
+      {/* Multi-Theme Visual Cards (Only this middle region scrolls in compact popover) */}
+      <div
+        className={
+          compact
+            ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5"
+            : ""
+        }
+      >
       {filteredThemes.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border/80 py-8 text-center text-xs text-muted-foreground">
           {category === "custom"
@@ -971,13 +993,18 @@ export function ThemeGallery({
         </div>
       )}
 
-      {/* Compact Popover Footer: Open Unified Studio (Themes / Layout / Top Bar / Plugins) */}
+      </div>
+
+      {/* Fixed Bottom Action Dock in Compact Popover: Always visible without scrolling! */}
       {compact && onOpenStudio ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-1.5">
+        <div
+          data-theme-popover-dock="true"
+          className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-1.5 border-t border-border/80 bg-popover px-3 py-2.5"
+        >
           <button
             type="button"
             onClick={() => onOpenStudio("themes")}
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-muted/45 px-2 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-border/80 bg-muted/50 px-2 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
             <Maximize2 className="size-3.5 shrink-0" style={{ color: "var(--live-accent)" }} />
             <span className="truncate">{allUiThemes.length} 套工坊</span>
@@ -986,7 +1013,7 @@ export function ThemeGallery({
             type="button"
             onClick={() => onOpenStudio("layout")}
             title="控制侧栏、顶栏、工作台与对话布局样式"
-            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
+            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
             <LayoutGrid className="size-3.5" style={{ color: "var(--live-accent)" }} />
             <span>布局</span>
@@ -995,7 +1022,7 @@ export function ThemeGallery({
             type="button"
             onClick={() => onOpenStudio("header")}
             title="自定义顶栏形态与组件"
-            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
+            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
             <SlidersHorizontal className="size-3.5" style={{ color: "var(--live-accent)" }} />
             <span>顶栏</span>
@@ -1004,7 +1031,7 @@ export function ThemeGallery({
             type="button"
             onClick={() => onOpenStudio("plugins")}
             title="创作或导入第三方主题插件"
-            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
+            className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
             <Puzzle className="size-3.5" style={{ color: "var(--live-accent)" }} />
             <span>插件</span>
