@@ -1,0 +1,28 @@
+{
+  "name": "@codex-omni/plugin-sdk",
+  "version": "0.3.0",
+  "private": false,
+  "description": "Universal Cordis/VSCode-style IoC Microkernel & Full-Stack Plugin SDK for Codex Omni and Codex Omni Studio",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.2.1",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  }
+}
