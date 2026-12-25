@@ -1,10 +1,11 @@
 /**
- * Curated Catalog of 15 Cinema-Grade Ambient Background Modules
- * - 12 WebGL GLSL Pixel Shaders (60fps GPU-accelerated with analog film grain
- *   and automatic 0-GPU static atmospheric fallback)
+ * Curated Catalog of 26 Cinema-Grade Ambient Background Modules + Open Plugin Shader Registry
+ * - 23 Built-in WebGL GLSL Pixel Shaders (8 true-3D raymarched sci-fi & nature worlds +
+ *   15 cinema atmospheric/cosmic/fluid shaders with analog film grain and 0-GPU static fallback)
  * - 3 Minimal / Precision Modules (Chrono Halo, Atelier Grid, Matrix Rain)
- *
- * Usable on ANY theme (including Swiss Studio) or set to "theme-auto" / "none".
+ * - Open External Plugin Registry: third-party `.omni-theme.json` plugins can ship
+ *   arbitrary GPU-sandboxed GLSL fragment shaders (`customShaders`) and hot-load immediately
+ *   on import with zero code edits or rebuilds.
  */
 
 export type ShaderAmbientSceneKind =
@@ -23,13 +24,20 @@ export type ShaderAmbientSceneKind =
   | "shader-glacier-recon"
   | "shader-window-rain"
   | "shader-alpine-snow"
-  | "shader-autumn-drift";
+  | "shader-autumn-drift"
+  | "shader-hellfire-rider"
+  | "shader-cyber-megacity"
+  | "shader-quantum-wormhole"
+  | "shader-tron-horizon"
+  | "shader-golden-ocean"
+  | "shader-alpine-cathedral"
+  | "shader-abyssal-trench";
 
 export type BuiltinBaseSceneKind = "chrono-halo" | "atelier-grid" | "matrix";
 
 export type ActiveAmbientSceneId = ShaderAmbientSceneKind | BuiltinBaseSceneKind;
 
-export type AmbientSceneCategory = "all" | "cosmic" | "nature" | "studio" | "minimal";
+export type AmbientSceneCategory = "all" | "scifi" | "nature" | "cosmic" | "studio" | "minimal";
 
 export type AmbientSceneCatalogEntry = {
   id: ActiveAmbientSceneId;
@@ -40,10 +48,13 @@ export type AmbientSceneCatalogEntry = {
   swatch: [string, string];
   isNew?: boolean | undefined;
   isShader?: boolean | undefined;
+  is3D?: boolean | undefined;
+  isPlugin?: boolean | undefined;
 };
 
 export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: string }> = [
   { id: "all", label: "全部" },
+  { id: "scifi", label: "科幻视效" },
   { id: "nature", label: "自然光影" },
   { id: "cosmic", label: "宇宙深空" },
   { id: "studio", label: "质感流体" },
@@ -51,15 +62,95 @@ export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: 
 ];
 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
-  // --- 1. 自然光影 · Nature & Atmosphere (9 WebGL GLSL) ---
+  // --- 1. 科幻视效 · True-3D Cinema Sci-Fi VFX (5 Raymarched WebGL GLSL) ---
   {
     id: "shader-glacier-recon",
-    name: "冰原行者",
-    enName: "Glacier Recon",
-    category: "nature",
-    vibe: "梦幻极地晶簇冰山、巨型冰环行星与机械探测车沿冰原前行并发射体积极光雷达扫描波",
+    name: "冰原行者 · 3D",
+    enName: "Glacier Recon 3D",
+    category: "scifi",
+    vibe: "真 3D 追尾视角晶簇冰川峡谷、6 轮装甲探测车前行与 3D 球面体积极光雷达扫描波",
     swatch: ["#0ea5e9", "#2dd4bf"],
     isShader: true,
+    is3D: true,
+    isNew: true
+  },
+  {
+    id: "shader-hellfire-rider",
+    name: "恶灵骑士",
+    enName: "Hellfire Rider 3D",
+    category: "scifi",
+    vibe: "电影级 3D 灼黑骸骨、狂暴卷腾黑体体积地狱烈焰、熔融铁链与漫天火星",
+    swatch: ["#ea580c", "#facc15"],
+    isShader: true,
+    is3D: true,
+    isNew: true
+  },
+  {
+    id: "shader-cyber-megacity",
+    name: "赛博巨构 · 2049",
+    enName: "Cyber Megacity 3D",
+    category: "scifi",
+    vibe: "银翼杀手风 3D 摩天大楼峡谷、体积探照光束与赛博霓虹飞车光轨",
+    swatch: ["#ec4899", "#06b6d4"],
+    isShader: true,
+    is3D: true,
+    isNew: true
+  },
+  {
+    id: "shader-quantum-wormhole",
+    name: "曲率虫洞",
+    enName: "Quantum Wormhole 3D",
+    category: "scifi",
+    vibe: "星际穿越风 3D 弯曲相对论时空隧道与高能光丝流场",
+    swatch: ["#6366f1", "#f59e0b"],
+    isShader: true,
+    is3D: true,
+    isNew: true
+  },
+  {
+    id: "shader-tron-horizon",
+    name: "创界地平线",
+    enName: "Tron Horizon 3D",
+    category: "scifi",
+    vibe: "创战纪风 3D 镜面光格大地、悬浮晶体巨碑与实时地面倒影",
+    swatch: ["#06b6d4", "#f97316"],
+    isShader: true,
+    is3D: true,
+    isNew: true
+  },
+
+  // --- 2. 自然光影 · Cinema 3D & Atmospheric Nature (11 WebGL GLSL) ---
+  {
+    id: "shader-golden-ocean",
+    name: "落日沧海",
+    enName: "Golden Ocean 3D",
+    category: "nature",
+    vibe: "Seascape 级 3D 多重物理海浪法线、菲涅尔天空反射与碎金落日光路",
+    swatch: ["#f59e0b", "#0284c7"],
+    isShader: true,
+    is3D: true,
+    isNew: true
+  },
+  {
+    id: "shader-alpine-cathedral",
+    name: "圣山云海",
+    enName: "Alpine Cathedral 3D",
+    category: "nature",
+    vibe: "3D 高空航拍喜马拉雅雪山尖峰刺破翻涌云海（浅色日照金山 / 深色月照银峰）",
+    swatch: ["#fb923c", "#38bdf8"],
+    isShader: true,
+    is3D: true,
+    isNew: true
+  },
+  {
+    id: "shader-abyssal-trench",
+    name: "深渊神光",
+    enName: "Abyssal Trench 3D",
+    category: "nature",
+    vibe: "3D 体积水下丁达尔神光柱穿透深海海沟与幽蓝荧光浮游微尘",
+    swatch: ["#0891b2", "#2dd4bf"],
+    isShader: true,
+    is3D: true,
     isNew: true
   },
   {
@@ -69,8 +160,7 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     category: "nature",
     vibe: "新海诚风玻璃窗雨滴真实折射与水痕滑落，映出窗外朦胧暖琥珀与青蓝散景",
     swatch: ["#38bdf8", "#f59e0b"],
-    isShader: true,
-    isNew: true
+    isShader: true
   },
   {
     id: "shader-alpine-snow",
@@ -79,8 +169,7 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     category: "nature",
     vibe: "四层电影景深飘雪：前景虚焦大雪斑与中远景细雪随山风轻缓飞舞",
     swatch: ["#93c5fd", "#e2e8f0"],
-    isShader: true,
-    isNew: true
+    isShader: true
   },
   {
     id: "shader-autumn-drift",
@@ -89,8 +178,7 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     category: "nature",
     vibe: "京都暮色逆光林影与 3D 翻滚景深红枫银杏叶随风舒缓飘落",
     swatch: ["#f59e0b", "#ef4444"],
-    isShader: true,
-    isNew: true
+    isShader: true
   },
   {
     id: "shader-borealis-veil",
@@ -260,7 +348,90 @@ export type CustomAmbientSceneDefinition = Omit<AmbientSceneCatalogEntry, "id"> 
   render: CustomAmbientSceneRenderer;
 };
 
+export type CustomWebGLShaderFallbackBlob = {
+  x: number;
+  y: number;
+  r: number;
+  dark: string;
+  light: string;
+};
+
+/**
+ * Declarative GPU-sandboxed WebGL GLSL Fragment Shader packaged inside an external
+ * `.omni-theme.json` plugin manifest — works immediately on import with zero code edits.
+ */
+export type CustomWebGLShaderDefinition = {
+  id: string;
+  name: string;
+  enName?: string | undefined;
+  category?: Exclude<AmbientSceneCategory, "all"> | undefined;
+  vibe?: string | undefined;
+  swatch?: [string, string] | undefined;
+  /** True for 3D raymarched scenes so the engine applies the power-saving 3D resolution governor. */
+  is3D?: boolean | undefined;
+  /** When true (default), auto-prepends the Codex Omni GLSL common library & uniform declarations. */
+  includeCommon?: boolean | undefined;
+  /** Pure GLSL ES 1.0 fragment shader source (must define `void main()`). */
+  fragmentShader: string;
+  /** Optional static fallback blobs for 0-GPU / eco / software-rendered browsers. */
+  fallbackBlobs?: CustomWebGLShaderFallbackBlob[] | undefined;
+};
+
 const customAmbientScenes = new Map<string, CustomAmbientSceneDefinition>();
+const customWebGLShaders = new Map<string, CustomWebGLShaderDefinition>();
+const customShaderListeners = new Set<() => void>();
+
+function notifyCustomWebGLShaderChange(): void {
+  for (const listener of customShaderListeners) {
+    try {
+      listener();
+    } catch {
+      // Ignore listener errors
+    }
+  }
+}
+
+export function subscribeCustomWebGLShaders(listener: () => void): () => void {
+  customShaderListeners.add(listener);
+  return () => {
+    customShaderListeners.delete(listener);
+  };
+}
+
+/**
+ * Register a declarative GPU-sandboxed WebGL GLSL fragment shader at runtime
+ * (used by imported external JSON theme plugins so third-party authors can ship
+ * arbitrary 2D/3D cinema shaders outside Codex Omni and hot-load on import).
+ */
+export function registerCustomWebGLShader(def: CustomWebGLShaderDefinition): () => void {
+  const id = def.id.trim().toLowerCase();
+  if (!id || id === "none" || id === "theme-auto") return () => {};
+  if (AMBIENT_SCENE_CATALOG.some((s) => s.id === id)) return () => {};
+  customWebGLShaders.set(id, { ...def, id });
+  ACTIVE_AMBIENT_SCENE_IDS.add(id);
+  SHADER_AMBIENT_SCENE_IDS.add(id);
+  notifyCustomWebGLShaderChange();
+  return () => unregisterCustomWebGLShader(id);
+}
+
+export function unregisterCustomWebGLShader(id: string): void {
+  const normalized = id.trim().toLowerCase();
+  if (!customWebGLShaders.has(normalized)) return;
+  customWebGLShaders.delete(normalized);
+  if (!AMBIENT_SCENE_CATALOG.some((s) => s.id === normalized) && !customAmbientScenes.has(normalized)) {
+    ACTIVE_AMBIENT_SCENE_IDS.delete(normalized);
+    SHADER_AMBIENT_SCENE_IDS.delete(normalized);
+  }
+  notifyCustomWebGLShaderChange();
+}
+
+export function getCustomWebGLShader(id: string): CustomWebGLShaderDefinition | undefined {
+  return customWebGLShaders.get(id.trim().toLowerCase());
+}
+
+export function listCustomWebGLShaders(): CustomWebGLShaderDefinition[] {
+  return Array.from(customWebGLShaders.values());
+}
 
 /**
  * Third-party Theme Engine Code Plugin SDK hook:
@@ -274,7 +445,7 @@ export function registerCustomAmbientScene(def: CustomAmbientSceneDefinition): (
   ACTIVE_AMBIENT_SCENE_IDS.add(id);
   return () => {
     customAmbientScenes.delete(id);
-    if (!AMBIENT_SCENE_CATALOG.some((s) => s.id === id)) {
+    if (!AMBIENT_SCENE_CATALOG.some((s) => s.id === id) && !customWebGLShaders.has(id)) {
       ACTIVE_AMBIENT_SCENE_IDS.delete(id);
     }
   };
@@ -287,8 +458,24 @@ export function getCustomAmbientSceneRenderer(
 }
 
 export function getAllAmbientScenes(): AmbientSceneCatalogEntry[] {
-  if (customAmbientScenes.size === 0) return AMBIENT_SCENE_CATALOG;
+  if (customAmbientScenes.size === 0 && customWebGLShaders.size === 0) {
+    return AMBIENT_SCENE_CATALOG;
+  }
   const extras: AmbientSceneCatalogEntry[] = [];
+  for (const def of customWebGLShaders.values()) {
+    extras.push({
+      id: def.id as ActiveAmbientSceneId,
+      name: def.name,
+      enName: def.enName || def.name,
+      category: def.category ?? "scifi",
+      vibe: def.vibe || "由外部主题插件热加载的自定义 WebGL GLSL 着色器",
+      swatch: def.swatch ?? ["#38bdf8", "#a855f7"],
+      isNew: true,
+      isShader: true,
+      is3D: def.is3D ?? false,
+      isPlugin: true
+    });
+  }
   for (const def of customAmbientScenes.values()) {
     extras.push({
       id: def.id as ActiveAmbientSceneId,
@@ -297,7 +484,8 @@ export function getAllAmbientScenes(): AmbientSceneCatalogEntry[] {
       category: def.category,
       vibe: def.vibe,
       swatch: def.swatch,
-      isNew: def.isNew ?? true
+      isNew: def.isNew ?? true,
+      isPlugin: true
     });
   }
   return [...extras, ...AMBIENT_SCENE_CATALOG];

@@ -14,34 +14,73 @@
  *   a single static high-craft atmospheric gradient + fine grain frame (0% CPU/frame).
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ResolvedTheme } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, subscribeThemeActivity } from "./activity-signal";
-import type { ShaderAmbientSceneKind } from "./ambient-scenes-catalog";
+import {
+  AMBIENT_SCENE_CATALOG,
+  getCustomWebGLShader,
+  subscribeCustomWebGLShaders,
+  type CustomWebGLShaderDefinition,
+  type CustomWebGLShaderFallbackBlob,
+  type ShaderAmbientSceneKind
+} from "./ambient-scenes-catalog";
+import {
+  FRAG_3D_ABYSSAL_TRENCH,
+  FRAG_3D_ALPINE_CATHEDRAL,
+  FRAG_3D_CYBER_MEGACITY,
+  FRAG_3D_GLACIER_RECON,
+  FRAG_3D_GOLDEN_OCEAN,
+  FRAG_3D_HELLFIRE_RIDER,
+  FRAG_3D_QUANTUM_WORMHOLE,
+  FRAG_3D_TRON_HORIZON,
+  GLSL_3D_COMMON
+} from "./ambient-shaders-3d";
 import { detectSoftwareRenderer } from "./canvas-sprites";
 import type { SceneIntensityMode } from "./layout-config";
 
 export type { ShaderAmbientSceneKind };
 
+const BUILTIN_SHADER_SCENE_SET = new Set<string>([
+  "shader-silk-mesh",
+  "shader-borealis-veil",
+  "shader-abyss-caustics",
+  "shader-cosmic-nebula",
+  "shader-sunset-clouds",
+  "shader-molten-gold",
+  "shader-rain-bokeh",
+  "shader-darkroom-aura",
+  "shader-ink-mist",
+  "shader-event-horizon",
+  "shader-solar-corona",
+  "shader-chromatic-prism",
+  "shader-glacier-recon",
+  "shader-window-rain",
+  "shader-alpine-snow",
+  "shader-autumn-drift",
+  "shader-hellfire-rider",
+  "shader-cyber-megacity",
+  "shader-quantum-wormhole",
+  "shader-tron-horizon",
+  "shader-golden-ocean",
+  "shader-alpine-cathedral",
+  "shader-abyssal-trench"
+]);
+
+/** True-3D raymarched scenes automatically opt into the power-saving 3D resolution governor. */
+export const RAYMARCH_3D_SCENES = new Set<string>([
+  "shader-glacier-recon",
+  "shader-hellfire-rider",
+  "shader-cyber-megacity",
+  "shader-quantum-wormhole",
+  "shader-tron-horizon",
+  "shader-golden-ocean",
+  "shader-alpine-cathedral",
+  "shader-abyssal-trench"
+]);
+
 export function isShaderSceneKind(scene: string): scene is ShaderAmbientSceneKind {
-  return (
-    scene === "shader-silk-mesh" ||
-    scene === "shader-borealis-veil" ||
-    scene === "shader-abyss-caustics" ||
-    scene === "shader-cosmic-nebula" ||
-    scene === "shader-sunset-clouds" ||
-    scene === "shader-molten-gold" ||
-    scene === "shader-rain-bokeh" ||
-    scene === "shader-darkroom-aura" ||
-    scene === "shader-ink-mist" ||
-    scene === "shader-event-horizon" ||
-    scene === "shader-solar-corona" ||
-    scene === "shader-chromatic-prism" ||
-    scene === "shader-glacier-recon" ||
-    scene === "shader-window-rain" ||
-    scene === "shader-alpine-snow" ||
-    scene === "shader-autumn-drift"
-  );
+  return BUILTIN_SHADER_SCENE_SET.has(scene) || Boolean(getCustomWebGLShader(scene));
 }
 
 const INTENSITY_OPACITY: Record<SceneIntensityMode, number> = {
@@ -904,326 +943,8 @@ void main() {
 `;
 
 /**
- * 13. Glacier Recon — Dreamy crystalline iceberg world + terrain-hugging sci-fi rover + LiDAR scan
- * Pure analytic SDF + faceted heightfield shading (zero raymarching loops -> <1.5% GPU, 60fps!).
+ * 13. Glacier Recon 3D — Imported from `ambient-shaders-3d.ts` (`FRAG_3D_GLACIER_RECON`).
  */
-const FRAG_GLACIER_RECON = `
-${GLSL_COMMON}
-
-// Sharp alpine crystalline iceberg silhouette (irregular jagged peaks + glacial saddles, zero sine-wave repetition)
-float glacierRidge(float x, float seed) {
-  float n1 = 1.0 - abs(snoise(vec2(x * 0.55, seed)));
-  float n2 = 1.0 - abs(snoise(vec2(x * 1.25 + 3.7, seed * 1.9)));
-  float n3 = 1.0 - abs(snoise(vec2(x * 2.80 - 1.4, seed * 2.7)));
-  float n4 = 1.0 - abs(snoise(vec2(x * 5.60 + 2.1, seed * 3.5)));
-  return pow(n1, 1.35) * 0.54 + n2 * 0.27 + n3 * 0.13 + n4 * 0.06;
-}
-
-// Diagonal 3D facet shading across crystalline ice slopes (eliminates artificial vertical banding!)
-float glacierFacet(float x, float y, float h, float seed) {
-  float depth = max(0.0, h - y);
-  // Diagonal arête spine sweeping down and right from each jagged peak
-  float diagX = x + depth * 0.72;
-  float hA = glacierRidge(diagX, seed);
-  float hB = glacierRidge(diagX + 0.04, seed);
-  float slope = clamp((hB - hA) * 18.0, -1.0, 1.0);
-  // Subtle translucent crystalline ice strata inside the glacier face
-  float strata = snoise(vec2(x * 4.5 + depth * 3.2, depth * 12.0 + seed)) * 0.22;
-  return clamp(slope * 0.78 + strata, -1.0, 1.0);
-}
-
-// Smooth undulating foreground glacier shelf the rover drives across
-float iceRoad(float x) {
-  return -0.345
-    + sin(x * 1.15) * 0.026
-    + snoise(vec2(x * 0.45, 2.3)) * 0.028
-    + sin(x * 2.45 + 1.4) * 0.008;
-}
-
-// Signed distance to a rounded box
-float sdRoundBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-// Signed distance to a line segment
-float sdSegment(vec2 p, vec2 a, vec2 b) {
-  vec2 pa = p - a;
-  vec2 ba = b - a;
-  float h = clamp(dot(pa, ba) / max(0.0001, dot(ba, ba)), 0.0, 1.0);
-  return length(pa - ba * h);
-}
-
-// Distant ice-crystal stars & drifting snow motes
-float snowField(vec2 p, float t, float scale, float thresh) {
-  vec2 uv = p * scale;
-  vec2 id = floor(uv);
-  vec2 gv = fract(uv) - 0.5;
-  vec2 h = hash22(id);
-  if (h.x < thresh) return 0.0;
-  vec2 pos = (h - 0.5) * 0.65 + vec2(sin(t * 0.9 + h.y * 20.0) * 0.1, cos(t * 0.7 + h.x * 18.0) * 0.1);
-  return exp(-length(gv - pos) * 22.0) * (0.55 + 0.45 * sin(t * 2.1 + h.x * 40.0));
-}
-
-void main() {
-  vec2 uv = v_uv;
-  vec2 p = aspectUv(uv);
-  float speed = 0.28 + u_energy * 0.18;
-  float travel = u_time * speed;
-  vec2 ptr = (u_pointer - 0.5) * 0.06;
-
-  // -------------------------------------------------------------------------
-  // 1. Dreamy Polar Fantasy Sky + Giant Ethereal Ringed Ice Moon + Aurora Mist
-  // -------------------------------------------------------------------------
-  float skyGrad = smoothstep(0.05, 0.95, uv.y);
-  vec3 dSkyLow  = vec3(0.07, 0.18, 0.28);
-  vec3 dSkyHigh = vec3(0.03, 0.05, 0.12);
-  vec3 lSkyLow  = vec3(0.76, 0.90, 0.96);
-  vec3 lSkyHigh = vec3(0.92, 0.95, 0.99);
-  vec3 col = mix(mix(lSkyLow, lSkyHigh, skyGrad), mix(dSkyLow, dSkyHigh, skyGrad), u_dark);
-
-  // Dreamy polar fantasy aurora curtains glowing softly behind the distant icebergs
-  float auroraWave = 0.64 + sin(p.x * 1.5 + u_time * 0.14) * 0.06 + snoise(vec2(p.x * 0.9 - u_time * 0.05, 1.7)) * 0.06;
-  float auroraDy = uv.y - auroraWave;
-  float auroraCurtain = smoothstep(-0.08, 0.05, auroraDy) * exp(-max(0.0, auroraDy) * 4.8);
-  float skyRays = smoothstep(-0.25, 0.72, fbm3(vec2(p.x * 4.2 + u_time * 0.06, uv.y * 1.4)));
-  vec3 auroraCol = mix(
-    mix(vec3(0.18, 0.64, 0.86), vec3(0.56, 0.44, 0.88), clamp(auroraDy * 2.8, 0.0, 1.0)),
-    mix(vec3(0.14, 0.84, 0.78), vec3(0.52, 0.34, 0.84), clamp(auroraDy * 2.8, 0.0, 1.0)),
-    u_dark
-  );
-  col += auroraCol * auroraCurtain * (0.45 + 0.65 * skyRays) * mix(0.26, 0.44, u_dark);
-
-  // Giant ethereal ringed ice-planet suspended in upper-right fantasy sky (smooth gas-giant bands!)
-  vec2 moonPos = vec2(0.42, 0.24) + ptr * 0.35;
-  vec2 mp = p - moonPos;
-  vec2 rp = rot2(-0.30) * mp;
-  float mr = length(mp);
-  float moonR = 0.142;
-  float moonDisc = smoothstep(moonR + 0.004, moonR - 0.004, mr);
-  // Smooth crescent lighting + delicate atmospheric latitude bands (zero blotchy grey noise!)
-  float moonCrescent = smoothstep(-0.09, 0.13, mp.x * 0.78 + mp.y * 0.62);
-  float atmBands = 0.88 + 0.12 * sin(rp.y * 36.0 + snoise(rp * 5.0) * 1.6);
-  float limbHighlight = exp(-abs(mr - moonR) * 48.0) * smoothstep(-0.04, 0.10, mp.x + mp.y);
-  vec3 dMoonCol = mix(vec3(0.06, 0.12, 0.22), vec3(0.58, 0.84, 0.98), moonCrescent) * atmBands;
-  vec3 lMoonCol = mix(vec3(0.58, 0.74, 0.90), vec3(0.94, 0.98, 1.00), moonCrescent) * atmBands;
-  float moonHalo = exp(-mr * 4.6) * mix(0.22, 0.30, u_dark);
-  col += mix(vec3(0.32, 0.66, 0.88), vec3(0.26, 0.72, 0.92), u_dark) * (moonHalo + limbHighlight * 0.25);
-  col = mix(col, mix(lMoonCol, dMoonCol, u_dark), moonDisc * mix(0.68, 0.82, u_dark));
-
-  // Delicate double-band tilted planetary ice ring passing across the giant moon
-  float ringEll = length(vec2(rp.x, rp.y * 4.3));
-  float ringOuter = exp(-abs(ringEll - moonR * 1.66) * 65.0);
-  float ringInner = exp(-abs(ringEll - moonR * 1.44) * 85.0) * 0.55;
-  float ringBand = (ringOuter + ringInner) * (1.0 - moonDisc * step(0.0, rp.y));
-  col += mix(vec3(0.18, 0.54, 0.80), vec3(0.66, 0.92, 1.00), u_dark) * ringBand * mix(0.55, 0.56, u_dark);
-
-  // Subtle distant sky stars (dark mode)
-  float stars = snowField(p + vec2(travel * 0.01, 0.0), u_time * 0.5, 16.0, 0.94) * smoothstep(0.38, 0.85, uv.y);
-  col += vec3(0.86, 0.94, 1.0) * stars * mix(0.08, 0.65, u_dark);
-
-  // -------------------------------------------------------------------------
-  // 2. Rover Kinematics & Volumetric LiDAR Scanning Beam Parameters
-  // -------------------------------------------------------------------------
-  float roverScreenX = -0.22;
-  float wheelHalf = 0.042;
-  float yRear = iceRoad(roverScreenX - wheelHalf + travel * 0.65);
-  float yFront = iceRoad(roverScreenX + wheelHalf + travel * 0.65);
-  vec2 roverBase = vec2(roverScreenX, (yRear + yFront) * 0.5);
-  float roverPitch = atan(yFront - yRear, wheelHalf * 2.0);
-
-  // Scanner turret origin in world aspect-space
-  vec2 turretLocal = vec2(0.012, 0.056);
-  vec2 scanOrigin = roverBase + rot2(roverPitch) * turretLocal;
-
-  // Sweeping LiDAR fan angle + periodic radial topographic scan wave expanding forward
-  float sweepTilt = 0.06 + sin(u_time * (0.95 + u_energy * 0.45)) * 0.14;
-  float scanDirAngle = roverPitch + sweepTilt;
-  vec2 toPixel = p - scanOrigin;
-  float distFromScan = length(toPixel);
-  float pixAngle = atan(toPixel.y, toPixel.x);
-  float angDiff = pixAngle - scanDirAngle;
-
-  // Volumetric translucent scanning cone extending rightward ahead of rover
-  float coneHalfWidth = 0.20 + u_energy * 0.04;
-  float inCone = smoothstep(coneHalfWidth, coneHalfWidth * 0.18, abs(angDiff))
-    * smoothstep(0.015, 0.06, distFromScan)
-    * exp(-distFromScan * 1.15);
-  // Sweeping internal laser hairlines inside the cone
-  float scanLines = 0.65 + 0.35 * sin(angDiff * 42.0 - u_time * 4.5);
-  float coneBeam = inCone * scanLines;
-
-  // Expanding LiDAR topographic pulse wave rippling forward over mountains & glacier
-  float pulsePeriod = 3.2 / (1.0 + u_energy * 0.35);
-  float pulsePhase = fract(u_time / pulsePeriod);
-  float pulseRadius = pulsePhase * 1.45;
-  float pulseFade = (1.0 - pulsePhase) * smoothstep(0.0, 0.08, pulsePhase);
-  float forwardMask = smoothstep(-0.08, 0.12, toPixel.x);
-  float pulseWave = exp(-abs(distFromScan - pulseRadius) * 32.0) * pulseFade * forwardMask;
-
-  vec3 scanCyan = mix(vec3(0.02, 0.56, 0.86), vec3(0.18, 0.96, 0.94), u_dark);
-  vec3 scanMint = mix(vec3(0.04, 0.68, 0.80), vec3(0.56, 1.00, 0.92), u_dark);
-
-  // -------------------------------------------------------------------------
-  // 3. Multi-Parallax Crystalline Icebergs & Dreamy Fantasy Mountains (3 Layers)
-  // -------------------------------------------------------------------------
-  float sceneMask = 0.0;
-
-  // Layer A: Far Cathedral Glacier Spires (true jagged alpine peaks + diagonal 3D crystal facets!)
-  float xFar = p.x * 1.05 + travel * 0.10 + ptr.x * 0.4;
-  float hFar = -0.17 + glacierRidge(xFar, 1.4) * 0.40;
-  float facetFar = glacierFacet(xFar, p.y, hFar, 1.4);
-  float maskFar = smoothstep(hFar + 0.004, hFar - 0.003, p.y);
-  float rimFar = exp(-abs(p.y - hFar) * 90.0);
-
-  vec3 dFarIce = mix(vec3(0.05, 0.13, 0.25), vec3(0.20, 0.44, 0.62), facetFar * 0.5 + 0.5);
-  vec3 lFarIce = mix(vec3(0.56, 0.74, 0.89), vec3(0.84, 0.93, 0.99), facetFar * 0.5 + 0.5);
-  vec3 farCol = mix(lFarIce, dFarIce, u_dark);
-  farCol += mix(vec3(0.34, 0.68, 0.90), vec3(0.46, 0.86, 0.98), u_dark) * rimFar * 0.36;
-  // LiDAR topographic scan illuminates crystalline ridge contours on far peaks!
-  float farGrid = pow(abs(sin(xFar * 18.0) * sin(p.y * 42.0)), 6.0);
-  farCol += scanCyan * (pulseWave * (0.48 + 0.72 * rimFar + 0.48 * farGrid) + coneBeam * 0.24);
-  col = mix(col, farCol, maskFar * 0.90);
-  sceneMask = max(sceneMask, maskFar * 0.80);
-
-  // Dreamy drifting glacier valley mist separating far & mid icebergs
-  float mist1 = exp(-pow((p.y + 0.19) * 6.2, 2.0)) * (0.55 + 0.45 * fbm3(vec2(p.x * 1.8 + travel * 0.22, u_time * 0.08)));
-  vec3 mistCol = mix(vec3(0.84, 0.93, 0.98), vec3(0.16, 0.38, 0.54), u_dark);
-  col = mix(col, mistCol, mist1 * mix(0.46, 0.36, u_dark));
-
-  // Layer B: Mid Sculpted Crystalline Icebergs (crisp faceted diagonal crystal planes + subsurface glow)
-  float xMid = p.x * 1.48 + travel * 0.26 + ptr.x * 0.8;
-  float hMid = -0.29 + glacierRidge(xMid, 5.2) * 0.29;
-  float facetMid = glacierFacet(xMid, p.y, hMid, 5.2);
-  float maskMid = smoothstep(hMid + 0.004, hMid - 0.003, p.y);
-  float rimMid = exp(-abs(p.y - hMid) * 105.0);
-
-  vec3 dMidIce = mix(vec3(0.03, 0.10, 0.20), vec3(0.16, 0.42, 0.58), facetMid * 0.5 + 0.5);
-  vec3 lMidIce = mix(vec3(0.44, 0.64, 0.82), vec3(0.76, 0.90, 0.98), facetMid * 0.5 + 0.5);
-  vec3 midCol = mix(lMidIce, dMidIce, u_dark);
-  // Subtle icy subsurface glow near peak crest
-  float peakGlow = exp(-max(0.0, hMid - p.y) * 15.0);
-  midCol += mix(vec3(0.28, 0.66, 0.88), vec3(0.26, 0.78, 0.92), u_dark) * (rimMid * 0.48 + peakGlow * 0.20);
-  // LiDAR scan wave lights up holographic grid & ridge highlights as it sweeps over icebergs
-  float midTopo = exp(-abs(fract((p.y - hMid) * 18.0) - 0.5) * 14.0);
-  midCol += scanMint * (pulseWave * (0.72 + 0.90 * rimMid + 0.58 * midTopo) + coneBeam * (0.30 + 0.44 * rimMid));
-  col = mix(col, midCol, maskMid * 0.95);
-  sceneMask = max(sceneMask, maskMid * 0.88);
-
-  // -------------------------------------------------------------------------
-  // 4. Foreground Ice Shelf Terrain + Glowing Scanned Terrain Grid
-  // -------------------------------------------------------------------------
-  float roadX = p.x + travel * 0.65;
-  float hRoad = iceRoad(roadX);
-  float maskRoad = smoothstep(hRoad + 0.004, hRoad - 0.003, p.y);
-  float roadRim = exp(-abs(p.y - hRoad) * 120.0);
-
-  vec3 dGround = mix(vec3(0.03, 0.08, 0.15), vec3(0.08, 0.20, 0.30), exp(-max(0.0, hRoad - p.y) * 12.0));
-  vec3 lGround = mix(vec3(0.42, 0.56, 0.70), vec3(0.68, 0.82, 0.92), exp(-max(0.0, hRoad - p.y) * 10.0));
-  vec3 groundCol = mix(lGround, dGround, u_dark);
-  groundCol += mix(vec3(0.32, 0.64, 0.82), vec3(0.36, 0.80, 0.94), u_dark) * roadRim * 0.42;
-
-  // Perspective sci-fi topographic scan lines revealed on the ice crust ahead of the rover!
-  float groundGridX = exp(-abs(fract(roadX * 9.0) - 0.5) * 20.0);
-  float groundGridY = exp(-abs(fract((hRoad - p.y) * 24.0) - 0.5) * 18.0);
-  float groundGrid = max(groundGridX, groundGridY);
-  float scanReveal = clamp(pulseWave * 1.15 + coneBeam * 0.75, 0.0, 1.3);
-  groundCol += scanMint * (scanReveal * (0.45 + 0.75 * groundGrid) + roadRim * scanReveal * 0.9);
-
-  // Soft headlight reflection pool on the ice right in front of the rover
-  float headPool = exp(-length((p - (roverBase + vec2(0.11, 0.0))) * vec2(5.5, 22.0))) * maskRoad;
-  groundCol += scanCyan * headPool * 0.55;
-
-  col = mix(col, groundCol, maskRoad);
-  sceneMask = max(sceneMask, maskRoad * 0.95);
-
-  // -------------------------------------------------------------------------
-  // 5. Autonomous Sci-Fi Mechanical Rover (Sleek Multi-Wheel Armored SDF)
-  // -------------------------------------------------------------------------
-  vec2 rpLocal = rot2(-roverPitch) * (p - roverBase);
-
-  // Soft ambient contact shadow under chassis on the ice
-  float roverShadow = exp(-length((rpLocal - vec2(0.0, 0.004)) * vec2(15.0, 75.0))) * maskRoad;
-  col *= 1.0 - roverShadow * mix(0.28, 0.52, u_dark);
-
-  // 3 articulated heavy bogie wheels hugging terrain (rear, mid, front)
-  float wheelR = 0.0155;
-  float w1 = length(rpLocal - vec2(-0.044, 0.015)) - wheelR;
-  float w2 = length(rpLocal - vec2( 0.000, 0.014)) - wheelR;
-  float w3 = length(rpLocal - vec2( 0.044, 0.015)) - wheelR;
-  float wheelsD = min(w1, min(w2, w3));
-
-  // Glowing wheel rim hubs rotating with travel!
-  float hub1 = abs(length(rpLocal - vec2(-0.044, 0.015)) - wheelR * 0.45);
-  float hub2 = abs(length(rpLocal - vec2( 0.000, 0.014)) - wheelR * 0.45);
-  float hub3 = abs(length(rpLocal - vec2( 0.044, 0.015)) - wheelR * 0.45);
-  float hubRing = smoothstep(0.0028, 0.0008, min(hub1, min(hub2, hub3)));
-
-  // Lower armored undercarriage + sloped angular cyber-recon hull + rear spoiler deck
-  float hullLower = sdRoundBox(rpLocal - vec2(0.0, 0.030), vec2(0.062, 0.012), 0.005);
-  // Sloped upper cockpit cabin
-  vec2 cabP = rpLocal - vec2(0.004, 0.044);
-  cabP.x += cabP.y * 0.55;
-  float hullCabin = sdRoundBox(cabP, vec2(0.036, 0.010), 0.004);
-  // Top LiDAR sensor mast + dome
-  float mast = sdSegment(rpLocal, vec2(0.002, 0.050), vec2(0.010, 0.058)) - 0.003;
-  float turret = length(rpLocal - vec2(0.012, 0.057)) - 0.0065;
-  float bodyD = min(min(hullLower, hullCabin), min(mast, turret));
-  float roverD = min(bodyD, wheelsD);
-
-  float roverMask = smoothstep(0.003, -0.001, roverD);
-  vec3 roverMetal = mix(vec3(0.20, 0.25, 0.32), vec3(0.11, 0.16, 0.23), u_dark);
-  // Top specular rim along armored hull roof
-  float roofHi = smoothstep(0.006, 0.0, abs(bodyD)) * smoothstep(0.025, 0.052, rpLocal.y);
-  roverMetal += mix(vec3(0.28, 0.44, 0.58), vec3(0.32, 0.62, 0.78), u_dark) * roofHi * 0.75;
-
-  // Glowing cyan cockpit visor slit (front right of cabin)
-  float visor = smoothstep(0.0035, 0.0005, sdSegment(rpLocal, vec2(0.014, 0.045), vec2(0.036, 0.041)));
-  // Warm amber rear tail-beacon light
-  float tailLight = exp(-length((rpLocal - vec2(-0.060, 0.033)) * 85.0));
-  // Front high-beam LED lamp
-  float headLight = exp(-length((rpLocal - vec2(0.061, 0.031)) * 75.0));
-  // LiDAR emitter core pulse
-  float emitterCore = exp(-length((rpLocal - turretLocal) * 90.0)) * (0.85 + 0.35 * sin(u_time * 4.0));
-
-  col = mix(col, roverMetal, roverMask);
-  col += scanCyan * (visor * 0.95 + hubRing * 0.42 * roverMask);
-  col += vec3(1.0, 0.46, 0.22) * tailLight * 1.15;
-  col += vec3(0.75, 0.96, 1.0) * headLight * 1.1;
-  col += scanMint * emitterCore * 1.35;
-
-  // Subtle trailing ice-mist kicked up behind rear wheel
-  vec2 kickP = rpLocal - vec2(-0.088, 0.016);
-  float kickCloud = exp(-length(kickP * vec2(12.0, 36.0))) * (0.55 + 0.45 * snoise(vec2(roadX * 14.0, p.y * 28.0)));
-  col += mix(vec3(0.76, 0.88, 0.96), vec3(0.36, 0.68, 0.84), u_dark) * kickCloud * 0.34;
-
-  // -------------------------------------------------------------------------
-  // 6. Volumetric LiDAR Scanning Fan Overlay + Drifting Ice-Crystal Flurries
-  // -------------------------------------------------------------------------
-  // Soft volumetric beam cone glowing through the frigid air in front of the rover
-  col += scanCyan * coneBeam * mix(0.32, 0.40, u_dark);
-  // Crisp thin leading laser ray along the center of the scanning sweep
-  float centerRay = exp(-abs(angDiff) * 55.0) * smoothstep(0.01, 0.05, distFromScan) * exp(-distFromScan * 1.35);
-  col += scanMint * centerRay * mix(0.46, 0.64, u_dark);
-  // Subtle airy ring echo of the expanding pulse in the mist
-  col += scanCyan * pulseWave * 0.16;
-
-  // Gentle wind-drifted micro ice-crystal sparkles across lower atmosphere
-  float crystals = snowField(p + vec2(travel * 0.55, -u_time * 0.04), u_time, 11.0, 0.955) * smoothstep(0.85, 0.12, uv.y);
-  col += mix(vec3(0.45, 0.74, 0.92), vec3(0.82, 0.96, 1.0), u_dark) * crystals * mix(0.28, 0.55, u_dark);
-
-  // Analog film grain (zero color banding)
-  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * mix(0.016, 0.022, u_dark);
-  col += grain;
-
-  // Balanced alpha: lower glacial world + moon + aurora + scan cone stay crisp; upper sky stays calm for chat text!
-  float upperPresence = clamp(auroraCurtain * 0.55 + moonDisc * 0.78 + moonHalo + ringBand * 0.55 + stars * 0.5, 0.0, 1.0);
-  float beamPresence = clamp(coneBeam * 0.55 + pulseWave * 0.55 + roverMask + emitterCore * 0.6, 0.0, 1.0);
-  float presence = clamp(max(sceneMask, max(upperPresence, beamPresence)) + 0.14 * (1.0 - skyGrad), 0.0, 1.0);
-  float alpha = clamp(presence * mix(0.76, 0.94, u_dark), 0.0, 0.94);
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
-}
-`;
 
 /**
  * 14. Window Rain — Shinkai-inspired glossy raindrop refraction sliding down glass
@@ -1498,11 +1219,82 @@ const FRAGMENT_SHADERS: Record<ShaderAmbientSceneKind, string> = {
   "shader-event-horizon": FRAG_EVENT_HORIZON,
   "shader-solar-corona": FRAG_SOLAR_CORONA,
   "shader-chromatic-prism": FRAG_CHROMATIC_PRISM,
-  "shader-glacier-recon": FRAG_GLACIER_RECON,
+  "shader-glacier-recon": FRAG_3D_GLACIER_RECON,
   "shader-window-rain": FRAG_WINDOW_RAIN,
   "shader-alpine-snow": FRAG_ALPINE_SNOW,
-  "shader-autumn-drift": FRAG_AUTUMN_DRIFT
+  "shader-autumn-drift": FRAG_AUTUMN_DRIFT,
+  "shader-hellfire-rider": FRAG_3D_HELLFIRE_RIDER,
+  "shader-cyber-megacity": FRAG_3D_CYBER_MEGACITY,
+  "shader-quantum-wormhole": FRAG_3D_QUANTUM_WORMHOLE,
+  "shader-tron-horizon": FRAG_3D_TRON_HORIZON,
+  "shader-golden-ocean": FRAG_3D_GOLDEN_OCEAN,
+  "shader-alpine-cathedral": FRAG_3D_ALPINE_CATHEDRAL,
+  "shader-abyssal-trench": FRAG_3D_ABYSSAL_TRENCH
 };
+
+/**
+ * Resolves the final GLSL ES 1.0 fragment shader source for either a built-in scene
+ * or a runtime-registered external plugin shader (`CustomWebGLShaderDefinition`).
+ */
+export function resolveWebGLFragmentSource(scene: string): {
+  source: string;
+  is3D: boolean;
+  custom?: CustomWebGLShaderDefinition | undefined;
+} | null {
+  if (scene in FRAGMENT_SHADERS) {
+    return {
+      source: FRAGMENT_SHADERS[scene as ShaderAmbientSceneKind],
+      is3D: RAYMARCH_3D_SCENES.has(scene)
+    };
+  }
+  const custom = getCustomWebGLShader(scene);
+  if (!custom) return null;
+  const raw = custom.fragmentShader.trim();
+  const hasOwnHeader =
+    /uniform\s+float\s+u_time\b/.test(raw) || /precision\s+(lowp|mediump|highp)\s+float/.test(raw);
+  const source =
+    custom.includeCommon !== false && !hasOwnHeader
+      ? `${GLSL_3D_COMMON}\n${raw}`
+      : raw;
+  return {
+    source,
+    is3D: Boolean(custom.is3D),
+    custom
+  };
+}
+
+/**
+ * Exports any built-in WebGL shader (2D or 3D) as a portable external plugin
+ * `CustomWebGLShaderDefinition` so third-party authors can fork, tweak GLSL outside
+ * Codex Omni, and re-import with zero rebuilds.
+ */
+export function exportBuiltinShaderDescriptor(
+  scene: string,
+  newId?: string
+): CustomWebGLShaderDefinition | null {
+  const resolved = resolveWebGLFragmentSource(scene);
+  if (!resolved) return null;
+  if (resolved.custom) {
+    return {
+      ...resolved.custom,
+      id: newId ?? resolved.custom.id
+    };
+  }
+  const meta = AMBIENT_SCENE_CATALOG.find((item) => item.id === scene);
+  const safeId =
+    newId ?? `plugin-${scene.replace(/^shader-/, "")}-remix`.slice(0, 34);
+  return {
+    id: safeId,
+    name: `${meta?.name ?? scene} · 自定义版`,
+    enName: `${meta?.enName ?? scene} Remix`,
+    category: meta?.category ?? "scifi",
+    vibe: meta?.vibe ?? "基于内置 WebGL 着色器派生的独立插件着色器",
+    swatch: meta?.swatch ?? ["#38bdf8", "#a855f7"],
+    is3D: resolved.is3D,
+    includeCommon: false,
+    fragmentShader: resolved.source.trim()
+  };
+}
 
 function compileShader(
   gl: WebGLRenderingContext,
@@ -1556,7 +1348,7 @@ function createProgram(
  */
 function paintStaticFallback(
   canvas: HTMLCanvasElement,
-  scene: ShaderAmbientSceneKind,
+  scene: string,
   isDark: boolean,
   embedded = false
 ): void {
@@ -1572,10 +1364,7 @@ function paintStaticFallback(
   canvas.height = h;
   ctx.clearRect(0, 0, w, h);
 
-  const presets: Record<
-    ShaderAmbientSceneKind,
-    Array<{ x: number; y: number; r: number; dark: string; light: string }>
-  > = {
+  const presets: Record<ShaderAmbientSceneKind, CustomWebGLShaderFallbackBlob[]> = {
     "shader-silk-mesh": [
       { x: 0.25, y: 0.28, r: 0.65, dark: "rgba(38, 72, 118, 0.34)", light: "rgba(186, 212, 246, 0.36)" },
       { x: 0.78, y: 0.68, r: 0.62, dark: "rgba(92, 58, 92, 0.26)", light: "rgba(242, 212, 206, 0.34)" }
@@ -1639,11 +1428,58 @@ function paintStaticFallback(
     "shader-autumn-drift": [
       { x: 0.26, y: 0.24, r: 0.64, dark: "rgba(218, 128, 48, 0.26)", light: "rgba(246, 188, 112, 0.32)" },
       { x: 0.72, y: 0.64, r: 0.54, dark: "rgba(186, 68, 56, 0.20)", light: "rgba(232, 146, 124, 0.24)" }
+    ],
+    "shader-hellfire-rider": [
+      { x: 0.66, y: 0.42, r: 0.56, dark: "rgba(234, 88, 12, 0.36)", light: "rgba(249, 115, 22, 0.28)" },
+      { x: 0.58, y: 0.76, r: 0.54, dark: "rgba(250, 204, 21, 0.22)", light: "rgba(251, 146, 60, 0.22)" }
+    ],
+    "shader-cyber-megacity": [
+      { x: 0.26, y: 0.48, r: 0.60, dark: "rgba(236, 72, 153, 0.26)", light: "rgba(244, 114, 182, 0.24)" },
+      { x: 0.74, y: 0.44, r: 0.64, dark: "rgba(6, 182, 212, 0.28)", light: "rgba(56, 189, 248, 0.26)" }
+    ],
+    "shader-quantum-wormhole": [
+      { x: 0.56, y: 0.48, r: 0.62, dark: "rgba(99, 102, 241, 0.30)", light: "rgba(129, 140, 248, 0.28)" },
+      { x: 0.44, y: 0.54, r: 0.54, dark: "rgba(245, 158, 11, 0.22)", light: "rgba(251, 191, 36, 0.22)" }
+    ],
+    "shader-tron-horizon": [
+      { x: 0.50, y: 0.34, r: 0.52, dark: "rgba(6, 182, 212, 0.30)", light: "rgba(56, 189, 248, 0.28)" },
+      { x: 0.50, y: 0.74, r: 0.64, dark: "rgba(249, 115, 22, 0.20)", light: "rgba(125, 211, 252, 0.24)" }
+    ],
+    "shader-golden-ocean": [
+      { x: 0.62, y: 0.28, r: 0.60, dark: "rgba(245, 158, 11, 0.32)", light: "rgba(251, 191, 36, 0.34)" },
+      { x: 0.42, y: 0.74, r: 0.68, dark: "rgba(14, 116, 144, 0.28)", light: "rgba(56, 189, 248, 0.28)" }
+    ],
+    "shader-alpine-cathedral": [
+      { x: 0.62, y: 0.28, r: 0.64, dark: "rgba(56, 189, 248, 0.24)", light: "rgba(251, 146, 60, 0.30)" },
+      { x: 0.36, y: 0.72, r: 0.66, dark: "rgba(30, 58, 138, 0.28)", light: "rgba(147, 197, 253, 0.28)" }
+    ],
+    "shader-abyssal-trench": [
+      { x: 0.54, y: 0.16, r: 0.68, dark: "rgba(34, 211, 238, 0.28)", light: "rgba(56, 189, 248, 0.28)" },
+      { x: 0.44, y: 0.78, r: 0.62, dark: "rgba(8, 145, 178, 0.26)", light: "rgba(103, 232, 249, 0.24)" }
     ]
   };
 
+  const customDef = getCustomWebGLShader(scene);
+  const blobs: CustomWebGLShaderFallbackBlob[] =
+    (scene in presets ? presets[scene as ShaderAmbientSceneKind] : customDef?.fallbackBlobs) ?? [
+      {
+        x: 0.36,
+        y: 0.36,
+        r: 0.62,
+        dark: "rgba(56, 189, 248, 0.26)",
+        light: "rgba(125, 211, 252, 0.28)"
+      },
+      {
+        x: 0.68,
+        y: 0.64,
+        r: 0.58,
+        dark: "rgba(168, 85, 247, 0.24)",
+        light: "rgba(192, 132, 252, 0.26)"
+      }
+    ];
+
   const minD = Math.min(w, h);
-  for (const blob of presets[scene]) {
+  for (const blob of blobs) {
     const gx = w * blob.x;
     const gy = h * blob.y;
     const gr = minD * blob.r;
@@ -1663,7 +1499,11 @@ function targetEnergyForPhase(phase: string): number {
 }
 
 /**
- * Full-viewport WebGL GLSL ambient canvas with automatic 0-GPU fallback.
+ * Full-viewport WebGL GLSL ambient canvas with:
+ * - Built-in 23 cinema shaders (8 true-3D raymarched + 15 atmospheric/fluid)
+ * - Open runtime hot-loading for external plugin GLSL shaders (`customShaders`)
+ * - Power-saving 3D resolution governor + adaptive frame-time backoff
+ * - Automatic 0-GPU / SwiftShader / eco-mode static atmospheric fallback
  */
 export function WebGLShaderCanvas({
   scene,
@@ -1673,7 +1513,7 @@ export function WebGLShaderCanvas({
   className,
   embedded = false
 }: {
-  scene: ShaderAmbientSceneKind;
+  scene: ShaderAmbientSceneKind | (string & {});
   resolvedTheme: ResolvedTheme;
   intensity?: SceneIntensityMode | undefined;
   forceEco?: boolean | undefined;
@@ -1681,7 +1521,14 @@ export function WebGLShaderCanvas({
   embedded?: boolean | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [shaderRevision, setShaderRevision] = useState(0);
   const isDark = resolvedTheme === "dark";
+
+  useEffect(() => {
+    return subscribeCustomWebGLShaders(() => {
+      setShaderRevision((v) => v + 1);
+    });
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1693,6 +1540,12 @@ export function WebGLShaderCanvas({
       const onResize = () => paintStaticFallback(canvas, scene, isDark, embedded);
       window.addEventListener("resize", onResize, { passive: true });
       return () => window.removeEventListener("resize", onResize);
+    }
+
+    const resolved = resolveWebGLFragmentSource(scene);
+    if (!resolved) {
+      paintStaticFallback(canvas, scene, isDark, embedded);
+      return;
     }
 
     const gl =
@@ -1716,7 +1569,7 @@ export function WebGLShaderCanvas({
       return;
     }
 
-    const program = createProgram(gl, VERTEX_SHADER_SRC, FRAGMENT_SHADERS[scene]);
+    const program = createProgram(gl, VERTEX_SHADER_SRC, resolved.source);
     if (!program) {
       paintStaticFallback(canvas, scene, isDark, embedded);
       return;
@@ -1743,13 +1596,29 @@ export function WebGLShaderCanvas({
     gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
     gl.clearColor(0, 0, 0, 0);
 
-    // Render at ~0.55x logical resolution (capped at 960px wide) — ultra-fast on GPU & naturally cinematic
+    // Power-saving resolution governor:
+    // - 3D raymarch shaders cap at 640px wide desktop (340px embedded) for cool, silent GPUs
+    // - 2D/fluid shaders cap at 960px wide desktop (480px embedded)
+    // - Adaptive throttle drops to 0.74x resolution & 30fps if sustained frame time > 28ms
+    let adaptiveScaleMul = 1.0;
+    const is3D = resolved.is3D;
+
     const resize = () => {
       const cssW = embedded ? Math.max(180, canvas.clientWidth || 360) : window.innerWidth;
       const cssH = embedded ? Math.max(140, canvas.clientHeight || 260) : window.innerHeight;
-      const scale = embedded ? 0.75 : cssW > 1440 ? 0.5 : 0.58;
-      const maxW = embedded ? 480 : 960;
-      const w = Math.max(120, Math.min(maxW, Math.round(cssW * scale)));
+      const baseScale = is3D
+        ? embedded
+          ? 0.62
+          : cssW > 1440
+            ? 0.42
+            : 0.48
+        : embedded
+          ? 0.75
+          : cssW > 1440
+            ? 0.5
+            : 0.58;
+      const maxW = is3D ? (embedded ? 340 : 640) : embedded ? 480 : 960;
+      const w = Math.max(120, Math.min(maxW, Math.round(cssW * baseScale * adaptiveScaleMul)));
       const h = Math.max(80, Math.round(w * (cssH / Math.max(1, cssW))));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
@@ -1786,14 +1655,30 @@ export function WebGLShaderCanvas({
     let disposed = false;
     let lastDraw = 0;
     const startMs = performance.now();
-    // Cap embedded previews at ~24fps; full-screen smoothly glides at ~48-60fps
-    const minIntervalMs = embedded ? 40 : 16;
+    // Cap embedded previews at ~24fps; full-screen 3D starts at crisp ~42-60fps and self-throttles to 30fps under load
+    let minIntervalMs = embedded ? 40 : is3D ? 22 : 16;
+    let slowFrameStreak = 0;
+    let throttled = false;
 
     const drawFrame = (now = performance.now()) => {
       if (disposed) return;
       if (!document.hidden && (lastDraw === 0 || now - lastDraw >= minIntervalMs)) {
-        const dt = lastDraw === 0 ? 0.016 : Math.min(0.08, (now - lastDraw) / 1000);
+        const rawDeltaMs = lastDraw === 0 ? 16 : now - lastDraw;
+        const dt = lastDraw === 0 ? 0.016 : Math.min(0.08, rawDeltaMs / 1000);
         lastDraw = now;
+
+        // Lightweight adaptive governor: ignore tab-wake spikes (>250ms)
+        if (!embedded && !throttled && rawDeltaMs > 30 && rawDeltaMs < 250) {
+          slowFrameStreak += 1;
+          if (slowFrameStreak >= 18) {
+            throttled = true;
+            minIntervalMs = 33;
+            adaptiveScaleMul = 0.74;
+            resize();
+          }
+        } else if (rawDeltaMs <= 26) {
+          slowFrameStreak = Math.max(0, slowFrameStreak - 1);
+        }
 
         const targetE = targetEnergyForPhase(activity.phase);
         smoothEnergy += (targetE - smoothEnergy) * Math.min(1, dt * 3.0);
@@ -1828,7 +1713,7 @@ export function WebGLShaderCanvas({
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     };
-  }, [scene, isDark, forceEco, embedded]);
+  }, [scene, isDark, forceEco, embedded, shaderRevision]);
 
   return (
     <canvas

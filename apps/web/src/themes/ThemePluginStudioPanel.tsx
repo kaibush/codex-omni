@@ -23,8 +23,13 @@ import { useTheme } from "@/context/theme-provider";
 import {
   AMBIENT_SCENE_CATEGORIES,
   getAllAmbientScenes,
-  type AmbientSceneCategory
+  registerCustomWebGLShader,
+  subscribeCustomWebGLShaders,
+  unregisterCustomWebGLShader,
+  type AmbientSceneCategory,
+  type CustomWebGLShaderDefinition
 } from "./ambient-scenes-catalog";
+import { exportBuiltinShaderDescriptor } from "./ambient-shaders-webgl";
 import {
   sanitizeCanvasBgMedia,
   type CanvasBgMediaBlur,
@@ -50,9 +55,11 @@ import {
 } from "./PluginLivePreviewCanvas";
 import {
   exportThemeAsPluginTemplate,
+  listStoredCustomThemePlugins,
   registerCustomThemePlugin,
   registerEphemeralPreviewThemePlugin,
   removeEphemeralPreviewThemePlugin,
+  STARTER_CUSTOM_GLSL_SHADER,
   validateThemePlugin
 } from "./plugin-sdk";
 import type {
@@ -312,7 +319,50 @@ export function ThemePluginStudioPanel({
   const previousThemeRef = useRef<UiThemeId>(uiTheme);
   const lastPreviewIdRef = useRef<string | null>(null);
 
-  const allScenes = useMemo(() => getAllAmbientScenes(), []);
+  const [shaderListTick, setShaderListTick] = useState(0);
+  const draftShaderIdsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    return subscribeCustomWebGLShaders(() => setShaderListTick((v) => v + 1));
+  }, []);
+
+  // Keep draft manifest customShaders registered for live preview in PluginLivePreviewCanvas
+  useEffect(() => {
+    const installedIds = new Set(
+      listStoredCustomThemePlugins().flatMap((p) => (p.customShaders ?? []).map((s) => s.id))
+    );
+    const nextShaders = manifest.customShaders ?? [];
+    const nextIds = new Set(nextShaders.map((s) => s.id));
+    for (const prevId of draftShaderIdsRef.current) {
+      if (!nextIds.has(prevId) && !installedIds.has(prevId)) {
+        unregisterCustomWebGLShader(prevId);
+      }
+    }
+    for (const def of nextShaders) {
+      if (def.id && /void\s+main\s*\(/.test(def.fragmentShader)) {
+        registerCustomWebGLShader(def);
+      }
+    }
+    draftShaderIdsRef.current = nextShaders.map((s) => s.id);
+  }, [manifest.customShaders]);
+
+  useEffect(() => {
+    return () => {
+      const installedIds = new Set(
+        listStoredCustomThemePlugins().flatMap((p) => (p.customShaders ?? []).map((s) => s.id))
+      );
+      for (const prevId of draftShaderIdsRef.current) {
+        if (!installedIds.has(prevId)) {
+          unregisterCustomWebGLShader(prevId);
+        }
+      }
+    };
+  }, []);
+
+  const allScenes = useMemo(() => {
+    void shaderListTick;
+    return getAllAmbientScenes();
+  }, [shaderListTick]);
   const filteredScenes = useMemo(() => {
     const q = sceneSearch.trim().toLowerCase();
     return allScenes.filter((s) => {
@@ -590,7 +640,7 @@ export function ThemePluginStudioPanel({
               可视化插件开发工作区（可视化 ⇄ JSON 实时双向同步）
             </div>
             <div className="text-[11px] text-muted-foreground">
-              不用手写 JSON：点选布局、气泡、12 套执行样式、配色与 51 套背景动画即可实时预览并导出 `.omni-theme.json`；也可直接改 JSON 同步生效。
+              不用手写 JSON：点选布局、气泡、12 套执行样式、配色、电影级 3D WebGL 动画或自带 GLSL 着色器即可实时预览并导出 `.omni-theme.json`；外部开发导入即生效。
             </div>
           </div>
         </div>
@@ -1334,6 +1384,212 @@ export function ThemePluginStudioPanel({
                         ))}
                       </div>
                     </div>
+                  </div>
+
+                  {/* External Plugin Custom WebGL GLSL Shader Authoring (Schema v2) */}
+                  <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div>
+                        <div className="text-[11px] font-semibold text-foreground">
+                          外部插件自带 WebGL GLSL 着色器（脱离系统编写 · 导入即生效）
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          内置 Uniform：<code className="font-mono">u_resolution</code> ·{" "}
+                          <code className="font-mono">u_time</code> ·{" "}
+                          <code className="font-mono">u_dark</code> ·{" "}
+                          <code className="font-mono">u_energy</code> ·{" "}
+                          <code className="font-mono">u_pointer</code>（GPU 沙箱安全执行）
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const activeId = String(lc.ambientScene ?? manifest.scene ?? "shader-glacier-recon");
+                            const forked = exportBuiltinShaderDescriptor(activeId);
+                            const shaderDef: CustomWebGLShaderDefinition = forked ?? {
+                              id: `plugin-${manifest.id}-fx`.slice(0, 34),
+                              name: `${manifest.name} · 专属着色器`,
+                              enName: `${manifest.enName} FX`,
+                              category: "scifi",
+                              vibe: "插件自带自定义 WebGL GLSL 着色器",
+                              swatch: ["#38bdf8", "#a855f7"],
+                              is3D: false,
+                              includeCommon: true,
+                              fragmentShader: STARTER_CUSTOM_GLSL_SHADER
+                            };
+                            updateManifest(
+                              (c) => ({
+                                ...c,
+                                schemaVersion: 2,
+                                scene: shaderDef.id,
+                                liveFxLabel: `✦ ${shaderDef.name}`,
+                                layoutConfig: {
+                                  ...(c.layoutConfig ?? {}),
+                                  ambientScene: shaderDef.id
+                                },
+                                customShaders: [shaderDef]
+                              }),
+                              { label: `已派生独立 GLSL 插件：${shaderDef.name}`, stage: "chat" }
+                            );
+                          }}
+                          className="rounded border border-border/75 bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:border-[var(--live-accent)]"
+                        >
+                          派生当前场景 GLSL
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const shaderId = `plugin-${manifest.id.replace(/^my-/, "")}-glsl`.slice(0, 34);
+                            const starter: CustomWebGLShaderDefinition = {
+                              id: shaderId,
+                              name: "自定义流光着色器",
+                              enName: "Custom GLSL Shader",
+                              category: "scifi",
+                              vibe: "由外部插件携带的自定义 WebGL GLSL 着色器",
+                              swatch: ["#06b6d4", "#8b5cf6"],
+                              is3D: false,
+                              includeCommon: true,
+                              fragmentShader: STARTER_CUSTOM_GLSL_SHADER
+                            };
+                            updateManifest(
+                              (c) => ({
+                                ...c,
+                                schemaVersion: 2,
+                                scene: starter.id,
+                                liveFxLabel: `✦ ${starter.name}`,
+                                layoutConfig: {
+                                  ...(c.layoutConfig ?? {}),
+                                  ambientScene: starter.id
+                                },
+                                customShaders: [starter]
+                              }),
+                              { label: "已新建自定义 GLSL 着色器", stage: "chat" }
+                            );
+                          }}
+                          className="rounded border border-border/75 bg-card px-2 py-0.5 text-[10px] font-medium text-foreground hover:border-[var(--live-accent)]"
+                        >
+                          + 新建空白 GLSL
+                        </button>
+                        {manifest.customShaders?.length ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateManifest(
+                                (c) => ({
+                                  ...c,
+                                  schemaVersion: 1,
+                                  scene: "none",
+                                  layoutConfig: {
+                                    ...(c.layoutConfig ?? {}),
+                                    ambientScene: "none"
+                                  },
+                                  customShaders: undefined
+                                }),
+                                { label: "已移除自定义 GLSL" }
+                              )
+                            }
+                            className="rounded border border-border/75 bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-destructive"
+                          >
+                            移除
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {manifest.customShaders?.[0] ? (
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                          <label className="flex items-center gap-1">
+                            <span className="text-muted-foreground">ID</span>
+                            <input
+                              type="text"
+                              value={manifest.customShaders[0].id}
+                              onChange={(e) => {
+                                const nextId = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "");
+                                updateManifest((c) => {
+                                  const first = c.customShaders?.[0];
+                                  if (!first) return c;
+                                  const updated = { ...first, id: nextId || first.id };
+                                  return {
+                                    ...c,
+                                    scene: updated.id,
+                                    layoutConfig: {
+                                      ...(c.layoutConfig ?? {}),
+                                      ambientScene: updated.id
+                                    },
+                                    customShaders: [updated, ...(c.customShaders?.slice(1) ?? [])]
+                                  };
+                                });
+                              }}
+                              className="h-6 w-36 rounded border border-border/75 bg-card px-1.5 font-mono text-[10px] text-foreground outline-none"
+                            />
+                          </label>
+                          <label className="flex items-center gap-1">
+                            <span className="text-muted-foreground">名称</span>
+                            <input
+                              type="text"
+                              value={manifest.customShaders[0].name}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateManifest((c) => {
+                                  const first = c.customShaders?.[0];
+                                  if (!first) return c;
+                                  return {
+                                    ...c,
+                                    customShaders: [{ ...first, name: val }, ...(c.customShaders?.slice(1) ?? [])]
+                                  };
+                                });
+                              }}
+                              className="h-6 w-32 rounded border border-border/75 bg-card px-1.5 text-[10px] text-foreground outline-none"
+                            />
+                          </label>
+                          <label className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(manifest.customShaders[0].is3D)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                updateManifest((c) => {
+                                  const first = c.customShaders?.[0];
+                                  if (!first) return c;
+                                  return {
+                                    ...c,
+                                    customShaders: [{ ...first, is3D: checked }, ...(c.customShaders?.slice(1) ?? [])]
+                                  };
+                                });
+                              }}
+                              className="size-3 accent-[var(--live-accent)]"
+                            />
+                            <span>3D 省电调度</span>
+                          </label>
+                        </div>
+                        <textarea
+                          aria-label="插件自定义 WebGL GLSL 源码"
+                          value={manifest.customShaders[0].fragmentShader}
+                          onChange={(e) => {
+                            const src = e.target.value;
+                            updateManifest(
+                              (c) => {
+                                const first = c.customShaders?.[0];
+                                if (!first) return c;
+                                return {
+                                  ...c,
+                                  customShaders: [
+                                    { ...first, fragmentShader: src },
+                                    ...(c.customShaders?.slice(1) ?? [])
+                                  ]
+                                };
+                              },
+                              { label: "GLSL 着色器已实时编译", stage: "chat" }
+                            );
+                          }}
+                          spellCheck={false}
+                          rows={6}
+                          className="w-full rounded-lg border border-border/80 bg-card p-2 font-mono text-[10.5px] leading-relaxed text-foreground outline-none focus:border-[var(--live-accent)]"
+                        />
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Custom CSS Editor with 1-click snippets */}

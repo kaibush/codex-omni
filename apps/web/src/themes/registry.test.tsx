@@ -11,13 +11,19 @@ import {
   scopedAppearanceStorageKey
 } from "./appearance-sync";
 import {
+  exportShaderSceneAsPluginTemplate,
   exportThemeAsPluginTemplate,
   registerCustomThemePlugin,
   registerThemeCodePlugin,
   removeCustomThemePlugin,
   resetAllCustomThemePlugins,
+  STARTER_CUSTOM_GLSL_SHADER,
   validateThemePlugin
 } from "./plugin-sdk";
+import {
+  isShaderSceneKind,
+  resolveWebGLFragmentSource
+} from "./ambient-shaders-webgl";
 import {
   AMBIENT_SCENE_CATALOG,
   SHADER_AMBIENT_SCENE_IDS,
@@ -464,12 +470,20 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
   });
 
-  it("supports execRailStyle, 19 curated WebGL shader & precision scenes, legacy migration, and custom background media", () => {
-    expect(AMBIENT_SCENE_CATALOG.length).toBe(19);
-    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(16);
+  it("supports execRailStyle, 26 curated WebGL shader & precision scenes, external GLSL shader plugins, legacy migration, and custom background media", () => {
+    expect(AMBIENT_SCENE_CATALOG.length).toBe(26);
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(23);
     expect(sanitizeAmbientScene("theme-auto")).toBe("theme-auto");
     expect(sanitizeAmbientScene("none")).toBe("none");
     expect(sanitizeAmbientScene("shader-silk-mesh")).toBe("shader-silk-mesh");
+    expect(sanitizeAmbientScene("shader-glacier-recon")).toBe("shader-glacier-recon");
+    expect(sanitizeAmbientScene("shader-hellfire-rider")).toBe("shader-hellfire-rider");
+    expect(sanitizeAmbientScene("shader-cyber-megacity")).toBe("shader-cyber-megacity");
+    expect(sanitizeAmbientScene("shader-quantum-wormhole")).toBe("shader-quantum-wormhole");
+    expect(sanitizeAmbientScene("shader-tron-horizon")).toBe("shader-tron-horizon");
+    expect(sanitizeAmbientScene("shader-golden-ocean")).toBe("shader-golden-ocean");
+    expect(sanitizeAmbientScene("shader-alpine-cathedral")).toBe("shader-alpine-cathedral");
+    expect(sanitizeAmbientScene("shader-abyssal-trench")).toBe("shader-abyssal-trench");
     expect(sanitizeAmbientScene("shader-borealis-veil")).toBe("shader-borealis-veil");
     expect(sanitizeAmbientScene("shader-abyss-caustics")).toBe("shader-abyss-caustics");
     expect(sanitizeAmbientScene("shader-cosmic-nebula")).toBe("shader-cosmic-nebula");
@@ -481,6 +495,50 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(sanitizeAmbientScene("shader-event-horizon")).toBe("shader-event-horizon");
     expect(sanitizeAmbientScene("shader-solar-corona")).toBe("shader-solar-corona");
     expect(sanitizeAmbientScene("shader-chromatic-prism")).toBe("shader-chromatic-prism");
+
+    // External JSON plugin bundling a custom GPU-sandboxed WebGL GLSL shader works immediately on import!
+    const externalTemplate = exportThemeAsPluginTemplate("studio");
+    const externalGlslInstalled = registerCustomThemePlugin({
+      ...externalTemplate,
+      schemaVersion: 2,
+      id: "ext-nebula-pack",
+      name: "外部霓虹着色器插件",
+      enName: "External GLSL Pack",
+      scene: "ext-plasma-3d",
+      layoutConfig: {
+        ...(externalTemplate.layoutConfig ?? {}),
+        ambientScene: "ext-plasma-3d"
+      },
+      customShaders: [
+        {
+          id: "ext-plasma-3d",
+          name: "外部 3D 等离子",
+          enName: "External Plasma 3D",
+          category: "scifi",
+          is3D: true,
+          includeCommon: true,
+          fragmentShader: STARTER_CUSTOM_GLSL_SHADER
+        }
+      ]
+    });
+    expect(externalGlslInstalled.ok).toBe(true);
+    expect(isShaderSceneKind("ext-plasma-3d")).toBe(true);
+    expect(sanitizeAmbientScene("ext-plasma-3d")).toBe("ext-plasma-3d");
+    const resolvedExt = resolveWebGLFragmentSource("ext-plasma-3d");
+    expect(resolvedExt?.is3D).toBe(true);
+    expect(resolvedExt?.source).toContain("uniform float u_time;");
+    expect(getAllAmbientScenes().some((s) => String(s.id) === "ext-plasma-3d")).toBe(true);
+
+    // 1-click export of any built-in 3D scene as a standalone portable JSON plugin
+    const exportedHellfire = exportShaderSceneAsPluginTemplate("shader-hellfire-rider");
+    expect(exportedHellfire.schemaVersion).toBe(2);
+    expect(exportedHellfire.customShaders?.[0]?.is3D).toBe(true);
+    expect(exportedHellfire.customShaders?.[0]?.fragmentShader).toContain("sdHellSkull");
+
+    // Removing the external plugin cleanly unregisters its custom GLSL shader
+    removeCustomThemePlugin("ext-nebula-pack");
+    expect(isShaderSceneKind("ext-plasma-3d")).toBe(false);
+    expect(resolveWebGLFragmentSource("ext-plasma-3d")).toBeNull();
     // Removed legacy Canvas 2D & mechanical scenes gracefully migrate to WebGL shaders
     expect(sanitizeAmbientScene("pearl-bokeh")).toBe("shader-rain-bokeh");
     expect(sanitizeAmbientScene("gold-kintsugi")).toBe("shader-molten-gold");

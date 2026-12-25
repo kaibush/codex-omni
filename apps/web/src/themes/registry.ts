@@ -1,5 +1,8 @@
 import { flushSync } from "react-dom";
-import type { ActiveAmbientSceneId } from "./ambient-scenes-catalog";
+import type {
+  ActiveAmbientSceneId,
+  CustomWebGLShaderDefinition
+} from "./ambient-scenes-catalog";
 import type { ThemePluginLayoutDefaults } from "./layout-config";
 
 export type BuiltinUiThemeId =
@@ -96,7 +99,7 @@ export type UiChatStyle =
   | "brutal-zine"
   | "cyber-hud";
 
-export type UiSceneKind = "none" | ActiveAmbientSceneId;
+export type UiSceneKind = "none" | ActiveAmbientSceneId | (string & {});
 
 export type ThemeTransitionOrigin = {
   x: number;
@@ -138,7 +141,7 @@ export type UiThemeMeta = {
 };
 
 export type ThemePluginManifest = {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   id: string;
   name: string;
   enName: string;
@@ -165,6 +168,8 @@ export type ThemePluginManifest = {
     dark: Record<string, string>;
   };
   customCss?: string | undefined;
+  /** Declarative GPU-sandboxed WebGL GLSL fragment shaders bundled inside this external plugin. */
+  customShaders?: CustomWebGLShaderDefinition[] | undefined;
 };
 
 export const UI_THEME_CATEGORIES: ReadonlyArray<{ id: UiThemeCategory; label: string }> = [

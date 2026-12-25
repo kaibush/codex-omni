@@ -113,7 +113,7 @@ describe("ambient canvas performance helpers", () => {
     expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("eco");
   });
 
-  it("curates 12 cinema-grade WebGL GLSL shaders + 3 precision modules and purges all clip-art 2D scenes", () => {
+  it("curates 23 cinema-grade WebGL GLSL shaders (incl. 8 true-3D) + 3 precision modules and purges all clip-art 2D scenes", () => {
     const shaderIds = [
       "shader-silk-mesh",
       "shader-borealis-veil",
@@ -130,10 +130,17 @@ describe("ambient canvas performance helpers", () => {
       "shader-glacier-recon",
       "shader-window-rain",
       "shader-alpine-snow",
-      "shader-autumn-drift"
+      "shader-autumn-drift",
+      "shader-hellfire-rider",
+      "shader-cyber-megacity",
+      "shader-quantum-wormhole",
+      "shader-tron-horizon",
+      "shader-golden-ocean",
+      "shader-alpine-cathedral",
+      "shader-abyssal-trench"
     ] as const;
-    expect(AMBIENT_SCENE_CATALOG.length).toBe(19);
-    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(16);
+    expect(AMBIENT_SCENE_CATALOG.length).toBe(26);
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(23);
     for (const id of shaderIds) {
       expect(isShaderSceneKind(id)).toBe(true);
       expect(SHADER_AMBIENT_SCENE_IDS.has(id)).toBe(true);

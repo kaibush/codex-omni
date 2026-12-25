@@ -25,6 +25,7 @@ import {
   AMBIENT_SCENE_CATEGORIES,
   getAllAmbientScenes,
   getAmbientSceneEntry,
+  subscribeCustomWebGLShaders,
   type AmbientSceneCategory
 } from "./ambient-scenes-catalog";
 import {
@@ -416,7 +417,13 @@ export function LayoutCustomizerPanel({
     );
   }, [preferences.canvasBgMedia]);
 
-  const allScenes = getAllAmbientScenes();
+  const [customShaderRev, setCustomShaderRev] = useState(0);
+  useEffect(() => subscribeCustomWebGLShaders(() => setCustomShaderRev((v) => v + 1)), []);
+
+  const allScenes = useMemo(() => {
+    void customShaderRev;
+    return getAllAmbientScenes();
+  }, [customShaderRev]);
 
   const filteredScenes = useMemo(() => {
     const q = sceneQuery.trim().toLowerCase();

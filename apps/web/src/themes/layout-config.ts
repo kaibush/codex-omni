@@ -400,11 +400,14 @@ const LEGACY_AMBIENT_SCENE_MAP: Record<string, UiSceneKind> = {
   vaporwave: "shader-sunset-clouds"
 };
 
-export function sanitizeAmbientScene(raw: unknown): AmbientSceneMode {
+export function sanitizeAmbientScene(
+  raw: unknown,
+  extraAllowedScenes?: ReadonlySet<string>
+): AmbientSceneMode {
   if (raw === "theme-auto" || raw === "none") return raw;
   if (typeof raw === "string") {
     if (LEGACY_AMBIENT_SCENE_MAP[raw]) return LEGACY_AMBIENT_SCENE_MAP[raw];
-    if (ACTIVE_AMBIENT_SCENE_IDS.has(raw)) {
+    if (ACTIVE_AMBIENT_SCENE_IDS.has(raw) || extraAllowedScenes?.has(raw)) {
       return raw as UiSceneKind;
     }
   }
@@ -541,7 +544,8 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
 }
 
 export function sanitizeThemePluginLayoutDefaults(
-  raw: unknown
+  raw: unknown,
+  extraAllowedScenes?: ReadonlySet<string>
 ): ThemePluginLayoutDefaults | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
@@ -617,7 +621,7 @@ export function sanitizeThemePluginLayoutDefaults(
   ) {
     out.dialSkin = obj.dialSkin as ChronoDialSkin;
   }
-  const cleanScene = sanitizeAmbientScene(obj.ambientScene);
+  const cleanScene = sanitizeAmbientScene(obj.ambientScene, extraAllowedScenes);
   if (cleanScene !== "theme-auto") {
     out.ambientScene = cleanScene;
   }
