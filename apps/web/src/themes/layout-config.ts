@@ -66,6 +66,18 @@ export type DialSkinMode = "theme-auto" | ChronoDialSkin;
  */
 export type RegionBackgroundValue = "theme-auto" | "studio-default" | (string & {});
 
+/**
+ * Custom workspace background image / GIF / looping video:
+ * - "theme-auto": follow active theme's declared wallpaper (usually none)
+ * - "none": disable background media
+ * - safe relative `/api/appearance/wallpaper...` or `https://...` URL
+ */
+export type CanvasBgMediaValue = "theme-auto" | "none" | (string & {});
+export type CanvasBgMediaKind = "auto" | "image" | "video";
+export type CanvasBgMediaFit = "cover" | "contain" | "tile";
+export type CanvasBgMediaOpacity = "subtle" | "soft" | "balanced" | "vivid";
+export type CanvasBgMediaBlur = "none" | "soft" | "deep";
+
 export type HomeSurfaceMode = "theme-auto" | UiHomeStyle;
 export type LoginSurfaceMode = "theme-auto" | UiLoginStyle;
 export type EmptyStageSurfaceMode = "theme-auto" | UiEmptyStageStyle;
@@ -90,6 +102,11 @@ export type ThemeLayoutPreferences = {
   ambientScene: AmbientSceneMode;
   sceneIntensity: SceneIntensityMode;
   canvasBg: RegionBackgroundValue;
+  canvasBgMedia: CanvasBgMediaValue;
+  canvasBgMediaKind: CanvasBgMediaKind;
+  canvasBgMediaFit: CanvasBgMediaFit;
+  canvasBgMediaOpacity: CanvasBgMediaOpacity;
+  canvasBgMediaBlur: CanvasBgMediaBlur;
   sidebarBg: RegionBackgroundValue;
   headerBg: RegionBackgroundValue;
   workbenchBg: RegionBackgroundValue;
@@ -112,6 +129,11 @@ export type ThemePluginLayoutDefaults = {
   ambientScene?: UiSceneKind | undefined;
   sceneIntensity?: SceneIntensityMode | undefined;
   canvasBg?: RegionBackgroundValue | undefined;
+  canvasBgMedia?: CanvasBgMediaValue | undefined;
+  canvasBgMediaKind?: CanvasBgMediaKind | undefined;
+  canvasBgMediaFit?: CanvasBgMediaFit | undefined;
+  canvasBgMediaOpacity?: CanvasBgMediaOpacity | undefined;
+  canvasBgMediaBlur?: CanvasBgMediaBlur | undefined;
   sidebarBg?: RegionBackgroundValue | undefined;
   headerBg?: RegionBackgroundValue | undefined;
   workbenchBg?: RegionBackgroundValue | undefined;
@@ -138,6 +160,11 @@ export type ResolvedLayoutState = {
   ambientScene: UiSceneKind;
   sceneIntensity: SceneIntensityMode;
   canvasBg: RegionBackgroundValue;
+  canvasBgMedia: "none" | (string & {});
+  canvasBgMediaKind: CanvasBgMediaKind;
+  canvasBgMediaFit: CanvasBgMediaFit;
+  canvasBgMediaOpacity: CanvasBgMediaOpacity;
+  canvasBgMediaBlur: CanvasBgMediaBlur;
   sidebarBg: RegionBackgroundValue;
   headerBg: RegionBackgroundValue;
   workbenchBg: RegionBackgroundValue;
@@ -167,6 +194,11 @@ export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   ambientScene: "theme-auto",
   sceneIntensity: "balanced",
   canvasBg: "theme-auto",
+  canvasBgMedia: "theme-auto",
+  canvasBgMediaKind: "auto",
+  canvasBgMediaFit: "cover",
+  canvasBgMediaOpacity: "soft",
+  canvasBgMediaBlur: "none",
   sidebarBg: "theme-auto",
   headerBg: "theme-auto",
   workbenchBg: "theme-auto",
@@ -272,12 +304,38 @@ const VALID_EXEC_RAIL_STYLES = new Set<ExecRailStyleMode>([
 ]);
 
 const VALID_SCENE_INTENSITIES = new Set<SceneIntensityMode>(["subtle", "balanced", "vivid"]);
+const VALID_BG_MEDIA_KINDS = new Set<CanvasBgMediaKind>(["auto", "image", "video"]);
+const VALID_BG_MEDIA_FITS = new Set<CanvasBgMediaFit>(["cover", "contain", "tile"]);
+const VALID_BG_MEDIA_OPACITIES = new Set<CanvasBgMediaOpacity>([
+  "subtle",
+  "soft",
+  "balanced",
+  "vivid"
+]);
+const VALID_BG_MEDIA_BLURS = new Set<CanvasBgMediaBlur>(["none", "soft", "deep"]);
+
+export const BG_MEDIA_OPACITY_VALUES: Record<CanvasBgMediaOpacity, number> = {
+  subtle: 0.16,
+  soft: 0.28,
+  balanced: 0.45,
+  vivid: 0.68
+};
+
+export const BG_MEDIA_BLUR_PX: Record<CanvasBgMediaBlur, number> = {
+  none: 0,
+  soft: 6,
+  deep: 14
+};
 
 const LEGACY_MECHANICAL_SCENE_MAP: Record<string, UiSceneKind> = {
-  "skeleton-clock": "escapement-atelier",
-  "tourbillon-cage": "cam-follower",
-  "clockwork-gears": "geneva-index",
-  "piston-automaton": "harmonic-wave"
+  "skeleton-clock": "celestial-astrolabe",
+  "tourbillon-cage": "event-horizon",
+  "clockwork-gears": "saturn-rings",
+  "piston-automaton": "forest-godrays",
+  "escapement-atelier": "celestial-astrolabe",
+  "cam-follower": "event-horizon",
+  "geneva-index": "saturn-rings",
+  "harmonic-wave": "forest-godrays"
 };
 
 export function sanitizeAmbientScene(raw: unknown): AmbientSceneMode {
@@ -293,6 +351,39 @@ export function sanitizeAmbientScene(raw: unknown): AmbientSceneMode {
 
 const SAFE_SURFACE_ID = /^[a-z][a-z0-9-]{1,35}$/;
 const SAFE_REGION_BG = /^(#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})|rgba?\([0-9.,\s%]+\)|transparent)$/i;
+const SAFE_RELATIVE_MEDIA_URL = /^\/[A-Za-z0-9_./~%-]+(\?[A-Za-z0-9_=&.%+-]*)?$/;
+
+export function sanitizeCanvasBgMedia(raw: unknown): CanvasBgMediaValue {
+  if (raw === "theme-auto" || raw === "none") return raw;
+  if (typeof raw !== "string") return "theme-auto";
+  const trimmed = raw.trim();
+  if (!trimmed) return "none";
+  if (trimmed.length > 1024 || /[\s"'`<>\\()]/.test(trimmed)) return "theme-auto";
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return SAFE_RELATIVE_MEDIA_URL.test(trimmed) ? trimmed : "theme-auto";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    // invalid URL
+  }
+  return "theme-auto";
+}
+
+export function resolveCanvasBgMediaKind(
+  url: string,
+  explicitKind: CanvasBgMediaKind = "auto"
+): "image" | "video" {
+  if (explicitKind === "image" || explicitKind === "video") return explicitKind;
+  const cleanPath = url.split(/[?#]/)[0]?.toLowerCase() ?? "";
+  if (cleanPath.endsWith(".mp4") || cleanPath.endsWith(".webm") || cleanPath.endsWith(".m4v")) {
+    return "video";
+  }
+  return "image";
+}
 
 export function sanitizeRegionBackground(raw: unknown): RegionBackgroundValue {
   if (raw === "theme-auto" || raw === "studio-default") return raw;
@@ -365,6 +456,21 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
       ? (obj.sceneIntensity as SceneIntensityMode)
       : DEFAULT_LAYOUT_PREFERENCES.sceneIntensity,
     canvasBg: sanitizeRegionBackground(obj.canvasBg),
+    canvasBgMedia: sanitizeCanvasBgMedia(obj.canvasBgMedia),
+    canvasBgMediaKind: VALID_BG_MEDIA_KINDS.has(obj.canvasBgMediaKind as CanvasBgMediaKind)
+      ? (obj.canvasBgMediaKind as CanvasBgMediaKind)
+      : DEFAULT_LAYOUT_PREFERENCES.canvasBgMediaKind,
+    canvasBgMediaFit: VALID_BG_MEDIA_FITS.has(obj.canvasBgMediaFit as CanvasBgMediaFit)
+      ? (obj.canvasBgMediaFit as CanvasBgMediaFit)
+      : DEFAULT_LAYOUT_PREFERENCES.canvasBgMediaFit,
+    canvasBgMediaOpacity: VALID_BG_MEDIA_OPACITIES.has(
+      obj.canvasBgMediaOpacity as CanvasBgMediaOpacity
+    )
+      ? (obj.canvasBgMediaOpacity as CanvasBgMediaOpacity)
+      : DEFAULT_LAYOUT_PREFERENCES.canvasBgMediaOpacity,
+    canvasBgMediaBlur: VALID_BG_MEDIA_BLURS.has(obj.canvasBgMediaBlur as CanvasBgMediaBlur)
+      ? (obj.canvasBgMediaBlur as CanvasBgMediaBlur)
+      : DEFAULT_LAYOUT_PREFERENCES.canvasBgMediaBlur,
     sidebarBg: sanitizeRegionBackground(obj.sidebarBg),
     headerBg: sanitizeRegionBackground(obj.headerBg),
     workbenchBg: sanitizeRegionBackground(obj.workbenchBg),
@@ -462,6 +568,32 @@ export function sanitizeThemePluginLayoutDefaults(
   for (const key of ["canvasBg", "sidebarBg", "headerBg", "workbenchBg", "composerBg"] as const) {
     const val = sanitizeRegionBackground(obj[key]);
     if (val !== "theme-auto") out[key] = val;
+  }
+  const cleanMedia = sanitizeCanvasBgMedia(obj.canvasBgMedia);
+  if (cleanMedia !== "theme-auto") out.canvasBgMedia = cleanMedia;
+  if (
+    typeof obj.canvasBgMediaKind === "string" &&
+    VALID_BG_MEDIA_KINDS.has(obj.canvasBgMediaKind as CanvasBgMediaKind)
+  ) {
+    out.canvasBgMediaKind = obj.canvasBgMediaKind as CanvasBgMediaKind;
+  }
+  if (
+    typeof obj.canvasBgMediaFit === "string" &&
+    VALID_BG_MEDIA_FITS.has(obj.canvasBgMediaFit as CanvasBgMediaFit)
+  ) {
+    out.canvasBgMediaFit = obj.canvasBgMediaFit as CanvasBgMediaFit;
+  }
+  if (
+    typeof obj.canvasBgMediaOpacity === "string" &&
+    VALID_BG_MEDIA_OPACITIES.has(obj.canvasBgMediaOpacity as CanvasBgMediaOpacity)
+  ) {
+    out.canvasBgMediaOpacity = obj.canvasBgMediaOpacity as CanvasBgMediaOpacity;
+  }
+  if (
+    typeof obj.canvasBgMediaBlur === "string" &&
+    VALID_BG_MEDIA_BLURS.has(obj.canvasBgMediaBlur as CanvasBgMediaBlur)
+  ) {
+    out.canvasBgMediaBlur = obj.canvasBgMediaBlur as CanvasBgMediaBlur;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -565,6 +697,14 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
     ambientScene: declared?.ambientScene ?? meta.scene,
     sceneIntensity: declared?.sceneIntensity ?? "balanced",
     canvasBg: declared?.canvasBg ?? "theme-auto",
+    canvasBgMedia:
+      declared?.canvasBgMedia && declared.canvasBgMedia !== "theme-auto"
+        ? declared.canvasBgMedia
+        : "none",
+    canvasBgMediaKind: declared?.canvasBgMediaKind ?? "auto",
+    canvasBgMediaFit: declared?.canvasBgMediaFit ?? "cover",
+    canvasBgMediaOpacity: declared?.canvasBgMediaOpacity ?? "soft",
+    canvasBgMediaBlur: declared?.canvasBgMediaBlur ?? "none",
     sidebarBg: declared?.sidebarBg ?? "theme-auto",
     headerBg: declared?.headerBg ?? "theme-auto",
     workbenchBg: declared?.workbenchBg ?? "theme-auto",
@@ -617,6 +757,22 @@ export function resolveEffectiveLayout(
     ambientScene: resolvedAmbientScene,
     sceneIntensity: prefs.sceneIntensity,
     canvasBg: resolvedCanvasBg,
+    canvasBgMedia:
+      prefs.canvasBgMedia === "theme-auto" ? base.canvasBgMedia : prefs.canvasBgMedia,
+    canvasBgMediaKind:
+      prefs.canvasBgMedia === "theme-auto" ? base.canvasBgMediaKind : prefs.canvasBgMediaKind,
+    canvasBgMediaFit:
+      prefs.canvasBgMedia === "theme-auto" && base.canvasBgMedia !== "none"
+        ? base.canvasBgMediaFit
+        : prefs.canvasBgMediaFit,
+    canvasBgMediaOpacity:
+      prefs.canvasBgMedia === "theme-auto" && base.canvasBgMedia !== "none"
+        ? base.canvasBgMediaOpacity
+        : prefs.canvasBgMediaOpacity,
+    canvasBgMediaBlur:
+      prefs.canvasBgMedia === "theme-auto" && base.canvasBgMedia !== "none"
+        ? base.canvasBgMediaBlur
+        : prefs.canvasBgMediaBlur,
     sidebarBg: prefs.sidebarBg === "theme-auto" ? base.sidebarBg : prefs.sidebarBg,
     headerBg: prefs.headerBg === "theme-auto" ? base.headerBg : prefs.headerBg,
     workbenchBg: prefs.workbenchBg === "theme-auto" ? base.workbenchBg : prefs.workbenchBg,
@@ -707,6 +863,10 @@ export function useLayoutPreferences() {
       preferences.ambientScene !== "theme-auto" ||
       preferences.sceneIntensity !== "balanced" ||
       preferences.canvasBg !== "theme-auto" ||
+      preferences.canvasBgMedia !== "theme-auto" ||
+      preferences.canvasBgMediaFit !== "cover" ||
+      preferences.canvasBgMediaOpacity !== "soft" ||
+      preferences.canvasBgMediaBlur !== "none" ||
       preferences.sidebarBg !== "theme-auto" ||
       preferences.headerBg !== "theme-auto" ||
       preferences.workbenchBg !== "theme-auto" ||

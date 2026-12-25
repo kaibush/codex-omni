@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
   Columns2,
   Cpu,
+  Image as ImageIcon,
   LayoutGrid,
+  Link2,
   MessageSquare,
   PanelLeft,
   PanelRight,
@@ -13,9 +15,12 @@ import {
   Shuffle,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
+  Upload,
   Wand2
 } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
+import { api, apiUpload } from "@/lib/api";
 import {
   AMBIENT_SCENE_CATEGORIES,
   getAllAmbientScenes,
@@ -27,8 +32,14 @@ import {
   useLocalRenderMode
 } from "./local-render-mode";
 import {
+  resolveCanvasBgMediaKind,
   resolveEffectiveLayout,
+  sanitizeCanvasBgMedia,
   useLayoutPreferences,
+  type CanvasBgMediaBlur,
+  type CanvasBgMediaFit,
+  type CanvasBgMediaKind,
+  type CanvasBgMediaOpacity,
   type ChatWidthMode,
   type ComposerStyleMode,
   type DialSkinMode,
@@ -200,6 +211,25 @@ const REGION_BG_SLOTS: ReadonlyArray<{
   { key: "composerBg", label: "底部输入框背景" }
 ];
 
+const BG_MEDIA_FIT_OPTIONS: ReadonlyArray<ChoiceOption<CanvasBgMediaFit>> = [
+  { id: "cover", label: "等比铺满" },
+  { id: "contain", label: "完整居中" },
+  { id: "tile", label: "平铺纹理" }
+];
+
+const BG_MEDIA_OPACITY_OPTIONS: ReadonlyArray<ChoiceOption<CanvasBgMediaOpacity>> = [
+  { id: "subtle", label: "淡雅 16%" },
+  { id: "soft", label: "柔和 28%" },
+  { id: "balanced", label: "适中 45%" },
+  { id: "vivid", label: "鲜明 68%" }
+];
+
+const BG_MEDIA_BLUR_OPTIONS: ReadonlyArray<ChoiceOption<CanvasBgMediaBlur>> = [
+  { id: "none", label: "无（省电）" },
+  { id: "soft", label: "轻柔" },
+  { id: "deep", label: "景深" }
+];
+
 function RegionBackgroundRow({
   label,
   value,
@@ -359,10 +389,32 @@ export function LayoutCustomizerPanel({
   const { preferences, updatePreferences, reset, hasCustomOverrides } = useLayoutPreferences();
   const [sceneCategory, setSceneCategory] = useState<AmbientSceneCategory>("all");
   const [sceneQuery, setSceneQuery] = useState("");
+  const [mediaUrlDraft, setMediaUrlDraft] = useState(() =>
+    preferences.canvasBgMedia !== "theme-auto" && preferences.canvasBgMedia !== "none"
+      ? preferences.canvasBgMedia
+      : ""
+  );
+  const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const mediaFileInputRef = useRef<HTMLInputElement | null>(null);
   const { mode: localRenderMode, setMode: setLocalRenderMode, isSoftwareGpu } =
     useLocalRenderMode();
   const meta = getUiThemeMeta(uiTheme);
   const resolved = resolveEffectiveLayout(uiTheme, preferences);
+  const activeBgMedia = resolved.canvasBgMedia !== "none" ? resolved.canvasBgMedia : null;
+  const activeBgMediaKind = activeBgMedia
+    ? resolveCanvasBgMediaKind(activeBgMedia, resolved.canvasBgMediaKind)
+    : null;
+  const blurSuppressedByEco =
+    localRenderMode === "eco" || localRenderMode === "static" || isSoftwareGpu;
+
+  useEffect(() => {
+    setMediaUrlDraft(
+      preferences.canvasBgMedia !== "theme-auto" && preferences.canvasBgMedia !== "none"
+        ? preferences.canvasBgMedia
+        : ""
+    );
+  }, [preferences.canvasBgMedia]);
 
   const allScenes = getAllAmbientScenes();
 
@@ -403,6 +455,10 @@ export function LayoutCustomizerPanel({
       ["composerStyle", "composer"],
       ["composerBg", "composer"],
       ["canvasBg", "canvas"],
+      ["canvasBgMedia", "canvas"],
+      ["canvasBgMediaFit", "canvas"],
+      ["canvasBgMediaOpacity", "canvas"],
+      ["canvasBgMediaBlur", "canvas"],
       ["ambientScene", "canvas"],
       ["sceneIntensity", "canvas"],
       ["dialSkin", "dial"],
@@ -420,6 +476,62 @@ export function LayoutCustomizerPanel({
     const pool = allScenes.filter((item) => item.id !== resolved.ambientScene);
     const chosen = pool[Math.floor(Math.random() * pool.length)] ?? allScenes[0];
     if (chosen) patch({ ambientScene: chosen.id });
+  };
+
+  const handleUploadWallpaper = async (file: File) => {
+    setMediaError(null);
+    if (file.size > 12 * 1024 * 1024) {
+      setMediaError("背景文件不能超过 12 MB，建议使用压缩后的 WebP / JPG / MP4 短循环");
+      return;
+    }
+    setMediaUploading(true);
+    try {
+      const res = await apiUpload<{
+        url: string | null;
+        mediaKind: "image" | "video" | null;
+      }>("/api/appearance/wallpaper", file);
+      if (res.url) {
+        const nextKind: CanvasBgMediaKind = res.mediaKind === "video" ? "video" : "image";
+        setMediaUrlDraft(res.url);
+        patch({
+          canvasBgMedia: res.url,
+          canvasBgMediaKind: nextKind
+        });
+      }
+    } catch (err) {
+      setMediaError(err instanceof Error ? err.message : "上传背景文件失败");
+    } finally {
+      setMediaUploading(false);
+    }
+  };
+
+  const handleApplyMediaUrl = () => {
+    setMediaError(null);
+    const trimmed = mediaUrlDraft.trim();
+    if (!trimmed) {
+      patch({ canvasBgMedia: "none", canvasBgMediaKind: "auto" });
+      return;
+    }
+    const clean = sanitizeCanvasBgMedia(trimmed);
+    if (clean === "theme-auto") {
+      setMediaError("请输入合法的 https:// 图片/GIF/MP4/WebM 链接，或直接上传本地文件");
+      return;
+    }
+    patch({
+      canvasBgMedia: clean,
+      canvasBgMediaKind: "auto"
+    });
+  };
+
+  const handleClearWallpaper = async () => {
+    setMediaError(null);
+    const wasUploaded =
+      typeof activeBgMedia === "string" && activeBgMedia.includes("/api/appearance/wallpaper");
+    setMediaUrlDraft("");
+    patch({ canvasBgMedia: "none", canvasBgMediaKind: "auto" });
+    if (wasUploaded) {
+      await api("/api/appearance/wallpaper", { method: "DELETE" }).catch(() => undefined);
+    }
   };
 
   const showLeftSidebar =
@@ -809,7 +921,111 @@ export function LayoutCustomizerPanel({
         </div>
       </section>
 
-      {/* Section 7: 51 Modular Ambient Conversation Background Animations */}
+      {/* Section 6.5: Custom Background Image / Animated GIF / Looping Video */}
+      <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <ImageIcon className="size-3.5 text-[var(--live-accent)]" />
+            <span>自定义背景图片 / 动态壁纸</span>
+            {activeBgMedia ? (
+              <span className="rounded-full bg-[var(--live-accent-soft)] px-2 py-0.5 font-mono text-[9.5px] font-medium text-foreground">
+                {activeBgMediaKind === "video" ? "动态视频" : "图片 / 动图"}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              ref={mediaFileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/avif,image/gif,video/mp4,video/webm"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void handleUploadWallpaper(file);
+              }}
+            />
+            <button
+              type="button"
+              disabled={mediaUploading}
+              onClick={() => mediaFileInputRef.current?.click()}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-2.5 text-[11px] font-medium text-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <Upload className="size-3" />
+              <span>{mediaUploading ? "上传中..." : "上传本地图片/动图/视频"}</span>
+            </button>
+            {activeBgMedia ? (
+              <button
+                type="button"
+                onClick={() => void handleClearWallpaper()}
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-background px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
+              >
+                <Trash2 className="size-3" />
+                <span>移除</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <p className="text-[11px] text-muted-foreground">
+          支持 PNG / JPG / WebP / GIF 动图 / MP4・WebM 短循环视频（上限 12 MB），也可直接粘贴外链。切后台或「静态」模式会自动暂停视频解码，不拖慢界面；还可与下方宇宙/自然动效叠加。
+        </p>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="relative min-w-[200px] flex-1">
+            <Link2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="url"
+              value={mediaUrlDraft}
+              onChange={(e) => setMediaUrlDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleApplyMediaUrl();
+              }}
+              placeholder="粘贴 https:// 图片 / GIF / MP4 / WebM 链接..."
+              className="h-7 w-full rounded-lg border border-border/75 bg-background/80 pr-2.5 pl-7 text-[11.5px] text-foreground placeholder:text-muted-foreground/70 focus:border-[var(--live-accent-border)] focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleApplyMediaUrl}
+            className="inline-flex h-7 items-center rounded-lg border border-border/80 bg-background px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-foreground/30"
+          >
+            应用链接
+          </button>
+        </div>
+
+        {mediaError ? (
+          <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+            {mediaError}
+          </div>
+        ) : null}
+
+        <div className="grid gap-2.5 md:grid-cols-3">
+          <PillGroup
+            label="显示方式"
+            value={preferences.canvasBgMediaFit}
+            options={BG_MEDIA_FIT_OPTIONS}
+            dataAttr="canvasBgMediaFit"
+            onChange={(canvasBgMediaFit) => patch({ canvasBgMediaFit })}
+          />
+          <PillGroup
+            label="画面透明度（兼顾文字清晰）"
+            value={preferences.canvasBgMediaOpacity}
+            options={BG_MEDIA_OPACITY_OPTIONS}
+            dataAttr="canvasBgMediaOpacity"
+            onChange={(canvasBgMediaOpacity) => patch({ canvasBgMediaOpacity })}
+          />
+          <PillGroup
+            label={blurSuppressedByEco ? "柔化（省电模式已自动关闭）" : "柔化模糊"}
+            value={preferences.canvasBgMediaBlur}
+            options={BG_MEDIA_BLUR_OPTIONS}
+            dataAttr="canvasBgMediaBlur"
+            onChange={(canvasBgMediaBlur) => patch({ canvasBgMediaBlur })}
+          />
+        </div>
+      </section>
+
+      {/* Section 7: Modular Ambient Conversation Background Animations */}
       <section className="space-y-3 rounded-xl border border-border/80 bg-card/75 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-foreground">

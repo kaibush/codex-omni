@@ -479,19 +479,21 @@ html.dark[data-ui-theme][data-ui-bg-canvas="custom"] {
 html[data-ui-theme][data-ui-bg-canvas="custom"] body {
   background-color: var(--omni-bg-canvas) !important;
 }
-html[data-ui-theme][data-ui-bg-canvas="studio-default"][data-ui-ambient-scene="none"] .workspace-shell,
-html[data-ui-theme][data-ui-bg-canvas="studio-default"][data-ui-ambient-scene="none"] .workspace-main {
+html[data-ui-theme][data-ui-bg-canvas="studio-default"][data-ui-ambient-scene="none"]:not([data-ui-bg-media="active"]) .workspace-shell,
+html[data-ui-theme][data-ui-bg-canvas="studio-default"][data-ui-ambient-scene="none"]:not([data-ui-bg-media="active"]) .workspace-main {
   background: var(--studio-def-canvas) !important;
 }
-html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"] .workspace-shell,
-html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"] .workspace-main {
+html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"]:not([data-ui-bg-media="active"]) .workspace-shell,
+html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"]:not([data-ui-bg-media="active"]) .workspace-main {
   background: var(--omni-bg-canvas) !important;
 }
 
-/* Whenever ANY ambient animation module is active (even on Swiss Studio!), keep shell/main
-   transparent above the fixed Canvas (z-0) so the animation shines smoothly behind text. */
+/* Whenever ANY ambient animation module OR custom background media is active (even on Swiss Studio!),
+   keep shell/main transparent above the fixed Canvas/Wallpaper layer (z-0) so it shines smoothly behind text. */
 html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-shell,
-html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-main {
+html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-main,
+html[data-ui-theme][data-ui-bg-media="active"] .workspace-shell,
+html[data-ui-theme][data-ui-bg-media="active"] .workspace-main {
   background: transparent !important;
   position: relative;
   z-index: 1;

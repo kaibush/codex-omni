@@ -30,8 +30,10 @@ import {
 } from "./header-config";
 import {
   DEFAULT_LAYOUT_PREFERENCES,
+  resolveCanvasBgMediaKind,
   resolveEffectiveLayout,
   sanitizeAmbientScene,
+  sanitizeCanvasBgMedia,
   sanitizeRegionBackground
 } from "./layout-config";
 import {
@@ -462,18 +464,58 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
   });
 
-  it("supports execRailStyle and 51 modular ambient conversation scenes (theme-auto, none, or custom even on studio)", () => {
-    expect(AMBIENT_SCENE_CATALOG.length).toBeGreaterThanOrEqual(51);
-    expect(EXTRA_AMBIENT_SCENE_IDS.size).toBe(28);
+  it("supports execRailStyle, 55 modular Cosmic/Nature/minimal ambient scenes, legacy mechanical migration, and custom background media", () => {
+    expect(AMBIENT_SCENE_CATALOG.length).toBeGreaterThanOrEqual(55);
+    expect(EXTRA_AMBIENT_SCENE_IDS.size).toBe(32);
     expect(sanitizeAmbientScene("theme-auto")).toBe("theme-auto");
     expect(sanitizeAmbientScene("none")).toBe("none");
     expect(sanitizeAmbientScene("pearl-bokeh")).toBe("pearl-bokeh");
     expect(sanitizeAmbientScene("gold-kintsugi")).toBe("gold-kintsugi");
-    expect(sanitizeAmbientScene("escapement-atelier")).toBe("escapement-atelier");
-    expect(sanitizeAmbientScene("cam-follower")).toBe("cam-follower");
-    expect(sanitizeAmbientScene("geneva-index")).toBe("geneva-index");
-    expect(sanitizeAmbientScene("harmonic-wave")).toBe("harmonic-wave");
+    expect(sanitizeAmbientScene("event-horizon")).toBe("event-horizon");
+    expect(sanitizeAmbientScene("saturn-rings")).toBe("saturn-rings");
+    expect(sanitizeAmbientScene("perseid-shower")).toBe("perseid-shower");
+    expect(sanitizeAmbientScene("celestial-astrolabe")).toBe("celestial-astrolabe");
+    expect(sanitizeAmbientScene("forest-godrays")).toBe("forest-godrays");
+    expect(sanitizeAmbientScene("twilight-clouds")).toBe("twilight-clouds");
+    expect(sanitizeAmbientScene("sunlit-abyss")).toBe("sunlit-abyss");
+    expect(sanitizeAmbientScene("bamboo-shadows")).toBe("bamboo-shadows");
+    // Removed mechanical scenes gracefully migrate to Cosmic/Nature replacements
+    expect(sanitizeAmbientScene("escapement-atelier")).toBe("celestial-astrolabe");
+    expect(sanitizeAmbientScene("cam-follower")).toBe("event-horizon");
+    expect(sanitizeAmbientScene("geneva-index")).toBe("saturn-rings");
+    expect(sanitizeAmbientScene("harmonic-wave")).toBe("forest-godrays");
+    expect(sanitizeAmbientScene("skeleton-clock")).toBe("celestial-astrolabe");
     expect(sanitizeAmbientScene("unknown-scene")).toBe("theme-auto");
+
+    // Background image / GIF / looping video media sanitizer & kind detection
+    expect(sanitizeCanvasBgMedia("theme-auto")).toBe("theme-auto");
+    expect(sanitizeCanvasBgMedia("none")).toBe("none");
+    expect(sanitizeCanvasBgMedia("/api/appearance/wallpaper?v=123")).toBe(
+      "/api/appearance/wallpaper?v=123"
+    );
+    expect(sanitizeCanvasBgMedia("https://cdn.example.com/nebula.webp")).toBe(
+      "https://cdn.example.com/nebula.webp"
+    );
+    expect(sanitizeCanvasBgMedia("javascript:alert(1)")).toBe("theme-auto");
+    expect(sanitizeCanvasBgMedia('https://example.com/a.jpg")')).toBe("theme-auto");
+    expect(sanitizeCanvasBgMedia("//evil.example.com/x.png")).toBe("theme-auto");
+    expect(resolveCanvasBgMediaKind("https://cdn.example.com/loop.mp4")).toBe("video");
+    expect(resolveCanvasBgMediaKind("https://cdn.example.com/loop.webm?t=1")).toBe("video");
+    expect(resolveCanvasBgMediaKind("/api/appearance/wallpaper?v=9", "video")).toBe("video");
+    expect(resolveCanvasBgMediaKind("https://cdn.example.com/sky.gif")).toBe("image");
+
+    const studioWithWallpaper = resolveEffectiveLayout("studio", {
+      ...DEFAULT_LAYOUT_PREFERENCES,
+      canvasBgMedia: "/api/appearance/wallpaper?v=1",
+      canvasBgMediaKind: "video",
+      canvasBgMediaFit: "cover",
+      canvasBgMediaOpacity: "balanced",
+      canvasBgMediaBlur: "soft"
+    });
+    expect(studioWithWallpaper.canvasBgMedia).toBe("/api/appearance/wallpaper?v=1");
+    expect(studioWithWallpaper.canvasBgMediaKind).toBe("video");
+    expect(studioWithWallpaper.canvasBgMediaOpacity).toBe("balanced");
+    expect(studioWithWallpaper.canvasBgMediaBlur).toBe("soft");
 
     // Default studio stays minimal + no ambient scene unless user opts in
     const studioDefault = resolveEffectiveLayout("studio", DEFAULT_LAYOUT_PREFERENCES);

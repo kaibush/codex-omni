@@ -1,7 +1,8 @@
 /**
- * Curated Catalog of 44 Procedural 60fps Background Animation Modules
+ * Curated Catalog of 55 Procedural 60fps Background Animation Modules
  * Usable on ANY theme (including Swiss Studio) or set to "theme-auto" / "none".
- * All modules are engineered for effortless text legibility in active conversations.
+ * All modules are engineered for effortless text legibility in active conversations
+ * and low-CPU rendering (pre-baked offscreen sprites, zero per-frame blur/shadow).
  */
 
 export type ExtraAmbientSceneKind =
@@ -11,11 +12,19 @@ export type ExtraAmbientSceneKind =
   | "silk-caustics"
   | "zen-ripples"
   // Nature & Atmosphere
+  | "forest-godrays"
+  | "twilight-clouds"
+  | "sunlit-abyss"
+  | "bamboo-shadows"
   | "dandelion-drift"
   | "autumn-ginkgo"
   | "mist-lanterns"
   | "bioluminescent-tide"
   // Cosmic & Orbital
+  | "event-horizon"
+  | "saturn-rings"
+  | "perseid-shower"
+  | "celestial-astrolabe"
   | "constellation-web"
   | "eclipse-corona"
   | "nebula-bloom"
@@ -34,12 +43,7 @@ export type ExtraAmbientSceneKind =
   // Cyber & Telemetry
   | "radar-sweep"
   | "circuit-pulses"
-  | "holo-cubes"
-  // Mechanical & Horology (4 套原创精密机构线稿 · 无 GPU 友好)
-  | "escapement-atelier"
-  | "cam-follower"
-  | "geneva-index"
-  | "harmonic-wave";
+  | "holo-cubes";
 
 export type BuiltinBaseSceneKind =
   | "optical-prism"
@@ -70,10 +74,9 @@ export type ActiveAmbientSceneId = BuiltinBaseSceneKind | ExtraAmbientSceneKind;
 
 export type AmbientSceneCategory =
   | "all"
-  | "mechanical"
-  | "minimal"
-  | "nature"
   | "cosmic"
+  | "nature"
+  | "minimal"
   | "optical"
   | "art"
   | "cyber";
@@ -90,117 +93,150 @@ export type AmbientSceneCatalogEntry = {
 
 export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: string }> = [
   { id: "all", label: "全部" },
-  { id: "mechanical", label: "精密机械" },
-  { id: "minimal", label: "极简微动" },
-  { id: "nature", label: "自然光影" },
   { id: "cosmic", label: "宇宙星象" },
+  { id: "nature", label: "自然光影" },
+  { id: "minimal", label: "极简微动" },
   { id: "optical", label: "几何光学" },
   { id: "art", label: "艺术笔触" },
   { id: "cyber", label: "未来秩序" }
 ];
 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
-  // --- 0. 精密机械 · Precision Mechanical (4) ---
+  // --- 1. 宇宙星象 · Cosmic & Orbital (11) ---
   {
-    id: "escapement-atelier",
-    name: "天文钟擒纵",
-    enName: "Escapement Atelier",
-    category: "mechanical",
-    vibe: "宝玑游丝同心呼吸形变与摆轮微调螺钉，15 齿瑞士杠杆擒纵按节拍跳动锁止",
-    swatch: ["#b45309", "#e11d48"],
+    id: "event-horizon",
+    name: "视界吸积",
+    enName: "Event Horizon",
+    category: "cosmic",
+    vibe: "静谧低饱和黑洞暗核与倾斜暖金引力透镜光弧，深空微尘环绕漂移",
+    swatch: ["#f59e0b", "#38bdf8"],
     isNew: true
   },
   {
-    id: "cam-follower",
-    name: "凸轮随动台",
-    enName: "Cam & Follower Bench",
-    category: "mechanical",
-    vibe: "心形匀速凸轮与蜗形凸轮驱动滚子推杆压缩弹簧，百分表指针实时偏转",
-    swatch: ["#475569", "#0284c7"],
+    id: "saturn-rings",
+    name: "冰环星尘",
+    enName: "Saturn Rings",
+    category: "cosmic",
+    vibe: "大尺度斜倾行星冰环只露一角留白，百颗冰晶微粒沿椭圆带静谧公转",
+    swatch: ["#cbd5e1", "#fbbf24"],
     isNew: true
   },
   {
-    id: "geneva-index",
-    name: "槽轮分度仪",
-    enName: "Geneva Index Drive",
-    category: "mechanical",
-    vibe: "马耳他十字槽轮精确分度与停歇锁止，双工位由齿形同步带实时联动",
-    swatch: ["#334155", "#d97706"],
+    id: "perseid-shower",
+    name: "英仙流星雨",
+    enName: "Perseid Shower",
+    category: "cosmic",
+    vibe: "极淡斜银河云带与繁星呼吸闪烁，偶发柔光长尾流星静静划过天际",
+    swatch: ["#6366f1", "#38bdf8"],
     isNew: true
   },
   {
-    id: "harmonic-wave",
-    name: "谐波柔轮传动",
-    enName: "Harmonic Strain Wave",
-    category: "mechanical",
-    vibe: "机器人关节谐波减速器薄壁柔轮椭圆化应变波、滚珠保持架与实时波形图",
-    swatch: ["#64748b", "#0ea5e9"],
+    id: "celestial-astrolabe",
+    name: "天球星仪",
+    enName: "Celestial Astrolabe",
+    category: "cosmic",
+    vibe: "极简黄道星图弧线、星宿坐标点与缓慢盈亏的微光月相，秩序优雅",
+    swatch: ["#94a3b8", "#f59e0b"],
     isNew: true
+  },
+  {
+    id: "constellation-web",
+    name: "星宿连线",
+    enName: "Constellation Web",
+    category: "cosmic",
+    vibe: "星点漫游，近邻与指针附近浮现极细银丝",
+    swatch: ["#818cf8", "#38bdf8"],
+    isNew: true
+  },
+  {
+    id: "eclipse-corona",
+    name: "日蚀光冕",
+    enName: "Eclipse Corona",
+    category: "cosmic",
+    vibe: "克制环蚀日冕光环，思考态微光脉动",
+    swatch: ["#f97316", "#facc15"],
+    isNew: true
+  },
+  {
+    id: "nebula-bloom",
+    name: "星云轻绽",
+    enName: "Nebula Bloom",
+    category: "cosmic",
+    vibe: "三层低饱和星云云团缓慢旋绕呼吸",
+    swatch: ["#a855f7", "#38bdf8"],
+    isNew: true
+  },
+  {
+    id: "lunar-orbits",
+    name: "月相轨道",
+    enName: "Lunar Orbits",
+    category: "cosmic",
+    vibe: "极简椭圆行星细轨与微光卫星平稳公转",
+    swatch: ["#94a3b8", "#e2e8f0"],
+    isNew: true
+  },
+  {
+    id: "cosmos",
+    name: "深空流星",
+    enName: "Cosmos Meteors",
+    category: "cosmic",
+    vibe: "繁星闪烁与偶发流星划过夜空",
+    swatch: ["#6366f1", "#c084fc"]
+  },
+  {
+    id: "solar",
+    name: "日冕微尘",
+    enName: "Solar Dust",
+    category: "cosmic",
+    vibe: "温暖日照微尘粒子缓缓升腾",
+    swatch: ["#f59e0b", "#fb7185"]
+  },
+  {
+    id: "warp-speed",
+    name: "超光速星轨",
+    enName: "Warp Starfield",
+    category: "cosmic",
+    vibe: "径向深空星线跃迁推进感",
+    swatch: ["#38bdf8", "#a855f7"]
   },
 
-  // --- 1. 极简微动 · Minimal Craft (7) ---
+  // --- 2. 自然光影 · Nature & Atmosphere (14) ---
   {
-    id: "pearl-bokeh",
-    name: "珍珠散景",
-    enName: "Pearl Bokeh",
-    category: "minimal",
-    vibe: "柔焦珍珠大光斑缓慢呼吸，阅读极度护眼",
-    swatch: ["#94a3b8", "#e0f2fe"],
+    id: "forest-godrays",
+    name: "林隙晨光",
+    enName: "Forest Godrays",
+    category: "nature",
+    vibe: "斜倾柔和丁达尔体积光柱缓缓呼吸摇曳，金色微尘在光束中轻舞",
+    swatch: ["#fbbf24", "#34d399"],
     isNew: true
   },
   {
-    id: "breathing-mesh",
-    name: "流态色网",
-    enName: "Breathing Mesh",
-    category: "minimal",
-    vibe: "多节点有机渐变云膜，随思考轻缓流动",
-    swatch: ["#60a5fa", "#c084fc"],
+    id: "twilight-clouds",
+    name: "暮色云海",
+    enName: "Twilight Clouds",
+    category: "nature",
+    vibe: "低饱和暖橘、玫瑰紫与暮蓝软云层极缓平流，如高空舷窗外的宁静晚霞",
+    swatch: ["#fb923c", "#818cf8"],
     isNew: true
   },
   {
-    id: "silk-caustics",
-    name: "浅水焦散",
-    enName: "Silk Caustics",
-    category: "minimal",
-    vibe: "淡雅阳光穿透浅水的轻柔折射波光",
-    swatch: ["#38bdf8", "#bae6fd"],
+    id: "sunlit-abyss",
+    name: "浅海光幕",
+    enName: "Sunlit Abyss",
+    category: "nature",
+    vibe: "水面折射的摇曳青蓝体积光幕与极稀疏慢升微气泡，静谧通透",
+    swatch: ["#06b6d4", "#38bdf8"],
     isNew: true
   },
   {
-    id: "zen-ripples",
-    name: "禅意水纹",
-    enName: "Zen Ripples",
-    category: "minimal",
-    vibe: "缓慢扩散的极细同心水涟漪",
-    swatch: ["#64748b", "#cbd5e1"],
+    id: "bamboo-shadows",
+    name: "窗畔竹影",
+    enName: "Bamboo Shadows",
+    category: "nature",
+    vibe: "极柔和失焦的窗边竹叶光影随微风轻晃，东方极简书房静雅氛围",
+    swatch: ["#0f766e", "#94a3b8"],
     isNew: true
   },
-  {
-    id: "optical-prism",
-    name: "棱镜柔云",
-    enName: "Optical Prism",
-    category: "minimal",
-    vibe: "体积光感双棱镜色云，AI 响应提亮",
-    swatch: ["#0284c7", "#818cf8"]
-  },
-  {
-    id: "monolith-aura",
-    name: "单焦点光晕",
-    enName: "Monolith Aura",
-    category: "minimal",
-    vibe: "居中克制呼吸光环与朱砂微脉冲",
-    swatch: ["#d94826", "#f4f4f5"]
-  },
-  {
-    id: "chrono-halo",
-    name: "时仪呼吸环",
-    enName: "Chrono Halo",
-    category: "minimal",
-    vibe: "球球式星环呼吸表盘与低干扰氛围光",
-    swatch: ["#334155", "#67e8f9"]
-  },
-
-  // --- 2. 自然光影 · Nature & Atmosphere (10) ---
   {
     id: "dandelion-drift",
     name: "蒲公英絮",
@@ -286,66 +322,66 @@ export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
     swatch: ["#0284c7", "#38bdf8"]
   },
 
-  // --- 3. 宇宙星象 · Cosmic & Orbital (7) ---
+  // --- 3. 极简微动 · Minimal Craft (7) ---
   {
-    id: "constellation-web",
-    name: "星宿连线",
-    enName: "Constellation Web",
-    category: "cosmic",
-    vibe: "星点漫游，近邻与指针附近浮现极细银丝",
-    swatch: ["#818cf8", "#38bdf8"],
+    id: "pearl-bokeh",
+    name: "珍珠散景",
+    enName: "Pearl Bokeh",
+    category: "minimal",
+    vibe: "柔焦珍珠大光斑缓慢呼吸，阅读极度护眼",
+    swatch: ["#94a3b8", "#e0f2fe"],
     isNew: true
   },
   {
-    id: "eclipse-corona",
-    name: "日蚀光冕",
-    enName: "Eclipse Corona",
-    category: "cosmic",
-    vibe: "克制环蚀日冕光环，思考态微光脉动",
-    swatch: ["#f97316", "#facc15"],
+    id: "breathing-mesh",
+    name: "流态色网",
+    enName: "Breathing Mesh",
+    category: "minimal",
+    vibe: "多节点有机渐变云膜，随思考轻缓流动",
+    swatch: ["#60a5fa", "#c084fc"],
     isNew: true
   },
   {
-    id: "nebula-bloom",
-    name: "星云轻绽",
-    enName: "Nebula Bloom",
-    category: "cosmic",
-    vibe: "三层低饱和星云云团缓慢旋绕呼吸",
-    swatch: ["#a855f7", "#38bdf8"],
+    id: "silk-caustics",
+    name: "浅水焦散",
+    enName: "Silk Caustics",
+    category: "minimal",
+    vibe: "淡雅阳光穿透浅水的轻柔折射波光",
+    swatch: ["#38bdf8", "#bae6fd"],
     isNew: true
   },
   {
-    id: "lunar-orbits",
-    name: "月相轨道",
-    enName: "Lunar Orbits",
-    category: "cosmic",
-    vibe: "极简椭圆行星细轨与微光卫星平稳公转",
-    swatch: ["#94a3b8", "#e2e8f0"],
+    id: "zen-ripples",
+    name: "禅意水纹",
+    enName: "Zen Ripples",
+    category: "minimal",
+    vibe: "缓慢扩散的极细同心水涟漪",
+    swatch: ["#64748b", "#cbd5e1"],
     isNew: true
   },
   {
-    id: "cosmos",
-    name: "深空流星",
-    enName: "Cosmos Meteors",
-    category: "cosmic",
-    vibe: "繁星闪烁与偶发流星划过夜空",
-    swatch: ["#6366f1", "#c084fc"]
+    id: "optical-prism",
+    name: "棱镜柔云",
+    enName: "Optical Prism",
+    category: "minimal",
+    vibe: "体积光感双棱镜色云，AI 响应提亮",
+    swatch: ["#0284c7", "#818cf8"]
   },
   {
-    id: "solar",
-    name: "日冕微尘",
-    enName: "Solar Dust",
-    category: "cosmic",
-    vibe: "温暖日照微尘粒子缓缓升腾",
-    swatch: ["#f59e0b", "#fb7185"]
+    id: "monolith-aura",
+    name: "单焦点光晕",
+    enName: "Monolith Aura",
+    category: "minimal",
+    vibe: "居中克制呼吸光环与朱砂微脉冲",
+    swatch: ["#d94826", "#f4f4f5"]
   },
   {
-    id: "warp-speed",
-    name: "超光速星轨",
-    enName: "Warp Starfield",
-    category: "cosmic",
-    vibe: "径向深空星线跃迁推进感",
-    swatch: ["#38bdf8", "#a855f7"]
+    id: "chrono-halo",
+    name: "时仪呼吸环",
+    enName: "Chrono Halo",
+    category: "minimal",
+    vibe: "球球式星环呼吸表盘与低干扰氛围光",
+    swatch: ["#334155", "#67e8f9"]
   },
 
   // --- 4. 几何光学 · Optical & Geometry (8) ---

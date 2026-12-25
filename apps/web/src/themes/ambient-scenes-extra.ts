@@ -66,6 +66,29 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
   const starNodes = makePool(56);
   const prismShapes = makePool(12);
   const origamiPieces = makePool(18);
+  const saturnParticles = makePool(108);
+  const eventHorizonDust = makePool(44);
+  const perseidStars = makePool(68);
+  const godrayMotes = makePool(26);
+  const abyssBubbles = makePool(24);
+  const twilightPuffs = Array.from({ length: Math.max(6, Math.round(10 * density)) }, (_, i) => ({
+    x: (i / 10 + rand() * 0.08) * w0,
+    y: (i % 2 === 0 ? 0.14 + rand() * 0.24 : 0.66 + rand() * 0.24) * h0,
+    rx: 180 + rand() * 190,
+    ry: 65 + rand() * 65,
+    speed: 0.09 + rand() * 0.11,
+    phase: rand() * Math.PI * 2,
+    tint: i % 3
+  }));
+  const perseidMeteors = Array.from({ length: 5 }, (_, i) => ({
+    startX: 0.18 + rand() * 0.72,
+    startY: 0.04 + rand() * 0.36,
+    angle: 2.38 + (rand() - 0.5) * 0.16,
+    length: 110 + rand() * 120,
+    travel: 260 + rand() * 260,
+    cycle: 5.4 + i * 1.65 + rand() * 1.8,
+    offset: rand() * 7.5
+  }));
   const ripples = Array.from({ length: 6 }, (_, i) => ({
     x: (0.18 + rand() * 0.64) * w0,
     y: (0.18 + rand() * 0.64) * h0,
@@ -111,6 +134,106 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
     }
     return glowSpriteCache.get(key) ?? null;
   };
+
+  /** Cached helper for bespoke soft volumetric beams, meteor streaks, and defocused bamboo fronds. */
+  const customSpriteCache = new Map<string, HTMLCanvasElement | null>();
+  const getCustomSprite = (
+    key: string,
+    wPx: number,
+    hPx: number,
+    painter: (cctx: CanvasRenderingContext2D, cw: number, ch: number) => void
+  ): HTMLCanvasElement | null => {
+    if (customSpriteCache.has(key)) return customSpriteCache.get(key) ?? null;
+    if (typeof document === "undefined") {
+      customSpriteCache.set(key, null);
+      return null;
+    }
+    const c = document.createElement("canvas");
+    c.width = wPx;
+    c.height = hPx;
+    const cctx = c.getContext("2d");
+    if (!cctx) {
+      customSpriteCache.set(key, null);
+      return null;
+    }
+    painter(cctx, wPx, hPx);
+    customSpriteCache.set(key, c);
+    return c;
+  };
+
+  const getVolumetricBeamSprite = (key: string, rgb: string) =>
+    getCustomSprite(key, 96, 220, (cctx, cw, ch) => {
+      // Soft horizontal bell-curve cross-section modulated by vertical fade
+      const hGrad = cctx.createLinearGradient(0, 0, cw, 0);
+      hGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+      hGrad.addColorStop(0.28, `rgba(${rgb}, 0.28)`);
+      hGrad.addColorStop(0.5, `rgba(${rgb}, 0.85)`);
+      hGrad.addColorStop(0.72, `rgba(${rgb}, 0.28)`);
+      hGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+      cctx.fillStyle = hGrad;
+      cctx.fillRect(0, 0, cw, ch);
+
+      cctx.globalCompositeOperation = "destination-in";
+      const vGrad = cctx.createLinearGradient(0, 0, 0, ch);
+      vGrad.addColorStop(0, "rgba(0,0,0,0.08)");
+      vGrad.addColorStop(0.18, "rgba(0,0,0,0.92)");
+      vGrad.addColorStop(0.65, "rgba(0,0,0,0.42)");
+      vGrad.addColorStop(1, "rgba(0,0,0,0)");
+      cctx.fillStyle = vGrad;
+      cctx.fillRect(0, 0, cw, ch);
+      cctx.globalCompositeOperation = "source-over";
+    });
+
+  const getBambooFrondSprite = (key: string, rgb: string) =>
+    getCustomSprite(key, 180, 240, (cctx, cw, ch) => {
+      // Simulate optical defocus with 3 soft layered passes — zero ctx.filter overhead!
+      const passes: Array<[number, number, number]> = [
+        [0, 0, 0.36],
+        [2.2, 1.4, 0.2],
+        [-2.2, -1.2, 0.2]
+      ];
+      for (const [ox, oy, alpha] of passes) {
+        cctx.save();
+        cctx.translate(ox, oy);
+        cctx.strokeStyle = `rgba(${rgb}, ${alpha * 0.72})`;
+        cctx.fillStyle = `rgba(${rgb}, ${alpha})`;
+        cctx.lineCap = "round";
+
+        // Slender curved bamboo culm
+        cctx.lineWidth = 3.2;
+        cctx.beginPath();
+        cctx.moveTo(cw * 0.22, ch * 0.96);
+        cctx.quadraticCurveTo(cw * 0.34, ch * 0.5, cw * 0.62, ch * 0.08);
+        cctx.stroke();
+
+        // Clusters of graceful lance-shaped bamboo leaves
+        const leaves: Array<[number, number, number, number, number]> = [
+          [0.32, 0.72, -0.42, 46, 7.5],
+          [0.34, 0.69, 0.16, 52, 8],
+          [0.39, 0.54, -0.68, 44, 7],
+          [0.42, 0.52, -0.05, 58, 8.5],
+          [0.43, 0.5, 0.44, 48, 7.5],
+          [0.5, 0.34, -0.55, 42, 7],
+          [0.52, 0.32, 0.08, 54, 8],
+          [0.54, 0.31, 0.56, 42, 6.8],
+          [0.59, 0.16, -0.35, 38, 6.2],
+          [0.61, 0.14, 0.28, 44, 6.8]
+        ];
+        for (const [nx, ny, ang, len, wid] of leaves) {
+          cctx.save();
+          cctx.translate(cw * nx, ch * ny);
+          cctx.rotate(ang);
+          cctx.beginPath();
+          cctx.moveTo(0, 0);
+          cctx.quadraticCurveTo(len * 0.42, -wid, len, 0);
+          cctx.quadraticCurveTo(len * 0.42, wid, 0, 0);
+          cctx.closePath();
+          cctx.fill();
+          cctx.restore();
+        }
+        cctx.restore();
+      }
+    });
 
   const draw = (
     ctx: CanvasRenderingContext2D,
@@ -232,6 +355,614 @@ export function createExtraSceneRuntime(initialWidth: number, initialHeight: num
             ctx.stroke();
           }
         }
+        return;
+      }
+
+      case "event-horizon": {
+        const cx = w * 0.73;
+        const cy = h * 0.35;
+        const coreR = Math.min(w, h) * 0.105;
+        const pulse = 1 + Math.sin(sec * 0.55) * 0.025 + energy * 0.06;
+
+        // 1. Pre-baked gravitational lensing halo (single drawImage)
+        const halo = getGlowSprite(
+          `eh-halo-${isDark ? "d" : "l"}`,
+          192,
+          isDark
+            ? [
+                [0, "rgba(251, 191, 36, 0.02)"],
+                [0.34, "rgba(251, 146, 60, 0.24)"],
+                [0.56, "rgba(56, 189, 248, 0.11)"],
+                [0.82, "rgba(99, 102, 241, 0.04)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+            : [
+                [0, "rgba(217, 119, 6, 0.02)"],
+                [0.36, "rgba(245, 158, 11, 0.16)"],
+                [0.6, "rgba(14, 165, 233, 0.09)"],
+                [0.85, "rgba(99, 102, 241, 0.03)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+        );
+        if (halo) {
+          const hr = coreR * 3.1 * pulse;
+          ctx.drawImage(halo, cx - hr, cy - hr, hr * 2, hr * 2);
+        }
+
+        // 2. Back half of tilted relativistic accretion arcs
+        const tilt = -0.26;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+
+        const arcs: Array<{ rx: number; ry: number; color: string; lw: number }> = isDark
+          ? [
+              { rx: coreR * 2.55, ry: coreR * 0.56, color: "rgba(56, 189, 248, 0.14)", lw: 2.2 },
+              { rx: coreR * 2.15, ry: coreR * 0.45, color: "rgba(251, 146, 60, 0.22)", lw: 3.4 },
+              { rx: coreR * 1.72, ry: coreR * 0.34, color: "rgba(253, 224, 71, 0.28)", lw: 2.0 }
+            ]
+          : [
+              { rx: coreR * 2.55, ry: coreR * 0.56, color: "rgba(2, 132, 199, 0.11)", lw: 2.2 },
+              { rx: coreR * 2.15, ry: coreR * 0.45, color: "rgba(217, 119, 6, 0.17)", lw: 3.2 },
+              { rx: coreR * 1.72, ry: coreR * 0.34, color: "rgba(245, 158, 11, 0.22)", lw: 1.8 }
+            ];
+
+        for (const a of arcs) {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a.rx * pulse, a.ry * pulse, 0, Math.PI, Math.PI * 2);
+          ctx.strokeStyle = a.color;
+          ctx.lineWidth = a.lw;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 3. Event horizon shadow core + delicate Einstein photon ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? "rgba(6, 9, 18, 0.72)" : "rgba(30, 41, 59, 0.12)";
+        ctx.fill();
+        ctx.strokeStyle = isDark
+          ? `rgba(253, 224, 71, ${0.32 + energy * 0.16})`
+          : `rgba(217, 119, 6, ${0.24 + energy * 0.12})`;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        // Upper lensed light arch
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR * 1.18, Math.PI * 1.08, Math.PI * 1.92);
+        ctx.strokeStyle = isDark ? "rgba(251, 191, 36, 0.2)" : "rgba(217, 119, 6, 0.14)";
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // 4. Front half of accretion arcs + orbiting stardust (2 batched fills)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+        for (const a of arcs) {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, a.rx * pulse, a.ry * pulse, 0, 0, Math.PI);
+          ctx.strokeStyle = a.color;
+          ctx.lineWidth = a.lw;
+          ctx.stroke();
+        }
+
+        const warmDust: Array<[number, number, number]> = [];
+        const coolDust: Array<[number, number, number]> = [];
+        for (const p of eventHorizonDust) {
+          const band = 1.32 + p.r * 1.55;
+          const ang = p.phase + sec * (0.24 + (1 - p.r) * 0.34) * boost;
+          const px = Math.cos(ang) * coreR * band * pulse;
+          const py = Math.sin(ang) * coreR * band * 0.23 * pulse;
+          const rad = 0.85 + p.alt * 1.35;
+          if (p.hue > 0.35) warmDust.push([px, py, rad]);
+          else coolDust.push([px, py, rad]);
+        }
+        ctx.beginPath();
+        for (const [px, py, rad] of warmDust) {
+          ctx.moveTo(px + rad, py);
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isDark ? "rgba(253, 224, 71, 0.42)" : "rgba(217, 119, 6, 0.3)";
+        ctx.fill();
+
+        ctx.beginPath();
+        for (const [px, py, rad] of coolDust) {
+          ctx.moveTo(px + rad, py);
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isDark ? "rgba(125, 211, 252, 0.34)" : "rgba(2, 132, 199, 0.24)";
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      case "saturn-rings": {
+        // Asymmetric corner planetary composition so rings sweep gracefully across negative space
+        const minDim = Math.min(w, h);
+        const cx = w * 0.88;
+        const cy = h * 0.22;
+        const planetR = minDim * 0.21;
+        const tilt = -0.36;
+
+        // Soft planetary atmospheric glow (pre-baked sprite)
+        const limb = getGlowSprite(
+          `saturn-limb-${isDark ? "d" : "l"}`,
+          160,
+          isDark
+            ? [
+                [0, "rgba(251, 191, 36, 0.16)"],
+                [0.52, "rgba(148, 163, 184, 0.08)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+            : [
+                [0, "rgba(217, 119, 6, 0.12)"],
+                [0.55, "rgba(100, 116, 139, 0.06)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+        );
+        if (limb) {
+          const lr = planetR * 2.15;
+          ctx.drawImage(limb, cx - lr, cy - lr, lr * 2, lr * 2);
+        }
+
+        // Subtle planetary crescent outline
+        ctx.beginPath();
+        ctx.arc(cx, cy, planetR, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? "rgba(15, 23, 42, 0.28)" : "rgba(148, 163, 184, 0.08)";
+        ctx.fill();
+        ctx.strokeStyle = isDark ? "rgba(226, 232, 240, 0.16)" : "rgba(71, 85, 105, 0.14)";
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // Concentric ring guides & orbiting ice crystals
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+
+        const ringScales = [1.42, 1.68, 1.98, 2.34, 2.75];
+        for (let i = 0; i < ringScales.length; i++) {
+          const sc = ringScales[i]!;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, planetR * sc, planetR * sc * 0.31, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = isDark
+            ? `rgba(226, 232, 240, ${i === 2 ? 0.14 : 0.075})`
+            : `rgba(71, 85, 105, ${i === 2 ? 0.12 : 0.065})`;
+          ctx.lineWidth = i === 2 ? 1.3 : 0.85;
+          ctx.stroke();
+        }
+
+        // Batched ice-ring dust particles (2 fills: cool ice + warm amber)
+        const iceDots: Array<[number, number, number]> = [];
+        const goldDots: Array<[number, number, number]> = [];
+        for (const p of saturnParticles) {
+          // Leave subtle Cassini gap around band ~1.88
+          const rawBand = 1.38 + p.r * 1.48;
+          const band = rawBand > 1.82 && rawBand < 1.94 ? rawBand + 0.14 : rawBand;
+          const omega = (0.045 + (1 - p.r) * 0.075) * boost;
+          const ang = p.phase + sec * omega;
+          const px = Math.cos(ang) * planetR * band;
+          const py = Math.sin(ang) * planetR * band * 0.31;
+          const rad = 0.8 + p.alt * 1.45;
+          if (p.hue > 0.28) iceDots.push([px, py, rad]);
+          else goldDots.push([px, py, rad]);
+        }
+
+        ctx.beginPath();
+        for (const [px, py, rad] of iceDots) {
+          ctx.moveTo(px + rad, py);
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isDark ? "rgba(226, 232, 240, 0.36)" : "rgba(71, 85, 105, 0.26)";
+        ctx.fill();
+
+        ctx.beginPath();
+        for (const [px, py, rad] of goldDots) {
+          ctx.moveTo(px + rad, py);
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isDark ? "rgba(251, 191, 36, 0.34)" : "rgba(217, 119, 6, 0.25)";
+        ctx.fill();
+
+        // Single serene shepherd moon gliding outside the outer ring
+        const moonA = sec * 0.11 * boost + 2.4;
+        const mx = Math.cos(moonA) * planetR * 3.05;
+        const my = Math.sin(moonA) * planetR * 3.05 * 0.31;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? "rgba(248, 250, 252, 0.65)" : "rgba(51, 65, 85, 0.45)";
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      case "perseid-shower": {
+        // 1. Diagonal ultra-soft Milky Way haze (3 pre-baked glow blits)
+        const mwGlow = getGlowSprite(
+          `perseid-mw-${isDark ? "d" : "l"}`,
+          128,
+          isDark
+            ? [
+                [0, "rgba(129, 140, 248, 0.12)"],
+                [0.5, "rgba(56, 189, 248, 0.05)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+            : [
+                [0, "rgba(99, 102, 241, 0.08)"],
+                [0.5, "rgba(56, 189, 248, 0.04)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+        );
+        if (mwGlow) {
+          const minDim = Math.min(w, h);
+          const anchors: Array<[number, number, number]> = [
+            [0.2, 0.78, 0.42],
+            [0.52, 0.48, 0.48],
+            [0.82, 0.22, 0.4]
+          ];
+          for (const [ax, ay, ar] of anchors) {
+            const rad = minDim * ar;
+            ctx.drawImage(mwGlow, w * ax - rad, h * ay - rad, rad * 2, rad * 2);
+          }
+        }
+
+        // 2. Twinkling deep-sky starfield (2 batched fills)
+        const dimStars: Array<[number, number, number]> = [];
+        const brightStars: Array<[number, number, number]> = [];
+        for (const p of perseidStars) {
+          const sx = (p.x / w0) * w;
+          const sy = (p.y / h0) * h;
+          const tw = 0.5 + 0.5 * Math.sin(sec * (0.9 + p.speed) + p.phase);
+          const rad = 0.75 + p.r * 1.15;
+          if (tw > 0.62) brightStars.push([sx, sy, rad]);
+          else dimStars.push([sx, sy, rad * 0.85]);
+        }
+        ctx.beginPath();
+        for (const [sx, sy, r] of dimStars) {
+          ctx.moveTo(sx + r, sy);
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isDark ? "rgba(203, 213, 225, 0.22)" : "rgba(71, 85, 105, 0.16)";
+        ctx.fill();
+
+        ctx.beginPath();
+        for (const [sx, sy, r] of brightStars) {
+          ctx.moveTo(sx + r, sy);
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = isDark ? "rgba(224, 242, 254, 0.52)" : "rgba(79, 70, 229, 0.34)";
+        ctx.fill();
+
+        // 3. Occasional smooth Perseid meteors using a pre-baked tapered tail sprite
+        const meteorSprite = getCustomSprite(
+          `perseid-tail-${isDark ? "d" : "l"}`,
+          128,
+          8,
+          (cctx, cw, ch) => {
+            const g = cctx.createLinearGradient(0, ch * 0.5, cw, ch * 0.5);
+            g.addColorStop(0, "rgba(0, 0, 0, 0)");
+            g.addColorStop(
+              0.65,
+              isDark ? "rgba(125, 211, 252, 0.45)" : "rgba(59, 130, 246, 0.32)"
+            );
+            g.addColorStop(
+              1,
+              isDark ? "rgba(248, 250, 252, 0.95)" : "rgba(79, 70, 229, 0.72)"
+            );
+            cctx.fillStyle = g;
+            cctx.fillRect(0, ch * 0.3, cw, ch * 0.4);
+          }
+        );
+        if (meteorSprite) {
+          for (const m of perseidMeteors) {
+            const localT = (sec * (0.9 + energy * 0.45) + m.offset) % m.cycle;
+            const activeDur = 1.05;
+            if (localT > activeDur) continue;
+            const u = localT / activeDur;
+            const fade = Math.sin(u * Math.PI);
+            const dist = u * m.travel;
+            const hx = w * m.startX + Math.cos(m.angle) * dist;
+            const hy = h * m.startY + Math.sin(m.angle) * dist;
+            const len = m.length * (0.55 + fade * 0.55);
+
+            ctx.save();
+            ctx.globalAlpha = fade * (isDark ? 0.82 : 0.65);
+            ctx.translate(hx, hy);
+            ctx.rotate(m.angle);
+            ctx.drawImage(meteorSprite, -len, -3.5, len, 7);
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
+        }
+        return;
+      }
+
+      case "celestial-astrolabe": {
+        const minDim = Math.min(w, h);
+        const cx = w * 0.77;
+        const cy = h * 0.44;
+        const R = minDim * 0.31;
+        const ink = isDark ? "203, 213, 225" : "71, 85, 105";
+        const gold = isDark ? "251, 191, 36" : "180, 83, 9";
+
+        // Outer celestial sphere & graduated degree ticks (batched)
+        const slowRot = sec * 0.035 * boost;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.arc(cx, cy, R * 0.86, 0, Math.PI * 2);
+        for (let i = 0; i < 36; i++) {
+          const a = slowRot + (i / 36) * Math.PI * 2;
+          const inner = i % 3 === 0 ? R * 0.9 : R * 0.94;
+          ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+          ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        }
+        ctx.strokeStyle = `rgba(${ink}, ${isDark ? 0.14 : 0.12})`;
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // Tilted golden ecliptic ring + slowly precessing meridian
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.34 + Math.sin(sec * 0.08) * 0.04);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, R * 0.96, R * 0.42, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${gold}, ${isDark ? 0.24 : 0.19})`;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // Constellation chord & nodes along the ecliptic
+        ctx.beginPath();
+        const nodes: Array<[number, number]> = [];
+        for (let i = 0; i < 8; i++) {
+          const a = -slowRot * 1.4 + (i / 8) * Math.PI * 2;
+          const nx = Math.cos(a) * R * 0.96;
+          const ny = Math.sin(a) * R * 0.42;
+          nodes.push([nx, ny]);
+        }
+        for (let i = 0; i < nodes.length; i += 2) {
+          const a = nodes[i]!;
+          const b = nodes[(i + 1) % nodes.length]!;
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+        }
+        ctx.strokeStyle = `rgba(${ink}, ${isDark ? 0.1 : 0.08})`;
+        ctx.lineWidth = 0.75;
+        ctx.stroke();
+
+        ctx.beginPath();
+        for (const [nx, ny] of nodes) {
+          ctx.moveTo(nx + 2.2, ny);
+          ctx.arc(nx, ny, 2.2, 0, Math.PI * 2);
+        }
+        ctx.fillStyle = `rgba(${gold}, ${isDark ? 0.52 : 0.4})`;
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle waxing/waning moon phase dial in opposite upper-left negative space
+        const mx = w * 0.15;
+        const my = h * 0.24;
+        const mr = Math.max(14, minDim * 0.032);
+        const moonHalo = getGlowSprite(
+          `astro-moon-${isDark ? "d" : "l"}`,
+          64,
+          isDark
+            ? [
+                [0, "rgba(226, 232, 240, 0.16)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+            : [
+                [0, "rgba(148, 163, 184, 0.14)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+        );
+        if (moonHalo) {
+          ctx.drawImage(moonHalo, mx - mr * 2.6, my - mr * 2.6, mr * 5.2, mr * 5.2);
+        }
+        ctx.beginPath();
+        ctx.arc(mx, my, mr, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${ink}, ${isDark ? 0.22 : 0.18})`;
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        const phaseOffset = Math.sin(sec * 0.18) * mr * 0.85;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mx, my, mr - 1, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = `rgba(${gold}, ${isDark ? 0.22 : 0.16})`;
+        ctx.beginPath();
+        ctx.arc(mx + phaseOffset, my, mr * 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      case "forest-godrays": {
+        const beamSprite = getVolumetricBeamSprite(
+          `godray-${isDark ? "d" : "l"}`,
+          isDark ? "253, 224, 130" : "245, 180, 72"
+        );
+        const moteSprite = getGlowSprite(
+          `godray-mote-${isDark ? "d" : "l"}`,
+          24,
+          isDark
+            ? [
+                [0, "rgba(254, 243, 199, 0.62)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+            : [
+                [0, "rgba(217, 119, 6, 0.36)"],
+                [1, "rgba(0, 0, 0, 0)"]
+              ]
+        );
+
+        // 5 diagonal volumetric Tyndall light beams (only 5 drawImage calls!)
+        if (beamSprite) {
+          const beams: Array<[number, number, number]> = [
+            [0.08, 0.17, 0.24],
+            [0.24, 0.22, 0.29],
+            [0.44, 0.16, 0.22],
+            [0.62, 0.24, 0.27],
+            [0.82, 0.15, 0.2]
+          ];
+          const beamH = Math.hypot(w, h) * 0.95;
+          for (let i = 0; i < beams.length; i++) {
+            const [nx, bwFrac, baseAngle] = beams[i]!;
+            const sway = Math.sin(sec * 0.22 + i * 1.45) * 0.035;
+            const breath = 0.65 + 0.35 * Math.sin(sec * 0.34 + i * 1.9);
+            const bw = Math.max(90, w * bwFrac);
+            ctx.save();
+            ctx.globalAlpha = (isDark ? 0.13 : 0.15) * breath * (1 + energy * 0.28);
+            ctx.translate(w * nx, -h * 0.08);
+            ctx.rotate(baseAngle + sway);
+            ctx.drawImage(beamSprite, -bw * 0.5, 0, bw, beamH);
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Floating sunlit pollen dust motes
+        if (moteSprite) {
+          for (const p of godrayMotes) {
+            p.x += (0.12 + Math.sin(sec * 0.45 + p.phase) * 0.16) * boost * step;
+            p.y -= (0.09 + p.speed * 0.12) * step;
+            if (p.x > w + 16) p.x = -16;
+            if (p.x < -16) p.x = w + 16;
+            if (p.y < -16) {
+              p.y = h + 16;
+              p.x = (p.x + w * 0.31) % w;
+            }
+            const twinkle = 0.38 + 0.62 * (0.5 + 0.5 * Math.sin(sec * 1.1 + p.phase));
+            const r = 3.5 + p.r * 5.5;
+            ctx.globalAlpha = twinkle;
+            ctx.drawImage(moteSprite, p.x - r, p.y - r, r * 2, r * 2);
+          }
+          ctx.globalAlpha = 1;
+        }
+        return;
+      }
+
+      case "twilight-clouds": {
+        const palettes: readonly [number, number, number][] = isDark
+          ? [
+              [251, 146, 60],
+              [192, 132, 252],
+              [96, 165, 250]
+            ]
+          : [
+              [253, 186, 116],
+              [244, 114, 182],
+              [147, 197, 253]
+            ];
+        const baseAlpha = (isDark ? 0.1 : 0.16) * (0.9 + energy * 0.25);
+
+        for (let i = 0; i < twilightPuffs.length; i++) {
+          const puff = twilightPuffs[i]!;
+          const col = palettes[puff.tint % palettes.length]!;
+          const sprite = getGlowSprite(`twilight-${isDark ? "d" : "l"}-${puff.tint}`, 128, [
+            [0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, 1)`],
+            [0.52, `rgba(${col[0]}, ${col[1]}, ${col[2]}, 0.35)`],
+            [1, "rgba(0, 0, 0, 0)"]
+          ]);
+          if (!sprite) continue;
+          const spanW = w + puff.rx * 2.4;
+          const x =
+            (((puff.x + sec * puff.speed * 18 * boost) % spanW) + spanW) % spanW - puff.rx * 1.2;
+          const y =
+            (puff.y / h0) * h + Math.sin(sec * 0.18 + puff.phase) * 14;
+          ctx.globalAlpha = baseAlpha * (0.78 + 0.22 * Math.sin(sec * 0.25 + puff.phase));
+          ctx.drawImage(sprite, x - puff.rx, y - puff.ry, puff.rx * 2, puff.ry * 2);
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
+
+      case "sunlit-abyss": {
+        const curtainSprite = getVolumetricBeamSprite(
+          `abyss-curtain-${isDark ? "d" : "l"}`,
+          isDark ? "56, 189, 248" : "14, 165, 233"
+        );
+        if (curtainSprite) {
+          const curtainH = h * 0.92;
+          for (let i = 0; i < 6; i++) {
+            const nx = 0.08 + i * 0.17;
+            const wave = Math.sin(sec * 0.35 + i * 1.3);
+            const bw = Math.max(85, w * (0.14 + (i % 3) * 0.04));
+            ctx.save();
+            ctx.globalAlpha =
+              (isDark ? 0.11 : 0.12) * (0.65 + 0.35 * wave) * (1 + energy * 0.25);
+            ctx.translate(w * nx + wave * 24, -h * 0.06);
+            ctx.rotate(-0.14 + Math.cos(sec * 0.26 + i) * 0.06);
+            ctx.drawImage(curtainSprite, -bw * 0.5, 0, bw, curtainH);
+            ctx.restore();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Sparse slow-rising translucent micro-bubbles (batched stroke + glint)
+        const strokeCol = isDark ? "125, 211, 252" : "2, 132, 199";
+        ctx.beginPath();
+        for (const p of abyssBubbles) {
+          p.y -= (0.2 + p.speed * 0.28) * boost * step;
+          p.x += Math.sin(sec * 0.7 + p.phase) * 0.22 * step;
+          if (p.y < -14) {
+            p.y = h + 14;
+            p.x = (p.x + w * 0.27) % w;
+          }
+          if (p.x < -14) p.x = w + 14;
+          if (p.x > w + 14) p.x = -14;
+          const r = 1.6 + p.r * 3.4;
+          ctx.moveTo(p.x + r, p.y);
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        }
+        ctx.strokeStyle = `rgba(${strokeCol}, ${isDark ? 0.26 : 0.22})`;
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+        return;
+      }
+
+      case "bamboo-shadows": {
+        const frond = getBambooFrondSprite(
+          `bamboo-frond-${isDark ? "d" : "l"}`,
+          isDark ? "148, 163, 184" : "51, 65, 85"
+        );
+        if (!frond) return;
+
+        const minDim = Math.min(w, h);
+        const scale = Math.max(0.75, minDim / 640);
+        const fw = 180 * scale;
+        const fh = 240 * scale;
+
+        // 5 edge-framed soft bamboo shadows gently swaying in window breeze (5 drawImage calls!)
+        const placements: Array<{
+          x: number;
+          y: number;
+          baseRot: number;
+          flipX: number;
+          sz: number;
+          phase: number;
+          alpha: number;
+        }> = [
+          { x: -fw * 0.14, y: h * 0.34, baseRot: 0.42, flipX: 1, sz: 1.12, phase: 0.2, alpha: 0.28 },
+          { x: w * 0.04, y: h * 0.76, baseRot: 0.22, flipX: 1, sz: 0.92, phase: 1.6, alpha: 0.22 },
+          { x: w + fw * 0.12, y: h * 0.28, baseRot: -0.36, flipX: -1, sz: 1.18, phase: 2.8, alpha: 0.26 },
+          { x: w * 0.96, y: h * 0.84, baseRot: -0.18, flipX: -1, sz: 0.96, phase: 4.1, alpha: 0.22 },
+          { x: w * 0.78, y: -fh * 0.06, baseRot: 2.55, flipX: 1, sz: 0.86, phase: 5.2, alpha: 0.18 }
+        ];
+
+        for (const item of placements) {
+          const gust =
+            Math.sin(sec * 0.42 * boost + item.phase) * 0.048 +
+            Math.sin(sec * 0.95 + item.phase * 1.7) * 0.014;
+          ctx.save();
+          ctx.globalAlpha = item.alpha * (isDark ? 0.72 : 0.82);
+          ctx.translate(item.x, item.y);
+          ctx.rotate(item.baseRot + gust);
+          ctx.scale(item.flipX * item.sz, item.sz);
+          // Pivot around stem base (0.22, 0.96)
+          ctx.drawImage(frond, -fw * 0.22, -fh * 0.96, fw, fh);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
         return;
       }
 

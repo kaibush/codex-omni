@@ -25,8 +25,12 @@ import {
   getAllAmbientScenes,
   type AmbientSceneCategory
 } from "./ambient-scenes-catalog";
-import type {
-  ChatWidthMode,
+import {
+  sanitizeCanvasBgMedia,
+  type CanvasBgMediaBlur,
+  type CanvasBgMediaFit,
+  type CanvasBgMediaOpacity,
+  type ChatWidthMode,
   ChronoDialSkin,
   ConcreteComposerStyle,
   ConcreteExecRailStyle,
@@ -548,6 +552,29 @@ export function ThemePluginStudioPanel({
   };
 
   const lc = manifest.layoutConfig ?? {};
+  const [pluginMediaDraft, setPluginMediaDraft] = useState("");
+  useEffect(() => {
+    setPluginMediaDraft(
+      lc.canvasBgMedia && lc.canvasBgMedia !== "theme-auto" && lc.canvasBgMedia !== "none"
+        ? lc.canvasBgMedia
+        : ""
+    );
+  }, [lc.canvasBgMedia]);
+
+  const applyPluginMediaDraft = () => {
+    const raw = pluginMediaDraft.trim();
+    if (!raw) {
+      patchLayoutConfig({ canvasBgMedia: "none", canvasBgMediaKind: "auto" });
+      return;
+    }
+    const clean = sanitizeCanvasBgMedia(raw);
+    if (clean === "theme-auto") {
+      setError("壁纸链接无效，请输入 https:// 图片/动图/视频链接或 /api/appearance/wallpaper");
+      return;
+    }
+    setError(null);
+    patchLayoutConfig({ canvasBgMedia: clean, canvasBgMediaKind: "auto" });
+  };
 
   return (
     <div
@@ -1191,6 +1218,122 @@ export function ThemePluginStudioPanel({
                         </button>
                       );
                     })}
+                  </div>
+
+                  {/* Custom Wallpaper / Dynamic Media for Plugin */}
+                  <div className="space-y-2 rounded-lg border border-border/70 bg-background/60 p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[11px] font-semibold text-foreground">
+                        插件默认背景图片 / 动态壁纸（可选）
+                      </span>
+                      {lc.canvasBgMedia &&
+                      lc.canvasBgMedia !== "theme-auto" &&
+                      lc.canvasBgMedia !== "none" ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchLayoutConfig({
+                              canvasBgMedia: "none",
+                              canvasBgMediaKind: "auto"
+                            })
+                          }
+                          className="rounded border border-border/70 bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-destructive"
+                        >
+                          清除壁纸
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        value={pluginMediaDraft}
+                        onChange={(e) => setPluginMediaDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") applyPluginMediaDraft();
+                        }}
+                        placeholder="https://... 或 /api/appearance/wallpaper（支持 PNG/JPG/WebP/GIF/MP4/WebM）"
+                        className="h-6.5 flex-1 rounded-md border border-border/75 bg-card px-2 text-[10.5px] text-foreground placeholder:text-muted-foreground/70 outline-none focus:border-[var(--live-accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={applyPluginMediaDraft}
+                        className="h-6.5 shrink-0 rounded-md border border-border/75 bg-card px-2 text-[10px] font-medium text-foreground hover:border-foreground/30"
+                      >
+                        应用
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                      <div className="flex items-center gap-1">
+                        <span className="text-muted-foreground">铺满</span>
+                        {(
+                          [
+                            { id: "cover", label: "铺满" },
+                            { id: "contain", label: "居中" },
+                            { id: "tile", label: "平铺" }
+                          ] as Array<{ id: CanvasBgMediaFit; label: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => patchLayoutConfig({ canvasBgMediaFit: opt.id })}
+                            className={`rounded border px-1.5 py-0.5 ${
+                              (lc.canvasBgMediaFit ?? "cover") === opt.id
+                                ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-foreground"
+                                : "border-border/70 bg-card text-muted-foreground"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-muted-foreground">透明</span>
+                        {(
+                          [
+                            { id: "subtle", label: "16%" },
+                            { id: "soft", label: "28%" },
+                            { id: "balanced", label: "45%" },
+                            { id: "vivid", label: "68%" }
+                          ] as Array<{ id: CanvasBgMediaOpacity; label: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => patchLayoutConfig({ canvasBgMediaOpacity: opt.id })}
+                            className={`rounded border px-1.5 py-0.5 ${
+                              (lc.canvasBgMediaOpacity ?? "soft") === opt.id
+                                ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-foreground"
+                                : "border-border/70 bg-card text-muted-foreground"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-muted-foreground">柔化</span>
+                        {(
+                          [
+                            { id: "none", label: "无" },
+                            { id: "soft", label: "轻" },
+                            { id: "deep", label: "深" }
+                          ] as Array<{ id: CanvasBgMediaBlur; label: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => patchLayoutConfig({ canvasBgMediaBlur: opt.id })}
+                            className={`rounded border px-1.5 py-0.5 ${
+                              (lc.canvasBgMediaBlur ?? "none") === opt.id
+                                ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-foreground"
+                                : "border-border/70 bg-card text-muted-foreground"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
 
                   {/* Custom CSS Editor with 1-click snippets */}

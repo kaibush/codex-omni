@@ -226,6 +226,11 @@ export function ThemeProvider({
     root.dataset.uiDialSkin = resolvedLayout.dialSkin;
     root.dataset.uiAmbientScene = resolvedLayout.ambientScene;
     root.dataset.uiSceneIntensity = resolvedLayout.sceneIntensity;
+    if (resolvedLayout.canvasBgMedia && resolvedLayout.canvasBgMedia !== "none") {
+      root.dataset.uiBgMedia = "active";
+    } else {
+      delete root.dataset.uiBgMedia;
+    }
 
     const regionPairs: Array<[string, string, string]> = [
       ["uiBgCanvas", "--omni-bg-canvas", resolvedLayout.canvasBg],

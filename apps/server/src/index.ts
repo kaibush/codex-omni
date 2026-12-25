@@ -59,6 +59,14 @@ import {
   saveBrandIcon
 } from "./branding.js";
 import {
+  MAX_WALLPAPER_BYTES,
+  clearWallpaper,
+  parseByteRange,
+  readWallpaperFile,
+  saveWallpaper,
+  wallpaperForRequest
+} from "./wallpaper.js";
+import {
   browseDirectory,
   readFilesystemBinaryFile,
   readFilesystemTextFile,
@@ -150,6 +158,7 @@ const execFileAsync = promisify(execFile);
 const dataPath = resolveDatabasePath(root);
 await mkdir(path.dirname(dataPath), { recursive: true });
 const brandingDir = path.join(path.dirname(dataPath), "branding");
+const wallpaperDir = path.join(path.dirname(dataPath), "wallpaper");
 const store = new Store(dataPath);
 initAuth(store.db);
 const app = Fastify({
@@ -932,7 +941,7 @@ const appearanceSettingsSchema = z.object({
       customWidgetVisibility: z.record(z.string().max(64), z.boolean()).default({})
     })
     .optional(),
-  layoutConfig: z.record(z.string().max(48), z.string().max(48)).optional(),
+  layoutConfig: z.record(z.string().max(48), z.string().max(1024)).optional(),
   customThemePlugins: z.array(z.record(z.string(), z.unknown())).max(50).optional()
 });
 
@@ -1026,6 +1035,59 @@ app.put("/api/appearance", { preHandler: auth }, async (req) => {
   store.updateSettings({ appearance: next });
   return next;
 });
+
+app.get("/api/appearance/wallpaper", async (req, reply) => {
+  const file = await readWallpaperFile(wallpaperDir);
+  if (!file) return reply.code(404).send({ error: "尚未设置背景图片或动态壁纸" });
+  reply.header("content-type", file.contentType);
+  reply.header("accept-ranges", "bytes");
+  reply.header("x-content-type-options", "nosniff");
+  reply.header("content-security-policy", "default-src 'none'");
+  reply.header(
+    "cache-control",
+    queryValue(req, "v") ? "public, max-age=31536000, immutable" : "no-cache"
+  );
+  const rangeHeader =
+    typeof req.headers.range === "string" ? req.headers.range : undefined;
+  const parsedRange = parseByteRange(rangeHeader, file.buffer.byteLength);
+  if (parsedRange === "invalid") {
+    reply.header("content-range", `bytes */${file.buffer.byteLength}`);
+    return reply.code(416).send();
+  }
+  if (parsedRange) {
+    const chunk = file.buffer.subarray(parsedRange.start, parsedRange.end + 1);
+    reply.header(
+      "content-range",
+      `bytes ${parsedRange.start}-${parsedRange.end}/${file.buffer.byteLength}`
+    );
+    reply.header("content-length", String(chunk.byteLength));
+    return reply.code(206).send(chunk);
+  }
+  reply.header("content-length", String(file.buffer.byteLength));
+  return reply.send(file.buffer);
+});
+
+app.put(
+  "/api/appearance/wallpaper",
+  { preHandler: auth, bodyLimit: MAX_WALLPAPER_BYTES + 128 * 1024 },
+  async (req) => {
+    if (!Buffer.isBuffer(req.body)) throw httpError(400, "请使用二进制上传");
+    try {
+      return wallpaperForRequest(
+        await saveWallpaper(wallpaperDir, req.body),
+        req.headers["x-forwarded-prefix"]
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const known = message.startsWith("背景") || message.startsWith("只支持");
+      throw httpError(400, known ? message : "背景媒体文件无效");
+    }
+  }
+);
+
+app.delete("/api/appearance/wallpaper", { preHandler: auth }, async () =>
+  clearWallpaper(wallpaperDir)
+);
 
 app.get("/api/branding", async (req, reply) => {
   reply.header("cache-control", "no-store");

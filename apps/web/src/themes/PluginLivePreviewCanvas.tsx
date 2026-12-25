@@ -7,7 +7,15 @@ import {
   type ExtraAmbientSceneKind
 } from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
-import type { RegionBackgroundValue, SceneIntensityMode } from "./layout-config";
+import { detectSoftwareRenderer } from "./canvas-sprites";
+import {
+  BG_MEDIA_BLUR_PX,
+  BG_MEDIA_OPACITY_VALUES,
+  resolveCanvasBgMediaKind,
+  type RegionBackgroundValue,
+  type SceneIntensityMode
+} from "./layout-config";
+import { useLocalRenderMode } from "./local-render-mode";
 import type { ThemePluginManifest, UiSceneKind } from "./registry";
 
 export type PreviewStageKind = "chat" | "home" | "login" | "settings" | "empty";
@@ -373,6 +381,20 @@ export function PluginLivePreviewCanvas({
   const activeSceneId = (lc.ambientScene ?? manifest.scene ?? "none") as UiSceneKind;
   const activeScene = getAmbientSceneEntry(activeSceneId === "none" ? undefined : activeSceneId);
   const intensity: SceneIntensityMode = lc.sceneIntensity ?? "balanced";
+  const bgMediaUrl =
+    lc.canvasBgMedia && lc.canvasBgMedia !== "theme-auto" && lc.canvasBgMedia !== "none"
+      ? lc.canvasBgMedia
+      : null;
+  const bgMediaKind = bgMediaUrl
+    ? resolveCanvasBgMediaKind(bgMediaUrl, lc.canvasBgMediaKind ?? "auto")
+    : "image";
+  const bgMediaFit = lc.canvasBgMediaFit ?? "cover";
+  const bgMediaOpacity = BG_MEDIA_OPACITY_VALUES[lc.canvasBgMediaOpacity ?? "soft"] ?? 0.28;
+  const { mode: localRenderMode } = useLocalRenderMode();
+  const disablePreviewBlur =
+    localRenderMode === "eco" || localRenderMode === "static" || detectSoftwareRenderer();
+  const pausePreviewVideo = localRenderMode === "static";
+  const bgMediaBlurPx = disablePreviewBlur ? 0 : (BG_MEDIA_BLUR_PX[lc.canvasBgMediaBlur ?? "none"] ?? 0);
 
   const showLeftRail =
     manifest.layoutMode === "left-rail" || manifest.layoutMode === "command-split";
@@ -672,6 +694,57 @@ export function PluginLivePreviewCanvas({
         className="relative flex min-h-[348px] flex-1 flex-col overflow-hidden text-[10.5px]"
         style={stageCssVars}
       >
+        {bgMediaUrl ? (
+          <div
+            aria-hidden="true"
+            data-preview-bg-media={bgMediaKind}
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            {bgMediaKind === "video" ? (
+              <video
+                src={bgMediaUrl}
+                muted
+                loop
+                playsInline
+                autoPlay={!pausePreviewVideo}
+                preload="metadata"
+                className={`size-full ${bgMediaFit === "contain" ? "object-contain" : "object-cover"}`}
+                style={{
+                  opacity: bgMediaOpacity,
+                  ...(bgMediaBlurPx > 0
+                    ? { filter: `blur(${bgMediaBlurPx}px)`, transform: "scale(1.04)" }
+                    : {})
+                }}
+              />
+            ) : bgMediaFit === "tile" ? (
+              <div
+                className="size-full"
+                style={{
+                  backgroundImage: `url("${bgMediaUrl}")`,
+                  backgroundRepeat: "repeat",
+                  backgroundPosition: "center",
+                  opacity: bgMediaOpacity,
+                  ...(bgMediaBlurPx > 0
+                    ? { filter: `blur(${bgMediaBlurPx}px)`, transform: "scale(1.04)" }
+                    : {})
+                }}
+              />
+            ) : (
+              <img
+                src={bgMediaUrl}
+                alt=""
+                decoding="async"
+                className={`size-full select-none ${bgMediaFit === "contain" ? "object-contain" : "object-cover"}`}
+                style={{
+                  opacity: bgMediaOpacity,
+                  ...(bgMediaBlurPx > 0
+                    ? { filter: `blur(${bgMediaBlurPx}px)`, transform: "scale(1.04)" }
+                    : {})
+                }}
+              />
+            )}
+          </div>
+        ) : null}
         <MiniPreviewSceneCanvas scene={activeSceneId} isDark={isDark} intensity={intensity} />
 
         {/* STAGE: LOGIN */}

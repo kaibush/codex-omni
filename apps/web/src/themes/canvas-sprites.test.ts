@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
 import { AMBIENT_SCENE_CATALOG, EXTRA_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
+import { createExtraSceneRuntime } from "./ambient-scenes-extra";
 import {
   AmbientPerformanceGovernor,
   computeAmbientRenderScale
@@ -109,21 +110,91 @@ describe("ambient canvas performance helpers", () => {
     expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("eco");
   });
 
-  it("registers the 4 new mechanical scenes and removes all legacy mechanical IDs", () => {
-    const mechanicalIds = [
+  it("removes all mechanical scenes and registers 8 new Cosmic & Nature ambient scenes", () => {
+    const newCosmicIds = [
+      "event-horizon",
+      "saturn-rings",
+      "perseid-shower",
+      "celestial-astrolabe"
+    ] as const;
+    const newNatureIds = [
+      "forest-godrays",
+      "twilight-clouds",
+      "sunlit-abyss",
+      "bamboo-shadows"
+    ] as const;
+
+    for (const id of newCosmicIds) {
+      expect(EXTRA_AMBIENT_SCENE_IDS.has(id)).toBe(true);
+      const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
+      expect(entry?.category).toBe("cosmic");
+    }
+    for (const id of newNatureIds) {
+      expect(EXTRA_AMBIENT_SCENE_IDS.has(id)).toBe(true);
+      const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
+      expect(entry?.category).toBe("nature");
+    }
+
+    for (const removedId of [
+      "skeleton-clock",
+      "tourbillon-cage",
+      "clockwork-gears",
+      "piston-automaton",
       "escapement-atelier",
       "cam-follower",
       "geneva-index",
       "harmonic-wave"
-    ];
-    for (const id of mechanicalIds) {
-      expect(EXTRA_AMBIENT_SCENE_IDS.has(id)).toBe(true);
-      const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
-      expect(entry?.category).toBe("mechanical");
+    ]) {
+      expect(AMBIENT_SCENE_CATALOG.some((item) => item.id === removedId)).toBe(false);
     }
 
-    for (const legacyId of ["skeleton-clock", "tourbillon-cage", "clockwork-gears", "piston-automaton"]) {
-      expect(AMBIENT_SCENE_CATALOG.some((item) => item.id === legacyId)).toBe(false);
+    // Smoke-test all 8 new Cosmic & Nature renderers on a mock 2D canvas without throwing
+    const mockCtx = {
+      clearRect: () => {},
+      save: () => {},
+      restore: () => {},
+      translate: () => {},
+      rotate: () => {},
+      scale: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      arc: () => {},
+      ellipse: () => {},
+      rect: () => {},
+      clip: () => {},
+      fill: () => {},
+      stroke: () => {},
+      fillRect: () => {},
+      drawImage: () => {},
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      lineCap: "butt"
+    } as unknown as CanvasRenderingContext2D;
+
+    const runtime = createExtraSceneRuntime(1280, 720);
+    for (const id of [...newCosmicIds, ...newNatureIds]) {
+      for (const isDark of [false, true]) {
+        expect(() =>
+          runtime.draw(mockCtx, id, {
+            width: 1280,
+            height: 720,
+            sec: 3.2,
+            frame: 96,
+            dt: 1 / 48,
+            isDark,
+            energy: 0.4,
+            pointer: { x: 400, y: 300, active: true }
+          })
+        ).not.toThrow();
+      }
     }
   });
 });

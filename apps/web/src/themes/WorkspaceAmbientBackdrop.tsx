@@ -1,8 +1,135 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/context/theme-provider";
+import {
+  BG_MEDIA_BLUR_PX,
+  BG_MEDIA_OPACITY_VALUES,
+  resolveCanvasBgMediaKind,
+  type CanvasBgMediaBlur,
+  type CanvasBgMediaFit,
+  type CanvasBgMediaKind,
+  type CanvasBgMediaOpacity
+} from "./layout-config";
 import { useLocalRenderMode } from "./local-render-mode";
 import { getUiThemeMeta } from "./registry";
 import { ThemeSceneCanvas, type ActiveSceneKind } from "./ThemeSceneCanvas";
+
+/**
+ * Lightweight image / GIF / looping video backdrop layer.
+ * - Automatically pauses `<video>` when the tab is hidden, `prefers-reduced-motion` is set,
+ *   or local render mode is `"static"` so zero decode CPU is wasted.
+ * - Suppresses CSS blur automatically on software-rendered / eco browsers to avoid repaint lag.
+ */
+function CanvasMediaBackdrop({
+  url,
+  kind,
+  fit,
+  opacity,
+  blur,
+  disableBlur,
+  pauseMotion
+}: {
+  url: string;
+  kind: CanvasBgMediaKind;
+  fit: CanvasBgMediaFit;
+  opacity: CanvasBgMediaOpacity;
+  blur: CanvasBgMediaBlur;
+  disableBlur: boolean;
+  pauseMotion: boolean;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const mediaKind = resolveCanvasBgMediaKind(url, kind);
+  const opacityNum = BG_MEDIA_OPACITY_VALUES[opacity] ?? 0.28;
+  const blurPx = disableBlur ? 0 : (BG_MEDIA_BLUR_PX[blur] ?? 0);
+
+  useEffect(() => {
+    setLoadFailed(false);
+  }, [url, mediaKind]);
+
+  useEffect(() => {
+    if (mediaKind !== "video") return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    const reducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const syncPlayback = () => {
+      if (pauseMotion || reducedMotion || document.hidden) {
+        video.pause();
+      } else {
+        void video.play().catch(() => {
+          // Ignore autoplay restriction errors silently
+        });
+      }
+    };
+
+    syncPlayback();
+    document.addEventListener("visibilitychange", syncPlayback);
+    return () => {
+      document.removeEventListener("visibilitychange", syncPlayback);
+      video.pause();
+    };
+  }, [mediaKind, url, pauseMotion]);
+
+  const filterStyle =
+    blurPx > 0
+      ? { filter: `blur(${blurPx}px)`, transform: "scale(1.04)" }
+      : undefined;
+
+  if (loadFailed) return null;
+
+  return (
+    <div
+      aria-hidden="true"
+      data-canvas-bg-media={mediaKind}
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      style={{ contain: "strict" }}
+    >
+      {mediaKind === "video" ? (
+        <video
+          ref={videoRef}
+          key={url}
+          src={url}
+          muted
+          loop
+          playsInline
+          autoPlay={!pauseMotion}
+          preload="metadata"
+          onError={() => setLoadFailed(true)}
+          className={`size-full transition-opacity duration-300 ${
+            fit === "contain" ? "object-contain" : "object-cover"
+          }`}
+          style={{ opacity: opacityNum, ...filterStyle }}
+        />
+      ) : fit === "tile" ? (
+        <div
+          className="size-full transition-opacity duration-300"
+          style={{
+            backgroundImage: `url("${url}")`,
+            backgroundRepeat: "repeat",
+            backgroundPosition: "center",
+            opacity: opacityNum,
+            ...filterStyle
+          }}
+        />
+      ) : (
+        <img
+          src={url}
+          alt=""
+          decoding="async"
+          loading="eager"
+          onError={() => setLoadFailed(true)}
+          className={`size-full select-none transition-opacity duration-300 ${
+            fit === "contain" ? "object-contain" : "object-cover"
+          }`}
+          style={{ opacity: opacityNum, ...filterStyle }}
+        />
+      )}
+    </div>
+  );
+}
 
 /**
  * Theme-aware GPU + 60fps Generative Canvas ambient backdrop driven by theme
@@ -16,6 +143,8 @@ export function WorkspaceAmbientBackdrop() {
   const meta = getUiThemeMeta(uiTheme);
 
   const activeScene = resolvedLayout.ambientScene;
+  const activeMedia = resolvedLayout.canvasBgMedia;
+  const hasMedia = Boolean(activeMedia && activeMedia !== "none");
   const forceEco = localRenderMode === "eco" || localRenderMode === "static";
 
   // Keep `data-omni-perf-tier` synced at root even when Canvas is unmounted (e.g. "static" mode
@@ -29,6 +158,18 @@ export function WorkspaceAmbientBackdrop() {
     }
   }, [localRenderMode, isSoftwareGpu, activeScene]);
 
+  const mediaLayer = hasMedia ? (
+    <CanvasMediaBackdrop
+      url={activeMedia}
+      kind={resolvedLayout.canvasBgMediaKind}
+      fit={resolvedLayout.canvasBgMediaFit}
+      opacity={resolvedLayout.canvasBgMediaOpacity}
+      blur={resolvedLayout.canvasBgMediaBlur}
+      disableBlur={forceEco || isSoftwareGpu}
+      pauseMotion={localRenderMode === "static"}
+    />
+  ) : null;
+
   const canvasLayer =
     activeScene !== "none" && localRenderMode !== "static" ? (
       <ThemeSceneCanvas
@@ -40,14 +181,26 @@ export function WorkspaceAmbientBackdrop() {
       />
     ) : null;
 
-  // On default Swiss Studio, stay 100% invisible unless user explicitly enabled an ambient scene.
-  if (uiTheme === "studio") return canvasLayer;
+  // On default Swiss Studio, stay 100% invisible unless user explicitly enabled a wallpaper or ambient scene.
+  if (uiTheme === "studio") {
+    return (
+      <>
+        {mediaLayer}
+        {canvasLayer}
+      </>
+    );
+  }
 
   // If user explicitly overrode the main canvas background (studio-default or custom),
   // suppress the opaque theme base backdrop so their chosen background color sits cleanly
-  // behind the ambient canvas animation.
+  // behind the wallpaper & ambient canvas animation.
   if (resolvedLayout.canvasBg !== "theme-auto") {
-    return canvasLayer;
+    return (
+      <>
+        {mediaLayer}
+        {canvasLayer}
+      </>
+    );
   }
 
   // Atmospheric gradient backdrop keyed by theme or scene
@@ -420,6 +573,7 @@ export function WorkspaceAmbientBackdrop() {
   return (
     <>
       {baseBackdrop}
+      {mediaLayer}
       {canvasLayer}
     </>
   );

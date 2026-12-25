@@ -8,10 +8,6 @@ import {
 } from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
 import {
-  createMechanicalRuntime,
-  isMechanicalSceneKind
-} from "./ambient-scenes-mechanical";
-import {
   AmbientPerformanceGovernor,
   computeAmbientRenderScale,
   createGlyphAtlas,
@@ -35,7 +31,7 @@ const INTENSITY_OPACITY: Record<SceneIntensityMode, number> = {
 };
 
 /**
- * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 51 distinct
+ * Lightweight 60fps HTML5 Canvas generative backdrop engine supporting 55 distinct
  * procedural worlds — reactive to live AI activity signals, intensity levels, and Chrono dial skins.
  */
 export function ThemeSceneCanvas({
@@ -82,10 +78,7 @@ export function ThemeSceneCanvas({
       "kinetic-field",
       "chrono-halo",
       "matrix",
-      "escapement-atelier",
-      "cam-follower",
-      "geneva-index",
-      "harmonic-wave"
+      "celestial-astrolabe"
     ]);
     const SLOW_DIFFUSE_SCENES = new Set<string>([
       "optical-prism",
@@ -95,23 +88,21 @@ export function ThemeSceneCanvas({
       "nebula-bloom",
       "watercolor-bloom",
       "ink-wash",
-      "kyoto-mist"
+      "kyoto-mist",
+      "forest-godrays",
+      "twilight-clouds",
+      "sunlit-abyss",
+      "bamboo-shadows"
     ]);
     const isSharpScene = SHARP_GEOMETRIC_SCENES.has(scene);
-    const isMechanicalScene = isMechanicalSceneKind(scene);
     const isSlowDiffuse = SLOW_DIFFUSE_SCENES.has(scene);
     const maxDpr = isSharpScene && !isEcoStart ? 1.25 : 1;
-    // Keep mechanical scenes razor-sharp on GPU desktops while capping backing pixels on 0-GPU browsers
-    const baseMaxPixels = isMechanicalScene && isEcoStart
-      ? 850_000
-      : isSharpScene
-        ? 1_950_000
-        : isSlowDiffuse
-          ? 750_000
-          : 1_300_000;
-    // Mechanical scenes run on pure analytic geometry with static plate blitting -> cheap per frame;
-    // even on 0-GPU cloud desktops we keep ~30fps crisp motion instead of choppy 20fps.
-    const minSceneIntervalMs = isSlowDiffuse ? 29 : isMechanicalScene && isEcoStart ? 29 : 0;
+    const baseMaxPixels = isSharpScene
+      ? 1_950_000
+      : isSlowDiffuse
+        ? 750_000
+        : 1_300_000;
+    const minSceneIntervalMs = isSlowDiffuse ? 29 : 0;
 
     const syncPerfTierAttribute = () => {
       if (governor.tier === "eco") {
@@ -1840,8 +1831,7 @@ export function ThemeSceneCanvas({
       ctx.restore();
     };
 
-    const mechanicalRuntime = isMechanicalScene ? createMechanicalRuntime() : null;
-    const extraRuntime = !isMechanicalScene && EXTRA_AMBIENT_SCENE_IDS.has(scene)
+    const extraRuntime = EXTRA_AMBIENT_SCENE_IDS.has(scene)
       ? createExtraSceneRuntime(width, height)
       : null;
     const customRenderer = getCustomAmbientSceneRenderer(scene);
@@ -1883,15 +1873,6 @@ export function ThemeSceneCanvas({
             height,
             sec,
             frame: t,
-            isDark,
-            energy: smoothEnergy,
-            pointer
-          });
-        } else if (mechanicalRuntime) {
-          mechanicalRuntime.draw(ctx, scene as Parameters<typeof mechanicalRuntime.draw>[1], {
-            width,
-            height,
-            sec,
             isDark,
             energy: smoothEnergy,
             pointer
