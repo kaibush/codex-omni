@@ -2,6 +2,7 @@ let csrf = "";
 export const setCsrf = (value: string) => {
   csrf = value;
 };
+export const getCsrf = () => csrf;
 export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (csrf) headers.set("x-csrf-token", csrf);

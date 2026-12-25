@@ -7,6 +7,7 @@ export type SettingsSectionId =
   | "updates"
   | "providers"
   | "skills"
+  | "plugins"
   | "templates"
   | "account";
 
@@ -87,6 +88,12 @@ export const settingsNavGroups: readonly SettingsNavGroup[] = [
             href: "/settings/skills",
             title: "Skills 技能中心",
             description: "统一管理跨客户端、宿主机与项目级 Skills"
+          },
+          {
+            id: "plugins",
+            href: "/settings/plugins",
+            title: "微内核插件中心",
+            description: "连接插件广场、热安装 .omni-pkg、管理侧栏/状态栏与全栈扩展"
           },
           {
             id: "templates",

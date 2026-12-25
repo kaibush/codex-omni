@@ -14,6 +14,7 @@ import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
 import { ThemeSwitchBanner } from "@/themes/ThemeSwitchBanner";
 import { requestAppearanceResync } from "@/themes/appearance-sync";
+import { PluginHostProvider } from "@/kernel/PluginHostProvider";
 function isAuthenticationError(error: unknown) {
   return (
     error instanceof Error &&
@@ -68,20 +69,22 @@ export function App() {
     );
   return (
     <RealtimeWsProvider>
-      <WorkspaceAmbientBackdrop />
-      <ThemeSwitchBanner />
-      <RouteErrorBoundary>
-        <Routes>
-          <Route path="/" element={<Workspace />} />
-          <Route path="/desktop" element={<DesktopPage />} />
-          <Route path="/projects/:projectId" element={<Workspace />} />
-          <Route path="/projects/:projectId/sessions/:sessionId" element={<Workspace />} />
-          <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
-          <Route path="/settings/:section" element={<SystemSettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </RouteErrorBoundary>
-      <SystemUpdateDialog />
+      <PluginHostProvider>
+        <WorkspaceAmbientBackdrop />
+        <ThemeSwitchBanner />
+        <RouteErrorBoundary>
+          <Routes>
+            <Route path="/" element={<Workspace />} />
+            <Route path="/desktop" element={<DesktopPage />} />
+            <Route path="/projects/:projectId" element={<Workspace />} />
+            <Route path="/projects/:projectId/sessions/:sessionId" element={<Workspace />} />
+            <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
+            <Route path="/settings/:section" element={<SystemSettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </RouteErrorBoundary>
+        <SystemUpdateDialog />
+      </PluginHostProvider>
     </RealtimeWsProvider>
   );
 }

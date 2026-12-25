@@ -72,6 +72,7 @@ import { findSettingsSection } from "./settings-navigation";
 import { BrandIconSettings } from "./settings/BrandIconSettings";
 import { SettingsUpdatesSection } from "./SettingsUpdatesSection";
 import { SettingsMobileNav, SettingsSidebar } from "./settings/settings-sidebar";
+import { PluginManagerPanel } from "@/plugins/PluginManagerPanel";
 import {
   SettingsCard,
   SettingsField,
@@ -873,6 +874,8 @@ export function SystemSettingsPage() {
                   initialProjectId={settingsProjectId}
                 />
               ) : null}
+
+              {active.id === "plugins" ? <PluginManagerPanel /> : null}
 
               {active.id === "templates" ? (
                 <>

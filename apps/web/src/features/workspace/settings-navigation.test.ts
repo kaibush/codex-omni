@@ -19,6 +19,7 @@ describe("settings navigation", () => {
       "updates",
       "providers",
       "skills",
+      "plugins",
       "templates",
       "account"
     ]);

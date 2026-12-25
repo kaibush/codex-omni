@@ -293,5 +293,94 @@ describe("plugin-host routes", () => {
     expect(res.json().plugin.id).toBe("acme.remote");
     expect(res.json().plugin.sha256).toBe(bundle.sha256);
     expect(res.json().plugin.source).toBe("registry");
+
+    // SSRF metadata address is rejected
+    const ssrfRes = await app.inject({
+      method: "POST",
+      url: "/api/plugins/install-from-registry",
+      headers: { "x-test-auth": "ok" },
+      payload: {
+        url: "http://169.254.169.254/latest/meta-data"
+      }
+    });
+    expect(ssrfRes.statusCode).toBe(400);
+  });
+
+  it("hot-loads dist/server.mjs RPC routes without restarting Fastify and unloads on disable/uninstall", async () => {
+    const { archiveBuffer } = buildOmniPackage({
+      manifest: {
+        schemaVersion: 3,
+        id: "acme.fullstack-gpu",
+        name: "Fullstack GPU Probe",
+        version: "1.0.0",
+        kind: "fullstack",
+        author: "acme",
+        description: "Dynamic server RPC probe",
+        permissions: ["server:rpc", "ui:statusbar"],
+        entrypoints: {
+          server: "dist/server.mjs"
+        }
+      },
+      files: {
+        "dist/server.mjs": {
+          encoding: "utf8",
+          content: `export default {
+            activate(ctx) {
+              const http = ctx.optional("server.http");
+              if (http) {
+                http.route("GET", "/gpu-stats", async () => ({ ok: true, gpu: "RTX 4090", tempC: 49 }));
+              }
+            }
+          };`
+        }
+      }
+    });
+
+    const installRes = await app.inject({
+      method: "POST",
+      url: "/api/plugins/install",
+      headers: {
+        "x-test-auth": "ok",
+        "content-type": "application/octet-stream"
+      },
+      payload: archiveBuffer
+    });
+    expect(installRes.statusCode).toBe(201);
+
+    const rpcOk = await app.inject({
+      method: "GET",
+      url: "/api/plugins/acme.fullstack-gpu/rpc/gpu-stats",
+      headers: { "x-test-auth": "ok" }
+    });
+    expect(rpcOk.statusCode).toBe(200);
+    expect(rpcOk.json()).toEqual({ ok: true, gpu: "RTX 4090", tempC: 49 });
+
+    // Disable plugin -> server RPC route disappears immediately
+    await app.inject({
+      method: "PUT",
+      url: "/api/plugins/acme.fullstack-gpu/state",
+      headers: { "x-test-auth": "ok" },
+      payload: { enabled: false }
+    });
+    const rpcDisabled = await app.inject({
+      method: "GET",
+      url: "/api/plugins/acme.fullstack-gpu/rpc/gpu-stats",
+      headers: { "x-test-auth": "ok" }
+    });
+    expect(rpcDisabled.statusCode).toBe(404);
+
+    // Re-enable -> route returns immediately
+    await app.inject({
+      method: "PUT",
+      url: "/api/plugins/acme.fullstack-gpu/state",
+      headers: { "x-test-auth": "ok" },
+      payload: { enabled: true }
+    });
+    const rpcReenabled = await app.inject({
+      method: "GET",
+      url: "/api/plugins/acme.fullstack-gpu/rpc/gpu-stats",
+      headers: { "x-test-auth": "ok" }
+    });
+    expect(rpcReenabled.statusCode).toBe(200);
   });
 });

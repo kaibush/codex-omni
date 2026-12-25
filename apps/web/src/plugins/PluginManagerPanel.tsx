@@ -15,6 +15,8 @@ import {
   Upload
 } from "lucide-react";
 import * as React from "react";
+import { api, getCsrf } from "@/lib/api";
+import { usePluginHost } from "@/kernel/PluginHostProvider";
 
 export interface InstalledPluginView {
   id: string;
@@ -33,7 +35,14 @@ export interface InstalledPluginView {
 }
 
 const REGISTRY_STORAGE_KEY = "codex-omni:plugin-registry-url";
-const DEFAULT_REGISTRY_URL = "/omni-studio";
+const DEFAULT_REGISTRY_URL = "https://space.lvyrix.com/omni-studio";
+
+function resolveRegistryDownloadUrl(baseUrl: string, downloadPath: string): string {
+  if (/^https?:\/\//i.test(downloadPath)) return downloadPath;
+  const normalizedBase = baseUrl.trim().replace(/\/+$/, "");
+  const cleanPath = downloadPath.replace(/^\/+/, "");
+  return `${normalizedBase}/${cleanPath}`;
+}
 
 function readInitialRegistryUrl(): string {
   try {
@@ -44,6 +53,7 @@ function readInitialRegistryUrl(): string {
 }
 
 export function PluginManagerPanel(): React.ReactElement {
+  const pluginHost = usePluginHost();
   const [plugins, setPlugins] = React.useState<InstalledPluginView[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -63,9 +73,7 @@ export function PluginManagerPanel(): React.ReactElement {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/plugins", { credentials: "same-origin" });
-      if (!res.ok) throw new Error(`加载已安装插件失败（HTTP ${res.status}）`);
-      const data = (await res.json()) as { plugins?: InstalledPluginView[] };
+      const data = await api<{ plugins?: InstalledPluginView[] }>("/api/plugins");
       setPlugins(Array.isArray(data.plugins) ? data.plugins : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -97,7 +105,7 @@ export function PluginManagerPanel(): React.ReactElement {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`${base}/api/packages`, { credentials: "same-origin" });
+      const res = await fetch(`${base}/api/registry/packages`);
       if (!res.ok) throw new Error(`拉取插件市场失败（HTTP ${res.status}）`);
       const payload = (await res.json()) as
         | OmniMarketplacePackageSummary[]
@@ -110,7 +118,7 @@ export function PluginManagerPanel(): React.ReactElement {
             ? payload.items
             : [];
       setRemotePackages(list);
-      setNotice(`已从插件市场获取 ${list.length} 个扩展包`);
+      setNotice(`已从插件广场获取 ${list.length} 个扩展包`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setRemotePackages([]);
@@ -125,25 +133,17 @@ export function PluginManagerPanel(): React.ReactElement {
     setNotice(null);
     try {
       const base = registryUrl.trim().replace(/\/+$/, "");
-      const resolvedDownloadUrl = /^https?:\/\//i.test(pkg.downloadUrl)
-        ? pkg.downloadUrl
-        : new URL(pkg.downloadUrl, new URL(base, window.location.origin)).toString();
-      const resolvedRegistryUrl = /^https?:\/\//i.test(base)
-        ? base
-        : new URL(base, window.location.origin).toString();
-      const res = await fetch("/api/plugins/install-from-registry", {
+      const resolvedDownloadUrl = resolveRegistryDownloadUrl(base, pkg.downloadUrl);
+      await api<{ plugin?: InstalledPluginView }>("/api/plugins/install-from-registry", {
         method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
         body: JSON.stringify({
           url: resolvedDownloadUrl,
-          registryUrl: resolvedRegistryUrl
+          registryUrl: base
         })
       });
-      const data = (await res.json()) as { plugin?: InstalledPluginView; error?: string };
-      if (!res.ok) throw new Error(data.error || `安装失败（HTTP ${res.status}）`);
-      setNotice(`已安装 ${pkg.name} (${pkg.version})`);
+      setNotice(`已热安装 ${pkg.name} (${pkg.version})`);
       await fetchInstalled();
+      await pluginHost?.refreshPlugins();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -159,23 +159,25 @@ export function PluginManagerPanel(): React.ReactElement {
     setNotice(null);
     try {
       const isJson = file.name.toLowerCase().endsWith(".json");
-      const res = isJson
-        ? await fetch("/api/plugins/install", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "content-type": "application/json" },
-            body: await file.text()
-          })
-        : await fetch("/api/plugins/install", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "content-type": "application/octet-stream" },
-            body: await file.arrayBuffer()
-          });
-      const data = (await res.json()) as { plugin?: InstalledPluginView; error?: string };
-      if (!res.ok) throw new Error(data.error || `上传安装失败（HTTP ${res.status}）`);
-      setNotice(`已安装本地插件 ${data.plugin?.manifest.name ?? file.name}`);
+      const headers = new Headers();
+      const csrf = getCsrf();
+      if (csrf) headers.set("x-csrf-token", csrf);
+      headers.set("content-type", isJson ? "application/json" : "application/octet-stream");
+      const res = await fetch("/api/plugins/install", {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: isJson ? await file.text() : await file.arrayBuffer()
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        plugin?: InstalledPluginView;
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) throw new Error(data.message || data.error || `上传安装失败（HTTP ${res.status}）`);
+      setNotice(`已热安装本地插件 ${data.plugin?.manifest.name ?? file.name}`);
       await fetchInstalled();
+      await pluginHost?.refreshPlugins();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -185,15 +187,12 @@ export function PluginManagerPanel(): React.ReactElement {
     setBusyPluginId(plugin.id);
     setError(null);
     try {
-      const res = await fetch(`/api/plugins/${encodeURIComponent(plugin.id)}/state`, {
+      await api(`/api/plugins/${encodeURIComponent(plugin.id)}/state`, {
         method: "PUT",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
         body: JSON.stringify({ enabled: !plugin.enabled })
       });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || `切换状态失败（HTTP ${res.status}）`);
       await fetchInstalled();
+      await pluginHost?.refreshPlugins();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -206,15 +205,13 @@ export function PluginManagerPanel(): React.ReactElement {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/plugins/${encodeURIComponent(plugin.id)}`, {
-        method: "DELETE",
-        credentials: "same-origin"
+      await api(`/api/plugins/${encodeURIComponent(plugin.id)}`, {
+        method: "DELETE"
       });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || `卸载失败（HTTP ${res.status}）`);
       if (editingSettingsId === plugin.id) setEditingSettingsId(null);
       setNotice(`已卸载 ${plugin.manifest.name}`);
       await fetchInstalled();
+      await pluginHost?.refreshPlugins();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -236,17 +233,14 @@ export function PluginManagerPanel(): React.ReactElement {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, {
+      await api(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, {
         method: "PUT",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json" },
         body: JSON.stringify({ settings: draftSettings })
       });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(data.error || `保存设置失败（HTTP ${res.status}）`);
       setNotice(`已保存 ${plugin.manifest.name} 的配置`);
       setEditingSettingsId(null);
       await fetchInstalled();
+      await pluginHost?.refreshPlugins();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

@@ -1,0 +1,378 @@
+import {
+  OmniKernel,
+  OmniPluginManifestSchema,
+  OmniServices,
+  type OmniPluginManifest,
+  type OmniStatusbarItemSpec,
+  type OmniThemeService,
+  type OmniWorkbenchViewSpec,
+  type StandardRegionId
+} from "@codex-omni/plugin-sdk";
+import * as React from "react";
+import { useTheme } from "@/context/theme-provider";
+import { api } from "@/lib/api";
+import { useRealtimeWs } from "@/lib/realtime-ws";
+import {
+  registerCustomWebGLShader,
+  unregisterCustomWebGLShader
+} from "@/themes/ambient-scenes-catalog";
+import { isValidUiTheme } from "@/themes/registry";
+import { isSafeMode, RegionFaultBoundary } from "./region-slot";
+import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
+
+function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
+  return <>{props.__fallback ?? null}</>;
+}
+
+function registerHostBuiltinRegions(kernel: OmniKernel): void {
+  const builtins: Array<{ id: string; name: string; region: StandardRegionId }> = [
+    { id: "@omni-builtin/sidebar", name: "Built-in Sidebar", region: "shell.sidebar" },
+    { id: "@omni-builtin/composer", name: "Built-in Composer", region: "shell.composer" },
+    { id: "@omni-builtin/statusbar", name: "Built-in Statusbar", region: "shell.statusbar" }
+  ];
+
+  for (const item of builtins) {
+    const manifest = OmniPluginManifestSchema.parse({
+      schemaVersion: 3,
+      id: item.id,
+      name: item.name,
+      version: "1.0.0",
+      kind: "builtin",
+      activationEvents: ["onStartup"],
+      permissions: []
+    });
+    kernel.registerPlugin({
+      manifest,
+      loader: () => ({
+        activate(ctx) {
+          ctx.ui.mountBuiltinRegion(item.region, BuiltinRegionPassThrough);
+        }
+      })
+    });
+  }
+}
+
+export interface InstalledPluginDto {
+  id: string;
+  version: string;
+  kind: string;
+  manifest: OmniPluginManifest;
+  enabled: boolean;
+  sha256: string;
+  source: string;
+  registryUrl: string | null;
+  settings: Record<string, unknown>;
+  entryUrl: string | null;
+  assetBaseUrl: string;
+  installedAt: number;
+  updatedAt: number;
+}
+
+interface PluginHostContextValue {
+  kernel: OmniKernel;
+  installedPlugins: InstalledPluginDto[];
+  safeMode: boolean;
+  refreshPlugins: () => Promise<void>;
+}
+
+const PluginHostContext = React.createContext<PluginHostContextValue | null>(null);
+
+export function useOmniKernel(): OmniKernel | null {
+  return React.useContext(PluginHostContext)?.kernel ?? null;
+}
+
+export function usePluginHost(): PluginHostContextValue | null {
+  return React.useContext(PluginHostContext);
+}
+
+/**
+ * Global Microkernel Host Provider (`PluginHostProvider`).
+ *
+ * - Hydrates all installed & enabled `.omni-pkg` plugins from `GET /api/plugins`
+ * - Injects `dist/client.css`, registers `contributes.shaders` into WebGL engine,
+ *   and hot-loads `dist/client.mjs` into the singleton `OmniKernel`
+ * - Subscribes to `RealtimeWsProvider` for `plugin:installed`, `plugin:state-changed`,
+ *   `plugin:settings-changed`, `plugin:removed`, and `plugin:hot-reload` events so
+ *   changes from PluginManagerPanel or Studio Dev-Link apply in <50ms with zero page reload.
+ */
+export function PluginHostProvider({ children }: { children: React.ReactNode }) {
+  const safeMode = isSafeMode();
+  const realtime = useRealtimeWs();
+  const { resolvedTheme, uiTheme, setUiTheme } = useTheme();
+  const themeStateRef = React.useRef({ resolvedTheme, uiTheme, setUiTheme });
+  themeStateRef.current = { resolvedTheme, uiTheme, setUiTheme };
+
+  const [kernel] = React.useState(() => {
+    const instance = new OmniKernel({ enforcePermissions: false });
+    registerHostBuiltinRegions(instance);
+    const themeService: OmniThemeService = {
+      get resolvedPolarity() {
+        return themeStateRef.current.resolvedTheme;
+      },
+      get activeThemeId() {
+        return themeStateRef.current.uiTheme;
+      },
+      setActiveTheme(themeId: string) {
+        if (isValidUiTheme(themeId)) {
+          themeStateRef.current.setUiTheme(themeId);
+        }
+      },
+      registerTheme() {
+        return () => {};
+      },
+      registerShader(shader) {
+        if (!shader.fragmentShader?.trim()) {
+          return () => {};
+        }
+        registerCustomWebGLShader({
+          id: shader.id,
+          name: shader.name,
+          enName: shader.enName,
+          category: shader.category,
+          vibe: shader.vibe,
+          swatch: shader.swatch,
+          is3D: shader.is3D,
+          includeCommon: shader.includeCommon,
+          fragmentShader: shader.fragmentShader
+        });
+        return () => unregisterCustomWebGLShader(shader.id);
+      },
+      injectCss(cssText: string) {
+        const el = document.createElement("style");
+        el.dataset.omniRuntimeCss = "1";
+        el.textContent = cssText;
+        document.head.appendChild(el);
+        return () => el.remove();
+      }
+    };
+    instance.provideCoreService(OmniServices.Theme, themeService);
+    return instance;
+  });
+  const [installedPlugins, setInstalledPlugins] = React.useState<InstalledPluginDto[]>([]);
+  const mountedShadersRef = React.useRef(new Map<string, string[]>());
+  const mountedStylesRef = React.useRef(new Map<string, HTMLStyleElement>());
+
+  const cleanupPluginDeclarativeAssets = React.useCallback((pluginId: string) => {
+    const shaderIds = mountedShadersRef.current.get(pluginId) ?? [];
+    for (const sid of shaderIds) {
+      unregisterCustomWebGLShader(sid);
+    }
+    mountedShadersRef.current.delete(pluginId);
+
+    const styleEl = mountedStylesRef.current.get(pluginId);
+    if (styleEl) {
+      styleEl.remove();
+      mountedStylesRef.current.delete(pluginId);
+    }
+  }, []);
+
+  const mountOrUpdatePlugin = React.useCallback(
+    async (dto: InstalledPluginDto) => {
+      if (safeMode) return;
+      cleanupPluginDeclarativeAssets(dto.id);
+
+      if (!dto.enabled) {
+        await kernel.setPluginEnabled(dto.id, false);
+        return;
+      }
+
+      // 1. Register declarative WebGL GLSL shaders contributed by this package
+      const registeredShaderIds: string[] = [];
+      for (const sh of dto.manifest.contributes.shaders ?? []) {
+        if (sh.fragmentShader?.trim()) {
+          registerCustomWebGLShader({
+            id: sh.id,
+            name: sh.name,
+            enName: sh.enName,
+            category: sh.category,
+            vibe: sh.vibe,
+            swatch: sh.swatch,
+            is3D: sh.is3D,
+            includeCommon: sh.includeCommon,
+            fragmentShader: sh.fragmentShader
+          });
+          registeredShaderIds.push(sh.id);
+        }
+      }
+      if (registeredShaderIds.length > 0) {
+        mountedShadersRef.current.set(dto.id, registeredShaderIds);
+      }
+
+      // 2. Inject optional packaged stylesheet (`dist/client.css`)
+      const styleRel = dto.manifest.entrypoints?.style;
+      if (styleRel) {
+        try {
+          const cssRes = await fetch(
+            `${dto.assetBaseUrl}/${styleRel.replace(/^\/+/, "")}?v=${dto.sha256}`,
+            { credentials: "include" }
+          );
+          if (cssRes.ok) {
+            const cssText = await cssRes.text();
+            const el = document.createElement("style");
+            el.dataset.omniExtCss = dto.id;
+            el.textContent = cssText;
+            document.head.appendChild(el);
+            mountedStylesRef.current.set(dto.id, el);
+          }
+        } catch {
+          // Non-fatal stylesheet fetch failure
+        }
+      }
+
+      // 3. Hot-load compiled ESM entry into OmniKernel
+      if (dto.entryUrl) {
+        await kernel.hotReloadPlugin(dto.manifest, () => loadRemoteClientPlugin(dto.entryUrl!));
+      } else {
+        await kernel.hotReloadPlugin(dto.manifest, () => ({ activate() {} }));
+      }
+      kernel.updatePluginSettings(dto.id, dto.settings);
+    },
+    [cleanupPluginDeclarativeAssets, kernel, safeMode]
+  );
+
+  const refreshPlugins = React.useCallback(async () => {
+    installSharedPluginRuntime();
+    if (safeMode) return;
+    try {
+      const data = await api<{ plugins: InstalledPluginDto[] }>("/api/plugins");
+      const list = Array.isArray(data.plugins) ? data.plugins : [];
+      setInstalledPlugins(list);
+      await kernel.start();
+      for (const dto of list) {
+        await mountOrUpdatePlugin(dto);
+      }
+    } catch {
+      // Non-fatal: host keeps running even if plugin API is unavailable
+    }
+  }, [kernel, mountOrUpdatePlugin, safeMode]);
+
+  React.useEffect(() => {
+    installSharedPluginRuntime();
+    void refreshPlugins();
+    return () => {
+      for (const pid of Array.from(mountedShadersRef.current.keys())) {
+        cleanupPluginDeclarativeAssets(pid);
+      }
+      for (const el of mountedStylesRef.current.values()) {
+        el.remove();
+      }
+      mountedStylesRef.current.clear();
+    };
+  }, [cleanupPluginDeclarativeAssets, refreshPlugins]);
+
+  // Listen to RealtimeHub WebSocket plugin hot-reload / install / state / remove broadcasts
+  React.useEffect(() => {
+    if (safeMode) return;
+    return realtime.addMessageListener((event) => {
+      const type = String(event?.type ?? "");
+      if (
+        type === "plugin:installed" ||
+        type === "plugin:hot-reload" ||
+        type === "plugin:state-changed"
+      ) {
+        const dto = event?.payload?.plugin as InstalledPluginDto | undefined;
+        if (dto) {
+          setInstalledPlugins((prev) => {
+            const next = prev.filter((item) => item.id !== dto.id);
+            return [dto, ...next];
+          });
+          void mountOrUpdatePlugin(dto);
+        } else {
+          void refreshPlugins();
+        }
+      } else if (type === "plugin:settings-changed") {
+        const pluginId = String(event?.payload?.pluginId ?? "");
+        const settings = event?.payload?.settings as Record<string, unknown> | undefined;
+        if (pluginId && settings) {
+          kernel.updatePluginSettings(pluginId, settings);
+          setInstalledPlugins((prev) =>
+            prev.map((item) => (item.id === pluginId ? { ...item, settings } : item))
+          );
+        }
+      } else if (type === "plugin:removed") {
+        const pluginId = String(event?.payload?.pluginId ?? "");
+        if (pluginId) {
+          cleanupPluginDeclarativeAssets(pluginId);
+          void kernel.uninstallPlugin(pluginId);
+          setInstalledPlugins((prev) => prev.filter((item) => item.id !== pluginId));
+        }
+      }
+    });
+  }, [cleanupPluginDeclarativeAssets, kernel, mountOrUpdatePlugin, realtime, refreshPlugins, safeMode]);
+
+  const value = React.useMemo<PluginHostContextValue>(
+    () => ({ kernel, installedPlugins, safeMode, refreshPlugins }),
+    [kernel, installedPlugins, safeMode, refreshPlugins]
+  );
+
+  return <PluginHostContext.Provider value={value}>{children}</PluginHostContext.Provider>;
+}
+
+/**
+ * Dynamic Bottom Status Bar (`shell.statusbar`) powered by `OmniKernel`.
+ * Stays completely hidden when zero plugins contribute statusbar items so native Studio
+ * retains 100% of its clean vertical space; immediately appears when a statusbar plugin activates!
+ */
+export function PluginStatusBar(): React.ReactElement | null {
+  const kernel = useOmniKernel();
+  const { resolvedTheme } = useTheme();
+  const safeMode = isSafeMode();
+  const [, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
+
+  React.useEffect(() => {
+    if (!kernel || safeMode) return;
+    return kernel.regions.subscribe(forceUpdate);
+  }, [kernel, safeMode]);
+
+  if (!kernel || safeMode) return null;
+
+  const leftItems = kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left");
+  const rightItems = kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:right");
+  const customViews = kernel.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right");
+
+  if (leftItems.length === 0 && rightItems.length === 0 && customViews.length === 0) {
+    return null;
+  }
+
+  const isDark = resolvedTheme === "dark";
+
+  return (
+    <footer
+      data-omni-region="shell.statusbar"
+      className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-background/85 px-3 font-mono text-[11px] text-muted-foreground backdrop-blur-md"
+    >
+      <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+        {leftItems.map((entry) => {
+          const Comp = entry.item.component as React.ComponentType<{ isDark: boolean }>;
+          return (
+            <RegionFaultBoundary
+              key={`${entry.pluginId}:${entry.id}`}
+              regionId="statusbar:left"
+              pluginId={entry.pluginId}
+              fallback={null}
+              onFault={(pid, rid, err) => void kernel.reportPluginRenderFault(pid, rid, err)}
+            >
+              <Comp isDark={isDark} />
+            </RegionFaultBoundary>
+          );
+        })}
+      </div>
+      <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+        {rightItems.map((entry) => {
+          const Comp = entry.item.component as React.ComponentType<{ isDark: boolean }>;
+          return (
+            <RegionFaultBoundary
+              key={`${entry.pluginId}:${entry.id}`}
+              regionId="statusbar:right"
+              pluginId={entry.pluginId}
+              fallback={null}
+              onFault={(pid, rid, err) => void kernel.reportPluginRenderFault(pid, rid, err)}
+            >
+              <Comp isDark={isDark} />
+            </RegionFaultBoundary>
+          );
+        })}
+      </div>
+    </footer>
+  );
+}

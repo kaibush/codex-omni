@@ -71,37 +71,51 @@ export function OmniRegion<TProps extends object = Record<string, unknown>>({
   fallback
 }: OmniRegionProps<TProps>): React.ReactElement {
   const safeMode = isSafeMode();
-  const [, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
+  const [revision, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
 
   React.useEffect(() => {
     if (!kernel || safeMode) return;
     return kernel.regions.subscribe(forceUpdate);
   }, [kernel, safeMode]);
 
-  if (!kernel || safeMode) {
+  const descriptor = React.useMemo(() => {
+    if (!kernel || safeMode) return null;
+    void revision;
+    return kernel.regions.resolveRegion<TProps & { __fallback?: React.ReactNode }>(regionId);
+  }, [kernel, regionId, revision, safeMode]);
+
+  if (!kernel || safeMode || !descriptor || !descriptor.component) {
     return <>{fallback}</>;
   }
 
-  const descriptor = kernel.regions.resolveRegion<TProps>(regionId);
-  const Component = descriptor.component as React.ComponentType<TProps> | null;
-  if (!Component) {
+  const isBuiltinOwner = Boolean(descriptor.activeOwnerPluginId?.startsWith("@omni-builtin/"));
+  if (isBuiltinOwner && descriptor.activeWrapperPluginIds.length === 0) {
     return <>{fallback}</>;
   }
 
-  const FallbackComp = descriptor.fallbackComponent as React.ComponentType<TProps> | null;
-  const effectiveProps = (componentProps ?? {}) as TProps;
-  const boundaryFallback = FallbackComp ? <FallbackComp {...effectiveProps} /> : fallback;
+  const Component = descriptor.component as React.ComponentType<
+    TProps & { __fallback?: React.ReactNode }
+  >;
+  const effectiveProps = (componentProps ?? {}) as TProps & { __fallback?: React.ReactNode };
+  const renderProps = isBuiltinOwner
+    ? { ...effectiveProps, __fallback: fallback }
+    : effectiveProps;
 
   return (
     <RegionFaultBoundary
       regionId={regionId}
-      pluginId={descriptor.activeOwnerPluginId}
-      fallback={boundaryFallback}
+      pluginId={
+        isBuiltinOwner
+          ? (descriptor.activeWrapperPluginIds[descriptor.activeWrapperPluginIds.length - 1] ??
+            descriptor.activeOwnerPluginId)
+          : descriptor.activeOwnerPluginId
+      }
+      fallback={fallback}
       onFault={(pluginId, faultRegionId, error) => {
         void kernel.reportPluginRenderFault(pluginId, faultRegionId, error);
       }}
     >
-      <Component {...effectiveProps} />
+      <Component {...renderProps} />
     </RegionFaultBoundary>
   );
 }

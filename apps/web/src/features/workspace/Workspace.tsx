@@ -63,6 +63,16 @@ import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
 import { publishThemeActivity, type ThemeActivityPhase } from "@/themes/activity-signal";
 import { getUiThemeMeta } from "@/themes/registry";
+import {
+  OmniServices,
+  type OmniHostRuntimeTelemetry,
+  type OmniProjectsService,
+  type OmniRouterService,
+  type OmniRuntimeService,
+  type OmniSessionsService
+} from "@codex-omni/plugin-sdk";
+import { OmniRegion } from "@/kernel/region-slot";
+import { PluginStatusBar, useOmniKernel } from "@/kernel/PluginHostProvider";
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { CommandStatusBar } from "@/themes/CommandStatusBar";
@@ -261,6 +271,7 @@ const DesktopPanel = lazy(() =>
 export function Workspace() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const omniKernel = useOmniKernel();
   const { resolvedTheme, setTheme, uiTheme, resolvedLayout } = useTheme();
   const activeLayoutMode = resolvedLayout.layoutMode;
   const drawerMode: "left" | "right" | false =
@@ -1736,6 +1747,245 @@ export function Workspace() {
       : null) ??
     sessions.data?.find((s) => s.id === sessionId && s.projectId === projectId) ??
     null;
+
+  // Bind live Workspace state into OmniKernel IoC Core Services so any plugin
+  // (e.g. custom Sidebar replacement, Workbench tab, Statusbar widget) can read & drive the real host.
+  const omniBridgeRef = useRef({
+    projectId,
+    sessionId,
+    projectList,
+    activeProject,
+    sessionsData: sessions.data ?? [],
+    activeSession,
+    runtimeData: runtime.data,
+    wsConnected,
+    navigate,
+    openWorkspace,
+    qc
+  });
+  omniBridgeRef.current = {
+    projectId,
+    sessionId,
+    projectList,
+    activeProject,
+    sessionsData: sessions.data ?? [],
+    activeSession,
+    runtimeData: runtime.data,
+    wsConnected,
+    navigate,
+    openWorkspace,
+    qc
+  };
+  const omniRouterListenersRef = useRef(new Set<() => void>());
+  const omniProjectsListenersRef = useRef(new Set<() => void>());
+  const omniSessionsListenersRef = useRef(new Set<() => void>());
+  const omniRuntimeListenersRef = useRef(new Set<(snap: OmniHostRuntimeTelemetry) => void>());
+
+  useEffect(() => {
+    if (!omniKernel) return;
+    const toProjectSummary = (p: Project) => ({
+      id: p.id,
+      name: p.name,
+      path: p.displayPath || p.realPath,
+      groupId: p.groupId ?? undefined,
+      pinned: Boolean(p.pinnedAt),
+      updatedAt: new Date(p.updatedAt).toISOString()
+    });
+    const toSessionSummary = (s: Session) => ({
+      id: s.id,
+      projectId: s.projectId,
+      title: s.title,
+      client: s.clientType === "claude-code" ? "claude" : "codex",
+      model: s.model ?? undefined,
+      providerId: s.providerId ?? undefined,
+      archived: Boolean(s.archivedAt),
+      isRunning: s.status === "running",
+      unread: false,
+      updatedAt: new Date(s.lastMessageAt ?? s.updatedAt ?? Date.now()).toISOString()
+    });
+    const readRuntimeSnapshot = (): OmniHostRuntimeTelemetry => {
+      const host = omniBridgeRef.current.runtimeData?.host;
+      return {
+        version: host?.app.version ?? "0.0.0",
+        cpuPercent: Math.round((host?.cpu.usage ?? 0) * 100),
+        memoryPercent: Math.round((host?.memory.usage ?? 0) * 100),
+        diskPercent: Math.round((host?.storage.usage ?? 0) * 100),
+        wsConnected: omniBridgeRef.current.wsConnected
+      };
+    };
+
+    const routerService: OmniRouterService = {
+      get currentPath() {
+        return typeof window !== "undefined" ? window.location.pathname : "/";
+      },
+      get activeProjectId() {
+        return omniBridgeRef.current.projectId || null;
+      },
+      get activeSessionId() {
+        return omniBridgeRef.current.sessionId || null;
+      },
+      navigate(path: string) {
+        omniBridgeRef.current.navigate(path);
+      },
+      openHome() {
+        omniBridgeRef.current.navigate(workspacePath());
+      },
+      openProject(targetProjectId: string) {
+        omniBridgeRef.current.openWorkspace(targetProjectId, "", false, "chat");
+      },
+      openSession(targetProjectId: string, targetSessionId: string) {
+        omniBridgeRef.current.openWorkspace(targetProjectId, targetSessionId, false, "chat");
+      },
+      openSettings(section?: string) {
+        omniBridgeRef.current.navigate(settingsPath(section));
+      },
+      subscribe(listener: () => void) {
+        omniRouterListenersRef.current.add(listener);
+        return () => {
+          omniRouterListenersRef.current.delete(listener);
+        };
+      }
+    };
+
+    const projectsService: OmniProjectsService = {
+      list() {
+        return omniBridgeRef.current.projectList.map(toProjectSummary);
+      },
+      getActive() {
+        const cur = omniBridgeRef.current.activeProject;
+        return cur ? toProjectSummary(cur) : null;
+      },
+      async create(input) {
+        const created = await api<Project>("/api/projects", {
+          method: "POST",
+          body: JSON.stringify({ name: input.name, path: input.path, groupId: input.groupId })
+        });
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["projects"] });
+        return toProjectSummary(created);
+      },
+      async remove(targetProjectId: string) {
+        await api(`/api/projects/${encodeURIComponent(targetProjectId)}`, { method: "DELETE" });
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["projects"] });
+      },
+      async updatePath(targetProjectId: string, nextPath: string) {
+        await api(`/api/projects/${encodeURIComponent(targetProjectId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ path: nextPath })
+        });
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["projects"] });
+      },
+      subscribe(listener: () => void) {
+        omniProjectsListenersRef.current.add(listener);
+        return () => {
+          omniProjectsListenersRef.current.delete(listener);
+        };
+      }
+    };
+
+    const sessionsService: OmniSessionsService = {
+      listByProject(targetProjectId: string, options?: { includeArchived?: boolean }) {
+        return omniBridgeRef.current.sessionsData
+          .filter(
+            (s) =>
+              s.projectId === targetProjectId &&
+              (options?.includeArchived ? true : !s.archivedAt)
+          )
+          .map(toSessionSummary);
+      },
+      getActive() {
+        const cur = omniBridgeRef.current.activeSession;
+        return cur ? toSessionSummary(cur) : null;
+      },
+      async create(targetProjectId: string, options?: { title?: string; client?: string }) {
+        const created = await api<Session>(
+          `/api/projects/${encodeURIComponent(targetProjectId)}/sessions`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              title: options?.title ?? "新对话",
+              clientType: options?.client === "claude" ? "claude-code" : "codex"
+            })
+          }
+        );
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["sessions"] });
+        omniBridgeRef.current.openWorkspace(targetProjectId, created.id, false, "chat");
+        return toSessionSummary(created);
+      },
+      async rename(targetSessionId: string, title: string) {
+        await api(`/api/sessions/${encodeURIComponent(targetSessionId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ title })
+        });
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["sessions"] });
+      },
+      async setArchived(targetSessionId: string, archived: boolean) {
+        await api(`/api/sessions/${encodeURIComponent(targetSessionId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ archived })
+        });
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["sessions"] });
+      },
+      async removeMany(sessionIds: string[]) {
+        await Promise.all(
+          sessionIds.map((id) =>
+            api(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" })
+          )
+        );
+        await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["sessions"] });
+      },
+      async rewindToTurn(targetSessionId: string, turnId: string) {
+        await api(`/api/sessions/${encodeURIComponent(targetSessionId)}/rewind`, {
+          method: "POST",
+          body: JSON.stringify({ messageId: turnId })
+        });
+      },
+      subscribe(listener: () => void) {
+        omniSessionsListenersRef.current.add(listener);
+        return () => {
+          omniSessionsListenersRef.current.delete(listener);
+        };
+      }
+    };
+
+    const runtimeService: OmniRuntimeService = {
+      getSnapshot: readRuntimeSnapshot,
+      subscribe(listener: (snap: OmniHostRuntimeTelemetry) => void) {
+        omniRuntimeListenersRef.current.add(listener);
+        return () => {
+          omniRuntimeListenersRef.current.delete(listener);
+        };
+      }
+    };
+
+    omniKernel.provideCoreService(OmniServices.Router, routerService);
+    omniKernel.provideCoreService(OmniServices.Projects, projectsService);
+    omniKernel.provideCoreService(OmniServices.JobsSessions, sessionsService);
+    omniKernel.provideCoreService(OmniServices.Runtime, runtimeService);
+  }, [omniKernel]);
+
+  useEffect(() => {
+    for (const fn of omniRouterListenersRef.current) fn();
+  }, [projectId, sessionId]);
+
+  useEffect(() => {
+    for (const fn of omniProjectsListenersRef.current) fn();
+  }, [projectList, activeProject?.id]);
+
+  useEffect(() => {
+    for (const fn of omniSessionsListenersRef.current) fn();
+  }, [sessions.data, activeSession?.id]);
+
+  useEffect(() => {
+    const host = runtime.data?.host;
+    const snap: OmniHostRuntimeTelemetry = {
+      version: host?.app.version ?? "0.0.0",
+      cpuPercent: Math.round((host?.cpu.usage ?? 0) * 100),
+      memoryPercent: Math.round((host?.memory.usage ?? 0) * 100),
+      diskPercent: Math.round((host?.storage.usage ?? 0) * 100),
+      wsConnected
+    };
+    for (const fn of omniRuntimeListenersRef.current) fn(snap);
+  }, [runtime.data, wsConnected]);
   useEffect(() => {
     if (activeSession?.kind === "terminal-chat") {
       lastTerminalChatSessionId.current = activeSession.id;
@@ -3624,92 +3874,98 @@ export function Workspace() {
           onOpenSettings={() => navigate(settingsPath())}
         />
       ) : null}
-      <WorkspaceSidebar
-        drawerMode={drawerMode}
-        projectGroups={projectGroupsQuery.data ?? []}
-        serverViewMode={settings.data?.sidebarProjectViewMode}
-        serverUngroupedCollapsed={settings.data?.sidebarUngroupedCollapsed}
-        serverExpandedProjectIds={settings.data?.sidebarExpandedProjectIds}
-        onChangeViewMode={(mode) => savePreferences.mutate({ sidebarProjectViewMode: mode })}
-        onChangeUngroupedCollapsed={(collapsed) =>
-          savePreferences.mutate({ sidebarUngroupedCollapsed: collapsed })
+      <OmniRegion
+        kernel={omniKernel}
+        regionId="shell.sidebar"
+        fallback={
+          <WorkspaceSidebar
+            drawerMode={drawerMode}
+            projectGroups={projectGroupsQuery.data ?? []}
+            serverViewMode={settings.data?.sidebarProjectViewMode}
+            serverUngroupedCollapsed={settings.data?.sidebarUngroupedCollapsed}
+            serverExpandedProjectIds={settings.data?.sidebarExpandedProjectIds}
+            onChangeViewMode={(mode) => savePreferences.mutate({ sidebarProjectViewMode: mode })}
+            onChangeUngroupedCollapsed={(collapsed) =>
+              savePreferences.mutate({ sidebarUngroupedCollapsed: collapsed })
+            }
+            onChangeExpandedProjectIds={(ids) =>
+              savePreferences.mutate({ sidebarExpandedProjectIds: ids })
+            }
+            savingProjectGroup={saveProjectGroup.isPending}
+            onSaveProjectGroup={async (payload) => {
+              await saveProjectGroup.mutateAsync(payload);
+            }}
+            onToggleGroupCollapsed={(id, collapsed) =>
+              toggleGroupCollapsed.mutate({ id, collapsed })
+            }
+            onDeleteProjectGroup={(id) => deleteProjectGroup.mutate(id)}
+            onReorderProjectGroups={(ids) => reorderProjectGroups.mutate(ids)}
+            sidebar={sidebar}
+            isMobile={isMobile}
+            sidebarCollapsed={sidebarCollapsed}
+            sidebarWidth={sidebarWidth}
+            setSidebar={setSidebar}
+            setSidebarCollapsed={setSidebarCollapsed}
+            setSidebarWidth={setSidebarWidth}
+            beginNewSession={beginNewSession}
+            startSessionPending={startSession.isPending}
+            projectId={projectId}
+            setPaletteOpen={setPaletteOpen}
+            showArchived={showArchived}
+            setShowArchived={setShowArchived}
+            setNewProject={setNewProject}
+            projectList={projectList}
+            projectSort={projectSort}
+            setProjectSort={setProjectSort}
+            sessionSort={sessionSort}
+            setSessionSort={setSessionSort}
+            openWorkspace={openWorkspace}
+            renamingProjectId={renamingProjectId}
+            setRenamingProjectId={setRenamingProjectId}
+            projectRenameDraft={projectRenameDraft}
+            setProjectRenameDraft={setProjectRenameDraft}
+            saveProjectName={saveProjectName}
+            beginRenameProject={beginRenameProject}
+            beginChangeProjectPath={setPathProject}
+            updateProject={updateProject}
+            deleteProject={deleteProject}
+            projectSessions={projectSessions}
+            sessionId={sessionId}
+            workspaceView={workspaceView}
+            sessionLoading={sessionLoading}
+            providerNames={providerNames}
+            renamingSessionId={sessionRenameLocation === "sidebar" ? renamingSessionId : ""}
+            setRenamingSessionId={setRenamingSessionId}
+            renameDraft={renameDraft}
+            setRenameDraft={setRenameDraft}
+            saveSessionTitle={saveSessionTitle}
+            beginRenameSession={(session) => beginRenameSession(session, "sidebar")}
+            startSessionLongPress={startSessionLongPress}
+            cancelSessionLongPress={cancelSessionLongPress}
+            forkSessionFrom={forkSessionFrom}
+            updateSession={updateSession}
+            archiveSession={archiveSession}
+            exportSession={exportSession}
+            copySession={(id) => void copySession(id)}
+            onDeleteSessions={requestDeleteSessions}
+            deletingSessions={deleteSessions.isPending}
+            activeRunsCount={activeRuns.data?.length ?? 0}
+            pendingApprovalCount={pendingApprovalQuery.data?.length ?? pendingApprovals.length}
+            connection={connection}
+            setTaskBoardOpen={setTaskBoardOpen}
+            setKnowledgeOpen={setKnowledgeOpen}
+            setSkillsOpen={setSkillsOpen}
+            setScheduleOpen={setScheduleOpen}
+            setRunningCenterOpen={setRunningCenterOpen}
+            setApprovalOpen={setApprovalOpen}
+            setProviderManager={setProviderManager}
+            setSettingsOpen={(open) => {
+              if (open) navigate(settingsPath());
+            }}
+            providersCount={providers.data?.length ?? 0}
+            host={runtime.data?.host}
+          />
         }
-        onChangeExpandedProjectIds={(ids) =>
-          savePreferences.mutate({ sidebarExpandedProjectIds: ids })
-        }
-        savingProjectGroup={saveProjectGroup.isPending}
-        onSaveProjectGroup={async (payload) => {
-          await saveProjectGroup.mutateAsync(payload);
-        }}
-        onToggleGroupCollapsed={(id, collapsed) =>
-          toggleGroupCollapsed.mutate({ id, collapsed })
-        }
-        onDeleteProjectGroup={(id) => deleteProjectGroup.mutate(id)}
-        onReorderProjectGroups={(ids) => reorderProjectGroups.mutate(ids)}
-        sidebar={sidebar}
-        isMobile={isMobile}
-        sidebarCollapsed={sidebarCollapsed}
-        sidebarWidth={sidebarWidth}
-        setSidebar={setSidebar}
-        setSidebarCollapsed={setSidebarCollapsed}
-        setSidebarWidth={setSidebarWidth}
-        beginNewSession={beginNewSession}
-        startSessionPending={startSession.isPending}
-        projectId={projectId}
-        setPaletteOpen={setPaletteOpen}
-        showArchived={showArchived}
-        setShowArchived={setShowArchived}
-        setNewProject={setNewProject}
-        projectList={projectList}
-        projectSort={projectSort}
-        setProjectSort={setProjectSort}
-        sessionSort={sessionSort}
-        setSessionSort={setSessionSort}
-        openWorkspace={openWorkspace}
-        renamingProjectId={renamingProjectId}
-        setRenamingProjectId={setRenamingProjectId}
-        projectRenameDraft={projectRenameDraft}
-        setProjectRenameDraft={setProjectRenameDraft}
-        saveProjectName={saveProjectName}
-        beginRenameProject={beginRenameProject}
-        beginChangeProjectPath={setPathProject}
-        updateProject={updateProject}
-        deleteProject={deleteProject}
-        projectSessions={projectSessions}
-        sessionId={sessionId}
-        workspaceView={workspaceView}
-        sessionLoading={sessionLoading}
-        providerNames={providerNames}
-        renamingSessionId={sessionRenameLocation === "sidebar" ? renamingSessionId : ""}
-        setRenamingSessionId={setRenamingSessionId}
-        renameDraft={renameDraft}
-        setRenameDraft={setRenameDraft}
-        saveSessionTitle={saveSessionTitle}
-        beginRenameSession={(session) => beginRenameSession(session, "sidebar")}
-        startSessionLongPress={startSessionLongPress}
-        cancelSessionLongPress={cancelSessionLongPress}
-        forkSessionFrom={forkSessionFrom}
-        updateSession={updateSession}
-        archiveSession={archiveSession}
-        exportSession={exportSession}
-        copySession={(id) => void copySession(id)}
-        onDeleteSessions={requestDeleteSessions}
-        deletingSessions={deleteSessions.isPending}
-        activeRunsCount={activeRuns.data?.length ?? 0}
-        pendingApprovalCount={pendingApprovalQuery.data?.length ?? pendingApprovals.length}
-        connection={connection}
-        setTaskBoardOpen={setTaskBoardOpen}
-        setKnowledgeOpen={setKnowledgeOpen}
-        setSkillsOpen={setSkillsOpen}
-        setScheduleOpen={setScheduleOpen}
-        setRunningCenterOpen={setRunningCenterOpen}
-        setApprovalOpen={setApprovalOpen}
-        setProviderManager={setProviderManager}
-        setSettingsOpen={(open) => {
-          if (open) navigate(settingsPath());
-        }}
-        providersCount={providers.data?.length ?? 0}
-        host={runtime.data?.host}
       />
       <main className="workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {activeProject ? (
@@ -3897,74 +4153,80 @@ export function Workspace() {
                           }}
                         />
                       ) : null}
-                      <WorkspaceComposer
-                        agents={agentQuery.isError ? [] : agents}
-                        workspaceView={workspaceView}
-                        activeSession={activeSession ?? undefined}
-                        dragActive={dragActive}
-                        setDragActive={setDragActive}
-                        addAttachments={addAttachments}
-                        queuedTurns={queuedTurns}
-                        runState={runState}
-                        editingQueueId={editingQueueId}
-                        queueDraft={queueDraft}
-                        setQueueDraft={setQueueDraft}
-                        setEditingQueueId={setEditingQueueId}
-                        updateQueuedTurn={updateQueuedTurn}
-                        removeQueuedTurn={removeQueuedTurn}
-                        moveQueuedTurn={moveQueuedTurn}
-                        insertQueuedTurn={insertQueuedTurn}
-                        insertingQueueId={insertingQueueId}
-                        selectedProvider={selectedProvider ?? undefined}
-                        mentionRange={mentionRange}
-                        slashOpen={slashOpen}
-                        extraSlashCommands={extraSlashCommands}
-                        input={input}
-                        setInput={setInput}
-                        inputRef={inputRef}
-                        mentionItems={mentionItems}
-                        setMentionRange={setMentionRange}
-                        setMentionItems={setMentionItems}
-                        setSlashOpen={setSlashOpen}
-                        attachments={attachments}
-                        setAttachments={setAttachments}
-                        attachError={attachError}
-                        preparingAttachments={preparingAttachments}
-                        attachInputRef={attachInputRef}
-                        projectId={projectId}
-                        providerId={providerId}
-                        setProviderId={chooseProvider}
-                        clientType={composerClient}
-                        onClientChange={chooseClient}
-                        providers={providers.data?.filter(
-                          (entry) => clientType(entry.kind) === composerClient
-                        )}
-                        connection={connection}
-                        reconnectAttempt={reconnectAttempt}
-                        runtimeClientHome={
-                          activeSession?.clientType === "claude-code"
-                            ? runtime.data?.defaultClaudeHome
-                            : runtime.data?.defaultCodexHome
+                      <OmniRegion
+                        kernel={omniKernel}
+                        regionId="shell.composer"
+                        fallback={
+                          <WorkspaceComposer
+                            agents={agentQuery.isError ? [] : agents}
+                            workspaceView={workspaceView}
+                            activeSession={activeSession ?? undefined}
+                            dragActive={dragActive}
+                            setDragActive={setDragActive}
+                            addAttachments={addAttachments}
+                            queuedTurns={queuedTurns}
+                            runState={runState}
+                            editingQueueId={editingQueueId}
+                            queueDraft={queueDraft}
+                            setQueueDraft={setQueueDraft}
+                            setEditingQueueId={setEditingQueueId}
+                            updateQueuedTurn={updateQueuedTurn}
+                            removeQueuedTurn={removeQueuedTurn}
+                            moveQueuedTurn={moveQueuedTurn}
+                            insertQueuedTurn={insertQueuedTurn}
+                            insertingQueueId={insertingQueueId}
+                            selectedProvider={selectedProvider ?? undefined}
+                            mentionRange={mentionRange}
+                            slashOpen={slashOpen}
+                            extraSlashCommands={extraSlashCommands}
+                            input={input}
+                            setInput={setInput}
+                            inputRef={inputRef}
+                            mentionItems={mentionItems}
+                            setMentionRange={setMentionRange}
+                            setMentionItems={setMentionItems}
+                            setSlashOpen={setSlashOpen}
+                            attachments={attachments}
+                            setAttachments={setAttachments}
+                            attachError={attachError}
+                            preparingAttachments={preparingAttachments}
+                            attachInputRef={attachInputRef}
+                            projectId={projectId}
+                            providerId={providerId}
+                            setProviderId={chooseProvider}
+                            clientType={composerClient}
+                            onClientChange={chooseClient}
+                            providers={providers.data?.filter(
+                              (entry) => clientType(entry.kind) === composerClient
+                            )}
+                            connection={connection}
+                            reconnectAttempt={reconnectAttempt}
+                            runtimeClientHome={
+                              activeSession?.clientType === "claude-code"
+                                ? runtime.data?.defaultClaudeHome
+                                : runtime.data?.defaultCodexHome
+                            }
+                            workspaceSettings={workspaceSettings}
+                            approvalNotice={approvalNotice}
+                            pendingApprovalsCount={pendingApprovals.length}
+                            contextEstimate={contextEstimate}
+                            runtimeOptionsOpen={runtimeOptionsOpen}
+                            setRuntimeOptionsOpen={setRuntimeOptionsOpen}
+                            saveWorkspaceSettings={saveWorkspaceSettings}
+                            model={model}
+                            setModel={chooseModel}
+                            availableModels={availableModels}
+                            cancelTurn={cancelTurn}
+                            blockReason={blockReason}
+                            send={send}
+                            sendNotice={sendNotice}
+                            activeProject={activeProject}
+                            enhanceNonce={enhanceNonce}
+                            hasConversation={timelineHasConversation(events)}
+                            continuationOpen={Boolean(continuation)}
+                            promptHistory={promptHistory}
+                          />
                         }
-                        workspaceSettings={workspaceSettings}
-                        approvalNotice={approvalNotice}
-                        pendingApprovalsCount={pendingApprovals.length}
-                        contextEstimate={contextEstimate}
-                        runtimeOptionsOpen={runtimeOptionsOpen}
-                        setRuntimeOptionsOpen={setRuntimeOptionsOpen}
-                        saveWorkspaceSettings={saveWorkspaceSettings}
-                        model={model}
-                        setModel={chooseModel}
-                        availableModels={availableModels}
-                        cancelTurn={cancelTurn}
-                        blockReason={blockReason}
-                        send={send}
-                        sendNotice={sendNotice}
-                        activeProject={activeProject}
-                        enhanceNonce={enhanceNonce}
-                        hasConversation={timelineHasConversation(events)}
-                        continuationOpen={Boolean(continuation)}
-                        promptHistory={promptHistory}
                       />
                     </div>
                     {sessionId && isWideDesktop ? (
@@ -4285,6 +4547,7 @@ export function Workspace() {
             onOpenSettings={() => navigate(settingsPath())}
           />
         ) : null}
+        <PluginStatusBar />
       </main>
       {activeLayoutMode === "dock" ? (
         <FloatingOsDock

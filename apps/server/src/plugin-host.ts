@@ -1,11 +1,16 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
+  OmniKernel,
+  OmniServices,
   PLUGIN_ID_REGEX,
   validateOmniPluginManifest,
+  type OmniPluginDefinition,
   type OmniPluginManifest,
+  type OmniServerHttpRouteContext,
   type OmniSettingField,
   type OmniThemeContribution
 } from "@codex-omni/plugin-sdk";
@@ -400,9 +405,130 @@ const putStorageSchema = z.object({
   value: z.unknown()
 });
 
+function assertSafeRegistryUrl(rawUrl: string): URL {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw httpError(400, "仅支持 http:// 或 https:// 插件下载地址");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === "169.254.169.254" ||
+    host === "metadata.google.internal" ||
+    host === "0.0.0.0" ||
+    host.startsWith("fe80:")
+  ) {
+    throw httpError(400, "禁止访问云元数据或链路本地保留地址");
+  }
+  return parsed;
+}
+
+type ServerRpcHandler = (req: OmniServerHttpRouteContext) => Promise<unknown> | unknown;
+
 export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHostOptions): void {
   const { store, pluginsDir, auth, realtimeHub } = options;
   const devToken = options.devToken ?? process.env.CODEX_OMNI_PLUGIN_DEV_TOKEN;
+  const allowServerPlugins = process.env.CODEX_OMNI_ALLOW_SERVER_PLUGINS !== "false";
+
+  // Server-side Isomorphic Plugin Kernel & dynamic RPC dispatch table (zero Fastify restart!)
+  const serverKernel = new OmniKernel({ enforcePermissions: false });
+  const rpcTables = new Map<string, Map<string, ServerRpcHandler>>();
+  let activeLoadingPluginId = "";
+
+  const normalizeRpcPath = (p: string): string => {
+    const clean = `/${p.replace(/^\/+/, "").replace(/\/+$/, "")}`;
+    return clean === "/" ? "/" : clean;
+  };
+
+  serverKernel.provideCoreService(OmniServices.ServerHttp, {
+    route: (method, routePath, handler) => {
+      const pid = activeLoadingPluginId;
+      const key = `${method.toUpperCase()}:${normalizeRpcPath(routePath)}`;
+      let table = rpcTables.get(pid);
+      if (!table) {
+        table = new Map<string, ServerRpcHandler>();
+        rpcTables.set(pid, table);
+      }
+      table.set(key, handler);
+      return () => {
+        rpcTables.get(pid)?.delete(key);
+      };
+    },
+    webhook: (method, routePath, handler) => {
+      const pid = activeLoadingPluginId;
+      const key = `${method.toUpperCase()}:${normalizeRpcPath(routePath)}`;
+      let table = rpcTables.get(pid);
+      if (!table) {
+        table = new Map<string, ServerRpcHandler>();
+        rpcTables.set(pid, table);
+      }
+      table.set(key, handler);
+      return () => {
+        rpcTables.get(pid)?.delete(key);
+      };
+    }
+  });
+
+  serverKernel.provideCoreService(OmniServices.ServerRealtime, {
+    publish: (channel, payload, scope) => {
+      const pid = activeLoadingPluginId;
+      const event = { type: `plugin:rpc:${pid}:${channel}`, payload };
+      if (scope?.projectId) {
+        realtimeHub.broadcastProject(scope.projectId, event);
+      } else {
+        realtimeHub.broadcastGlobal(event);
+      }
+    },
+    onClientMessage: () => () => {}
+  });
+
+  async function syncServerPluginLifecycle(dto: InstalledPluginDto): Promise<void> {
+    if (!allowServerPlugins) return;
+    rpcTables.delete(dto.id);
+    if (!dto.enabled || !dto.manifest.entrypoints?.server) {
+      await serverKernel.uninstallPlugin(dto.id);
+      return;
+    }
+    const serverRel = sanitizePackageRelativePath(dto.manifest.entrypoints.server);
+    const versionDir = resolvePluginVersionDir(pluginsDir, dto.id, dto.version);
+    const serverAbs = path.resolve(versionDir, serverRel);
+    if (!serverAbs.startsWith(`${versionDir}${path.sep}`)) return;
+    try {
+      await readFile(serverAbs);
+    } catch {
+      return;
+    }
+    const moduleUrl = `${pathToFileURL(serverAbs).href}?v=${dto.sha256}`;
+    activeLoadingPluginId = dto.id;
+    try {
+      await serverKernel.hotReloadPlugin(dto.manifest, async () => {
+        const mod = (await import(moduleUrl)) as { default?: OmniPluginDefinition };
+        if (!mod.default || typeof mod.default.activate !== "function") {
+          throw new Error("Server plugin entry must default-export defineServerPlugin({ activate(ctx) {} })");
+        }
+        return mod.default;
+      });
+    } catch {
+      // Fault isolated inside serverKernel; host stays healthy
+    } finally {
+      activeLoadingPluginId = "";
+    }
+  }
+
+  // Hydrate enabled server plugins on startup
+  void (async () => {
+    await serverKernel.start();
+    for (const row of store.listInstalledPlugins()) {
+      const dto = serializeInstalledPlugin(row);
+      if (dto.enabled && dto.manifest.entrypoints?.server) {
+        await syncServerPluginLifecycle(dto);
+      }
+    }
+  })();
+
+  app.addHook("onClose", async () => {
+    await serverKernel.dispose();
+    rpcTables.clear();
+  });
 
   async function persistInstalledBundle(
     bundle: OmniPackageBundle,
@@ -432,7 +558,9 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
       registryUrl: meta.registryUrl ?? null,
       settingsJson: JSON.stringify(mergedSettings)
     });
-    return serializeInstalledPlugin(row);
+    const dto = serializeInstalledPlugin(row);
+    await syncServerPluginLifecycle(dto);
+    return dto;
   }
 
   // List installed plugins
@@ -474,11 +602,7 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
       if (!parsed.success) {
         throw httpError(400, parsed.error.issues[0]?.message ?? "无效的插件源地址");
       }
-      const targetUrl = parsed.data.url;
-      const protocol = new URL(targetUrl).protocol;
-      if (protocol !== "http:" && protocol !== "https:") {
-        throw httpError(400, "仅支持 http:// 或 https:// 插件下载地址");
-      }
+      const targetUrl = assertSafeRegistryUrl(parsed.data.url).toString();
 
       let response: Response;
       try {
@@ -533,6 +657,7 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     const row = store.setInstalledPluginEnabled(id, parsed.data.enabled);
     if (!row) throw httpError(404, "未找到该插件");
     const plugin = serializeInstalledPlugin(row);
+    await syncServerPluginLifecycle(plugin);
     realtimeHub.broadcastGlobal({
       type: "plugin:state-changed",
       payload: { pluginId: id, enabled: plugin.enabled, plugin }
@@ -570,6 +695,8 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     const id = assertSafePluginId((req.params as { id: string }).id);
     const removed = store.deleteInstalledPlugin(id);
     if (!removed) throw httpError(404, "未找到该插件");
+    await serverKernel.uninstallPlugin(id);
+    rpcTables.delete(id);
     const root = path.resolve(pluginsDir);
     const pluginRoot = path.resolve(root, id);
     if (pluginRoot.startsWith(`${root}${path.sep}`)) {
@@ -709,6 +836,32 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     if (!store.getInstalledPlugin(id)) throw httpError(404, "未找到该插件");
     const deleted = store.deletePluginKv(id, params.key);
     return { ok: deleted, key: params.key };
+  });
+
+  // Dynamic Server-Side Plugin RPC Dispatcher (`/api/plugins/:id/rpc/*`, zero Fastify restart!)
+  app.all("/api/plugins/:id/rpc/*", { preHandler: auth }, async (req, reply) => {
+    if (!allowServerPlugins) {
+      return reply.code(403).send({ error: "服务端插件运行已由管理员环境变量禁用" });
+    }
+    const params = req.params as { id: string; "*": string };
+    const id = assertSafePluginId(params.id);
+    const subPath = normalizeRpcPath(params["*"] ?? "");
+    const key = `${req.method.toUpperCase()}:${subPath}`;
+    const handler = rpcTables.get(id)?.get(key);
+    if (!handler) {
+      return reply.code(404).send({ error: `插件 ${id} 未注册服务端路由 ${key}` });
+    }
+    try {
+      const result = await handler({
+        params: { "*": subPath },
+        query: (req.query as Record<string, string | undefined>) ?? {},
+        headers: req.headers as Record<string, string | string[] | undefined>,
+        body: req.body
+      });
+      return result;
+    } catch (err) {
+      throw httpError(500, err instanceof Error ? err.message : "插件服务端 RPC 执行失败");
+    }
   });
 
   // Dev hot-push endpoint (accepts CODEX_OMNI_PLUGIN_DEV_TOKEN bearer OR normal auth)
