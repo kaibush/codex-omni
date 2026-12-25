@@ -153,12 +153,14 @@ import { analyzeProjectDocument } from "./project-language.js";
 import { resolveProjectDirectory } from "./project-path.js";
 import { DEFAULT_DESKTOP_RESOLUTION, DesktopManager } from "./desktop-manager.js";
 import { bridgeVncWebSocket } from "./desktop-bridge.js";
+import { registerPluginHostRoutes } from "./plugin-host.js";
 const root = path.resolve(process.cwd());
 const execFileAsync = promisify(execFile);
 const dataPath = resolveDatabasePath(root);
 await mkdir(path.dirname(dataPath), { recursive: true });
 const brandingDir = path.join(path.dirname(dataPath), "branding");
 const wallpaperDir = path.join(path.dirname(dataPath), "wallpaper");
+const pluginsDir = path.join(path.dirname(dataPath), "plugins");
 const store = new Store(dataPath);
 initAuth(store.db);
 const app = Fastify({
@@ -1088,6 +1090,14 @@ app.put(
 app.delete("/api/appearance/wallpaper", { preHandler: auth }, async () =>
   clearWallpaper(wallpaperDir)
 );
+
+registerPluginHostRoutes(app, {
+  store,
+  pluginsDir,
+  auth,
+  realtimeHub,
+  devToken: process.env.CODEX_OMNI_PLUGIN_DEV_TOKEN
+});
 
 app.get("/api/branding", async (req, reply) => {
   reply.header("cache-control", "no-store");

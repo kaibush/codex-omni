@@ -199,6 +199,28 @@ export type SkillsSettingsRow = {
   customRoots: string[];
 };
 
+export type InstalledPluginRow = {
+  id: string;
+  version: string;
+  kind: string;
+  manifestJson: string;
+  enabled: number;
+  sha256: string;
+  source: string;
+  registryUrl: string | null;
+  settingsJson: string;
+  installedAt: number;
+  updatedAt: number;
+};
+
+export type PluginKvRow = {
+  pluginId: string;
+  key: string;
+  value: string;
+  sizeBytes: number;
+  updatedAt: number;
+};
+
 export type RunStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted";
 export type RunRow = {
   id: string;
@@ -843,6 +865,28 @@ export class Store {
         PRIMARY KEY (scope_type, scope_id, skill_slug)
       );
       CREATE INDEX IF NOT EXISTS idx_skill_bindings_slug ON skill_bindings(skill_slug);
+      CREATE TABLE IF NOT EXISTS installed_plugins (
+        id TEXT PRIMARY KEY,
+        version TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        manifest_json TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sha256 TEXT NOT NULL,
+        source TEXT NOT NULL DEFAULT 'upload',
+        registry_url TEXT,
+        settings_json TEXT NOT NULL DEFAULT '{}',
+        installed_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS plugin_kv_storage (
+        plugin_id TEXT NOT NULL REFERENCES installed_plugins(id) ON DELETE CASCADE,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (plugin_id, key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_plugin_kv_plugin ON plugin_kv_storage(plugin_id);
     `);
     this.seedDefaultTerminalProfiles();
     this.ensureMessageSearch();
@@ -3030,6 +3074,163 @@ export class Store {
       )
       .run(JSON.stringify(next), Date.now());
     return next;
+  }
+
+  // --------------------------------------------------------------------------
+  // Installed Plugins & Scoped Plugin KV Storage
+  // --------------------------------------------------------------------------
+
+  listInstalledPlugins(): InstalledPluginRow[] {
+    return this.db
+      .prepare(
+        `SELECT id, version, kind, manifest_json as manifestJson, enabled, sha256,
+                source, registry_url as registryUrl, settings_json as settingsJson,
+                installed_at as installedAt, updated_at as updatedAt
+         FROM installed_plugins
+         ORDER BY installed_at ASC, id ASC`
+      )
+      .all() as InstalledPluginRow[];
+  }
+
+  getInstalledPlugin(id: string): InstalledPluginRow | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, version, kind, manifest_json as manifestJson, enabled, sha256,
+                source, registry_url as registryUrl, settings_json as settingsJson,
+                installed_at as installedAt, updated_at as updatedAt
+         FROM installed_plugins
+         WHERE id = ?`
+      )
+      .get(id) as InstalledPluginRow | undefined;
+    return row ?? null;
+  }
+
+  upsertInstalledPlugin(input: {
+    id: string;
+    version: string;
+    kind: string;
+    manifestJson: string;
+    enabled?: boolean;
+    sha256: string;
+    source?: string;
+    registryUrl?: string | null;
+    settingsJson?: string;
+  }): InstalledPluginRow {
+    const now = Date.now();
+    const existing = this.getInstalledPlugin(input.id);
+    const enabled =
+      input.enabled !== undefined ? Number(Boolean(input.enabled)) : (existing?.enabled ?? 1);
+    const settingsJson = input.settingsJson ?? existing?.settingsJson ?? "{}";
+    const source = input.source ?? existing?.source ?? "upload";
+    const registryUrl =
+      input.registryUrl !== undefined ? input.registryUrl : (existing?.registryUrl ?? null);
+    this.db
+      .prepare(
+        `INSERT INTO installed_plugins(
+           id, version, kind, manifest_json, enabled, sha256, source, registry_url,
+           settings_json, installed_at, updated_at
+         )
+         VALUES(?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET
+           version=excluded.version,
+           kind=excluded.kind,
+           manifest_json=excluded.manifest_json,
+           enabled=excluded.enabled,
+           sha256=excluded.sha256,
+           source=excluded.source,
+           registry_url=excluded.registry_url,
+           settings_json=excluded.settings_json,
+           updated_at=excluded.updated_at`
+      )
+      .run(
+        input.id,
+        input.version,
+        input.kind,
+        input.manifestJson,
+        enabled,
+        input.sha256,
+        source,
+        registryUrl,
+        settingsJson,
+        existing?.installedAt ?? now,
+        now
+      );
+    return this.getInstalledPlugin(input.id)!;
+  }
+
+  setInstalledPluginEnabled(id: string, enabled: boolean): InstalledPluginRow | null {
+    const now = Date.now();
+    const res = this.db
+      .prepare("UPDATE installed_plugins SET enabled=?, updated_at=? WHERE id=?")
+      .run(Number(Boolean(enabled)), now, id);
+    if (res.changes === 0) return null;
+    return this.getInstalledPlugin(id);
+  }
+
+  updateInstalledPluginSettings(id: string, settingsJson: string): InstalledPluginRow | null {
+    const now = Date.now();
+    const res = this.db
+      .prepare("UPDATE installed_plugins SET settings_json=?, updated_at=? WHERE id=?")
+      .run(settingsJson, now, id);
+    if (res.changes === 0) return null;
+    return this.getInstalledPlugin(id);
+  }
+
+  deleteInstalledPlugin(id: string): boolean {
+    const res = this.db.prepare("DELETE FROM installed_plugins WHERE id=?").run(id);
+    return res.changes > 0;
+  }
+
+  getPluginKv(pluginId: string, key: string): PluginKvRow | null {
+    const row = this.db
+      .prepare(
+        `SELECT plugin_id as pluginId, key, value, size_bytes as sizeBytes, updated_at as updatedAt
+         FROM plugin_kv_storage
+         WHERE plugin_id=? AND key=?`
+      )
+      .get(pluginId, key) as PluginKvRow | undefined;
+    return row ?? null;
+  }
+
+  getPluginKvUsageBytes(pluginId: string): number {
+    const row = this.db
+      .prepare("SELECT COALESCE(SUM(size_bytes), 0) as total FROM plugin_kv_storage WHERE plugin_id=?")
+      .get(pluginId) as { total: number } | undefined;
+    return row?.total ?? 0;
+  }
+
+  setPluginKv(pluginId: string, key: string, value: string): PluginKvRow {
+    const now = Date.now();
+    const sizeBytes = Buffer.byteLength(value, "utf8");
+    this.db
+      .prepare(
+        `INSERT INTO plugin_kv_storage(plugin_id, key, value, size_bytes, updated_at)
+         VALUES(?,?,?,?,?)
+         ON CONFLICT(plugin_id, key) DO UPDATE SET
+           value=excluded.value,
+           size_bytes=excluded.size_bytes,
+           updated_at=excluded.updated_at`
+      )
+      .run(pluginId, key, value, sizeBytes, now);
+    return { pluginId, key, value, sizeBytes, updatedAt: now };
+  }
+
+  deletePluginKv(pluginId: string, key: string): boolean {
+    const res = this.db
+      .prepare("DELETE FROM plugin_kv_storage WHERE plugin_id=? AND key=?")
+      .run(pluginId, key);
+    return res.changes > 0;
+  }
+
+  listPluginKvKeys(pluginId: string): Array<{ key: string; sizeBytes: number; updatedAt: number }> {
+    return this.db
+      .prepare(
+        `SELECT key, size_bytes as sizeBytes, updated_at as updatedAt
+         FROM plugin_kv_storage
+         WHERE plugin_id=?
+         ORDER BY key ASC`
+      )
+      .all(pluginId) as Array<{ key: string; sizeBytes: number; updatedAt: number }>;
   }
 }
 
