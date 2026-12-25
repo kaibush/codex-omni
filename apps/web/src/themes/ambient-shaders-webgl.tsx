@@ -108,13 +108,13 @@ float fbm4(vec2 p) {
   return sum;
 }
 
-float fbm5(vec2 p) {
+float fbm3(vec2 p) {
   float sum = 0.0;
   float amp = 0.5;
   mat2 m = mat2(0.80, 0.60, -0.60, 0.80);
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 3; i++) {
     sum += amp * snoise(p);
-    p = m * p * 2.02 + vec2(2.3, 7.1);
+    p = m * p * 2.04 + vec2(2.1, 7.4);
     amp *= 0.5;
   }
   return sum;
@@ -126,6 +126,12 @@ float ign(vec2 fragCoord) {
   return fract(magic.z * fract(dot(fragCoord, magic.xy)));
 }
 
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+
 vec2 aspectUv(vec2 uv) {
   vec2 p = uv - 0.5;
   p.x *= u_resolution.x / max(1.0, u_resolution.y);
@@ -133,68 +139,78 @@ vec2 aspectUv(vec2 uv) {
 }
 `;
 
-/** 1. Liquid Silk Mesh — Stripe / Apple Sequoia-inspired domain-warped satin folds */
+/** 1. Liquid Silk Mesh — Giant sweeping satin ribbons (Apple Sequoia / Stripe aesthetic) */
 const FRAG_SILK_MESH = `
 ${GLSL_COMMON}
-void main() {
-  vec2 uv = v_uv;
-  vec2 p = aspectUv(uv);
-  float t = u_time * (0.075 + u_energy * 0.035);
-  vec2 ptr = (u_pointer - 0.5) * 0.14;
 
-  // Two-stage domain warping produces organic, continuous silk folds
+// Ultra-smooth broad satin ribbon heightfield (zero busy plastic wrinkles!)
+float silkRibbon(vec2 p, float t, vec2 ptr) {
   vec2 q = vec2(
-    fbm4(p * 1.15 + vec2(t * 0.6, -t * 0.35) + ptr),
-    fbm4(p * 1.15 + vec2(-t * 0.45 + 4.2, t * 0.52 + 1.8))
+    snoise(p * 0.52 + vec2(t * 0.24, -t * 0.16) + ptr),
+    snoise(p * 0.48 + vec2(-t * 0.18 + 3.1, t * 0.21 + 1.4))
   );
-  vec2 r = vec2(
-    fbm4(p * 1.35 + 1.85 * q + vec2(1.7 + t * 0.3, 9.2 - t * 0.25)),
-    fbm4(p * 1.35 + 1.85 * q + vec2(8.3 - t * 0.28, 2.8 + t * 0.34))
-  );
-  float f = fbm4(p * 1.2 + 1.6 * r);
+  vec2 wp = p * 0.62 + 0.52 * q;
+  float wave1 = sin(wp.x * 2.1 - wp.y * 1.65 + t * 0.55);
+  float wave2 = snoise(wp * 0.85 + vec2(t * 0.15, -t * 0.12)) * 0.75;
+  return wave1 * 0.55 + wave2 * 0.45;
+}
 
-  // Specular silk crest highlights from analytic-ish fold contrast
-  float fold = clamp(f * 0.5 + 0.5, 0.0, 1.0);
-  float ridge = pow(clamp(1.0 - abs(f * 1.55), 0.0, 1.0), 3.4);
-  float secondary = clamp(length(q) * 0.65, 0.0, 1.0);
-  float tertiary = clamp(r.x * 0.55 + 0.5, 0.0, 1.0);
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.22 + u_energy * 0.12);
+  vec2 ptr = (u_pointer - 0.5) * 0.16;
 
-  // Dark editorial palette: obsidian navy -> slate indigo -> smoked teal -> warm champagne silk ridge
-  vec3 dBase = vec3(0.035, 0.047, 0.082);
-  vec3 dMid  = vec3(0.082, 0.125, 0.220);
-  vec3 dCool = vec3(0.078, 0.225, 0.285);
-  vec3 dWarm = vec3(0.320, 0.215, 0.295);
-  vec3 dHi   = vec3(0.680, 0.620, 0.540);
+  // Broad sculptural satin folds (large eps = velvety soft highlights, zero jitter)
+  float eps = 0.045;
+  float hC = silkRibbon(p, t, ptr);
+  float hX = silkRibbon(p + vec2(eps, 0.0), t, ptr);
+  float hY = silkRibbon(p + vec2(0.0, eps), t, ptr);
+  vec3 N = normalize(vec3((hC - hX) / eps, (hC - hY) / eps, 3.6));
 
-  vec3 darkCol = mix(dBase, dMid, smoothstep(0.18, 0.82, fold));
-  darkCol = mix(darkCol, dCool, smoothstep(0.25, 0.92, secondary) * 0.62);
-  darkCol = mix(darkCol, dWarm, smoothstep(0.35, 0.95, tertiary) * 0.42);
-  darkCol += dHi * ridge * (0.14 + u_energy * 0.08);
+  vec3 L1 = normalize(vec3(0.45 + 0.22 * sin(t * 0.4), 0.65, 0.85));
+  vec3 V = vec3(0.0, 0.0, 1.0);
 
-  // Light gallery palette: warm alabaster -> cool mist -> glacier blue -> muted peach silk ridge
-  vec3 lBase = vec3(0.965, 0.970, 0.985);
-  vec3 lMid  = vec3(0.865, 0.905, 0.968);
-  vec3 lCool = vec3(0.840, 0.935, 0.945);
-  vec3 lWarm = vec3(0.955, 0.885, 0.875);
-  vec3 lHi   = vec3(0.995, 0.995, 1.000);
+  float shade = clamp(dot(N, L1) * 0.5 + 0.5, 0.0, 1.0);
+  float sheen = pow(max(dot(N, normalize(L1 + V)), 0.0), 6.0);
+  float band = clamp(hC * 0.5 + 0.5, 0.0, 1.0);
 
-  vec3 lightCol = mix(lBase, lMid, smoothstep(0.15, 0.85, fold));
-  lightCol = mix(lightCol, lCool, smoothstep(0.25, 0.9, secondary) * 0.55);
-  lightCol = mix(lightCol, lWarm, smoothstep(0.35, 0.92, tertiary) * 0.48);
-  lightCol = mix(lightCol, lHi, ridge * 0.42);
+  // Diagonal luminous ribbon mask so calm negative space frames the sweeping silk
+  float diag = p.y * 0.78 - p.x * 0.36 + hC * 0.28;
+  float ribbonMask = exp(-pow(diag * 1.45, 2.0));
+
+  // Dark palette: deep midnight indigo -> satin cobalt -> smoked teal -> warm rose-champagne crest
+  vec3 dShadow = vec3(0.05, 0.08, 0.18);
+  vec3 dBlue   = vec3(0.14, 0.30, 0.62);
+  vec3 dTeal   = vec3(0.14, 0.54, 0.66);
+  vec3 dRose   = vec3(0.56, 0.30, 0.56);
+  vec3 dGold   = vec3(0.95, 0.84, 0.74);
+
+  vec3 darkCol = mix(dShadow, dBlue, smoothstep(0.15, 0.85, shade));
+  darkCol = mix(darkCol, dTeal, smoothstep(0.25, 0.90, band) * 0.55);
+  darkCol = mix(darkCol, dRose, smoothstep(0.45, 0.95, 1.0 - shade) * 0.45);
+  darkCol += dGold * sheen * (0.34 + 0.22 * ribbonMask);
+
+  // Light palette: sculpted satin veil in sapphire-mist, lilac & warm rose-apricot clearly visible on white
+  vec3 lBase  = vec3(0.72, 0.83, 0.98);
+  vec3 lAzure = vec3(0.28, 0.54, 0.94);
+  vec3 lLilac = vec3(0.62, 0.44, 0.88);
+  vec3 lPeach = vec3(0.96, 0.62, 0.56);
+
+  vec3 lightCol = mix(lBase, lAzure, smoothstep(0.14, 0.82, shade) * 0.84);
+  lightCol = mix(lightCol, lLilac, smoothstep(0.28, 0.88, band) * 0.55);
+  lightCol = mix(lightCol, lPeach, smoothstep(0.42, 0.92, sheen) * 0.72);
 
   vec3 col = mix(lightCol, darkCol, u_dark);
 
-  // Gentle peripheral vignette so center reading column stays effortlessly calm
-  float dist = length(p * vec2(0.75, 0.95));
-  float vig = smoothstep(1.25, 0.18, dist);
-  col *= mix(0.88, 1.03, vig * u_dark + (1.0 - u_dark));
-
-  // Analog film grain + anti-banding dither
-  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * mix(0.022, 0.032, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * mix(0.016, 0.024, u_dark);
   col += grain;
 
-  float alpha = clamp(mix(0.46, 0.78, u_dark) * (0.72 + 0.28 * ridge + 0.16 * secondary), 0.0, 0.92);
+  // Sweeping silk presence: luminous across the diagonal ribbon, breathing softly into edges
+  float alpha = clamp(
+    (0.18 + 0.64 * ribbonMask + 0.22 * sheen) * mix(0.52, 0.78, u_dark),
+    0.0,
+    0.84
+  );
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
 }
 `;
@@ -205,8 +221,8 @@ ${GLSL_COMMON}
 void main() {
   vec2 uv = v_uv;
   vec2 p = aspectUv(uv);
-  float t = u_time * (0.09 + u_energy * 0.045);
-  vec2 ptr = (u_pointer - 0.5) * 0.09;
+  float t = u_time * (0.11 + u_energy * 0.055);
+  vec2 ptr = (u_pointer - 0.5) * 0.1;
 
   vec3 accum = vec3(0.0);
   float density = 0.0;
@@ -217,195 +233,204 @@ void main() {
     float depth = 1.0 + fi * 0.42;
     vec2 cp = vec2(p.x * (1.25 + fi * 0.35) + ptr.x * (1.2 - fi * 0.25), uv.y);
 
-    // Horizontal sinuous ribbon path
     float wave =
       sin(cp.x * 1.45 + t * (0.85 - fi * 0.18) + fi * 2.1) * 0.11 +
       snoise(vec2(cp.x * 0.95 - t * 0.22, fi * 3.7 + t * 0.12)) * 0.14;
 
-    float horizon = 0.38 + fi * 0.11 + wave;
+    float horizon = 0.36 + fi * 0.11 + wave;
     float dy = uv.y - horizon;
 
-    // Sharp luminous lower edge + long soft upward curtain decay (real aurora physics)
     float lowerEdge = smoothstep(-0.08, 0.04, dy);
-    float upperFade = exp(-max(0.0, dy) * (3.6 + fi * 0.8));
+    float upperFade = exp(-max(0.0, dy) * (3.5 + fi * 0.75));
     float verticalMask = lowerEdge * upperFade;
 
-    // Fine vertical magnetic-field rays along the curtain
-    float rays = fbm4(vec2(cp.x * (4.6 + fi * 1.4) + t * 0.18, uv.y * 1.2 - t * 0.08));
+    float rays = fbm4(vec2(cp.x * (4.6 + fi * 1.4) + t * 0.2, uv.y * 1.2 - t * 0.1));
     rays = smoothstep(-0.35, 0.72, rays);
 
-    float curtain = verticalMask * (0.45 + 0.75 * rays) * (1.0 / depth);
+    float curtain = verticalMask * (0.48 + 0.75 * rays) * (1.0 / depth);
     density += curtain;
 
-    // Realistic altitude emission spectrum: emerald/teal low -> cyan mid -> soft violet high
     float alt = clamp(dy * 2.4, 0.0, 1.0);
-    vec3 cDarkLow  = vec3(0.12, 0.76, 0.62);
-    vec3 cDarkMid  = vec3(0.18, 0.56, 0.86);
-    vec3 cDarkHigh = vec3(0.46, 0.28, 0.72);
+    vec3 cDarkLow  = vec3(0.12, 0.80, 0.64);
+    vec3 cDarkMid  = vec3(0.18, 0.58, 0.90);
+    vec3 cDarkHigh = vec3(0.50, 0.30, 0.78);
     vec3 cDark = mix(mix(cDarkLow, cDarkMid, smoothstep(0.0, 0.48, alt)), cDarkHigh, smoothstep(0.38, 1.0, alt));
 
-    vec3 cLightLow  = vec3(0.16, 0.64, 0.56);
-    vec3 cLightMid  = vec3(0.24, 0.52, 0.84);
-    vec3 cLightHigh = vec3(0.56, 0.42, 0.82);
+    vec3 cLightLow  = vec3(0.08, 0.62, 0.56);
+    vec3 cLightMid  = vec3(0.18, 0.48, 0.86);
+    vec3 cLightHigh = vec3(0.52, 0.36, 0.84);
     vec3 cLight = mix(mix(cLightLow, cLightMid, smoothstep(0.0, 0.5, alt)), cLightHigh, smoothstep(0.4, 1.0, alt));
 
     accum += mix(cLight, cDark, u_dark) * curtain;
   }
 
-  // Soft horizon atmospheric glow
-  float mist = exp(-pow((uv.y - 0.55) * 2.1, 2.0)) * 0.18;
-  vec3 skyGlow = mix(vec3(0.76, 0.88, 0.95), vec3(0.05, 0.10, 0.18), u_dark);
-  vec3 col = skyGlow * mist + accum * (0.68 + u_energy * 0.22);
+  float mist = exp(-pow((uv.y - 0.55) * 2.1, 2.0)) * 0.16;
+  vec3 skyGlow = mix(vec3(0.66, 0.84, 0.95), vec3(0.05, 0.11, 0.20), u_dark);
+  vec3 col = skyGlow * mist + accum * (0.72 + u_energy * 0.22);
 
-  // Subtle film grain
   float grain = (ign(gl_FragCoord.xy + fract(u_time) * 13.0) - 0.5) * 0.024;
   col += grain;
 
-  float alpha = clamp(density * mix(0.42, 0.68, u_dark) + mist * 0.55, 0.0, 0.88);
+  float alpha = clamp(density * mix(0.46, 0.72, u_dark) + mist * 0.48, 0.0, 0.88);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
 }
 `;
 
-/** 3. Optical Caustics — Chromatic refracted water-light interference field */
+/** 3. Optical Caustics — True dual-layer Voronoi water-refraction web with chromatic dispersion */
 const FRAG_ABYSS_CAUSTICS = `
 ${GLSL_COMMON}
 
-float causticLayer(vec2 p, float t) {
-  vec2 i = p;
-  float c = 0.0;
-  float inten = 0.055;
-  for (int n = 0; n < 4; n++) {
-    float fn = float(n) + 1.0;
-    float time = t * (0.42 - 0.07 * fn);
-    i = p + vec2(
-      cos(time - i.x) + sin(time + i.y),
-      sin(time - i.y) + cos(time + i.x)
-    );
-    float d = length(vec2(p.x / (sin(i.x + time) / inten), p.y / (cos(i.y + time) / inten)));
-    c += 1.0 / max(0.28, d);
+// Returns crisp glowing cellular caustic web intensity via 2nd-minus-1st Voronoi distance
+float voronoiCaustic(vec2 x, float t) {
+  vec2 n = floor(x);
+  vec2 f = fract(x);
+  float d1 = 8.0;
+  float d2 = 8.0;
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = hash22(n + g);
+      o = 0.5 + 0.42 * sin(t + 6.2831 * o);
+      vec2 r = g + o - f;
+      float d = dot(r, r);
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+      } else if (d < d2) {
+        d2 = d;
+      }
+    }
   }
-  c /= 4.0;
-  c = 1.15 - pow(c, 1.35);
-  return pow(clamp(abs(c), 0.0, 1.0), 6.5);
+  float edge = sqrt(d2) - sqrt(d1);
+  // Delicate sunlit filament along cell boundaries (soft airy falloff, never chunky)
+  return pow(1.0 - smoothstep(0.0, 0.24, edge), 3.4);
+}
+
+float causticField(vec2 p, float t) {
+  vec2 w1 = p * 2.8 + vec2(t * 0.14, -t * 0.09);
+  vec2 w2 = rot2(0.55) * p * 4.3 + vec2(-t * 0.12, t * 0.16);
+  float c1 = voronoiCaustic(w1, t * 1.05);
+  float c2 = voronoiCaustic(w2, t * 0.88 + 1.7);
+  return clamp(c1 * 0.65 + c2 * 0.45 + c1 * c2 * 0.65, 0.0, 1.15);
 }
 
 void main() {
   vec2 p = aspectUv(v_uv);
-  float t = u_time * (0.28 + u_energy * 0.12);
-  vec2 ptr = (u_pointer - 0.5) * 0.18;
+  float t = u_time * (0.36 + u_energy * 0.16);
+  vec2 ptr = (u_pointer - 0.5) * 0.16;
 
-  // Gently warp coordinates so caustics drift like slow underwater swells
-  vec2 warp = vec2(
-    snoise(p * 1.1 + vec2(t * 0.08, 0.0)),
-    snoise(p * 1.1 + vec2(3.1, t * 0.07))
-  ) * 0.22;
-  vec2 q = p * 2.25 + warp + ptr;
+  vec2 swell = vec2(
+    snoise(p * 1.1 + vec2(t * 0.12, 0.0)),
+    snoise(p * 1.1 + vec2(4.2, t * 0.11))
+  ) * 0.11;
+  vec2 q = p + swell + ptr;
 
-  // Subtle RGB optical dispersion across refracted caustic filaments
-  float disp = 0.022;
-  float cR = causticLayer(q + vec2(disp, 0.0), t);
-  float cG = causticLayer(q, t);
-  float cB = causticLayer(q - vec2(disp, disp * 0.6), t);
-  vec3 caustics = vec3(cR, cG, cB);
+  // Subtle prism RGB dispersion
+  float disp = 0.007;
+  float cR = causticField(q + vec2(disp, 0.0), t);
+  float cG = causticField(q, t);
+  float cB = causticField(q - vec2(disp, disp * 0.4), t);
+  vec3 web = vec3(cR, cG, cB);
 
-  // Soft overhead underwater light shaft falloff
-  float depthFade = smoothstep(0.0, 0.92, v_uv.y) * smoothstep(1.25, 0.15, length(p * vec2(0.7, 0.9)));
+  // Soft sunlit pool falloff from upper half into serene lower negative space
+  float sunShaft = smoothstep(0.08, 0.96, v_uv.y) * smoothstep(1.28, 0.12, length(p * vec2(0.72, 0.88)));
+  float webStrength = max(cG, max(cR, cB));
 
-  vec3 darkWater = vec3(0.02, 0.09, 0.15);
-  vec3 darkLight = vec3(0.26, 0.78, 0.88) * caustics * 1.15 + vec3(0.55, 0.85, 0.98) * cG * 0.35;
-  vec3 darkCol = darkWater * depthFade * 0.85 + darkLight * (0.45 + 0.55 * depthFade);
+  // Dark abyssal teal with refined crystalline cyan filaments
+  vec3 dWash = vec3(0.03, 0.16, 0.26) * (0.28 + 0.72 * sunShaft);
+  vec3 dWeb  = vec3(0.26, 0.80, 0.92) * web * 0.88 + vec3(0.76, 0.94, 1.00) * pow(cG, 2.2) * 0.42;
+  vec3 darkCol = dWash + dWeb * (0.35 + 0.65 * sunShaft);
 
-  vec3 lightWater = vec3(0.84, 0.94, 0.97);
-  vec3 lightTint = vec3(0.04, 0.52, 0.74) * caustics * 0.78 + vec3(0.18, 0.68, 0.78) * cG * 0.28;
-  vec3 lightCol = mix(lightWater, lightWater - lightTint * 0.45 + vec3(0.18, 0.36, 0.42) * caustics, 0.85);
+  // Light sunlit shallow water: airy soft glacier-aqua light ribbons (no harsh outlines!)
+  vec3 lightCol = mix(vec3(0.56, 0.84, 0.95), vec3(0.22, 0.68, 0.84), clamp(webStrength * 0.65, 0.0, 1.0));
 
   vec3 col = mix(lightCol, darkCol, u_dark);
-  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 11.0) - 0.5) * 0.02;
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 11.0) - 0.5) * 0.016;
   col += grain;
 
-  float energyMask = max(cG, max(cR, cB));
-  float alpha = clamp(mix(0.18 + energyMask * 0.42, 0.26 + energyMask * 0.56, u_dark) * (0.55 + 0.45 * depthFade), 0.0, 0.85);
+  float alpha = clamp(
+    mix(0.05 + webStrength * 0.34, 0.14 + webStrength * 0.56, u_dark) * (0.32 + 0.68 * sunShaft),
+    0.0,
+    0.72
+  );
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
 }
 `;
 
-/** 4. Cosmic Nebula — Volumetric interstellar dust filaments + gravitational starlight */
+/** 4. Cosmic Nebula — Diagonal sweeping interstellar dust band & crisp deep-sky starlight */
 const FRAG_COSMIC_NEBULA = `
 ${GLSL_COMMON}
 
-// Deterministic crisp sub-pixel distant stars via spatial hash (zero circular blobs)
-float starLayer(vec2 uv, float scale, float threshold, float t) {
+float starField(vec2 uv, float scale, float threshold, float t) {
   vec2 gv = fract(uv * scale) - 0.5;
   vec2 id = floor(uv * scale);
-  float h = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
-  if (h < threshold) return 0.0;
-  vec2 offs = vec2(fract(h * 19.3) - 0.5, fract(h * 73.1) - 0.5) * 0.65;
-  float d = length(gv - offs);
-  float twinkle = 0.65 + 0.35 * sin(t * (1.2 + fract(h * 11.7) * 2.2) + h * 40.0);
-  return smoothstep(0.085, 0.0, d) * twinkle * fract(h * 31.7);
+  vec2 rnd = hash22(id);
+  if (rnd.x < threshold) return 0.0;
+  vec2 offs = (rnd - 0.5) * 0.68;
+  vec2 d = gv - offs;
+  float dist = length(d);
+  float twinkle = 0.58 + 0.42 * sin(t * (1.5 + rnd.y * 2.6) + rnd.x * 60.0);
+  float core = exp(-dist * 28.0);
+  float spike = exp(-abs(d.x) * 42.0) * exp(-abs(d.y) * 11.0) + exp(-abs(d.y) * 42.0) * exp(-abs(d.x) * 11.0);
+  return (core + spike * 0.2) * twinkle;
 }
 
 void main() {
-  vec2 uv = v_uv;
-  vec2 p = aspectUv(uv);
-  float t = u_time * (0.045 + u_energy * 0.025);
-  vec2 ptr = (u_pointer - 0.5) * 0.08;
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.11 + u_energy * 0.06);
+  vec2 ptr = (u_pointer - 0.5) * 0.11;
 
-  // Off-center luminous core in upper-right negative space for calm asymmetric balance
-  vec2 corePos = vec2(0.26, 0.14) + ptr;
-  vec2 rel = p - corePos;
-  float rCore = length(rel);
-
-  // Subtle gravitational lensing swirl around the core
-  float swirlAng = 0.38 / (rCore + 0.32) + t * 0.16;
-  vec2 sp = rot2(swirlAng * 0.25) * rel;
-
-  // Two-octave warped interstellar dust filaments
-  vec2 q = vec2(
-    fbm5(sp * 1.4 + vec2(t * 0.4, -t * 0.25)),
-    fbm5(sp * 1.4 + vec2(-t * 0.3 + 5.2, t * 0.35 + 1.3))
+  // Broad diagonal Milky Way / Orion nebula sweep from lower-left to upper-right
+  vec2 sp = rot2(-0.42) * (p + ptr);
+  vec2 warp = vec2(
+    fbm3(sp * 0.85 + vec2(t * 0.25, -t * 0.16)),
+    fbm3(sp * 0.85 + vec2(-t * 0.20 + 3.7, t * 0.22 + 1.9))
   );
-  float neb = fbm5(sp * 1.65 + 1.75 * q + vec2(t * 0.18, -t * 0.14));
-  float filament = smoothstep(-0.25, 0.78, neb);
-  float wispy = pow(clamp(1.0 - abs(neb * 1.45), 0.0, 1.0), 2.8);
 
-  // Radial core illumination falloff
-  float coreGlow = exp(-rCore * 2.6) * (0.65 + u_energy * 0.28);
-  float outerHalo = exp(-rCore * 1.15);
+  // Soft billowing volumetric cloud layers (smooth FBM, zero harsh lava squiggles)
+  float cloudA = smoothstep(-0.32, 0.72, fbm4(sp * 1.05 + 0.95 * warp + vec2(t * 0.10, 0.0)));
+  float cloudB = smoothstep(-0.20, 0.78, fbm3(sp * 1.65 - 0.85 * warp + vec2(-t * 0.12, t * 0.08)));
 
-  // Dark deep-space editorial colors (velvet indigo, slate cyan, muted rose-violet, warm dust gold)
-  vec3 dVoid = vec3(0.024, 0.030, 0.062);
-  vec3 dDust = vec3(0.115, 0.165, 0.310);
-  vec3 dNeb  = vec3(0.265, 0.160, 0.340);
-  vec3 dGold = vec3(0.720, 0.520, 0.340);
+  // Soft diagonal galactic band envelope leaving calm dark/clean sky on opposite corners
+  float bandDist = sp.y + warp.x * 0.22;
+  float galacticBand = exp(-pow(bandDist * 2.15, 2.0));
+  float dustCore = exp(-pow((sp.y + warp.y * 0.15) * 3.8, 2.0)) * cloudB;
 
-  vec3 darkCol = mix(dVoid, dDust, filament * (0.45 + 0.55 * outerHalo));
-  darkCol = mix(darkCol, dNeb, smoothstep(0.15, 0.85, q.x * 0.5 + 0.5) * filament * 0.62);
-  darkCol += dGold * (wispy * outerHalo * 0.26 + coreGlow * 0.42);
+  // Subtle off-center warm stellar nursery glow along the upper-right arm
+  float nursery = exp(-length(p - vec2(0.32, 0.18) - ptr) * 2.2) * (0.55 + u_energy * 0.25);
 
-  // Light astral mist palette
-  vec3 lVoid = vec3(0.955, 0.962, 0.985);
-  vec3 lDust = vec3(0.835, 0.875, 0.960);
-  vec3 lNeb  = vec3(0.905, 0.855, 0.945);
-  vec3 lGold = vec3(0.965, 0.865, 0.745);
+  // Dark deep-space editorial palette: velvety indigo, cyan-sapphire haze, muted amethyst, warm starlight ochre
+  vec3 dIndigo = vec3(0.14, 0.28, 0.74);
+  vec3 dCyan   = vec3(0.14, 0.58, 0.82);
+  vec3 dViolet = vec3(0.48, 0.24, 0.74);
+  vec3 dGold   = vec3(0.95, 0.64, 0.36);
 
-  vec3 lightCol = mix(lVoid, lDust, filament * 0.68);
-  lightCol = mix(lightCol, lNeb, smoothstep(0.2, 0.85, q.y * 0.5 + 0.5) * filament * 0.5);
-  lightCol = mix(lightCol, lGold, (wispy * outerHalo * 0.35 + coreGlow * 0.45));
+  vec3 darkNeb = mix(dIndigo, dViolet, smoothstep(0.2, 0.85, cloudA)) * galacticBand * (0.45 + 0.75 * cloudA);
+  darkNeb += dCyan * dustCore * 0.48;
+  darkNeb += dGold * (dustCore * nursery * 0.85 + nursery * 0.34);
 
-  vec3 col = mix(lightCol, darkCol, u_dark);
+  // Light serene astral watercolor haze
+  vec3 lIndigo = vec3(0.36, 0.54, 0.92);
+  vec3 lViolet = vec3(0.64, 0.48, 0.86);
+  vec3 lGold   = vec3(0.92, 0.68, 0.46);
 
-  // Ultra-fine pinpoint distant starlight (mostly visible in dark mode)
+  vec3 lightNeb = mix(lIndigo, lViolet, smoothstep(0.2, 0.85, cloudA)) * galacticBand;
+  lightNeb = mix(lightNeb, lGold, clamp(nursery * 0.68 + dustCore * 0.28, 0.0, 0.75));
+
+  vec3 col = mix(lightNeb, darkNeb, u_dark);
+
+  // Multi-depth crisp pinpoint starlight
   float stars =
-    starLayer(p + ptr * 0.35, 22.0, 0.972, u_time) * 0.85 +
-    starLayer(p + ptr * 0.18 + 3.1, 44.0, 0.985, u_time * 0.7) * 0.55;
-  col += vec3(0.88, 0.93, 1.0) * stars * mix(0.12, 0.75, u_dark);
+    starField(p + ptr * 0.28, 15.0, 0.935, u_time) * 0.95 +
+    starField(p + ptr * 0.14 + 4.7, 28.0, 0.96, u_time * 0.75) * 0.65;
+  col += mix(vec3(0.34, 0.44, 0.78), vec3(0.95, 0.97, 1.0), u_dark) * stars * mix(0.28, 0.92, u_dark);
 
-  // Analog film grain
-  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 19.0) - 0.5) * mix(0.02, 0.03, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 19.0) - 0.5) * mix(0.016, 0.024, u_dark);
   col += grain;
 
-  float alpha = clamp(mix(0.36, 0.78, u_dark) * clamp(0.45 + filament * 0.4 + coreGlow * 0.45, 0.0, 1.0), 0.0, 0.9);
+  float lum = clamp(galacticBand * (0.28 + 0.62 * cloudA) + nursery * 0.42 + stars * 0.78, 0.0, 1.0);
+  float alpha = clamp(lum * mix(0.46, 0.84, u_dark), 0.0, 0.86);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
 }
 `;
