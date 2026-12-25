@@ -126,10 +126,14 @@ describe("ambient canvas performance helpers", () => {
       "shader-ink-mist",
       "shader-event-horizon",
       "shader-solar-corona",
-      "shader-chromatic-prism"
+      "shader-chromatic-prism",
+      "shader-glacier-recon",
+      "shader-window-rain",
+      "shader-alpine-snow",
+      "shader-autumn-drift"
     ] as const;
-    expect(AMBIENT_SCENE_CATALOG.length).toBe(15);
-    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(12);
+    expect(AMBIENT_SCENE_CATALOG.length).toBe(19);
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(16);
     for (const id of shaderIds) {
       expect(isShaderSceneKind(id)).toBe(true);
       expect(SHADER_AMBIENT_SCENE_IDS.has(id)).toBe(true);

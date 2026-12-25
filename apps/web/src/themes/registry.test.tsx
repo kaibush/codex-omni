@@ -464,9 +464,9 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
   });
 
-  it("supports execRailStyle, 15 curated WebGL shader & precision scenes, legacy migration, and custom background media", () => {
-    expect(AMBIENT_SCENE_CATALOG.length).toBe(15);
-    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(12);
+  it("supports execRailStyle, 19 curated WebGL shader & precision scenes, legacy migration, and custom background media", () => {
+    expect(AMBIENT_SCENE_CATALOG.length).toBe(19);
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(16);
     expect(sanitizeAmbientScene("theme-auto")).toBe("theme-auto");
     expect(sanitizeAmbientScene("none")).toBe("none");
     expect(sanitizeAmbientScene("shader-silk-mesh")).toBe("shader-silk-mesh");

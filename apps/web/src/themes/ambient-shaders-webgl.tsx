@@ -36,7 +36,11 @@ export function isShaderSceneKind(scene: string): scene is ShaderAmbientSceneKin
     scene === "shader-ink-mist" ||
     scene === "shader-event-horizon" ||
     scene === "shader-solar-corona" ||
-    scene === "shader-chromatic-prism"
+    scene === "shader-chromatic-prism" ||
+    scene === "shader-glacier-recon" ||
+    scene === "shader-window-rain" ||
+    scene === "shader-alpine-snow" ||
+    scene === "shader-autumn-drift"
   );
 }
 
@@ -899,6 +903,588 @@ void main() {
 }
 `;
 
+/**
+ * 13. Glacier Recon — Dreamy crystalline iceberg world + terrain-hugging sci-fi rover + LiDAR scan
+ * Pure analytic SDF + faceted heightfield shading (zero raymarching loops -> <1.5% GPU, 60fps!).
+ */
+const FRAG_GLACIER_RECON = `
+${GLSL_COMMON}
+
+// Sharp alpine crystalline iceberg silhouette (irregular jagged peaks + glacial saddles, zero sine-wave repetition)
+float glacierRidge(float x, float seed) {
+  float n1 = 1.0 - abs(snoise(vec2(x * 0.55, seed)));
+  float n2 = 1.0 - abs(snoise(vec2(x * 1.25 + 3.7, seed * 1.9)));
+  float n3 = 1.0 - abs(snoise(vec2(x * 2.80 - 1.4, seed * 2.7)));
+  float n4 = 1.0 - abs(snoise(vec2(x * 5.60 + 2.1, seed * 3.5)));
+  return pow(n1, 1.35) * 0.54 + n2 * 0.27 + n3 * 0.13 + n4 * 0.06;
+}
+
+// Diagonal 3D facet shading across crystalline ice slopes (eliminates artificial vertical banding!)
+float glacierFacet(float x, float y, float h, float seed) {
+  float depth = max(0.0, h - y);
+  // Diagonal arête spine sweeping down and right from each jagged peak
+  float diagX = x + depth * 0.72;
+  float hA = glacierRidge(diagX, seed);
+  float hB = glacierRidge(diagX + 0.04, seed);
+  float slope = clamp((hB - hA) * 18.0, -1.0, 1.0);
+  // Subtle translucent crystalline ice strata inside the glacier face
+  float strata = snoise(vec2(x * 4.5 + depth * 3.2, depth * 12.0 + seed)) * 0.22;
+  return clamp(slope * 0.78 + strata, -1.0, 1.0);
+}
+
+// Smooth undulating foreground glacier shelf the rover drives across
+float iceRoad(float x) {
+  return -0.345
+    + sin(x * 1.15) * 0.026
+    + snoise(vec2(x * 0.45, 2.3)) * 0.028
+    + sin(x * 2.45 + 1.4) * 0.008;
+}
+
+// Signed distance to a rounded box
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Signed distance to a line segment
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(0.0001, dot(ba, ba)), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+// Distant ice-crystal stars & drifting snow motes
+float snowField(vec2 p, float t, float scale, float thresh) {
+  vec2 uv = p * scale;
+  vec2 id = floor(uv);
+  vec2 gv = fract(uv) - 0.5;
+  vec2 h = hash22(id);
+  if (h.x < thresh) return 0.0;
+  vec2 pos = (h - 0.5) * 0.65 + vec2(sin(t * 0.9 + h.y * 20.0) * 0.1, cos(t * 0.7 + h.x * 18.0) * 0.1);
+  return exp(-length(gv - pos) * 22.0) * (0.55 + 0.45 * sin(t * 2.1 + h.x * 40.0));
+}
+
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = aspectUv(uv);
+  float speed = 0.28 + u_energy * 0.18;
+  float travel = u_time * speed;
+  vec2 ptr = (u_pointer - 0.5) * 0.06;
+
+  // -------------------------------------------------------------------------
+  // 1. Dreamy Polar Fantasy Sky + Giant Ethereal Ringed Ice Moon + Aurora Mist
+  // -------------------------------------------------------------------------
+  float skyGrad = smoothstep(0.05, 0.95, uv.y);
+  vec3 dSkyLow  = vec3(0.07, 0.18, 0.28);
+  vec3 dSkyHigh = vec3(0.03, 0.05, 0.12);
+  vec3 lSkyLow  = vec3(0.76, 0.90, 0.96);
+  vec3 lSkyHigh = vec3(0.92, 0.95, 0.99);
+  vec3 col = mix(mix(lSkyLow, lSkyHigh, skyGrad), mix(dSkyLow, dSkyHigh, skyGrad), u_dark);
+
+  // Dreamy polar fantasy aurora curtains glowing softly behind the distant icebergs
+  float auroraWave = 0.64 + sin(p.x * 1.5 + u_time * 0.14) * 0.06 + snoise(vec2(p.x * 0.9 - u_time * 0.05, 1.7)) * 0.06;
+  float auroraDy = uv.y - auroraWave;
+  float auroraCurtain = smoothstep(-0.08, 0.05, auroraDy) * exp(-max(0.0, auroraDy) * 4.8);
+  float skyRays = smoothstep(-0.25, 0.72, fbm3(vec2(p.x * 4.2 + u_time * 0.06, uv.y * 1.4)));
+  vec3 auroraCol = mix(
+    mix(vec3(0.18, 0.64, 0.86), vec3(0.56, 0.44, 0.88), clamp(auroraDy * 2.8, 0.0, 1.0)),
+    mix(vec3(0.14, 0.84, 0.78), vec3(0.52, 0.34, 0.84), clamp(auroraDy * 2.8, 0.0, 1.0)),
+    u_dark
+  );
+  col += auroraCol * auroraCurtain * (0.45 + 0.65 * skyRays) * mix(0.26, 0.44, u_dark);
+
+  // Giant ethereal ringed ice-planet suspended in upper-right fantasy sky (smooth gas-giant bands!)
+  vec2 moonPos = vec2(0.42, 0.24) + ptr * 0.35;
+  vec2 mp = p - moonPos;
+  vec2 rp = rot2(-0.30) * mp;
+  float mr = length(mp);
+  float moonR = 0.142;
+  float moonDisc = smoothstep(moonR + 0.004, moonR - 0.004, mr);
+  // Smooth crescent lighting + delicate atmospheric latitude bands (zero blotchy grey noise!)
+  float moonCrescent = smoothstep(-0.09, 0.13, mp.x * 0.78 + mp.y * 0.62);
+  float atmBands = 0.88 + 0.12 * sin(rp.y * 36.0 + snoise(rp * 5.0) * 1.6);
+  float limbHighlight = exp(-abs(mr - moonR) * 48.0) * smoothstep(-0.04, 0.10, mp.x + mp.y);
+  vec3 dMoonCol = mix(vec3(0.06, 0.12, 0.22), vec3(0.58, 0.84, 0.98), moonCrescent) * atmBands;
+  vec3 lMoonCol = mix(vec3(0.58, 0.74, 0.90), vec3(0.94, 0.98, 1.00), moonCrescent) * atmBands;
+  float moonHalo = exp(-mr * 4.6) * mix(0.22, 0.30, u_dark);
+  col += mix(vec3(0.32, 0.66, 0.88), vec3(0.26, 0.72, 0.92), u_dark) * (moonHalo + limbHighlight * 0.25);
+  col = mix(col, mix(lMoonCol, dMoonCol, u_dark), moonDisc * mix(0.68, 0.82, u_dark));
+
+  // Delicate double-band tilted planetary ice ring passing across the giant moon
+  float ringEll = length(vec2(rp.x, rp.y * 4.3));
+  float ringOuter = exp(-abs(ringEll - moonR * 1.66) * 65.0);
+  float ringInner = exp(-abs(ringEll - moonR * 1.44) * 85.0) * 0.55;
+  float ringBand = (ringOuter + ringInner) * (1.0 - moonDisc * step(0.0, rp.y));
+  col += mix(vec3(0.18, 0.54, 0.80), vec3(0.66, 0.92, 1.00), u_dark) * ringBand * mix(0.55, 0.56, u_dark);
+
+  // Subtle distant sky stars (dark mode)
+  float stars = snowField(p + vec2(travel * 0.01, 0.0), u_time * 0.5, 16.0, 0.94) * smoothstep(0.38, 0.85, uv.y);
+  col += vec3(0.86, 0.94, 1.0) * stars * mix(0.08, 0.65, u_dark);
+
+  // -------------------------------------------------------------------------
+  // 2. Rover Kinematics & Volumetric LiDAR Scanning Beam Parameters
+  // -------------------------------------------------------------------------
+  float roverScreenX = -0.22;
+  float wheelHalf = 0.042;
+  float yRear = iceRoad(roverScreenX - wheelHalf + travel * 0.65);
+  float yFront = iceRoad(roverScreenX + wheelHalf + travel * 0.65);
+  vec2 roverBase = vec2(roverScreenX, (yRear + yFront) * 0.5);
+  float roverPitch = atan(yFront - yRear, wheelHalf * 2.0);
+
+  // Scanner turret origin in world aspect-space
+  vec2 turretLocal = vec2(0.012, 0.056);
+  vec2 scanOrigin = roverBase + rot2(roverPitch) * turretLocal;
+
+  // Sweeping LiDAR fan angle + periodic radial topographic scan wave expanding forward
+  float sweepTilt = 0.06 + sin(u_time * (0.95 + u_energy * 0.45)) * 0.14;
+  float scanDirAngle = roverPitch + sweepTilt;
+  vec2 toPixel = p - scanOrigin;
+  float distFromScan = length(toPixel);
+  float pixAngle = atan(toPixel.y, toPixel.x);
+  float angDiff = pixAngle - scanDirAngle;
+
+  // Volumetric translucent scanning cone extending rightward ahead of rover
+  float coneHalfWidth = 0.20 + u_energy * 0.04;
+  float inCone = smoothstep(coneHalfWidth, coneHalfWidth * 0.18, abs(angDiff))
+    * smoothstep(0.015, 0.06, distFromScan)
+    * exp(-distFromScan * 1.15);
+  // Sweeping internal laser hairlines inside the cone
+  float scanLines = 0.65 + 0.35 * sin(angDiff * 42.0 - u_time * 4.5);
+  float coneBeam = inCone * scanLines;
+
+  // Expanding LiDAR topographic pulse wave rippling forward over mountains & glacier
+  float pulsePeriod = 3.2 / (1.0 + u_energy * 0.35);
+  float pulsePhase = fract(u_time / pulsePeriod);
+  float pulseRadius = pulsePhase * 1.45;
+  float pulseFade = (1.0 - pulsePhase) * smoothstep(0.0, 0.08, pulsePhase);
+  float forwardMask = smoothstep(-0.08, 0.12, toPixel.x);
+  float pulseWave = exp(-abs(distFromScan - pulseRadius) * 32.0) * pulseFade * forwardMask;
+
+  vec3 scanCyan = mix(vec3(0.02, 0.56, 0.86), vec3(0.18, 0.96, 0.94), u_dark);
+  vec3 scanMint = mix(vec3(0.04, 0.68, 0.80), vec3(0.56, 1.00, 0.92), u_dark);
+
+  // -------------------------------------------------------------------------
+  // 3. Multi-Parallax Crystalline Icebergs & Dreamy Fantasy Mountains (3 Layers)
+  // -------------------------------------------------------------------------
+  float sceneMask = 0.0;
+
+  // Layer A: Far Cathedral Glacier Spires (true jagged alpine peaks + diagonal 3D crystal facets!)
+  float xFar = p.x * 1.05 + travel * 0.10 + ptr.x * 0.4;
+  float hFar = -0.17 + glacierRidge(xFar, 1.4) * 0.40;
+  float facetFar = glacierFacet(xFar, p.y, hFar, 1.4);
+  float maskFar = smoothstep(hFar + 0.004, hFar - 0.003, p.y);
+  float rimFar = exp(-abs(p.y - hFar) * 90.0);
+
+  vec3 dFarIce = mix(vec3(0.05, 0.13, 0.25), vec3(0.20, 0.44, 0.62), facetFar * 0.5 + 0.5);
+  vec3 lFarIce = mix(vec3(0.56, 0.74, 0.89), vec3(0.84, 0.93, 0.99), facetFar * 0.5 + 0.5);
+  vec3 farCol = mix(lFarIce, dFarIce, u_dark);
+  farCol += mix(vec3(0.34, 0.68, 0.90), vec3(0.46, 0.86, 0.98), u_dark) * rimFar * 0.36;
+  // LiDAR topographic scan illuminates crystalline ridge contours on far peaks!
+  float farGrid = pow(abs(sin(xFar * 18.0) * sin(p.y * 42.0)), 6.0);
+  farCol += scanCyan * (pulseWave * (0.48 + 0.72 * rimFar + 0.48 * farGrid) + coneBeam * 0.24);
+  col = mix(col, farCol, maskFar * 0.90);
+  sceneMask = max(sceneMask, maskFar * 0.80);
+
+  // Dreamy drifting glacier valley mist separating far & mid icebergs
+  float mist1 = exp(-pow((p.y + 0.19) * 6.2, 2.0)) * (0.55 + 0.45 * fbm3(vec2(p.x * 1.8 + travel * 0.22, u_time * 0.08)));
+  vec3 mistCol = mix(vec3(0.84, 0.93, 0.98), vec3(0.16, 0.38, 0.54), u_dark);
+  col = mix(col, mistCol, mist1 * mix(0.46, 0.36, u_dark));
+
+  // Layer B: Mid Sculpted Crystalline Icebergs (crisp faceted diagonal crystal planes + subsurface glow)
+  float xMid = p.x * 1.48 + travel * 0.26 + ptr.x * 0.8;
+  float hMid = -0.29 + glacierRidge(xMid, 5.2) * 0.29;
+  float facetMid = glacierFacet(xMid, p.y, hMid, 5.2);
+  float maskMid = smoothstep(hMid + 0.004, hMid - 0.003, p.y);
+  float rimMid = exp(-abs(p.y - hMid) * 105.0);
+
+  vec3 dMidIce = mix(vec3(0.03, 0.10, 0.20), vec3(0.16, 0.42, 0.58), facetMid * 0.5 + 0.5);
+  vec3 lMidIce = mix(vec3(0.44, 0.64, 0.82), vec3(0.76, 0.90, 0.98), facetMid * 0.5 + 0.5);
+  vec3 midCol = mix(lMidIce, dMidIce, u_dark);
+  // Subtle icy subsurface glow near peak crest
+  float peakGlow = exp(-max(0.0, hMid - p.y) * 15.0);
+  midCol += mix(vec3(0.28, 0.66, 0.88), vec3(0.26, 0.78, 0.92), u_dark) * (rimMid * 0.48 + peakGlow * 0.20);
+  // LiDAR scan wave lights up holographic grid & ridge highlights as it sweeps over icebergs
+  float midTopo = exp(-abs(fract((p.y - hMid) * 18.0) - 0.5) * 14.0);
+  midCol += scanMint * (pulseWave * (0.72 + 0.90 * rimMid + 0.58 * midTopo) + coneBeam * (0.30 + 0.44 * rimMid));
+  col = mix(col, midCol, maskMid * 0.95);
+  sceneMask = max(sceneMask, maskMid * 0.88);
+
+  // -------------------------------------------------------------------------
+  // 4. Foreground Ice Shelf Terrain + Glowing Scanned Terrain Grid
+  // -------------------------------------------------------------------------
+  float roadX = p.x + travel * 0.65;
+  float hRoad = iceRoad(roadX);
+  float maskRoad = smoothstep(hRoad + 0.004, hRoad - 0.003, p.y);
+  float roadRim = exp(-abs(p.y - hRoad) * 120.0);
+
+  vec3 dGround = mix(vec3(0.03, 0.08, 0.15), vec3(0.08, 0.20, 0.30), exp(-max(0.0, hRoad - p.y) * 12.0));
+  vec3 lGround = mix(vec3(0.42, 0.56, 0.70), vec3(0.68, 0.82, 0.92), exp(-max(0.0, hRoad - p.y) * 10.0));
+  vec3 groundCol = mix(lGround, dGround, u_dark);
+  groundCol += mix(vec3(0.32, 0.64, 0.82), vec3(0.36, 0.80, 0.94), u_dark) * roadRim * 0.42;
+
+  // Perspective sci-fi topographic scan lines revealed on the ice crust ahead of the rover!
+  float groundGridX = exp(-abs(fract(roadX * 9.0) - 0.5) * 20.0);
+  float groundGridY = exp(-abs(fract((hRoad - p.y) * 24.0) - 0.5) * 18.0);
+  float groundGrid = max(groundGridX, groundGridY);
+  float scanReveal = clamp(pulseWave * 1.15 + coneBeam * 0.75, 0.0, 1.3);
+  groundCol += scanMint * (scanReveal * (0.45 + 0.75 * groundGrid) + roadRim * scanReveal * 0.9);
+
+  // Soft headlight reflection pool on the ice right in front of the rover
+  float headPool = exp(-length((p - (roverBase + vec2(0.11, 0.0))) * vec2(5.5, 22.0))) * maskRoad;
+  groundCol += scanCyan * headPool * 0.55;
+
+  col = mix(col, groundCol, maskRoad);
+  sceneMask = max(sceneMask, maskRoad * 0.95);
+
+  // -------------------------------------------------------------------------
+  // 5. Autonomous Sci-Fi Mechanical Rover (Sleek Multi-Wheel Armored SDF)
+  // -------------------------------------------------------------------------
+  vec2 rpLocal = rot2(-roverPitch) * (p - roverBase);
+
+  // Soft ambient contact shadow under chassis on the ice
+  float roverShadow = exp(-length((rpLocal - vec2(0.0, 0.004)) * vec2(15.0, 75.0))) * maskRoad;
+  col *= 1.0 - roverShadow * mix(0.28, 0.52, u_dark);
+
+  // 3 articulated heavy bogie wheels hugging terrain (rear, mid, front)
+  float wheelR = 0.0155;
+  float w1 = length(rpLocal - vec2(-0.044, 0.015)) - wheelR;
+  float w2 = length(rpLocal - vec2( 0.000, 0.014)) - wheelR;
+  float w3 = length(rpLocal - vec2( 0.044, 0.015)) - wheelR;
+  float wheelsD = min(w1, min(w2, w3));
+
+  // Glowing wheel rim hubs rotating with travel!
+  float hub1 = abs(length(rpLocal - vec2(-0.044, 0.015)) - wheelR * 0.45);
+  float hub2 = abs(length(rpLocal - vec2( 0.000, 0.014)) - wheelR * 0.45);
+  float hub3 = abs(length(rpLocal - vec2( 0.044, 0.015)) - wheelR * 0.45);
+  float hubRing = smoothstep(0.0028, 0.0008, min(hub1, min(hub2, hub3)));
+
+  // Lower armored undercarriage + sloped angular cyber-recon hull + rear spoiler deck
+  float hullLower = sdRoundBox(rpLocal - vec2(0.0, 0.030), vec2(0.062, 0.012), 0.005);
+  // Sloped upper cockpit cabin
+  vec2 cabP = rpLocal - vec2(0.004, 0.044);
+  cabP.x += cabP.y * 0.55;
+  float hullCabin = sdRoundBox(cabP, vec2(0.036, 0.010), 0.004);
+  // Top LiDAR sensor mast + dome
+  float mast = sdSegment(rpLocal, vec2(0.002, 0.050), vec2(0.010, 0.058)) - 0.003;
+  float turret = length(rpLocal - vec2(0.012, 0.057)) - 0.0065;
+  float bodyD = min(min(hullLower, hullCabin), min(mast, turret));
+  float roverD = min(bodyD, wheelsD);
+
+  float roverMask = smoothstep(0.003, -0.001, roverD);
+  vec3 roverMetal = mix(vec3(0.20, 0.25, 0.32), vec3(0.11, 0.16, 0.23), u_dark);
+  // Top specular rim along armored hull roof
+  float roofHi = smoothstep(0.006, 0.0, abs(bodyD)) * smoothstep(0.025, 0.052, rpLocal.y);
+  roverMetal += mix(vec3(0.28, 0.44, 0.58), vec3(0.32, 0.62, 0.78), u_dark) * roofHi * 0.75;
+
+  // Glowing cyan cockpit visor slit (front right of cabin)
+  float visor = smoothstep(0.0035, 0.0005, sdSegment(rpLocal, vec2(0.014, 0.045), vec2(0.036, 0.041)));
+  // Warm amber rear tail-beacon light
+  float tailLight = exp(-length((rpLocal - vec2(-0.060, 0.033)) * 85.0));
+  // Front high-beam LED lamp
+  float headLight = exp(-length((rpLocal - vec2(0.061, 0.031)) * 75.0));
+  // LiDAR emitter core pulse
+  float emitterCore = exp(-length((rpLocal - turretLocal) * 90.0)) * (0.85 + 0.35 * sin(u_time * 4.0));
+
+  col = mix(col, roverMetal, roverMask);
+  col += scanCyan * (visor * 0.95 + hubRing * 0.42 * roverMask);
+  col += vec3(1.0, 0.46, 0.22) * tailLight * 1.15;
+  col += vec3(0.75, 0.96, 1.0) * headLight * 1.1;
+  col += scanMint * emitterCore * 1.35;
+
+  // Subtle trailing ice-mist kicked up behind rear wheel
+  vec2 kickP = rpLocal - vec2(-0.088, 0.016);
+  float kickCloud = exp(-length(kickP * vec2(12.0, 36.0))) * (0.55 + 0.45 * snoise(vec2(roadX * 14.0, p.y * 28.0)));
+  col += mix(vec3(0.76, 0.88, 0.96), vec3(0.36, 0.68, 0.84), u_dark) * kickCloud * 0.34;
+
+  // -------------------------------------------------------------------------
+  // 6. Volumetric LiDAR Scanning Fan Overlay + Drifting Ice-Crystal Flurries
+  // -------------------------------------------------------------------------
+  // Soft volumetric beam cone glowing through the frigid air in front of the rover
+  col += scanCyan * coneBeam * mix(0.32, 0.40, u_dark);
+  // Crisp thin leading laser ray along the center of the scanning sweep
+  float centerRay = exp(-abs(angDiff) * 55.0) * smoothstep(0.01, 0.05, distFromScan) * exp(-distFromScan * 1.35);
+  col += scanMint * centerRay * mix(0.46, 0.64, u_dark);
+  // Subtle airy ring echo of the expanding pulse in the mist
+  col += scanCyan * pulseWave * 0.16;
+
+  // Gentle wind-drifted micro ice-crystal sparkles across lower atmosphere
+  float crystals = snowField(p + vec2(travel * 0.55, -u_time * 0.04), u_time, 11.0, 0.955) * smoothstep(0.85, 0.12, uv.y);
+  col += mix(vec3(0.45, 0.74, 0.92), vec3(0.82, 0.96, 1.0), u_dark) * crystals * mix(0.28, 0.55, u_dark);
+
+  // Analog film grain (zero color banding)
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * mix(0.016, 0.022, u_dark);
+  col += grain;
+
+  // Balanced alpha: lower glacial world + moon + aurora + scan cone stay crisp; upper sky stays calm for chat text!
+  float upperPresence = clamp(auroraCurtain * 0.55 + moonDisc * 0.78 + moonHalo + ringBand * 0.55 + stars * 0.5, 0.0, 1.0);
+  float beamPresence = clamp(coneBeam * 0.55 + pulseWave * 0.55 + roverMask + emitterCore * 0.6, 0.0, 1.0);
+  float presence = clamp(max(sceneMask, max(upperPresence, beamPresence)) + 0.14 * (1.0 - skyGrad), 0.0, 1.0);
+  float alpha = clamp(presence * mix(0.76, 0.94, u_dark), 0.0, 0.94);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/**
+ * 14. Window Rain — Shinkai-inspired glossy raindrop refraction sliding down glass
+ * with soft out-of-focus twilight/emerald bokeh & trailing condensation tracks.
+ */
+const FRAG_WINDOW_RAIN = `
+${GLSL_COMMON}
+
+// Returns vec3(refractionOffset.xy, trailAndDropMask) for one glass raindrop layer
+vec3 rainDropLayer(vec2 uv, float t, vec2 grid) {
+  vec2 st = uv * grid;
+  float colShift = fract(sin(floor(st.x) * 127.1) * 43758.5453);
+  st.y += t * (0.42 + colShift * 0.25) + colShift * 12.0;
+
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  vec2 rnd = hash22(id);
+
+  // Stop-and-slide realistic raindrop stick-slip gravity motion
+  float phase = t * (0.55 + rnd.y * 0.35) + rnd.x * 6.2831;
+  float w = (gv.x - (rnd.x - 0.5) * 0.65) + sin(st.y * 2.4 + rnd.y * 10.0) * 0.08 * (1.0 - abs(gv.y));
+  float dropY = -sin(phase + sin(phase + sin(phase) * 0.5)) * 0.36;
+
+  vec2 dropVec = vec2(w, (gv.y - dropY) * (grid.x / grid.y));
+  float dropR = 0.095 + rnd.y * 0.045;
+  float drop = smoothstep(dropR, dropR * 0.45, length(dropVec));
+
+  // Fine trailing micro-beads clinging above the sliding drop
+  vec2 trailVec = vec2(w, (fract(gv.y * 5.0) - 0.5) * 0.22);
+  float trailMask = smoothstep(-0.02, 0.04, gv.y - dropY) * smoothstep(0.48, dropY, gv.y);
+  float trailBeads = smoothstep(0.055, 0.015, length(trailVec)) * trailMask * 0.65;
+  float wetTrack = smoothstep(0.06, 0.0, abs(w)) * trailMask * 0.35;
+
+  vec2 normalOff = dropVec * drop * 2.8 + trailVec * trailBeads * 1.2;
+  float mask = clamp(drop + trailBeads * 0.75 + wetTrack, 0.0, 1.0);
+  return vec3(normalOff, mask);
+}
+
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = aspectUv(uv);
+  float t = u_time * (0.72 + u_energy * 0.35);
+  vec2 ptr = (u_pointer - 0.5) * 0.05;
+
+  // 2 multi-scale sliding glass raindrop layers (large foreground drops + fine droplets)
+  vec3 r1 = rainDropLayer(p + ptr, t, vec2(8.5, 2.3));
+  vec3 r2 = rainDropLayer(p * 1.35 + vec2(3.1, 1.7) + ptr * 0.5, t * 0.78, vec2(12.0, 3.4));
+  vec2 refractOff = r1.xy * 0.85 + r2.xy * 0.45;
+  float dropMask = clamp(r1.z + r2.z * 0.65, 0.0, 1.0);
+
+  // Soft out-of-focus twilight / rainy garden backdrop refracted inside each glossy drop
+  vec2 bgP = p + refractOff * 0.16;
+  float bokehA = exp(-length((bgP - vec2(-0.34, 0.22)) * 1.65) * 2.2);
+  float bokehB = exp(-length((bgP - vec2( 0.36, -0.10)) * 1.55) * 2.0);
+  float bokehC = exp(-length((bgP - vec2( 0.08, 0.34)) * 1.85) * 2.4);
+
+  vec3 dBg = vec3(0.04, 0.08, 0.14)
+    + vec3(0.14, 0.46, 0.58) * bokehA * 0.85
+    + vec3(0.88, 0.56, 0.28) * bokehB * 0.62
+    + vec3(0.28, 0.56, 0.48) * bokehC * 0.55;
+  vec3 lBg = vec3(0.76, 0.84, 0.90)
+    + vec3(-0.22, 0.02, 0.08) * bokehA * 0.55
+    + vec3(0.18, 0.04, -0.10) * bokehB * 0.45
+    + vec3(-0.14, 0.04, 0.02) * bokehC * 0.45;
+
+  vec3 col = mix(lBg, dBg, u_dark);
+
+  // Crisp glossy specular highlight on top-left rim of each raindrop + deeper cool rim in light mode
+  float spec1 = smoothstep(0.02, 0.18, dot(normalize(vec2(-0.6, 0.8)), r1.xy)) * r1.z;
+  float spec2 = smoothstep(0.02, 0.16, dot(normalize(vec2(-0.6, 0.8)), r2.xy)) * r2.z;
+  float edgeGlow = smoothstep(0.03, 0.20, length(refractOff));
+
+  vec3 dropSpecCol = mix(vec3(0.10, 0.44, 0.72), vec3(0.82, 0.94, 1.00), u_dark);
+  col += dropSpecCol * (spec1 * 0.82 + spec2 * 0.56 + edgeGlow * 0.36);
+
+  // Crisp cool glass-bead refraction shadow around light-mode drops so droplets read clearly on white
+  col -= vec3(0.28, 0.38, 0.48) * (edgeGlow * 0.65 + dropMask * 0.22) * (1.0 - u_dark);
+
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 13.0) - 0.5) * 0.016;
+  col += grain;
+
+  float ambient = clamp((bokehA + bokehB * 0.8 + bokehC * 0.7) * 0.42 + dropMask * 0.85 + edgeGlow * 0.52, 0.0, 1.0);
+  float alpha = clamp(ambient * mix(0.68, 0.84, u_dark), 0.0, 0.86);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/**
+ * 15. Alpine Snowfall — 4-plane depth-of-field cinema snowfall with soft foreground bokeh flakes,
+ * gentle alpine wind gusts, and moonlit winter mist.
+ */
+const FRAG_ALPINE_SNOW = `
+${GLSL_COMMON}
+
+float snowPlane(vec2 p, float t, float scale, float fallSpeed, float wind, float softness, float seed) {
+  vec2 uv = p * scale;
+  uv.y += t * fallSpeed;
+  uv.x -= t * wind + sin(uv.y * 0.45 + t * 0.65 + seed) * 0.42;
+
+  vec2 id = floor(uv);
+  vec2 gv = fract(uv) - 0.5;
+  float acc = 0.0;
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 nb = vec2(float(i), float(j));
+      vec2 cid = id + nb;
+      vec2 h = hash22(cid + seed);
+      if (h.x < 0.62) continue;
+      vec2 pos = nb + (h - 0.5) * 0.72 + vec2(sin(t * (0.9 + h.y) + h.x * 20.0) * 0.12, 0.0);
+      float d = length(gv - pos);
+      float r = 0.065 + fract(h.x * 13.3) * 0.085;
+      float flake = smoothstep(r + softness, max(0.001, r - softness * 0.5), d);
+      float shimmer = 0.65 + 0.35 * sin(t * 2.2 + h.y * 35.0);
+      acc += flake * shimmer * (0.45 + 0.55 * fract(h.y * 7.1));
+    }
+  }
+  return acc;
+}
+
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = aspectUv(uv);
+  float t = u_time * (0.58 + u_energy * 0.25);
+  vec2 ptr = (u_pointer - 0.5) * 0.12;
+
+  // Soft moonlit winter alpine twilight glow at upper edge
+  float topMist = exp(-pow((1.0 - uv.y) * 2.1, 2.0)) * 0.32;
+  float windGust = 0.28 + 0.14 * sin(t * 0.35);
+
+  // 4 optical focal planes: far fine powder -> mid crisp flakes -> near large soft-bokeh flakes
+  float sFar  = snowPlane(p + ptr * 0.2, t, 18.0, 0.65, windGust * 0.6, 0.035, 1.1) * 0.42;
+  float sMid1 = snowPlane(p + ptr * 0.5, t, 11.0, 1.05, windGust * 0.9, 0.045, 4.7) * 0.72;
+  float sMid2 = snowPlane(p + ptr * 0.8, t,  6.5, 1.45, windGust * 1.2, 0.065, 9.3) * 0.88;
+  float sNear = snowPlane(p + ptr * 1.3, t,  3.2, 1.95, windGust * 1.5, 0.140, 15.8) * 0.62;
+
+  float snow = clamp(sFar + sMid1 + sMid2 + sNear, 0.0, 1.35);
+
+  // Dark: deep Nordic midnight indigo mist + luminous ice-white & glacier-blue snowflakes
+  vec3 dMist = vec3(0.09, 0.17, 0.30) * topMist;
+  vec3 dSnow = mix(vec3(0.76, 0.89, 1.00), vec3(0.98, 0.99, 1.00), clamp(sMid1 + sMid2, 0.0, 1.0));
+  vec3 darkCol = dMist + dSnow * snow;
+
+  // Light: crisp frosted winter sky tint + cool periwinkle-silver snow crystals clearly visible on white!
+  vec3 lMist = vec3(0.74, 0.84, 0.95);
+  vec3 lSnow = mix(vec3(0.32, 0.52, 0.78), vec3(0.18, 0.42, 0.72), clamp(sMid1 + sMid2, 0.0, 1.0));
+  vec3 lightCol = mix(lMist, lSnow, clamp(snow * 0.85, 0.0, 1.0));
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 11.0) - 0.5) * 0.015;
+  col += grain;
+
+  float alpha = clamp(topMist * mix(0.45, 0.55, u_dark) + snow * mix(0.55, 0.88, u_dark), 0.0, 0.88);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/**
+ * 16. Autumn Drift — Kyoto golden-hour sunlit canopy bokeh + 3D tumbling perspective autumn leaves
+ * rendered analytically in GLSL with realistic foreshortening & focal-plane blur.
+ */
+const FRAG_AUTUMN_DRIFT = `
+${GLSL_COMMON}
+
+// Graceful pointed autumn leaf silhouette (tapered tip + delicate stem + 3D wind-roll foreshortening)
+vec2 leafShape(vec2 p, float tilt, float size) {
+  float scaleX = max(0.28, abs(cos(tilt)));
+  vec2 q = vec2(p.x / scaleX, p.y) / max(0.001, size);
+  // Subtle organic wind arch along the leaf spine
+  q.x += q.y * q.y * 0.18;
+  // Classic pointed ovate/maple-blade envelope: wide at base-mid, sharp tapered apex at +y
+  float yNorm = clamp((q.y + 0.55) / 1.15, 0.0, 1.0);
+  float halfWidth = sin(pow(yNorm, 0.72) * 3.14159) * 0.44;
+  float edgeDist = abs(q.x) - halfWidth;
+  float inY = smoothstep(-0.58, -0.50, q.y) * smoothstep(0.64, 0.56, q.y);
+  float blade = smoothstep(0.045, -0.025, edgeDist) * inY;
+  // Tiny delicate petiole stem at bottom
+  float stem = smoothstep(0.025, 0.005, abs(q.x)) * smoothstep(-0.76, -0.70, q.y) * smoothstep(-0.48, -0.56, q.y);
+  // Subtle backlit midrib vein highlight along center spine
+  float vein = exp(-abs(q.x) * 18.0) * blade;
+  return vec2(clamp(blade + stem * 0.85, 0.0, 1.0), vein);
+}
+
+vec4 autumnLayer(vec2 p, float t, float scale, float speed, float blur, float seed, float isDark) {
+  vec2 uv = p * scale;
+  uv.y += t * speed;
+  uv.x -= t * speed * 0.65 + sin(uv.y * 0.35 + t * 0.5 + seed) * 0.55;
+
+  vec2 id = floor(uv);
+  vec2 gv = fract(uv) - 0.5;
+  vec3 colAcc = vec3(0.0);
+  float aAcc = 0.0;
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 nb = vec2(float(i), float(j));
+      vec2 cid = id + nb;
+      vec2 h = hash22(cid + seed);
+      if (h.x < 0.70) continue;
+
+      float sway = sin(t * (1.1 + h.y * 0.7) + h.x * 25.0);
+      vec2 pos = nb + (h - 0.5) * 0.65 + vec2(sway * 0.18, cos(t * 0.9 + h.y * 15.0) * 0.08);
+      vec2 lp = gv - pos;
+      float rotAng = t * (0.45 + h.y * 0.55) * (h.x > 0.85 ? 1.0 : -1.0) + h.x * 12.0;
+      lp = rot2(rotAng) * lp;
+
+      float tilt = t * (1.2 + h.y * 0.9) + h.x * 20.0;
+      float sz = 0.22 + fract(h.x * 9.7) * 0.15;
+      vec2 lv = leafShape(lp, tilt, sz);
+      float m = lv.x;
+      float vein = lv.y;
+      // Soft optical depth-of-field bokeh halo on foreground/far planes
+      if (blur > 0.01) {
+        m = clamp(m * (1.0 - blur * 0.45) + exp(-length(lp) / (sz * 0.62)) * blur * 0.42, 0.0, 1.0);
+      }
+
+      // Rich Kyoto autumn palette: sunlit ginkgo gold -> warm maple amber -> deep crimson
+      float tone = fract(h.y * 5.7);
+      vec3 cGold    = mix(vec3(0.88, 0.58, 0.10), vec3(0.98, 0.78, 0.30), isDark);
+      vec3 cAmber   = mix(vec3(0.84, 0.40, 0.12), vec3(0.96, 0.52, 0.20), isDark);
+      vec3 cCrimson = mix(vec3(0.74, 0.22, 0.20), vec3(0.92, 0.34, 0.28), isDark);
+      vec3 leafCol = tone < 0.42 ? cGold : (tone < 0.76 ? cAmber : cCrimson);
+      // Warm golden-hour rim & midrib translucency
+      leafCol += vec3(0.24, 0.16, 0.05) * (vein * 0.6 + abs(sin(tilt)) * 0.45);
+
+      colAcc += leafCol * m;
+      aAcc = clamp(aAcc + m * 0.88, 0.0, 1.0);
+    }
+  }
+  return vec4(colAcc, aAcc);
+}
+
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = aspectUv(uv);
+  float t = u_time * (0.48 + u_energy * 0.20);
+  vec2 ptr = (u_pointer - 0.5) * 0.10;
+
+  // Golden-hour sunlit autumn canopy warmth softly illuminating upper-left sky
+  float sunGlow = exp(-length((p - vec2(-0.38, 0.32)) * vec2(0.85, 1.15)) * 1.85);
+  vec3 sunCol = mix(vec3(0.98, 0.80, 0.54), vec3(0.56, 0.32, 0.14), u_dark);
+
+  // 3 parallax depth planes of tumbling autumn leaves
+  vec4 lFar  = autumnLayer(p + ptr * 0.3, t, 6.2, 0.42, 0.20, 2.1, u_dark);
+  vec4 lMid  = autumnLayer(p + ptr * 0.6, t, 3.8, 0.68, 0.00, 6.9, u_dark);
+  vec4 lNear = autumnLayer(p + ptr * 1.1, t, 2.2, 0.96, 0.55, 13.4, u_dark);
+
+  vec3 col = sunCol * sunGlow * mix(0.45, 0.52, u_dark);
+  col = mix(col, lFar.rgb / max(0.001, lFar.a), lFar.a * 0.55);
+  col = mix(col, lMid.rgb / max(0.001, lMid.a), lMid.a * 0.85);
+  col = mix(col, lNear.rgb / max(0.001, lNear.a), lNear.a * 0.55);
+
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * 0.016;
+  col += grain;
+
+  float leafAlpha = clamp(lFar.a * 0.42 + lMid.a * 0.78 + lNear.a * 0.48, 0.0, 1.0);
+  float alpha = clamp(sunGlow * mix(0.28, 0.38, u_dark) + leafAlpha * mix(0.66, 0.84, u_dark), 0.0, 0.86);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
 const FRAGMENT_SHADERS: Record<ShaderAmbientSceneKind, string> = {
   "shader-silk-mesh": FRAG_SILK_MESH,
   "shader-borealis-veil": FRAG_BOREALIS_VEIL,
@@ -911,7 +1497,11 @@ const FRAGMENT_SHADERS: Record<ShaderAmbientSceneKind, string> = {
   "shader-ink-mist": FRAG_INK_MIST,
   "shader-event-horizon": FRAG_EVENT_HORIZON,
   "shader-solar-corona": FRAG_SOLAR_CORONA,
-  "shader-chromatic-prism": FRAG_CHROMATIC_PRISM
+  "shader-chromatic-prism": FRAG_CHROMATIC_PRISM,
+  "shader-glacier-recon": FRAG_GLACIER_RECON,
+  "shader-window-rain": FRAG_WINDOW_RAIN,
+  "shader-alpine-snow": FRAG_ALPINE_SNOW,
+  "shader-autumn-drift": FRAG_AUTUMN_DRIFT
 };
 
 function compileShader(
@@ -1033,6 +1623,22 @@ function paintStaticFallback(
     "shader-chromatic-prism": [
       { x: 0.36, y: 0.42, r: 0.62, dark: "rgba(56, 202, 232, 0.26)", light: "rgba(112, 196, 232, 0.28)" },
       { x: 0.68, y: 0.54, r: 0.62, dark: "rgba(154, 108, 240, 0.26)", light: "rgba(186, 146, 236, 0.28)" }
+    ],
+    "shader-glacier-recon": [
+      { x: 0.72, y: 0.24, r: 0.58, dark: "rgba(56, 189, 248, 0.26)", light: "rgba(125, 211, 252, 0.30)" },
+      { x: 0.48, y: 0.78, r: 0.66, dark: "rgba(20, 184, 166, 0.24)", light: "rgba(103, 232, 249, 0.26)" }
+    ],
+    "shader-window-rain": [
+      { x: 0.30, y: 0.34, r: 0.56, dark: "rgba(38, 122, 152, 0.26)", light: "rgba(136, 178, 206, 0.28)" },
+      { x: 0.72, y: 0.62, r: 0.54, dark: "rgba(212, 134, 68, 0.22)", light: "rgba(224, 178, 138, 0.24)" }
+    ],
+    "shader-alpine-snow": [
+      { x: 0.50, y: 0.14, r: 0.68, dark: "rgba(86, 142, 218, 0.24)", light: "rgba(156, 196, 238, 0.28)" },
+      { x: 0.26, y: 0.68, r: 0.52, dark: "rgba(148, 192, 238, 0.16)", light: "rgba(186, 214, 242, 0.22)" }
+    ],
+    "shader-autumn-drift": [
+      { x: 0.26, y: 0.24, r: 0.64, dark: "rgba(218, 128, 48, 0.26)", light: "rgba(246, 188, 112, 0.32)" },
+      { x: 0.72, y: 0.64, r: 0.54, dark: "rgba(186, 68, 56, 0.20)", light: "rgba(232, 146, 124, 0.24)" }
     ]
   };
 

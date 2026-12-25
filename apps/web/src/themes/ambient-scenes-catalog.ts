@@ -19,7 +19,11 @@ export type ShaderAmbientSceneKind =
   | "shader-ink-mist"
   | "shader-event-horizon"
   | "shader-solar-corona"
-  | "shader-chromatic-prism";
+  | "shader-chromatic-prism"
+  | "shader-glacier-recon"
+  | "shader-window-rain"
+  | "shader-alpine-snow"
+  | "shader-autumn-drift";
 
 export type BuiltinBaseSceneKind = "chrono-halo" | "atelier-grid" | "matrix";
 
@@ -47,7 +51,47 @@ export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: 
 ];
 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
-  // --- 1. 自然光影 · Nature & Atmosphere (5 WebGL GLSL) ---
+  // --- 1. 自然光影 · Nature & Atmosphere (9 WebGL GLSL) ---
+  {
+    id: "shader-glacier-recon",
+    name: "冰原行者",
+    enName: "Glacier Recon",
+    category: "nature",
+    vibe: "梦幻极地晶簇冰山、巨型冰环行星与机械探测车沿冰原前行并发射体积极光雷达扫描波",
+    swatch: ["#0ea5e9", "#2dd4bf"],
+    isShader: true,
+    isNew: true
+  },
+  {
+    id: "shader-window-rain",
+    name: "窗雨微澜",
+    enName: "Window Rain",
+    category: "nature",
+    vibe: "新海诚风玻璃窗雨滴真实折射与水痕滑落，映出窗外朦胧暖琥珀与青蓝散景",
+    swatch: ["#38bdf8", "#f59e0b"],
+    isShader: true,
+    isNew: true
+  },
+  {
+    id: "shader-alpine-snow",
+    name: "静夜初雪",
+    enName: "Alpine Snowfall",
+    category: "nature",
+    vibe: "四层电影景深飘雪：前景虚焦大雪斑与中远景细雪随山风轻缓飞舞",
+    swatch: ["#93c5fd", "#e2e8f0"],
+    isShader: true,
+    isNew: true
+  },
+  {
+    id: "shader-autumn-drift",
+    name: "疏林落叶",
+    enName: "Autumn Drift",
+    category: "nature",
+    vibe: "京都暮色逆光林影与 3D 翻滚景深红枫银杏叶随风舒缓飘落",
+    swatch: ["#f59e0b", "#ef4444"],
+    isShader: true,
+    isNew: true
+  },
   {
     id: "shader-borealis-veil",
     name: "极光织幕",
