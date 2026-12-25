@@ -7,6 +7,7 @@ import {
   type ExtraAmbientSceneKind
 } from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
+import { isShaderSceneKind, WebGLShaderCanvas } from "./ambient-shaders-webgl";
 import { detectSoftwareRenderer } from "./canvas-sprites";
 import {
   BG_MEDIA_BLUR_PX,
@@ -745,7 +746,19 @@ export function PluginLivePreviewCanvas({
             )}
           </div>
         ) : null}
-        <MiniPreviewSceneCanvas scene={activeSceneId} isDark={isDark} intensity={intensity} />
+        {isShaderSceneKind(activeSceneId) ? (
+          <WebGLShaderCanvas
+            key="preview-webgl-shader"
+            scene={activeSceneId}
+            resolvedTheme={isDark ? "dark" : "light"}
+            intensity={intensity}
+            forceEco={disablePreviewBlur}
+            embedded
+            className="pointer-events-none absolute inset-0 size-full"
+          />
+        ) : (
+          <MiniPreviewSceneCanvas scene={activeSceneId} isDark={isDark} intensity={intensity} />
+        )}
 
         {/* STAGE: LOGIN */}
         {stage === "login" ? (

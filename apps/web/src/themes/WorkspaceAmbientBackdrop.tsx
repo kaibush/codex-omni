@@ -10,6 +10,10 @@ import {
   type CanvasBgMediaOpacity
 } from "./layout-config";
 import { useLocalRenderMode } from "./local-render-mode";
+import {
+  isShaderSceneKind,
+  WebGLShaderCanvas
+} from "./ambient-shaders-webgl";
 import { getUiThemeMeta } from "./registry";
 import { ThemeSceneCanvas, type ActiveSceneKind } from "./ThemeSceneCanvas";
 
@@ -172,13 +176,24 @@ export function WorkspaceAmbientBackdrop() {
 
   const canvasLayer =
     activeScene !== "none" && localRenderMode !== "static" ? (
-      <ThemeSceneCanvas
-        scene={activeScene as ActiveSceneKind}
-        resolvedTheme={resolvedTheme}
-        dialSkin={resolvedLayout.dialSkin}
-        intensity={resolvedLayout.sceneIntensity}
-        forceEco={forceEco}
-      />
+      isShaderSceneKind(activeScene) ? (
+        <WebGLShaderCanvas
+          key="webgl-shader"
+          scene={activeScene}
+          resolvedTheme={resolvedTheme}
+          intensity={resolvedLayout.sceneIntensity}
+          forceEco={forceEco}
+        />
+      ) : (
+        <ThemeSceneCanvas
+          key="canvas-2d"
+          scene={activeScene as ActiveSceneKind}
+          resolvedTheme={resolvedTheme}
+          dialSkin={resolvedLayout.dialSkin}
+          intensity={resolvedLayout.sceneIntensity}
+          forceEco={forceEco}
+        />
+      )
     ) : null;
 
   // On default Swiss Studio, stay 100% invisible unless user explicitly enabled a wallpaper or ambient scene.

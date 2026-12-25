@@ -1,9 +1,14 @@
 /**
- * Curated Catalog of 55 Procedural 60fps Background Animation Modules
+ * Curated Catalog of 59 Procedural Background Animation Modules
+ * Includes 4 Cinema-Grade WebGL GLSL Shaders + 55 Canvas 2D scenes.
  * Usable on ANY theme (including Swiss Studio) or set to "theme-auto" / "none".
- * All modules are engineered for effortless text legibility in active conversations
- * and low-CPU rendering (pre-baked offscreen sprites, zero per-frame blur/shadow).
  */
+
+export type ShaderAmbientSceneKind =
+  | "shader-silk-mesh"
+  | "shader-borealis-veil"
+  | "shader-abyss-caustics"
+  | "shader-cosmic-nebula";
 
 export type ExtraAmbientSceneKind =
   // Minimal Craft
@@ -70,10 +75,14 @@ export type BuiltinBaseSceneKind =
   | "vaporwave"
   | "matrix";
 
-export type ActiveAmbientSceneId = BuiltinBaseSceneKind | ExtraAmbientSceneKind;
+export type ActiveAmbientSceneId =
+  | ShaderAmbientSceneKind
+  | BuiltinBaseSceneKind
+  | ExtraAmbientSceneKind;
 
 export type AmbientSceneCategory =
   | "all"
+  | "shader"
   | "cosmic"
   | "nature"
   | "minimal"
@@ -89,10 +98,12 @@ export type AmbientSceneCatalogEntry = {
   vibe: string;
   swatch: [string, string];
   isNew?: boolean | undefined;
+  isShader?: boolean | undefined;
 };
 
 export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: string }> = [
   { id: "all", label: "全部" },
+  { id: "shader", label: "✦ 电影光影" },
   { id: "cosmic", label: "宇宙星象" },
   { id: "nature", label: "自然光影" },
   { id: "minimal", label: "极简微动" },
@@ -102,6 +113,44 @@ export const AMBIENT_SCENE_CATEGORIES: Array<{ id: AmbientSceneCategory; label: 
 ];
 
 export const AMBIENT_SCENE_CATALOG: AmbientSceneCatalogEntry[] = [
+  // --- 0. 电影光影 · Cinema WebGL GLSL Shaders (4) ---
+  {
+    id: "shader-silk-mesh",
+    name: "液态丝绸",
+    enName: "Liquid Silk Mesh",
+    category: "shader",
+    vibe: "WebGL 像素级域翘曲流体丝绸，Apple / Stripe 级柔光折皱与胶片细颗粒",
+    swatch: ["#1e3a5f", "#b89f86"],
+    isShader: true
+  },
+  {
+    id: "shader-borealis-veil",
+    name: "极光织幕",
+    enName: "Borealis Veil",
+    category: "shader",
+    vibe: "WebGL 三层体积大气极光幕帘，真实海拔光谱渐变与垂向磁场微纹",
+    swatch: ["#14b8a6", "#6366f1"],
+    isShader: true
+  },
+  {
+    id: "shader-abyss-caustics",
+    name: "光学焦散",
+    enName: "Optical Caustics",
+    category: "shader",
+    vibe: "WebGL 水下折射光学焦散干涉场，自带微弱 RGB 色散与柔缓涌动",
+    swatch: ["#0891b2", "#67e8f9"],
+    isShader: true
+  },
+  {
+    id: "shader-cosmic-nebula",
+    name: "深空星雾",
+    enName: "Cosmic Nebula",
+    category: "shader",
+    vibe: "WebGL 连续体积星际尘雾丝带、偏心引力星辉与极微远景星芒",
+    swatch: ["#312e81", "#c28b59"],
+    isShader: true
+  },
+
   // --- 1. 宇宙星象 · Cosmic & Orbital (11) ---
   {
     id: "event-horizon",
@@ -591,8 +640,12 @@ export const ACTIVE_AMBIENT_SCENE_IDS = new Set<string>(
   AMBIENT_SCENE_CATALOG.map((entry) => entry.id)
 );
 
+export const SHADER_AMBIENT_SCENE_IDS = new Set<string>(
+  AMBIENT_SCENE_CATALOG.filter((entry) => entry.isShader).map((entry) => entry.id)
+);
+
 export const EXTRA_AMBIENT_SCENE_IDS = new Set<string>(
-  AMBIENT_SCENE_CATALOG.filter((entry) => entry.isNew).map((entry) => entry.id)
+  AMBIENT_SCENE_CATALOG.filter((entry) => entry.isNew && !entry.isShader).map((entry) => entry.id)
 );
 
 export type CustomAmbientSceneFrameState = {

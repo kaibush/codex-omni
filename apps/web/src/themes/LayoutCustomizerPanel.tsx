@@ -1227,7 +1227,11 @@ export function LayoutCustomizerPanel({
                       {scene.name}
                     </span>
                   </div>
-                  {scene.isNew ? (
+                  {scene.isShader ? (
+                    <span className="shrink-0 rounded-full bg-[var(--live-accent-soft)] px-1.5 py-0.2 font-mono text-[9px] font-semibold text-[var(--live-accent)]">
+                      GLSL
+                    </span>
+                  ) : scene.isNew ? (
                     <span className="shrink-0 rounded-full bg-foreground/8 px-1.5 py-0.2 font-mono text-[9px] font-medium text-muted-foreground">
                       NEW
                     </span>

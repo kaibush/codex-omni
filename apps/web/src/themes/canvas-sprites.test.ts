@@ -1,7 +1,12 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
-import { AMBIENT_SCENE_CATALOG, EXTRA_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
+import {
+  AMBIENT_SCENE_CATALOG,
+  EXTRA_AMBIENT_SCENE_IDS,
+  SHADER_AMBIENT_SCENE_IDS
+} from "./ambient-scenes-catalog";
 import { createExtraSceneRuntime } from "./ambient-scenes-extra";
+import { isShaderSceneKind } from "./ambient-shaders-webgl";
 import {
   AmbientPerformanceGovernor,
   computeAmbientRenderScale
@@ -108,6 +113,24 @@ describe("ambient canvas performance helpers", () => {
     setLocalRenderMode("eco");
     expect(getLocalRenderMode()).toBe("eco");
     expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("eco");
+  });
+
+  it("registers the 4 cinema-grade WebGL GLSL shader scenes under the shader category", () => {
+    const shaderIds = [
+      "shader-silk-mesh",
+      "shader-borealis-veil",
+      "shader-abyss-caustics",
+      "shader-cosmic-nebula"
+    ] as const;
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(4);
+    for (const id of shaderIds) {
+      expect(isShaderSceneKind(id)).toBe(true);
+      expect(SHADER_AMBIENT_SCENE_IDS.has(id)).toBe(true);
+      const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
+      expect(entry?.category).toBe("shader");
+      expect(entry?.isShader).toBe(true);
+    }
+    expect(isShaderSceneKind("pearl-bokeh")).toBe(false);
   });
 
   it("removes all mechanical scenes and registers 8 new Cosmic & Nature ambient scenes", () => {
