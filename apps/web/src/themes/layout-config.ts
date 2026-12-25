@@ -327,21 +327,83 @@ export const BG_MEDIA_BLUR_PX: Record<CanvasBgMediaBlur, number> = {
   deep: 14
 };
 
-const LEGACY_MECHANICAL_SCENE_MAP: Record<string, UiSceneKind> = {
-  "skeleton-clock": "celestial-astrolabe",
-  "tourbillon-cage": "event-horizon",
-  "clockwork-gears": "saturn-rings",
-  "piston-automaton": "forest-godrays",
-  "escapement-atelier": "celestial-astrolabe",
-  "cam-follower": "event-horizon",
-  "geneva-index": "saturn-rings",
-  "harmonic-wave": "forest-godrays"
+/**
+ * Seamless migration map for all removed legacy Canvas 2D / mechanical scene IDs
+ * so saved user preferences & older third-party theme plugins automatically upgrade
+ * to the closest cinema-grade WebGL GLSL shader without breaking.
+ */
+const LEGACY_AMBIENT_SCENE_MAP: Record<string, UiSceneKind> = {
+  // Removed mechanical scenes
+  "skeleton-clock": "shader-event-horizon",
+  "tourbillon-cage": "shader-event-horizon",
+  "clockwork-gears": "shader-solar-corona",
+  "piston-automaton": "shader-molten-gold",
+  "escapement-atelier": "shader-event-horizon",
+  "cam-follower": "shader-molten-gold",
+  "geneva-index": "shader-solar-corona",
+  "harmonic-wave": "shader-chromatic-prism",
+  // Removed Canvas 2D minimal / fluid scenes
+  "pearl-bokeh": "shader-rain-bokeh",
+  "breathing-mesh": "shader-silk-mesh",
+  "silk-caustics": "shader-abyss-caustics",
+  "zen-ripples": "shader-ink-mist",
+  "optical-prism": "shader-chromatic-prism",
+  "monolith-aura": "shader-darkroom-aura",
+  "liquid-prism": "shader-chromatic-prism",
+  dock: "shader-sunset-clouds",
+  // Removed Canvas 2D nature scenes
+  "forest-godrays": "shader-sunset-clouds",
+  "twilight-clouds": "shader-sunset-clouds",
+  "sunlit-abyss": "shader-abyss-caustics",
+  "bamboo-shadows": "shader-ink-mist",
+  "dandelion-drift": "shader-silk-mesh",
+  "autumn-ginkgo": "shader-sunset-clouds",
+  "mist-lanterns": "shader-rain-bokeh",
+  "bioluminescent-tide": "shader-abyss-caustics",
+  aurora: "shader-borealis-veil",
+  sakura: "shader-sunset-clouds",
+  snowfall: "shader-silk-mesh",
+  "rain-glass": "shader-rain-bokeh",
+  fireflies: "shader-rain-bokeh",
+  ocean: "shader-abyss-caustics",
+  // Removed Canvas 2D cosmic scenes
+  "event-horizon": "shader-event-horizon",
+  "saturn-rings": "shader-cosmic-nebula",
+  "perseid-shower": "shader-cosmic-nebula",
+  "celestial-astrolabe": "shader-event-horizon",
+  "constellation-web": "shader-cosmic-nebula",
+  "eclipse-corona": "shader-solar-corona",
+  "nebula-bloom": "shader-cosmic-nebula",
+  "lunar-orbits": "shader-event-horizon",
+  cosmos: "shader-cosmic-nebula",
+  solar: "shader-solar-corona",
+  "warp-speed": "shader-cosmic-nebula",
+  // Removed Canvas 2D optical / art / cyber scenes
+  "floating-prisms": "shader-chromatic-prism",
+  "magnetic-dots": "shader-darkroom-aura",
+  "voronoi-glass": "shader-abyss-caustics",
+  "orbit-rings": "shader-event-horizon",
+  "lissajous-silk": "shader-chromatic-prism",
+  "kinetic-field": "atelier-grid",
+  "watercolor-bloom": "shader-sunset-clouds",
+  "gold-kintsugi": "shader-molten-gold",
+  "paper-origami": "shader-silk-mesh",
+  "calligraphy-ribbons": "shader-ink-mist",
+  "ink-wash": "shader-ink-mist",
+  "kyoto-mist": "shader-ink-mist",
+  "radar-sweep": "atelier-grid",
+  "circuit-pulses": "atelier-grid",
+  "holo-cubes": "shader-chromatic-prism",
+  "obsidian-gold": "shader-molten-gold",
+  cyber: "shader-chromatic-prism",
+  "neon-tokyo": "shader-rain-bokeh",
+  vaporwave: "shader-sunset-clouds"
 };
 
 export function sanitizeAmbientScene(raw: unknown): AmbientSceneMode {
   if (raw === "theme-auto" || raw === "none") return raw;
   if (typeof raw === "string") {
-    if (LEGACY_MECHANICAL_SCENE_MAP[raw]) return LEGACY_MECHANICAL_SCENE_MAP[raw];
+    if (LEGACY_AMBIENT_SCENE_MAP[raw]) return LEGACY_AMBIENT_SCENE_MAP[raw];
     if (ACTIVE_AMBIENT_SCENE_IDS.has(raw)) {
       return raw as UiSceneKind;
     }

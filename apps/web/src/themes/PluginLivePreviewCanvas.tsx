@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Eye, Moon, Sun } from "lucide-react";
 import {
-  EXTRA_AMBIENT_SCENE_IDS,
   getAmbientSceneEntry,
-  getCustomAmbientSceneRenderer,
-  type ExtraAmbientSceneKind
+  getCustomAmbientSceneRenderer
 } from "./ambient-scenes-catalog";
-import { createExtraSceneRuntime } from "./ambient-scenes-extra";
 import { isShaderSceneKind, WebGLShaderCanvas } from "./ambient-shaders-webgl";
 import { detectSoftwareRenderer } from "./canvas-sprites";
 import {
@@ -78,9 +75,6 @@ function MiniPreviewSceneCanvas({
     };
     resize();
 
-    const extraRuntime = EXTRA_AMBIENT_SCENE_IDS.has(scene)
-      ? createExtraSceneRuntime(w, h)
-      : null;
     const customRenderer = getCustomAmbientSceneRenderer(scene);
 
     let seed = 9187;
@@ -104,30 +98,10 @@ function MiniPreviewSceneCanvas({
 
     const drawClassic = (sec: number) => {
       ctx.clearRect(0, 0, w, h);
-      if (
-        scene === "optical-prism" ||
-        scene === "aurora" ||
-        scene === "liquid-prism" ||
-        scene === "dock" ||
-        scene === "ink-wash" ||
-        scene === "kyoto-mist"
-      ) {
-        for (let i = 0; i < 2; i++) {
-          const cx = w * (i === 0 ? 0.25 : 0.76) + Math.sin(sec * 0.55 + i * 2) * 32;
-          const cy = h * (i === 0 ? 0.28 : 0.74) + Math.cos(sec * 0.45 + i) * 24;
-          const rad = Math.min(w, h) * 0.48;
-          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-          g.addColorStop(0, hexToRgba(i === 0 ? colA : colB, isDark ? 0.26 : 0.28));
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, w, h);
-        }
-        return;
-      }
 
-      if (scene === "chrono-halo" || scene === "monolith-aura") {
-        const cx = scene === "chrono-halo" ? w * 0.72 : w * 0.5;
-        const cy = scene === "chrono-halo" ? h * 0.62 : h * 0.46;
+      if (scene === "chrono-halo") {
+        const cx = w * 0.72;
+        const cy = h * 0.62;
         const r = Math.min(w, h) * 0.24;
         const pulse = 1 + Math.sin(sec * 1.6) * 0.08;
         const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.75 * pulse);
@@ -146,8 +120,8 @@ function MiniPreviewSceneCanvas({
         return;
       }
 
-      if (scene === "cyber" || scene === "neon-tokyo" || scene === "rain-glass" || scene === "matrix") {
-        ctx.lineWidth = scene === "matrix" ? 1.4 : 1.1;
+      if (scene === "matrix") {
+        ctx.lineWidth = 1.4;
         for (const p of pts) {
           p.y = (p.y + p.vy * 2.1) % (h + 30);
           ctx.strokeStyle = hexToRgba(p.p > 3 ? colA : colB, isDark ? 0.48 : 0.34);
@@ -159,54 +133,24 @@ function MiniPreviewSceneCanvas({
         return;
       }
 
-      if (scene === "atelier-grid" || scene === "kinetic-field") {
-        const gap = 26;
-        ctx.strokeStyle = hexToRgba(colA, isDark ? 0.26 : 0.2);
-        ctx.lineWidth = 1;
-        for (let x = 14; x < w; x += gap) {
-          for (let y = 14; y < h; y += gap) {
-            const ang = Math.sin(sec * 0.9 + x * 0.02 + y * 0.02) * 0.8;
-            ctx.beginPath();
-            ctx.moveTo(x - Math.cos(ang) * 4, y - Math.sin(ang) * 4);
-            ctx.lineTo(x + Math.cos(ang) * 4, y + Math.sin(ang) * 4);
-            ctx.stroke();
-          }
-        }
-        return;
-      }
-
-      if (scene === "warp-speed") {
-        const cx = w * 0.5;
-        const cy = h * 0.5;
-        for (const p of pts) {
-          const ang = p.p;
-          const dist = ((sec * 55 + p.x) % (Math.max(w, h) * 0.6));
-          ctx.strokeStyle = hexToRgba(p.p > 3 ? colA : colB, isDark ? 0.5 : 0.35);
-          ctx.lineWidth = 1.2;
+      // Precision atelier-grid fallback
+      const gap = 26;
+      ctx.strokeStyle = hexToRgba(colA, isDark ? 0.26 : 0.2);
+      ctx.lineWidth = 1;
+      for (let x = 14; x < w; x += gap) {
+        for (let y = 14; y < h; y += gap) {
+          const ang = Math.sin(sec * 0.9 + x * 0.02 + y * 0.02) * 0.8;
           ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist);
-          ctx.lineTo(cx + Math.cos(ang) * (dist + 16), cy + Math.sin(ang) * (dist + 16));
+          ctx.moveTo(x - Math.cos(ang) * 4, y - Math.sin(ang) * 4);
+          ctx.lineTo(x + Math.cos(ang) * 4, y + Math.sin(ang) * 4);
           ctx.stroke();
         }
-        return;
-      }
-
-      // Cosmos / Sakura / Snowfall / Fireflies / Ocean / Solar / Obsidian-gold / Vaporwave
-      for (const p of pts) {
-        p.x = (p.x + p.vx + w) % w;
-        p.y = (p.y + (scene === "fireflies" || scene === "ocean" ? -p.vy * 0.4 : p.vy * 0.6) + h) % h;
-        const alpha = (0.32 + 0.35 * Math.sin(sec * 1.8 + p.p)) * (isDark ? 1 : 0.85);
-        ctx.fillStyle = hexToRgba(p.p > 3 ? colA : colB, alpha);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
       }
     };
 
     const tick = (now = performance.now()) => {
       if (disposed) return;
       if (!document.hidden && (lastDraw === 0 || now - lastDraw >= 29)) {
-        const dt = lastDraw === 0 ? 1 / 30 : Math.min(0.06, Math.max(0.008, (now - lastDraw) / 1000));
         lastDraw = now;
         frame += 1;
         const sec = now * 0.001;
@@ -216,17 +160,6 @@ function MiniPreviewSceneCanvas({
             height: h,
             sec,
             frame,
-            isDark,
-            energy: 0.35,
-            pointer: { x: -999, y: -999, active: false }
-          });
-        } else if (extraRuntime) {
-          extraRuntime.draw(ctx, scene as ExtraAmbientSceneKind, {
-            width: w,
-            height: h,
-            sec,
-            frame,
-            dt,
             isDark,
             energy: 0.35,
             pointer: { x: -999, y: -999, active: false }

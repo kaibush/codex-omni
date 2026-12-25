@@ -2,10 +2,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AMBIENT_SCENE_CATALOG,
-  EXTRA_AMBIENT_SCENE_IDS,
   SHADER_AMBIENT_SCENE_IDS
 } from "./ambient-scenes-catalog";
-import { createExtraSceneRuntime } from "./ambient-scenes-extra";
 import { isShaderSceneKind } from "./ambient-shaders-webgl";
 import {
   AmbientPerformanceGovernor,
@@ -115,109 +113,45 @@ describe("ambient canvas performance helpers", () => {
     expect(localStorage.getItem(`${LOCAL_RENDER_MODE_STORAGE_KEY}::root`)).toBe("eco");
   });
 
-  it("registers the 4 cinema-grade WebGL GLSL shader scenes under the shader category", () => {
+  it("curates 12 cinema-grade WebGL GLSL shaders + 3 precision modules and purges all clip-art 2D scenes", () => {
     const shaderIds = [
       "shader-silk-mesh",
       "shader-borealis-veil",
       "shader-abyss-caustics",
-      "shader-cosmic-nebula"
+      "shader-cosmic-nebula",
+      "shader-sunset-clouds",
+      "shader-molten-gold",
+      "shader-rain-bokeh",
+      "shader-darkroom-aura",
+      "shader-ink-mist",
+      "shader-event-horizon",
+      "shader-solar-corona",
+      "shader-chromatic-prism"
     ] as const;
-    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(4);
+    expect(AMBIENT_SCENE_CATALOG.length).toBe(15);
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(12);
     for (const id of shaderIds) {
       expect(isShaderSceneKind(id)).toBe(true);
       expect(SHADER_AMBIENT_SCENE_IDS.has(id)).toBe(true);
       const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
-      expect(entry?.category).toBe("shader");
       expect(entry?.isShader).toBe(true);
     }
-    expect(isShaderSceneKind("pearl-bokeh")).toBe(false);
-  });
+    expect(isShaderSceneKind("chrono-halo")).toBe(false);
 
-  it("removes all mechanical scenes and registers 8 new Cosmic & Nature ambient scenes", () => {
-    const newCosmicIds = [
-      "event-horizon",
-      "saturn-rings",
-      "perseid-shower",
-      "celestial-astrolabe"
-    ] as const;
-    const newNatureIds = [
-      "forest-godrays",
-      "twilight-clouds",
-      "sunlit-abyss",
-      "bamboo-shadows"
-    ] as const;
-
-    for (const id of newCosmicIds) {
-      expect(EXTRA_AMBIENT_SCENE_IDS.has(id)).toBe(true);
-      const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
-      expect(entry?.category).toBe("cosmic");
-    }
-    for (const id of newNatureIds) {
-      expect(EXTRA_AMBIENT_SCENE_IDS.has(id)).toBe(true);
-      const entry = AMBIENT_SCENE_CATALOG.find((item) => item.id === id);
-      expect(entry?.category).toBe("nature");
-    }
-
+    // Confirm all legacy clip-art / mechanical scenes are completely removed from catalog
     for (const removedId of [
       "skeleton-clock",
-      "tourbillon-cage",
-      "clockwork-gears",
-      "piston-automaton",
       "escapement-atelier",
-      "cam-follower",
-      "geneva-index",
-      "harmonic-wave"
+      "dandelion-drift",
+      "autumn-ginkgo",
+      "bamboo-shadows",
+      "paper-origami",
+      "pearl-bokeh",
+      "sakura",
+      "fireflies",
+      "vaporwave"
     ]) {
       expect(AMBIENT_SCENE_CATALOG.some((item) => item.id === removedId)).toBe(false);
-    }
-
-    // Smoke-test all 8 new Cosmic & Nature renderers on a mock 2D canvas without throwing
-    const mockCtx = {
-      clearRect: () => {},
-      save: () => {},
-      restore: () => {},
-      translate: () => {},
-      rotate: () => {},
-      scale: () => {},
-      beginPath: () => {},
-      closePath: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
-      quadraticCurveTo: () => {},
-      arc: () => {},
-      ellipse: () => {},
-      rect: () => {},
-      clip: () => {},
-      fill: () => {},
-      stroke: () => {},
-      fillRect: () => {},
-      drawImage: () => {},
-      createLinearGradient: () => ({ addColorStop: () => {} }),
-      createRadialGradient: () => ({ addColorStop: () => {} }),
-      globalAlpha: 1,
-      globalCompositeOperation: "source-over",
-      fillStyle: "",
-      strokeStyle: "",
-      lineWidth: 1,
-      lineCap: "butt"
-    } as unknown as CanvasRenderingContext2D;
-
-    const runtime = createExtraSceneRuntime(1280, 720);
-    for (const id of [...newCosmicIds, ...newNatureIds]) {
-      for (const isDark of [false, true]) {
-        expect(() =>
-          runtime.draw(mockCtx, id, {
-            width: 1280,
-            height: 720,
-            sec: 3.2,
-            frame: 96,
-            dt: 1 / 48,
-            isDark,
-            energy: 0.4,
-            pointer: { x: 400, y: 300, active: true }
-          })
-        ).not.toThrow();
-      }
     }
   });
 });

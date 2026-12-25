@@ -489,7 +489,8 @@ html[data-ui-theme][data-ui-bg-canvas="custom"][data-ui-ambient-scene="none"]:no
 }
 
 /* Whenever ANY ambient animation module OR custom background media is active (even on Swiss Studio!),
-   keep shell/main transparent above the fixed Canvas/Wallpaper layer (z-0) so it shines smoothly behind text. */
+   keep shell/main/composer-dock/loading-overlay seamlessly transparent above the fixed Canvas/Wallpaper
+   layer (z-0) so there is NEVER a harsh white/dark cutoff seam between chat timeline and bottom composer. */
 html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-shell,
 html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .workspace-main,
 html[data-ui-theme][data-ui-bg-media="active"] .workspace-shell,
@@ -497,6 +498,18 @@ html[data-ui-theme][data-ui-bg-media="active"] .workspace-main {
   background: transparent !important;
   position: relative;
   z-index: 1;
+}
+
+html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .composer-dock,
+html[data-ui-theme][data-ui-bg-media="active"] .composer-dock,
+html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]) .timeline-loading-overlay,
+html[data-ui-theme][data-ui-bg-media="active"] .timeline-loading-overlay {
+  background: transparent !important;
+}
+
+html[data-ui-theme][data-ui-ambient-scene]:not([data-ui-ambient-scene="none"]):not([data-ui-bg-header]) .workspace-header,
+html[data-ui-theme][data-ui-bg-media="active"]:not([data-ui-bg-header]) .workspace-header {
+  background: color-mix(in oklab, var(--background) 82%, transparent) !important;
 }
 
 /* Sidebar Background */

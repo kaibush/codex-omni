@@ -21,6 +21,7 @@ import type {
 } from "./KineticDraftEmptyStage";
 import {
   resolveThemeDefaultLayout,
+  sanitizeAmbientScene,
   sanitizeThemePluginLayoutDefaults
 } from "./layout-config";
 import {
@@ -186,7 +187,13 @@ export function validateThemePlugin(input: unknown): ThemePluginValidationResult
   if (!VALID_CHAT_STYLES.has(chatStyle)) {
     return { ok: false, error: `不支持的 chatStyle: ${String(input.chatStyle)}` };
   }
-  const scene = (input.scene as UiSceneKind | undefined) ?? "none";
+  const rawScene = (input.scene as string | undefined) ?? "none";
+  const mappedScene =
+    rawScene === "none" ? "none" : sanitizeAmbientScene(rawScene);
+  const scene: UiSceneKind =
+    mappedScene === "theme-auto"
+      ? (rawScene as UiSceneKind)
+      : mappedScene;
   if (scene !== "none" && !VALID_SCENES.has(scene) && !ACTIVE_AMBIENT_SCENE_IDS.has(scene)) {
     return { ok: false, error: `不支持的 scene: ${String(input.scene)}` };
   }

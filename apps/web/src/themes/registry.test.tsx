@@ -20,7 +20,7 @@ import {
 } from "./plugin-sdk";
 import {
   AMBIENT_SCENE_CATALOG,
-  EXTRA_AMBIENT_SCENE_IDS,
+  SHADER_AMBIENT_SCENE_IDS,
   getAllAmbientScenes,
   getCustomAmbientSceneRenderer
 } from "./ambient-scenes-catalog";
@@ -108,11 +108,11 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(isValidUiTheme("unknown")).toBe(false);
     // New Creative Flagship Suites: Optical Prism, Monolith Lens, Chrono Studio (with 3 dial skins & live AI signal)
     expect(getUiThemeMeta("optical-prism").homeStyle).toBe("optical-prism");
-    expect(getUiThemeMeta("optical-prism").scene).toBe("optical-prism");
+    expect(getUiThemeMeta("optical-prism").scene).toBe("shader-chromatic-prism");
     expect(resolveHomeSurface("optical-prism")).toBeTruthy();
 
     expect(getUiThemeMeta("monolith-lens").homeStyle).toBe("monolith-lens");
-    expect(getUiThemeMeta("monolith-lens").scene).toBe("monolith-aura");
+    expect(getUiThemeMeta("monolith-lens").scene).toBe("shader-darkroom-aura");
     expect(resolveHomeSurface("monolith-lens")).toBeTruthy();
 
     expect(getUiThemeMeta("chrono-studio").homeStyle).toBe("chrono-studio");
@@ -128,7 +128,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(getUiThemeMeta("kinetic-draft").loginStyle).toBe("kinetic-atelier");
     expect(getUiThemeMeta("kinetic-draft").emptyStageStyle).toBe("kinetic-atelier");
     expect(getUiThemeMeta("kinetic-draft").chatStyle).toBe("architectural");
-    expect(getUiThemeMeta("kinetic-draft").scene).toBe("kinetic-field");
+    expect(getUiThemeMeta("kinetic-draft").scene).toBe("atelier-grid");
     expect(getUiThemeMeta("kinetic-draft").layoutConfig?.composerStyle).toBe("floating");
     expect(getUiThemeMeta("kinetic-draft").layoutConfig?.settingsSurface).toBe("glass");
 
@@ -147,7 +147,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(getUiThemeMeta("atelier-noir").scene).toBe("atelier-grid");
     expect(getUiThemeMeta("atelier-noir").layoutConfig?.workbenchSurface).toBe("console");
     expect(getUiThemeMeta("kyoto-editorial").homeStyle).toBe("kyoto-editorial");
-    expect(getUiThemeMeta("kyoto-editorial").scene).toBe("kyoto-mist");
+    expect(getUiThemeMeta("kyoto-editorial").scene).toBe("shader-ink-mist");
     expect(getUiThemeMeta("kyoto-editorial").layoutConfig?.workbenchTabStyle).toBe("underline");
     expect(getUiThemeMeta("dock").layoutMode).toBe("dock");
     expect(getUiThemeMeta("topbar").layoutMode).toBe("topbar");
@@ -159,8 +159,8 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(getUiThemeMeta("nordic-frost").layoutMode).toBe("zen-focus");
     expect(getUiThemeMeta("nordic-frost").homeStyle).toBe("canvas-spatial");
     expect(getUiThemeMeta("ink-shan").homeStyle).toBe("gallery-magazine");
-    expect(getUiThemeMeta("ink-shan").scene).toBe("ink-wash");
-    expect(getUiThemeMeta("warp-hyper").scene).toBe("warp-speed");
+    expect(getUiThemeMeta("ink-shan").scene).toBe("shader-ink-mist");
+    expect(getUiThemeMeta("warp-hyper").scene).toBe("shader-event-horizon");
 
     const randomPick = pickRandomUiTheme("studio");
     expect(randomPick.id).not.toBe("studio");
@@ -464,27 +464,30 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiBgHeader).toBeUndefined();
   });
 
-  it("supports execRailStyle, 55 modular Cosmic/Nature/minimal ambient scenes, legacy mechanical migration, and custom background media", () => {
-    expect(AMBIENT_SCENE_CATALOG.length).toBeGreaterThanOrEqual(55);
-    expect(EXTRA_AMBIENT_SCENE_IDS.size).toBe(32);
+  it("supports execRailStyle, 15 curated WebGL shader & precision scenes, legacy migration, and custom background media", () => {
+    expect(AMBIENT_SCENE_CATALOG.length).toBe(15);
+    expect(SHADER_AMBIENT_SCENE_IDS.size).toBe(12);
     expect(sanitizeAmbientScene("theme-auto")).toBe("theme-auto");
     expect(sanitizeAmbientScene("none")).toBe("none");
-    expect(sanitizeAmbientScene("pearl-bokeh")).toBe("pearl-bokeh");
-    expect(sanitizeAmbientScene("gold-kintsugi")).toBe("gold-kintsugi");
-    expect(sanitizeAmbientScene("event-horizon")).toBe("event-horizon");
-    expect(sanitizeAmbientScene("saturn-rings")).toBe("saturn-rings");
-    expect(sanitizeAmbientScene("perseid-shower")).toBe("perseid-shower");
-    expect(sanitizeAmbientScene("celestial-astrolabe")).toBe("celestial-astrolabe");
-    expect(sanitizeAmbientScene("forest-godrays")).toBe("forest-godrays");
-    expect(sanitizeAmbientScene("twilight-clouds")).toBe("twilight-clouds");
-    expect(sanitizeAmbientScene("sunlit-abyss")).toBe("sunlit-abyss");
-    expect(sanitizeAmbientScene("bamboo-shadows")).toBe("bamboo-shadows");
-    // Removed mechanical scenes gracefully migrate to Cosmic/Nature replacements
-    expect(sanitizeAmbientScene("escapement-atelier")).toBe("celestial-astrolabe");
-    expect(sanitizeAmbientScene("cam-follower")).toBe("event-horizon");
-    expect(sanitizeAmbientScene("geneva-index")).toBe("saturn-rings");
-    expect(sanitizeAmbientScene("harmonic-wave")).toBe("forest-godrays");
-    expect(sanitizeAmbientScene("skeleton-clock")).toBe("celestial-astrolabe");
+    expect(sanitizeAmbientScene("shader-silk-mesh")).toBe("shader-silk-mesh");
+    expect(sanitizeAmbientScene("shader-borealis-veil")).toBe("shader-borealis-veil");
+    expect(sanitizeAmbientScene("shader-abyss-caustics")).toBe("shader-abyss-caustics");
+    expect(sanitizeAmbientScene("shader-cosmic-nebula")).toBe("shader-cosmic-nebula");
+    expect(sanitizeAmbientScene("shader-sunset-clouds")).toBe("shader-sunset-clouds");
+    expect(sanitizeAmbientScene("shader-molten-gold")).toBe("shader-molten-gold");
+    expect(sanitizeAmbientScene("shader-rain-bokeh")).toBe("shader-rain-bokeh");
+    expect(sanitizeAmbientScene("shader-darkroom-aura")).toBe("shader-darkroom-aura");
+    expect(sanitizeAmbientScene("shader-ink-mist")).toBe("shader-ink-mist");
+    expect(sanitizeAmbientScene("shader-event-horizon")).toBe("shader-event-horizon");
+    expect(sanitizeAmbientScene("shader-solar-corona")).toBe("shader-solar-corona");
+    expect(sanitizeAmbientScene("shader-chromatic-prism")).toBe("shader-chromatic-prism");
+    // Removed legacy Canvas 2D & mechanical scenes gracefully migrate to WebGL shaders
+    expect(sanitizeAmbientScene("pearl-bokeh")).toBe("shader-rain-bokeh");
+    expect(sanitizeAmbientScene("gold-kintsugi")).toBe("shader-molten-gold");
+    expect(sanitizeAmbientScene("aurora")).toBe("shader-borealis-veil");
+    expect(sanitizeAmbientScene("ocean")).toBe("shader-abyss-caustics");
+    expect(sanitizeAmbientScene("ink-wash")).toBe("shader-ink-mist");
+    expect(sanitizeAmbientScene("escapement-atelier")).toBe("shader-event-horizon");
     expect(sanitizeAmbientScene("unknown-scene")).toBe("theme-auto");
 
     // Background image / GIF / looping video media sanitizer & kind detection
@@ -522,15 +525,15 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(studioDefault.execRailStyle).toBe("minimal");
     expect(studioDefault.ambientScene).toBe("none");
 
-    // User can opt into any of the 51 ambient scenes + custom execRailStyle even on studio
+    // User can opt into any curated WebGL shader + custom execRailStyle even on studio
     const studioCustom = resolveEffectiveLayout("studio", {
       ...DEFAULT_LAYOUT_PREFERENCES,
       execRailStyle: "left-rail",
-      ambientScene: "pearl-bokeh",
+      ambientScene: "shader-silk-mesh",
       sceneIntensity: "subtle"
     });
     expect(studioCustom.execRailStyle).toBe("left-rail");
-    expect(studioCustom.ambientScene).toBe("pearl-bokeh");
+    expect(studioCustom.ambientScene).toBe("shader-silk-mesh");
     expect(studioCustom.sceneIntensity).toBe("subtle");
 
     // Flagship chrono-studio defaults to capsule + chrono-halo, and user can switch to minimal + none
@@ -555,12 +558,12 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(chronoStudioCanvas.ambientScene).toBe("none");
 
     // Explicit ambientScene still works on top of studio-default canvas when user explicitly picks one
-    const chronoStudioCanvasWithExplicitScene = resolveEffectiveLayout("chrono-studio", {
+    const chronoStudioCanvasWithExplicitScene = resolveEffectiveLayout("studio", {
       ...DEFAULT_LAYOUT_PREFERENCES,
       canvasBg: "studio-default",
-      ambientScene: "pearl-bokeh"
+      ambientScene: "shader-borealis-veil"
     });
-    expect(chronoStudioCanvasWithExplicitScene.ambientScene).toBe("pearl-bokeh");
+    expect(chronoStudioCanvasWithExplicitScene.ambientScene).toBe("shader-borealis-veil");
 
     // All 12 expanded execution rail styles resolve cleanly
     for (const style of [

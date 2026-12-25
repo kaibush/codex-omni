@@ -536,7 +536,7 @@ export function WorkspaceTimeline({
       </AnimatePresence>
       {sessionLoading && (
         <div
-          className="absolute inset-0 z-10 overflow-hidden bg-background/88 px-3 py-5 backdrop-blur-[1px] sm:px-5 lg:px-8"
+          className="timeline-loading-overlay absolute inset-0 z-10 overflow-hidden bg-background/88 px-3 py-5 backdrop-blur-[1px] sm:px-5 lg:px-8"
           role="status"
           aria-label="正在加载对话"
         >

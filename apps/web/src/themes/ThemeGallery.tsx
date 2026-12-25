@@ -369,7 +369,7 @@ function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   }
 
   // Synthwave 84 Vaporwave horizon wireframe
-  if (id === "vaporwave" || meta.scene === "vaporwave") {
+  if (id === "vaporwave") {
     return (
       <div
         className="relative flex h-16 w-full flex-col items-center justify-between overflow-hidden rounded-lg border p-1.5"

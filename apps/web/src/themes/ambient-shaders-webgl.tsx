@@ -28,7 +28,15 @@ export function isShaderSceneKind(scene: string): scene is ShaderAmbientSceneKin
     scene === "shader-silk-mesh" ||
     scene === "shader-borealis-veil" ||
     scene === "shader-abyss-caustics" ||
-    scene === "shader-cosmic-nebula"
+    scene === "shader-cosmic-nebula" ||
+    scene === "shader-sunset-clouds" ||
+    scene === "shader-molten-gold" ||
+    scene === "shader-rain-bokeh" ||
+    scene === "shader-darkroom-aura" ||
+    scene === "shader-ink-mist" ||
+    scene === "shader-event-horizon" ||
+    scene === "shader-solar-corona" ||
+    scene === "shader-chromatic-prism"
   );
 }
 
@@ -435,11 +443,475 @@ void main() {
 }
 `;
 
+/** 5. Sunset Clouds — High-altitude sunlit twilight cloud decks drifting over horizon */
+const FRAG_SUNSET_CLOUDS = `
+${GLSL_COMMON}
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = aspectUv(uv);
+  float t = u_time * (0.14 + u_energy * 0.06);
+  vec2 ptr = (u_pointer - 0.5) * 0.1;
+
+  // Horizontally stretched cloud strata gliding smoothly across the sky
+  vec2 cp = vec2(p.x * 0.75 + t * 0.22 + ptr.x, p.y * 1.95 + ptr.y * 0.4);
+  vec2 w = vec2(
+    fbm3(cp * 0.75 + vec2(t * 0.12, 0.0)),
+    fbm3(cp * 0.75 + vec2(3.2, -t * 0.08))
+  );
+  float cloud1 = smoothstep(-0.22, 0.72, fbm4(cp * 1.05 + 0.75 * w));
+  float cloud2 = smoothstep(-0.15, 0.78, fbm3(cp * 1.65 - 0.6 * w + vec2(t * 0.18, 1.5)));
+
+  // Soft horizon glow band peaking around lower-middle sky
+  float horizonGlow = exp(-pow((uv.y - 0.34) * 2.35, 2.0));
+  float upperSky = smoothstep(0.15, 0.92, uv.y);
+
+  // Cloud rim lighting from the low sunset horizon
+  float sunRim = smoothstep(0.28, 0.85, cloud1 - cloud2 * 0.38) * (0.45 + 0.55 * horizonGlow);
+
+  // Dark twilight palette: deep dusk slate-indigo -> dusty rose -> warm apricot-gold rim
+  vec3 dSky   = vec3(0.08, 0.11, 0.24);
+  vec3 dRose  = vec3(0.56, 0.28, 0.46);
+  vec3 dPeach = vec3(0.96, 0.54, 0.34);
+  vec3 dGold  = vec3(1.00, 0.80, 0.52);
+
+  vec3 darkCol = mix(dSky, dRose, cloud1 * (0.55 + 0.45 * horizonGlow));
+  darkCol = mix(darkCol, dPeach, smoothstep(0.2, 0.85, sunRim) * 0.78);
+  darkCol += dGold * pow(sunRim, 2.0) * horizonGlow * 0.55;
+  darkCol = mix(darkCol, dSky * 0.75, upperSky * 0.42);
+
+  // Light dawn palette: soft warm rose-apricot & periwinkle clouds on airy white
+  vec3 lPeriwinkle = vec3(0.56, 0.64, 0.90);
+  vec3 lRose       = vec3(0.92, 0.62, 0.68);
+  vec3 lApricot    = vec3(0.98, 0.72, 0.48);
+
+  vec3 lightCol = mix(lPeriwinkle, lRose, smoothstep(0.2, 0.8, cloud1) * 0.72);
+  lightCol = mix(lightCol, lApricot, clamp(horizonGlow * 0.65 + sunRim * 0.48, 0.0, 0.85));
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 15.0) - 0.5) * 0.018;
+  col += grain;
+
+  float presence = clamp(0.18 + cloud1 * 0.52 + horizonGlow * 0.34, 0.0, 1.0);
+  float alpha = clamp(presence * mix(0.46, 0.78, u_dark), 0.0, 0.84);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/** 6. Molten Gold — Sculptural brushed liquid gold & champagne satin folds */
+const FRAG_MOLTEN_GOLD = `
+${GLSL_COMMON}
+
+float goldSurface(vec2 p, float t, vec2 ptr) {
+  vec2 q = vec2(
+    snoise(p * 0.65 + vec2(t * 0.22, -t * 0.14) + ptr),
+    snoise(p * 0.60 + vec2(-t * 0.16 + 2.7, t * 0.19 + 4.1))
+  );
+  vec2 wp = p * 0.72 + 0.58 * q;
+  return sin(wp.x * 2.4 + wp.y * 1.5 - t * 0.45) * 0.52 + fbm3(wp * 0.95) * 0.48;
+}
+
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.20 + u_energy * 0.10);
+  vec2 ptr = (u_pointer - 0.5) * 0.16;
+
+  float eps = 0.038;
+  float hC = goldSurface(p, t, ptr);
+  float hX = goldSurface(p + vec2(eps, 0.0), t, ptr);
+  float hY = goldSurface(p + vec2(0.0, eps), t, ptr);
+  vec3 N = normalize(vec3((hC - hX) / eps, (hC - hY) / eps, 3.0));
+
+  vec3 L1 = normalize(vec3(0.5 + 0.25 * cos(t * 0.4), 0.65, 0.82));
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  float diff = clamp(dot(N, L1) * 0.5 + 0.5, 0.0, 1.0);
+  float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 10.0);
+  float vein = pow(clamp(1.0 - abs(hC * 1.65), 0.0, 1.0), 3.2);
+
+  // Diagonal luxury band leaving quiet obsidian/ivory space
+  float flowMask = exp(-pow((p.y * 0.72 + p.x * 0.34 + hC * 0.26) * 1.35, 2.0));
+
+  // Dark obsidian + liquid bronze + champagne gold highlight
+  vec3 dObsidian = vec3(0.07, 0.06, 0.05);
+  vec3 dBronze   = vec3(0.46, 0.30, 0.14);
+  vec3 dGold     = vec3(0.92, 0.72, 0.38);
+  vec3 dChamp    = vec3(1.00, 0.92, 0.76);
+
+  vec3 darkCol = mix(dObsidian, dBronze, smoothstep(0.18, 0.82, diff));
+  darkCol = mix(darkCol, dGold, smoothstep(0.32, 0.92, vein * 0.75 + spec * 0.85));
+  darkCol += dChamp * spec * 0.48;
+
+  // Light warm marble ivory + translucent honey-gold leaf veining
+  vec3 lSand = vec3(0.92, 0.87, 0.78);
+  vec3 lGold = vec3(0.84, 0.60, 0.24);
+  vec3 lGlow = vec3(0.98, 0.88, 0.68);
+
+  vec3 lightCol = mix(lSand, lGold, smoothstep(0.22, 0.88, vein * 0.65 + (1.0 - diff) * 0.45));
+  lightCol = mix(lightCol, lGlow, spec * 0.55);
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * 0.02;
+  col += grain;
+
+  float alpha = clamp((0.18 + 0.58 * flowMask + 0.26 * vein + 0.22 * spec) * mix(0.46, 0.80, u_dark), 0.0, 0.86);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/** 7. Rain Bokeh — Cinematic out-of-focus wet-window bokeh circles with optical aperture rims */
+const FRAG_RAIN_BOKEH = `
+${GLSL_COMMON}
+
+vec3 bokehLayer(vec2 uv, float scale, float t, float seedOff, float isDark) {
+  vec2 gv = fract(uv * scale) - 0.5;
+  vec2 id = floor(uv * scale);
+  vec3 acc = vec3(0.0);
+
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 nb = vec2(float(i), float(j));
+      vec2 cid = id + nb;
+      vec2 h = hash22(cid + seedOff);
+      if (h.x < 0.58) continue;
+      vec2 drift = vec2(
+        sin(t * (0.28 + h.y * 0.22) + h.x * 20.0) * 0.14,
+        cos(t * (0.22 + h.x * 0.20) + h.y * 20.0) * 0.14
+      );
+      vec2 pos = nb + (h - 0.5) * 0.72 + drift;
+      float d = length(gv - pos);
+      float rad = 0.18 + fract(h.x * 13.7) * 0.26;
+      // Authentic cinema anamorphic lens bokeh: lush softly filled optical disc with gentle rim
+      float disc = smoothstep(rad + 0.07, rad * 0.45, d);
+      float rim = smoothstep(rad * 0.55, rad * 0.92, d) * smoothstep(rad + 0.04, rad * 0.88, d);
+      float shape = disc * 0.82 + rim * 0.35;
+      float breathe = 0.68 + 0.32 * sin(t * (0.55 + h.y * 0.6) + h.x * 31.0);
+
+      float huePick = fract(h.y * 7.3);
+      vec3 cDark = huePick < 0.42
+        ? vec3(1.00, 0.66, 0.28)
+        : (huePick < 0.76 ? vec3(0.22, 0.76, 0.94) : vec3(0.92, 0.44, 0.66));
+      vec3 cLight = huePick < 0.42
+        ? vec3(0.96, 0.62, 0.30)
+        : (huePick < 0.76 ? vec3(0.26, 0.64, 0.90) : vec3(0.84, 0.50, 0.78));
+      acc += mix(cLight, cDark, isDark) * shape * breathe * (0.48 + 0.52 * fract(h.x * 5.1));
+    }
+  }
+  return acc;
+}
+
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.45 + u_energy * 0.2);
+  vec2 ptr = (u_pointer - 0.5) * 0.08;
+
+  // 2 focal depth planes (near lush bokeh + far dreamy bokeh)
+  vec3 nearB = bokehLayer(p + ptr * 1.2 + vec2(0.0, t * 0.018), 2.3, t, 1.3, u_dark);
+  vec3 midB  = bokehLayer(p + ptr * 0.6 - vec2(t * 0.014, 0.0), 3.9, t * 0.82, 7.1, u_dark) * 0.68;
+
+  // Soft city-horizon ambient haze (no harsh vertical stripes!)
+  float horizonHaze = exp(-pow((v_uv.y - 0.35) * 2.2, 2.0)) * 0.22;
+  vec3 hazeCol = mix(vec3(0.76, 0.84, 0.94), vec3(0.10, 0.16, 0.28), u_dark);
+
+  vec3 col = nearB * 0.92 + midB * 0.72 + hazeCol * horizonHaze;
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 13.0) - 0.5) * 0.018;
+  col += grain;
+
+  float lum = max(col.r, max(col.g, col.b));
+  float alpha = clamp(lum * mix(0.56, 0.86, u_dark) + horizonHaze * 0.35, 0.0, 0.86);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/** 8. Darkroom Aura — Linear / Leica studio breathing rim-light & anamorphic glow */
+const FRAG_DARKROOM_AURA = `
+${GLSL_COMMON}
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.28 + u_energy * 0.18);
+  vec2 ptr = (u_pointer - 0.5) * 0.18;
+
+  // Two large breathing studio key lights orbiting softly around opposite edges
+  vec2 k1 = vec2(-0.42 + sin(t * 0.45) * 0.18, 0.26 + cos(t * 0.38) * 0.14) + ptr * 0.6;
+  vec2 k2 = vec2(0.46 + cos(t * 0.42) * 0.16, -0.22 + sin(t * 0.34) * 0.14) - ptr * 0.4;
+
+  // Anamorphic elliptical falloff (wider horizontally like cinema lens flare)
+  float g1 = exp(-length((p - k1) * vec2(0.88, 1.42)) * 2.15);
+  float g2 = exp(-length((p - k2) * vec2(0.92, 1.38)) * 2.25);
+
+  // Subtle horizontal anamorphic studio light streak across upper horizon
+  float streak = exp(-abs(p.y - 0.24 - sin(t * 0.35) * 0.05) * 11.0) * exp(-abs(p.x - k1.x * 0.5) * 1.4) * 0.38;
+
+  // Subtle organic air drift modulation so it feels alive, never a static CSS gradient
+  float breath = 0.86 + 0.14 * sin(t * 0.85) + 0.08 * snoise(p * 1.6 + vec2(t * 0.2, 0.0));
+
+  vec3 dKey1 = vec3(0.32, 0.54, 0.96);
+  vec3 dKey2 = vec3(0.88, 0.42, 0.34);
+  vec3 dStreak = vec3(0.76, 0.86, 1.00);
+  vec3 darkCol = (dKey1 * g1 + dKey2 * g2 * 0.82 + dStreak * streak) * breath;
+
+  vec3 lKey1 = vec3(0.28, 0.52, 0.92);
+  vec3 lKey2 = vec3(0.90, 0.48, 0.38);
+  vec3 lightCol = (lKey1 * g1 * 0.85 + lKey2 * g2 * 0.72 + vec3(0.45, 0.64, 0.95) * streak) * breath;
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 11.0) - 0.5) * 0.022;
+  col += grain;
+
+  float energy = clamp((g1 + g2 * 0.85 + streak) * breath, 0.0, 1.0);
+  float alpha = clamp(energy * mix(0.48, 0.78, u_dark), 0.0, 0.82);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/** 9. Ink Mist — Song-dynasty layered mountain ridges & drifting valley cloud vapor */
+const FRAG_INK_MIST = `
+${GLSL_COMMON}
+void main() {
+  vec2 uv = v_uv;
+  vec2 p = aspectUv(uv);
+  float t = u_time * (0.10 + u_energy * 0.04);
+  vec2 ptr = (u_pointer - 0.5) * 0.08;
+
+  vec3 inkAccum = vec3(0.0);
+  float alphaAccum = 0.0;
+
+  // 3 receding ink-wash mountain silhouettes with drifting mist separating each ridge
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float baseH = 0.46 - fi * 0.13;
+    float freq = 1.15 + fi * 0.55;
+    float mx = p.x * freq + fi * 2.7 + ptr.x * (0.4 + fi * 0.25);
+
+    // Smooth calligraphic mountain contour
+    float ridge = baseH
+      + snoise(vec2(mx * 0.75, fi * 1.9)) * (0.12 - fi * 0.02)
+      + snoise(vec2(mx * 1.9 + 4.2, fi * 3.1)) * (0.045 - fi * 0.008);
+
+    // Soft ink wash edge (slightly diffused like wet Xuan paper)
+    float mtnMask = smoothstep(ridge + 0.024, ridge - 0.022, uv.y);
+
+    // Drifting valley mist dissolving the lower base of each mountain range
+    float valleyMist = smoothstep(ridge - 0.24, ridge - 0.02, uv.y);
+    float cloudDrift = 0.55 + 0.45 * fbm3(vec2(p.x * 1.4 - t * (0.24 + fi * 0.08), uv.y * 2.8 + fi * 2.1));
+    float wash = mtnMask * mix(0.32, 1.0, valleyMist * cloudDrift);
+
+    // Receding ink tonal density: distant = moonlit jade-mist, near = deep pine-ink with faint rim light
+    float shade = 0.36 + fi * 0.26;
+    float ridgeRim = exp(-abs(uv.y - ridge) * 42.0) * (0.45 - fi * 0.1);
+    vec3 dInk = mix(vec3(0.24, 0.42, 0.46), vec3(0.10, 0.20, 0.24), fi * 0.5) + vec3(0.42, 0.64, 0.66) * ridgeRim;
+    vec3 lInk = mix(vec3(0.46, 0.56, 0.58), vec3(0.20, 0.28, 0.31), fi * 0.5);
+
+    vec3 layerCol = mix(lInk, dInk, u_dark);
+    float layerAlpha = clamp(wash * shade * mix(0.68, 0.90, u_dark) + ridgeRim * 0.45 * u_dark, 0.0, 0.92);
+
+    // Painter's over-blending from back ridge to front ridge
+    inkAccum = mix(inkAccum, layerCol, layerAlpha);
+    alphaAccum = clamp(alphaAccum + layerAlpha * (1.0 - alphaAccum), 0.0, 0.88);
+  }
+
+  // Subtle drifting upper cloud veil
+  float skyMist = smoothstep(0.1, 0.9, fbm3(vec2(p.x * 0.9 - t * 0.16, uv.y * 1.6))) * smoothstep(0.3, 0.95, uv.y) * 0.18;
+  vec3 skyTint = mix(vec3(0.62, 0.72, 0.72), vec3(0.18, 0.30, 0.34), u_dark);
+  vec3 col = mix(skyTint, inkAccum, clamp(alphaAccum * 1.25, 0.0, 1.0));
+
+  // Fine Xuan paper grain texture
+  float grain = (ign(gl_FragCoord.xy) - 0.5) * 0.026;
+  col += grain;
+
+  float finalAlpha = clamp(alphaAccum + skyMist * 0.5, 0.0, 0.82);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * finalAlpha, finalAlpha);
+}
+`;
+
+/** 10. Event Horizon — Interstellar-inspired gravitational lensing black hole & golden accretion disk */
+const FRAG_EVENT_HORIZON = `
+${GLSL_COMMON}
+
+float bhStars(vec2 uv, float t) {
+  vec2 gv = fract(uv * 18.0) - 0.5;
+  vec2 id = floor(uv * 18.0);
+  vec2 rnd = hash22(id);
+  if (rnd.x < 0.945) return 0.0;
+  float d = length(gv - (rnd - 0.5) * 0.65);
+  return exp(-d * 28.0) * (0.6 + 0.4 * sin(t * 2.0 + rnd.y * 40.0));
+}
+
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.28 + u_energy * 0.14);
+  vec2 ptr = (u_pointer - 0.5) * 0.09;
+
+  // Off-center asymmetric composition in upper-right negative space
+  vec2 bhPos = vec2(0.28, 0.08) + ptr;
+  vec2 rel = rot2(-0.18) * (p - bhPos);
+  float r = length(rel);
+  float ang = atan(rel.y, rel.x);
+
+  // Event horizon shadow radius
+  float rs = 0.155;
+
+  // 1. Razor-soft Einstein photon ring right outside the shadow sphere
+  float photonRing = exp(-abs(r - rs * 1.06) * 42.0) * 1.15;
+
+  // 2. Relativistic horizontal accretion disk (flat elliptical plane with orbiting plasma streaks)
+  float diskY = abs(rel.y) / max(0.06, 0.16 + r * 0.12);
+  float diskRadial = smoothstep(rs * 0.92, rs * 1.25, r) * exp(-max(0.0, r - rs * 1.15) * 3.4);
+  float swirlNoise = 0.55 + 0.45 * fbm3(vec2(r * 10.0 - t * 0.65, ang * 2.5 - t * 1.1));
+  float mainDisk = exp(-diskY * diskY * 4.5) * diskRadial * swirlNoise;
+
+  // 3. Gravitationally lensed upper & lower light arches bending around the back of the shadow
+  float lensedR = abs(r - rs * 1.24 - 0.04 * abs(sin(ang)));
+  float lensedArch = exp(-lensedR * 18.0) * smoothstep(0.15, 0.85, abs(sin(ang))) * (0.55 + 0.45 * swirlNoise);
+
+  // Doppler beaming: left approaching side slightly brighter & warmer-white, right side deeper amber
+  float doppler = 0.78 + 0.34 * smoothstep(0.45, -0.45, rel.x);
+  float glow = (photonRing * 0.85 + mainDisk * 1.35 + lensedArch * 0.82) * doppler;
+
+  // Soft outer amber/sapphire scattering corona
+  float halo = exp(-r * 2.4) * 0.32;
+
+  // Event horizon shadow occludes background behind the black disc (but front disk passes in front!)
+  float shadowMask = smoothstep(rs * 1.03, rs * 0.95, r);
+  float frontDiskOcclusion = clamp(mainDisk * smoothstep(0.04, -0.02, rel.y) * 1.4, 0.0, 1.0);
+  float blackHoleCore = shadowMask * (1.0 - frontDiskOcclusion);
+
+  vec3 dAmber = vec3(1.00, 0.62, 0.24);
+  vec3 dWhite = vec3(1.00, 0.93, 0.80);
+  vec3 dBlue  = vec3(0.28, 0.54, 0.92);
+  vec3 darkCol = dAmber * glow + dWhite * pow(clamp(glow, 0.0, 1.4), 2.4) * 0.55 + dBlue * halo;
+  darkCol = mix(darkCol, vec3(0.015, 0.018, 0.03), blackHoleCore * 0.95);
+
+  vec3 lAmber = vec3(0.90, 0.48, 0.14);
+  vec3 lIndigo = vec3(0.26, 0.44, 0.82);
+  vec3 lightCol = mix(lIndigo, lAmber, clamp(glow * 1.25, 0.0, 1.0));
+  lightCol = mix(lightCol, vec3(0.12, 0.14, 0.20), blackHoleCore * 0.72);
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+
+  // Distant lensed starfield (occluded by event horizon)
+  float stars = bhStars(p + ptr * 0.2, u_time) * (1.0 - shadowMask);
+  col += mix(vec3(0.3, 0.38, 0.68), vec3(0.95, 0.97, 1.0), u_dark) * stars * mix(0.25, 0.85, u_dark);
+
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * 0.018;
+  col += grain;
+
+  float presence = clamp(glow * 0.82 + halo + blackHoleCore * 0.88 + stars * 0.7, 0.0, 1.0);
+  float alpha = clamp(presence * mix(0.58, 0.92, u_dark), 0.0, 0.92);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/** 11. Solar Corona — Corner-framed eclipsing solar limb with flowing radial plasma streamers */
+const FRAG_SOLAR_CORONA = `
+${GLSL_COMMON}
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.22 + u_energy * 0.12);
+  vec2 ptr = (u_pointer - 0.5) * 0.08;
+
+  // Solar eclipse limb peeking gracefully from top-right corner
+  vec2 sunPos = vec2(0.56, 0.36) + ptr * 0.6;
+  vec2 rel = p - sunPos;
+  float r = length(rel);
+  float ang = atan(rel.y, rel.x);
+
+  float limbR = 0.26;
+  float dr = max(0.0, r - limbR);
+
+  // Flowing radial corona rays modulated by polar noise
+  float rays = fbm4(vec2(ang * 3.8 + sin(t * 0.25) * 0.3, r * 3.2 - t * 0.55));
+  float fineRays = snoise(vec2(ang * 9.5, r * 4.5 - t * 0.85)) * 0.5 + 0.5;
+  float corona = exp(-dr * 3.1) * (0.52 + 0.62 * smoothstep(-0.25, 0.75, rays) + 0.22 * fineRays);
+  float rim = exp(-abs(r - limbR) * 34.0) * 1.15;
+  float inside = smoothstep(limbR + 0.012, limbR - 0.015, r);
+
+  float intensity = (corona + rim) * (1.0 - inside * 0.88);
+
+  vec3 dDeep = vec3(0.68, 0.20, 0.12);
+  vec3 dGold = vec3(1.00, 0.62, 0.22);
+  vec3 dHot  = vec3(1.00, 0.94, 0.82);
+  vec3 darkCol = mix(dDeep, dGold, smoothstep(0.08, 0.72, intensity)) + dHot * pow(clamp(intensity, 0.0, 1.3), 2.4) * 0.65;
+  darkCol = mix(darkCol, vec3(0.02, 0.02, 0.03), inside * 0.92);
+
+  vec3 lCoral = vec3(0.94, 0.44, 0.22);
+  vec3 lGold  = vec3(0.98, 0.72, 0.30);
+  vec3 lightCol = mix(lGold, lCoral, smoothstep(0.15, 0.85, intensity));
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 13.0) - 0.5) * 0.018;
+  col += grain;
+
+  float alpha = clamp((intensity * 0.88 + inside * 0.65 * u_dark) * mix(0.54, 0.90, u_dark), 0.0, 0.90);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
+/** 12. Chromatic Prism — Apple Vision glass dispersion light ribbon with crisp spectral edges */
+const FRAG_CHROMATIC_PRISM = `
+${GLSL_COMMON}
+
+float prismWave(vec2 p, float t, float yOff, float phaseOff) {
+  float curve =
+    sin(p.x * 1.65 + t * 0.42 + phaseOff) * 0.20 +
+    cos(p.x * 0.92 - t * 0.26 + phaseOff * 0.6) * 0.12 +
+    snoise(vec2(p.x * 0.75 + t * 0.14, phaseOff)) * 0.07;
+  float dist = abs((p.y - yOff) - curve);
+  return exp(-dist * dist * 52.0);
+}
+
+void main() {
+  vec2 p = aspectUv(v_uv);
+  float t = u_time * (0.28 + u_energy * 0.16);
+  vec2 ptr = (u_pointer - 0.5) * 0.15;
+  vec2 q = rot2(0.26) * (p + ptr);
+
+  // Clean vertical + phase spectral split so Amber / Cyan / Violet ribbons refract cleanly without washing to white
+  float bandR = prismWave(q, t, -0.095, -0.28);
+  float bandG = prismWave(q, t,  0.000,  0.00);
+  float bandB = prismWave(q, t,  0.095,  0.28);
+
+  // Secondary delicate counter-ribbon
+  vec2 q2 = rot2(-0.30) * (p - ptr * 0.5) + vec2(0.0, 0.10);
+  float secR = prismWave(q2 * 1.1, -t * 0.72, -0.08, -0.22) * 0.48;
+  float secG = prismWave(q2 * 1.1, -t * 0.72,  0.00,  0.00) * 0.48;
+  float secB = prismWave(q2 * 1.1, -t * 0.72,  0.08,  0.22) * 0.48;
+
+  float rCh = clamp(bandR + secR, 0.0, 1.0);
+  float gCh = clamp(bandG + secG, 0.0, 1.0);
+  float bCh = clamp(bandB + secB, 0.0, 1.0);
+
+  vec3 cWarm = vec3(0.98, 0.48, 0.46);
+  vec3 cCyan = vec3(0.18, 0.80, 0.92);
+  vec3 cIris = vec3(0.52, 0.38, 0.96);
+
+  vec3 darkCol = cWarm * rCh * 0.85 + cCyan * gCh * 0.88 + cIris * bCh * 0.92;
+  vec3 lightCol = vec3(0.94, 0.42, 0.46) * rCh + vec3(0.12, 0.66, 0.86) * gCh + vec3(0.46, 0.34, 0.90) * bCh;
+  float normSum = max(1.0, (rCh + gCh + bCh) * 0.95);
+  darkCol /= normSum;
+  lightCol /= normSum;
+
+  vec3 col = mix(lightCol, darkCol, u_dark);
+  float grain = (ign(gl_FragCoord.xy + fract(u_time) * 17.0) - 0.5) * 0.018;
+  col += grain;
+
+  float energy = clamp(max(rCh, max(gCh, bCh)), 0.0, 1.0);
+  float alpha = clamp(energy * mix(0.58, 0.86, u_dark), 0.0, 0.86);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * alpha, alpha);
+}
+`;
+
 const FRAGMENT_SHADERS: Record<ShaderAmbientSceneKind, string> = {
   "shader-silk-mesh": FRAG_SILK_MESH,
   "shader-borealis-veil": FRAG_BOREALIS_VEIL,
   "shader-abyss-caustics": FRAG_ABYSS_CAUSTICS,
-  "shader-cosmic-nebula": FRAG_COSMIC_NEBULA
+  "shader-cosmic-nebula": FRAG_COSMIC_NEBULA,
+  "shader-sunset-clouds": FRAG_SUNSET_CLOUDS,
+  "shader-molten-gold": FRAG_MOLTEN_GOLD,
+  "shader-rain-bokeh": FRAG_RAIN_BOKEH,
+  "shader-darkroom-aura": FRAG_DARKROOM_AURA,
+  "shader-ink-mist": FRAG_INK_MIST,
+  "shader-event-horizon": FRAG_EVENT_HORIZON,
+  "shader-solar-corona": FRAG_SOLAR_CORONA,
+  "shader-chromatic-prism": FRAG_CHROMATIC_PRISM
 };
 
 function compileShader(
@@ -529,6 +1001,38 @@ function paintStaticFallback(
     "shader-cosmic-nebula": [
       { x: 0.72, y: 0.32, r: 0.62, dark: "rgba(156, 112, 74, 0.26)", light: "rgba(240, 210, 178, 0.32)" },
       { x: 0.32, y: 0.64, r: 0.66, dark: "rgba(72, 56, 128, 0.28)", light: "rgba(192, 198, 238, 0.30)" }
+    ],
+    "shader-sunset-clouds": [
+      { x: 0.35, y: 0.66, r: 0.68, dark: "rgba(240, 128, 86, 0.28)", light: "rgba(248, 178, 128, 0.34)" },
+      { x: 0.72, y: 0.30, r: 0.60, dark: "rgba(128, 72, 118, 0.26)", light: "rgba(220, 168, 198, 0.30)" }
+    ],
+    "shader-molten-gold": [
+      { x: 0.48, y: 0.48, r: 0.64, dark: "rgba(218, 162, 78, 0.28)", light: "rgba(228, 176, 92, 0.30)" },
+      { x: 0.78, y: 0.26, r: 0.52, dark: "rgba(112, 72, 34, 0.24)", light: "rgba(236, 214, 176, 0.32)" }
+    ],
+    "shader-rain-bokeh": [
+      { x: 0.28, y: 0.36, r: 0.45, dark: "rgba(245, 168, 86, 0.24)", light: "rgba(235, 168, 102, 0.26)" },
+      { x: 0.74, y: 0.58, r: 0.52, dark: "rgba(56, 172, 212, 0.24)", light: "rgba(108, 178, 218, 0.26)" }
+    ],
+    "shader-darkroom-aura": [
+      { x: 0.26, y: 0.30, r: 0.62, dark: "rgba(76, 132, 238, 0.26)", light: "rgba(132, 174, 240, 0.28)" },
+      { x: 0.76, y: 0.72, r: 0.56, dark: "rgba(220, 102, 86, 0.22)", light: "rgba(236, 152, 138, 0.24)" }
+    ],
+    "shader-ink-mist": [
+      { x: 0.42, y: 0.72, r: 0.68, dark: "rgba(38, 72, 82, 0.34)", light: "rgba(120, 146, 152, 0.28)" },
+      { x: 0.72, y: 0.44, r: 0.56, dark: "rgba(24, 48, 56, 0.28)", light: "rgba(164, 182, 184, 0.26)" }
+    ],
+    "shader-event-horizon": [
+      { x: 0.70, y: 0.42, r: 0.52, dark: "rgba(246, 156, 62, 0.30)", light: "rgba(232, 142, 68, 0.30)" },
+      { x: 0.68, y: 0.44, r: 0.72, dark: "rgba(56, 112, 208, 0.20)", light: "rgba(132, 162, 224, 0.24)" }
+    ],
+    "shader-solar-corona": [
+      { x: 0.86, y: 0.16, r: 0.66, dark: "rgba(248, 148, 56, 0.32)", light: "rgba(246, 152, 72, 0.30)" },
+      { x: 0.74, y: 0.28, r: 0.78, dark: "rgba(176, 56, 38, 0.22)", light: "rgba(246, 198, 128, 0.24)" }
+    ],
+    "shader-chromatic-prism": [
+      { x: 0.36, y: 0.42, r: 0.62, dark: "rgba(56, 202, 232, 0.26)", light: "rgba(112, 196, 232, 0.28)" },
+      { x: 0.68, y: 0.54, r: 0.62, dark: "rgba(154, 108, 240, 0.26)", light: "rgba(186, 146, 236, 0.28)" }
     ]
   };
 
