@@ -4,6 +4,7 @@ import {
   OmniServices,
   type OmniPluginManifest,
   type OmniStatusbarItemSpec,
+  type OmniThemeContribution,
   type OmniThemeService,
   type OmniWorkbenchViewSpec,
   type StandardRegionId
@@ -16,9 +17,57 @@ import {
   registerCustomWebGLShader,
   unregisterCustomWebGLShader
 } from "@/themes/ambient-scenes-catalog";
+import {
+  registerEphemeralPreviewThemePlugin,
+  removeEphemeralPreviewThemePlugin
+} from "@/themes/plugin-sdk";
 import { isValidUiTheme } from "@/themes/registry";
 import { isSafeMode, RegionFaultBoundary } from "./region-slot";
 import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
+
+function normalizeHostThemeId(rawId: string): string {
+  const cleaned = rawId
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 34);
+  if (/^[a-z][a-z0-9-]{2,35}$/.test(cleaned)) return cleaned;
+  return `ext-${cleaned.replace(/^[^a-z0-9]+/, "") || "theme"}`.slice(0, 34);
+}
+
+function registerContributedThemeInHost(theme: OmniThemeContribution): string | null {
+  const safeId = normalizeHostThemeId(theme.id);
+  const result = registerEphemeralPreviewThemePlugin({
+    schemaVersion: 1,
+    id: safeId,
+    name: theme.name,
+    enName: theme.enName ?? theme.name,
+    tagline: theme.enName ?? theme.name,
+    category: theme.category ?? "custom",
+    badge: theme.badge ?? "PLUGIN",
+    layoutMode: theme.layoutMode ?? "left-rail",
+    chatStyle: theme.chatStyle ?? "editorial",
+    scene: theme.scene ?? "none",
+    themeColorLight: theme.themeColorLight ?? "#f4f5f7",
+    themeColorDark: theme.themeColorDark ?? "#0f1217",
+    preview: {
+      canvas: theme.preview?.canvas ?? theme.themeColorDark ?? "#0f1217",
+      surface: theme.preview?.surface ?? "#171b22",
+      sidebar: theme.preview?.sidebar ?? "#131720",
+      accent: theme.preview?.accent ?? "#2563eb",
+      accentSoft: theme.preview?.accentSoft ?? "rgba(37,99,235,0.16)",
+      text: theme.preview?.text ?? "#f3f5f8",
+      border: theme.preview?.border ?? "rgba(148,163,184,0.25)",
+      isDarkBias: theme.preview?.isDarkBias ?? true
+    },
+    tokens: {
+      light: theme.tokens?.light ?? {},
+      dark: theme.tokens?.dark ?? {}
+    },
+    customCss: theme.customCss
+  });
+  return result.ok ? safeId : null;
+}
 
 function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
   return <>{props.__fallback ?? null}</>;
@@ -128,12 +177,17 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
         return themeStateRef.current.uiTheme;
       },
       setActiveTheme(themeId: string) {
+        const normalized = normalizeHostThemeId(themeId);
         if (isValidUiTheme(themeId)) {
           themeStateRef.current.setUiTheme(themeId);
+        } else if (isValidUiTheme(normalized)) {
+          themeStateRef.current.setUiTheme(normalized);
         }
       },
-      registerTheme() {
-        return () => {};
+      registerTheme(theme) {
+        const registeredId = registerContributedThemeInHost(theme);
+        if (!registeredId) return () => {};
+        return () => removeEphemeralPreviewThemePlugin(registeredId);
       },
       registerShader(shader) {
         if (!shader.fragmentShader?.trim()) {
@@ -165,6 +219,7 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
   });
   const [installedPlugins, setInstalledPlugins] = React.useState<InstalledPluginDto[]>([]);
   const mountedShadersRef = React.useRef(new Map<string, string[]>());
+  const mountedThemesRef = React.useRef(new Map<string, string[]>());
   const mountedStylesRef = React.useRef(new Map<string, HTMLStyleElement>());
 
   const cleanupPluginDeclarativeAssets = React.useCallback((pluginId: string) => {
@@ -173,6 +228,12 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       unregisterCustomWebGLShader(sid);
     }
     mountedShadersRef.current.delete(pluginId);
+
+    const themeIds = mountedThemesRef.current.get(pluginId) ?? [];
+    for (const tid of themeIds) {
+      removeEphemeralPreviewThemePlugin(tid);
+    }
+    mountedThemesRef.current.delete(pluginId);
 
     const styleEl = mountedStylesRef.current.get(pluginId);
     if (styleEl) {
@@ -211,6 +272,16 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       }
       if (registeredShaderIds.length > 0) {
         mountedShadersRef.current.set(dto.id, registeredShaderIds);
+      }
+
+      // 1b. Register declarative Themes contributed by this package into live Theme Registry
+      const registeredThemeIds: string[] = [];
+      for (const th of dto.manifest.contributes.themes ?? []) {
+        const regId = registerContributedThemeInHost(th);
+        if (regId) registeredThemeIds.push(regId);
+      }
+      if (registeredThemeIds.length > 0) {
+        mountedThemesRef.current.set(dto.id, registeredThemeIds);
       }
 
       // 2. Inject optional packaged stylesheet (`dist/client.css`)

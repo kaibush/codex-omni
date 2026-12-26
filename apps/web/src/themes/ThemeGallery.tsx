@@ -22,7 +22,7 @@ import {
   useLocalRenderMode
 } from "@/themes/local-render-mode";
 import { removeCustomThemePlugin } from "@/themes/plugin-sdk";
-import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
+import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
 import {
   extractClickOrigin,
   pickRandomUiTheme,
@@ -895,8 +895,8 @@ export function ThemeGallery({
         </div>
       </div>
 
-      {/* Third-Party Theme Plugin Creator / Importer Panel */}
-      {!compact && showPluginStudio ? <ThemePluginStudioPanel /> : null}
+      {/* External Studio & Plugin Hub Bridge (authoring decoupled to Codex Omni Studio) */}
+      {!compact && showPluginStudio ? <ExternalStudioBridgeCard /> : null}
 
       {/* Category Filter Pills + Full-Mode Search */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

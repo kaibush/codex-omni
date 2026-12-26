@@ -18,7 +18,7 @@ import { HeaderCustomizerPanel } from "@/themes/HeaderCustomizerDialog";
 import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
 import { LiveLayoutInspector } from "@/themes/LiveLayoutInspector";
 import { ThemeGallery } from "@/themes/ThemeGallery";
-import { ThemePluginStudioPanel } from "@/themes/ThemePluginStudioPanel";
+import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
 import { getUiThemeMeta } from "@/themes/registry";
 
 export type AppearanceStudioTab = "themes" | "layout" | "header" | "plugins";
@@ -174,7 +174,7 @@ export function ThemeSwitch() {
             <HeaderCustomizerPanel onDone={() => setStudioOpen(false)} />
           ) : (
             <div className="space-y-4">
-              <ThemePluginStudioPanel />
+              <ExternalStudioBridgeCard onNavigate={() => setStudioOpen(false)} />
             </div>
           )}
         </DialogContent>
