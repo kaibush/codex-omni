@@ -466,7 +466,7 @@ export function PluginManagerPanel(): React.ReactElement {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="w-full min-w-0 max-w-full space-y-5">
       <input
         ref={fileInputRef}
         type="file"
@@ -476,37 +476,37 @@ export function PluginManagerPanel(): React.ReactElement {
       />
 
       {/* Top Rounded Overview Card */}
-      <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold tracking-tight text-foreground">
                 扩展微内核与插件市场
               </h3>
-              <span className="inline-flex items-center gap-1 rounded-full border border-border/75 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                <Sparkles className="size-3" style={{ color: "var(--live-accent)" }} />
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border/75 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <Sparkles className="size-3 shrink-0" style={{ color: "var(--live-accent)" }} />
                 已装 {plugins.length} · 启用 {enabledCount}
                 {remotePackages.length > 0 ? ` · 广场 ${remotePackages.length}` : ""}
               </span>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               支持安装{" "}
-              <code className="rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+              <code className="whitespace-nowrap rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                 .omni-pkg
               </code>{" "}
               扩展包与{" "}
-              <code className="rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+              <code className="whitespace-nowrap rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                 .omni-theme.json
               </code>{" "}
               主题包，内置崩溃自动隔离与安全模式（
-              <code className="rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+              <code className="whitespace-nowrap rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                 ?safeMode=1
               </code>
               ）。
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={busyPluginId === "__upload__"}
@@ -589,10 +589,10 @@ export function PluginManagerPanel(): React.ReactElement {
       ) : null}
 
       {/* Installed Plugins Section */}
-      <section className="space-y-3 rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <section className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <Package className="size-4" style={{ color: "var(--live-accent)" }} />
+            <Package className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
             <h4 className="text-sm font-semibold text-foreground">已安装扩展与主题</h4>
             <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
               {plugins.length}
@@ -634,7 +634,7 @@ export function PluginManagerPanel(): React.ReactElement {
                   key={plugin.id}
                   className="rounded-2xl border border-border/75 bg-background/60 p-3.5 transition-colors hover:border-border"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       {theme0?.preview ? (
                         <div
@@ -699,7 +699,7 @@ export function PluginManagerPanel(): React.ReactElement {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-2.5 sm:border-t-0 sm:pt-0">
                       {theme0 && plugin.enabled && !isThemeActive ? (
                         <button
                           type="button"
@@ -782,10 +782,10 @@ export function PluginManagerPanel(): React.ReactElement {
       </section>
 
       {/* Studio Marketplace Discovery Section */}
-      <section className="space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="w-full min-w-0 max-w-full space-y-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Store className="size-4" style={{ color: "var(--live-accent)" }} />
+            <Store className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
             <h4 className="text-sm font-semibold text-foreground">Studio 插件与主题广场</h4>
             {remotePackages.length > 0 ? (
               <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
@@ -796,7 +796,7 @@ export function PluginManagerPanel(): React.ReactElement {
         </div>
 
         {/* Source URL Bar */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           <input
             type="text"
             value={registryUrl}
@@ -806,13 +806,13 @@ export function PluginManagerPanel(): React.ReactElement {
             }}
             placeholder="https://space.lvyrix.com/omni-studio"
             aria-label="Studio 插件市场源地址"
-            className="h-9 min-w-[220px] flex-1 rounded-full border border-border bg-background px-4 font-mono text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
+            className="h-9 w-full min-w-0 flex-1 rounded-full border border-border bg-background px-4 font-mono text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
           />
           <button
             type="button"
             onClick={() => void browseRegistry({ silent: false })}
             disabled={remoteLoading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
           >
             {remoteLoading ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -825,8 +825,8 @@ export function PluginManagerPanel(): React.ReactElement {
 
         {/* Search & Rounded Filter Pills */}
         {remotePackages.length > 0 ? (
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex min-w-0 flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="no-scrollbar flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
               {MARKET_FILTERS.map((f) => {
                 const active = marketFilter === f.id;
                 const Icon = f.icon;
@@ -851,7 +851,7 @@ export function PluginManagerPanel(): React.ReactElement {
               })}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto">
               <label className="relative min-w-0 flex-1 lg:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
@@ -859,7 +859,7 @@ export function PluginManagerPanel(): React.ReactElement {
                   value={marketQuery}
                   onChange={(e) => setMarketQuery(e.target.value)}
                   placeholder="搜索名称、动效或 ID..."
-                  className="h-8 w-full rounded-full border border-border bg-background pr-7 pl-8 text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
+                  className="h-8 w-full min-w-0 rounded-full border border-border bg-background pr-7 pl-8 text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
                 />
                 {marketQuery ? (
                   <button
@@ -916,7 +916,7 @@ export function PluginManagerPanel(): React.ReactElement {
               return (
                 <article
                   key={pkg.id}
-                  className="group flex flex-col justify-between gap-3 rounded-2xl border border-border/80 bg-background/60 p-3 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--live-accent-border)] hover:bg-card hover:shadow-sm"
+                  className="group flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-border/80 bg-background/60 p-3 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--live-accent-border)] hover:bg-card hover:shadow-sm"
                 >
                   <div className="space-y-2.5">
                     <PackagePreviewArt pkg={pkg} className="h-[104px]" />
