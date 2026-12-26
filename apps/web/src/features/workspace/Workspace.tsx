@@ -186,6 +186,7 @@ import {
   mergeAttachments,
   parseComposerDraft,
   queuedAttachmentMeta,
+  restoreQueuedDraft,
   timelineAttachments,
   sendBlockReason,
   stringifyComposerDraft,
@@ -3495,6 +3496,38 @@ export function Workspace() {
     socket.current.send(JSON.stringify({ type: "queue.steer", sessionId, queueId }));
     setSendNotice("正在插入队列消息");
   };
+  const restoreQueuedTurn = (item: QueuedTurn) => {
+    if (insertingQueueId === item.id) return;
+    const pending = queuedCommands.current.some((command) => command.id === item.id);
+    if (!pending && socket.current?.readyState !== WebSocket.OPEN) {
+      setSendNotice("连接恢复后再把队列消息放回输入框");
+      return;
+    }
+    const restored = restoreQueuedDraft(input, attachments, item, createId);
+    if (restored.error) {
+      setSendNotice(restored.error);
+      return;
+    }
+    setInput(restored.text);
+    setAttachments(restored.attachments);
+    setAttachError("");
+    if (editingQueueId === item.id) {
+      setEditingQueueId("");
+      setQueueDraft("");
+    }
+    setQueuedTurns((current) => current.filter((entry) => entry.id !== item.id));
+    removeQueuedTurn(item.id);
+    setSendNotice(
+      restored.appended ? "已追加到输入框，原草稿仍保留" : "已放回输入框，可继续编辑后发送"
+    );
+    requestAnimationFrame(() => {
+      const field = inputRef.current;
+      if (!field) return;
+      field.focus();
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+    });
+  };
   const beginRenameSession = (session: Session, location: "header" | "sidebar") => {
     setSessionRenameLocation(location);
     setRenamingSessionId(session.id);
@@ -4258,6 +4291,7 @@ export function Workspace() {
                             removeQueuedTurn={removeQueuedTurn}
                             moveQueuedTurn={moveQueuedTurn}
                             insertQueuedTurn={insertQueuedTurn}
+                            restoreQueuedTurn={restoreQueuedTurn}
                             insertingQueueId={insertingQueueId}
                             selectedProvider={selectedProvider ?? undefined}
                             mentionRange={mentionRange}

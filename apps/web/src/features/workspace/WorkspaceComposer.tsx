@@ -88,6 +88,7 @@ export function WorkspaceComposer({
   removeQueuedTurn,
   moveQueuedTurn,
   insertQueuedTurn,
+  restoreQueuedTurn,
   insertingQueueId,
   selectedProvider,
   mentionRange,
@@ -157,6 +158,7 @@ export function WorkspaceComposer({
   removeQueuedTurn: (id: string) => void;
   moveQueuedTurn: (id: string, direction: "up" | "down") => void;
   insertQueuedTurn: (id: string) => void;
+  restoreQueuedTurn: (item: QueuedTurn) => void;
   insertingQueueId: string;
   selectedProvider: Provider | undefined;
   agents: AgentEntry[];
@@ -448,6 +450,7 @@ export function WorkspaceComposer({
                 onRemove={removeQueuedTurn}
                 onMove={moveQueuedTurn}
                 onInsert={insertQueuedTurn}
+                onRestore={restoreQueuedTurn}
                 insertingId={insertingQueueId}
                 connected={connection === "connected"}
               />

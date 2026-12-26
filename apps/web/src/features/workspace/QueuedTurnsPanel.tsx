@@ -6,6 +6,7 @@ import {
   Paperclip,
   Pencil,
   Trash2,
+  Undo2,
   X,
   Zap
 } from "lucide-react";
@@ -33,7 +34,8 @@ export function QueuedTurnsPanel({
   onSaveEdit,
   onRemove,
   onMove,
-  onInsert
+  onInsert,
+  onRestore
 }: {
   items: QueuedTurn[];
   connected: boolean;
@@ -47,6 +49,7 @@ export function QueuedTurnsPanel({
   onRemove: (id: string) => void;
   onMove: (id: string, direction: "up" | "down") => void;
   onInsert: (id: string) => void;
+  onRestore: (item: QueuedTurn) => void;
 }) {
   const multiple = items.length > 1;
 
@@ -197,6 +200,14 @@ export function QueuedTurnsPanel({
                             <DropdownMenuItem
                               className="min-h-11"
                               disabled={isInserting}
+                              onSelect={() => onRestore(item)}
+                            >
+                              <Undo2 data-icon="inline-start" />
+                              放回输入框
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="min-h-11"
+                              disabled={isInserting}
                               onSelect={() => onBeginEdit(item)}
                             >
                               <Pencil data-icon="inline-start" />
@@ -241,6 +252,16 @@ export function QueuedTurnsPanel({
                           </button>
                         </>
                       ) : null}
+                      <button
+                        type="button"
+                        aria-label="放回输入框"
+                        title="放回输入框"
+                        disabled={isInserting}
+                        onClick={() => onRestore(item)}
+                        className="grid size-6 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                      >
+                        <Undo2 className="size-3" />
+                      </button>
                       <button
                         type="button"
                         aria-label="编辑队列消息"

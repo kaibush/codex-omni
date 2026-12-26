@@ -257,6 +257,49 @@ export function isAttachmentNameFallback(text: string, attachments: QueuedAttach
   return trimmed === names || trimmed === paths;
 }
 
+export function restoreQueuedDraft(
+  currentText: string,
+  currentAttachments: ComposerAttachment[],
+  item: { message: string; options?: Record<string, unknown> | null },
+  idFactory: () => string
+) {
+  const meta = queuedAttachmentMeta(item.options);
+  const incoming = meta.flatMap((file) => {
+    if (currentAttachments.some((current) => current.existingPath === file.path)) return [];
+    return [
+      {
+        id: idFactory(),
+        name: file.name,
+        size: 0,
+        mime:
+          file.kind === "image"
+            ? "image/*"
+            : file.kind === "text"
+              ? "text/plain"
+              : "application/octet-stream",
+        kind: file.kind,
+        bytes: new Uint8Array(),
+        existingPath: file.path
+      } satisfies ComposerAttachment
+    ];
+  });
+  const display = queueDisplayMessage(item).trim();
+  const text = isAttachmentNameFallback(display, meta) ? "" : display;
+  const merged = mergeAttachments(currentAttachments, incoming);
+  const base = currentText.trim();
+  const appended = Boolean(base && text && base !== text);
+  return {
+    text: !base
+      ? text
+      : !text || base === text
+        ? currentText
+        : `${currentText.trimEnd()}\n\n${text}`,
+    attachments: merged.items,
+    appended,
+    ...(merged.error ? { error: merged.error } : {})
+  };
+}
+
 export function visibleUserMessageText(text: string, data?: unknown) {
   const attachments = timelineAttachments(data);
   const display =

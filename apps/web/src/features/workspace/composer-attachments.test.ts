@@ -14,6 +14,7 @@ import {
   queueDisplayMessage,
   queuePreviewText,
   queuedAttachmentMeta,
+  restoreQueuedDraft,
   sendBlockReason,
   stringifyComposerDraft,
   approvalSummary,
@@ -166,6 +167,57 @@ describe("composer attachments", () => {
     ).toBe("正在处理附件，请稍候");
     expect(approvalSummary(0)).toBeNull();
     expect(approvalSummary(2)).toContain("待审批 2 条");
+  });
+
+  it("returns a queued turn to the composer without duplicating saved attachments", () => {
+    const queued = {
+      message: "image.png",
+      options: {
+        displayMessage: "看这张图",
+        attachments: [
+          { name: "image.png", path: ".codex-uploads/1-image.png", kind: "image" as const }
+        ]
+      }
+    };
+    const restored = restoreQueuedDraft("", [], queued, () => "restored-1");
+    expect(restored).toMatchObject({
+      text: "看这张图",
+      appended: false,
+      attachments: [
+        {
+          id: "restored-1",
+          name: "image.png",
+          existingPath: ".codex-uploads/1-image.png",
+          kind: "image"
+        }
+      ]
+    });
+
+    const again = restoreQueuedDraft("看这张图", restored.attachments, queued, () => "restored-2");
+    expect(again.text).toBe("看这张图");
+    expect(again.appended).toBe(false);
+    expect(again.attachments).toHaveLength(1);
+
+    const appended = restoreQueuedDraft("已有草稿", [], queued, () => "restored-3");
+    expect(appended.appended).toBe(true);
+    expect(appended.text).toBe("已有草稿\n\n看这张图");
+
+    const namesOnly = restoreQueuedDraft(
+      "",
+      [],
+      {
+        message: "image.png",
+        options: {
+          displayMessage: "image.png",
+          attachments: [
+            { name: "image.png", path: ".codex-uploads/1-image.png", kind: "image" as const }
+          ]
+        }
+      },
+      () => "restored-4"
+    );
+    expect(namesOnly.text).toBe("");
+    expect(namesOnly.attachments[0]?.existingPath).toBe(".codex-uploads/1-image.png");
   });
 });
 

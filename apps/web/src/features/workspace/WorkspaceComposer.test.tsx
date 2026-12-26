@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultWorkspaceSettings } from "./SettingsDialog";
 import { WorkspaceComposer } from "./WorkspaceComposer";
-import type { Provider } from "@/types";
+import type { Provider, QueuedTurn } from "@/types";
 import type { FileSearchMatch } from "./file-workspace";
 
 vi.mock("./ChatPreview", () => ({
@@ -52,6 +52,8 @@ function ComposerHarness({
   initialMentionRange = null,
   initialMentionItems = [],
   promptHistory = [],
+  queuedTurns = [],
+  restoreQueuedTurn = vi.fn(),
   onSend = vi.fn()
 }: {
   initialInput?: string;
@@ -59,6 +61,8 @@ function ComposerHarness({
   initialMentionRange?: { start: number; query: string } | null;
   initialMentionItems?: FileSearchMatch[];
   promptHistory?: string[];
+  queuedTurns?: QueuedTurn[];
+  restoreQueuedTurn?: (item: QueuedTurn) => void;
   onSend?: () => void;
 }) {
   const [input, setInput] = useState(initialInput);
@@ -78,7 +82,7 @@ function ComposerHarness({
       dragActive={false}
       setDragActive={vi.fn()}
       addAttachments={vi.fn()}
-      queuedTurns={[]}
+      queuedTurns={queuedTurns}
       runState={null}
       editingQueueId=""
       queueDraft=""
@@ -88,6 +92,7 @@ function ComposerHarness({
       removeQueuedTurn={vi.fn()}
       moveQueuedTurn={vi.fn()}
       insertQueuedTurn={vi.fn()}
+      restoreQueuedTurn={restoreQueuedTurn}
       insertingQueueId=""
       selectedProvider={provider}
       mentionRange={mentionRange}
@@ -231,5 +236,36 @@ describe("WorkspaceComposer keyboard and mobile polish", () => {
       textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     });
     expect(textarea.value).toBe("");
+  });
+
+  it("offers a control that returns a queued message to the composer", () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const restoreQueuedTurn = vi.fn();
+    const queued = {
+      id: "q1",
+      sessionId: "s1",
+      projectId: "proj-1",
+      providerId: "p1",
+      message: "expanded",
+      options: { displayMessage: "待发的问题" },
+      createdAt: 1,
+      updatedAt: 1
+    };
+
+    act(() => {
+      root!.render(
+        <ComposerHarness queuedTurns={[queued]} restoreQueuedTurn={restoreQueuedTurn} />
+      );
+    });
+
+    const button = host.querySelector('button[aria-label="放回输入框"]') as HTMLButtonElement;
+    expect(button).not.toBeNull();
+    act(() => {
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(restoreQueuedTurn).toHaveBeenCalledWith(queued);
   });
 });
