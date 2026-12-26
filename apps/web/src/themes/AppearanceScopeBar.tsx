@@ -40,23 +40,26 @@ export function AppearanceScopeBar({ compact = false }: { compact?: boolean }) {
         <div
           role="radiogroup"
           aria-label="微调作用域"
-          className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border/75 bg-card p-0.5"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border/75 bg-card p-1"
         >
           <button
             type="button"
             role="radio"
             aria-checked={scope === "per-theme"}
             onClick={() => setScope("per-theme")}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
               scope === "per-theme"
-                ? "bg-[var(--live-accent)] text-[var(--live-accent-fg)] shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
+                ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)] shadow-2xs"
+                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
             }`}
           >
             <Layers className="size-3" />
             <span>仅当前主题（{meta.name}）</span>
             {scope === "per-theme" && currentHasCustom ? (
-              <span className="size-1.5 rounded-full bg-current opacity-85" />
+              <span
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: "var(--live-accent)" }}
+              />
             ) : null}
           </button>
           <button
@@ -64,10 +67,10 @@ export function AppearanceScopeBar({ compact = false }: { compact?: boolean }) {
             role="radio"
             aria-checked={scope === "global"}
             onClick={() => setScope("global")}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium transition-colors ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
               scope === "global"
-                ? "bg-[var(--live-accent)] text-[var(--live-accent-fg)] shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
+                ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)] shadow-2xs"
+                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
             }`}
           >
             <Globe className="size-3" />
