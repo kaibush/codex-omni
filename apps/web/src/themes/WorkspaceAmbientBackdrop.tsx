@@ -115,6 +115,7 @@ function CanvasMediaBackdrop({
         />
       ) : (
         <img
+          key={url}
           src={url}
           alt=""
           decoding="async"
@@ -169,9 +170,14 @@ export function WorkspaceAmbientBackdrop() {
 
   const animateIllustration = !reducedMotion && !forceEco && (!isSoftwareGpu || localRenderMode === "dynamic");
   const variant = isDark ? (animateIllustration ? "night-live" : "night") : (animateIllustration ? "live" : "day");
+  // Fragment-only switches can reuse a decoded, still animating SVG. Keep the
+  // package version in the URL and give each rendering its own image resource.
+  const mediaUrl = illustrated
+    ? `${activeMedia}${activeMedia.includes("?") ? "&" : "?"}variant=${variant}#${variant}`
+    : activeMedia;
   const mediaLayer = hasMedia ? (
     <CanvasMediaBackdrop
-      url={illustrated ? `${activeMedia}#${variant}` : activeMedia}
+      url={mediaUrl}
       kind={resolvedLayout.canvasBgMediaKind}
       fit={resolvedLayout.canvasBgMediaFit}
       opacity={resolvedLayout.canvasBgMediaOpacity}
