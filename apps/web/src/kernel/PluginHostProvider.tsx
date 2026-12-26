@@ -18,20 +18,22 @@ import {
   unregisterCustomWebGLShader
 } from "@/themes/ambient-scenes-catalog";
 import {
-  registerEphemeralPreviewThemePlugin,
-  removeEphemeralPreviewThemePlugin
-} from "@/themes/plugin-sdk";
-import {
   loadHeaderPreferencesForTheme,
   saveHeaderPreferencesForTheme,
   type HeaderPreferences
 } from "@/themes/header-config";
 import {
   loadLayoutPreferencesForTheme,
+  sanitizeThemePluginLayoutDefaults,
   saveLayoutPreferencesForTheme,
   type ThemeLayoutPreferences
 } from "@/themes/layout-config";
-import { isValidUiTheme, type UiThemeId } from "@/themes/registry";
+import {
+  isValidUiTheme,
+  removeInstalledPluginThemeInternal,
+  setInstalledPluginThemeInternal,
+  type UiThemeId
+} from "@/themes/registry";
 import { isSafeMode, RegionFaultBoundary } from "./region-slot";
 import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
 
@@ -45,38 +47,78 @@ function normalizeHostThemeId(rawId: string): string {
   return `ext-${cleaned.replace(/^[^a-z0-9]+/, "") || "theme"}`.slice(0, 34);
 }
 
-function registerContributedThemeInHost(theme: OmniThemeContribution): string | null {
+function injectInstalledPluginThemeStyle(themeId: string, theme: OmniThemeContribution): void {
+  if (typeof document === "undefined" || !document.head) return;
+  const lightEntries = Object.entries(theme.tokens?.light ?? {})
+    .filter(([k]) => /^--[a-z0-9-]+$/i.test(k))
+    .map(([k, v]) => `  ${k}: ${v};`)
+    .join("\n");
+  const darkEntries = Object.entries(theme.tokens?.dark ?? {})
+    .filter(([k]) => /^--[a-z0-9-]+$/i.test(k))
+    .map(([k, v]) => `  ${k}: ${v};`)
+    .join("\n");
+  const blocks: string[] = [];
+  if (lightEntries) blocks.push(`html[data-ui-theme="${themeId}"] {\n${lightEntries}\n}`);
+  if (darkEntries) blocks.push(`html.dark[data-ui-theme="${themeId}"] {\n${darkEntries}\n}`);
+  if (theme.customCss?.trim()) blocks.push(theme.customCss.trim());
+  const css = blocks.join("\n\n");
+  const selector = `style[data-omni-pkg-theme="${themeId}"]`;
+  const existing = document.head.querySelector(selector) as HTMLStyleElement | null;
+  if (!css) {
+    existing?.remove();
+    return;
+  }
+  const el = existing ?? document.createElement("style");
+  el.dataset.omniPkgTheme = themeId;
+  el.textContent = css;
+  if (!existing) document.head.append(el);
+}
+
+function removeInstalledPluginThemeStyle(themeId: string): void {
+  if (typeof document === "undefined" || !document.head) return;
+  document.head.querySelector(`style[data-omni-pkg-theme="${themeId}"]`)?.remove();
+}
+
+function registerContributedThemeInHost(
+  theme: OmniThemeContribution,
+  sourcePluginId?: string
+): string | null {
   const safeId = normalizeHostThemeId(theme.id);
-  const result = registerEphemeralPreviewThemePlugin({
-    schemaVersion: 1,
+  if (safeId === "studio") return null;
+  injectInstalledPluginThemeStyle(safeId, theme);
+  setInstalledPluginThemeInternal({
     id: safeId,
     name: theme.name,
     enName: theme.enName ?? theme.name,
-    tagline: theme.enName ?? theme.name,
+    badge: theme.badge ?? "已装插件",
     category: theme.category ?? "custom",
-    badge: theme.badge ?? "PLUGIN",
     layoutMode: theme.layoutMode ?? "left-rail",
+    homeStyle: theme.homeStyle ?? "studio",
+    loginStyle: theme.loginStyle,
+    emptyStageStyle: theme.emptyStageStyle,
     chatStyle: theme.chatStyle ?? "editorial",
     scene: theme.scene ?? "none",
+    headerPreset: theme.headerPreset,
+    layoutConfig: sanitizeThemePluginLayoutDefaults(theme.layoutConfig),
+    description: theme.description ?? `${theme.name}（来自 Omni Studio 插件包）`,
+    layoutHint: theme.layoutHint ?? `${theme.layoutMode ?? "left-rail"} · ${theme.chatStyle ?? "editorial"}`,
+    liveFxLabel: theme.liveFxLabel,
+    isCustom: true,
+    sourcePluginId,
     themeColorLight: theme.themeColorLight ?? "#f4f5f7",
     themeColorDark: theme.themeColorDark ?? "#0f1217",
     preview: {
       canvas: theme.preview?.canvas ?? theme.themeColorDark ?? "#0f1217",
       surface: theme.preview?.surface ?? "#171b22",
       sidebar: theme.preview?.sidebar ?? "#131720",
-      accent: theme.preview?.accent ?? "#2563eb",
-      accentSoft: theme.preview?.accentSoft ?? "rgba(37,99,235,0.16)",
+      accent: theme.preview?.accent ?? "#0f766e",
+      accentSoft: theme.preview?.accentSoft ?? "rgba(15,118,110,0.16)",
       text: theme.preview?.text ?? "#f3f5f8",
       border: theme.preview?.border ?? "rgba(148,163,184,0.25)",
-      isDarkBias: theme.preview?.isDarkBias ?? true
-    },
-    tokens: {
-      light: theme.tokens?.light ?? {},
-      dark: theme.tokens?.dark ?? {}
-    },
-    customCss: theme.customCss
+      isDarkBias: theme.preview?.isDarkBias ?? false
+    }
   });
-  return result.ok ? safeId : null;
+  return safeId;
 }
 
 function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
@@ -197,7 +239,10 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       registerTheme(theme) {
         const registeredId = registerContributedThemeInHost(theme);
         if (!registeredId) return () => {};
-        return () => removeEphemeralPreviewThemePlugin(registeredId);
+        return () => {
+          removeInstalledPluginThemeStyle(registeredId);
+          removeInstalledPluginThemeInternal(registeredId);
+        };
       },
       registerShader(shader) {
         if (!shader.fragmentShader?.trim()) {
@@ -241,7 +286,8 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
 
     const themeIds = mountedThemesRef.current.get(pluginId) ?? [];
     for (const tid of themeIds) {
-      removeEphemeralPreviewThemePlugin(tid);
+      removeInstalledPluginThemeStyle(tid);
+      removeInstalledPluginThemeInternal(tid);
     }
     mountedThemesRef.current.delete(pluginId);
 
@@ -287,7 +333,7 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       // 1b. Register declarative Themes contributed by this package into live Theme Registry
       const registeredThemeIds: string[] = [];
       for (const th of dto.manifest.contributes.themes ?? []) {
-        const regId = registerContributedThemeInHost(th);
+        const regId = registerContributedThemeInHost(th, dto.id);
         if (regId) registeredThemeIds.push(regId);
       }
       if (registeredThemeIds.length > 0) {

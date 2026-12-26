@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyServerAppearanceScope,
   fetchServerAppearance,
@@ -147,6 +147,9 @@ export function ThemeProvider({
   const [uiTheme, setUiThemeState] = useState<UiThemeId>(() =>
     readStoredUiTheme(uiStorageKey, defaultUiTheme)
   );
+  // Preserve desired theme ID across async `.omni-pkg` plugin hydration on startup
+  // so installed plugin themes do not reset to `studio` before GET /api/plugins finishes.
+  const desiredUiThemeRef = useRef<string | null>(readScopedStorage(uiStorageKey));
   const { preferences: layoutPreferences } = useLayoutPreferences(uiTheme);
   const [registryVersion, setRegistryVersion] = useState(0);
   const [systemDark, setSystemDark] = useState(() =>
@@ -161,7 +164,12 @@ export function ThemeProvider({
   const syncFromServer = useCallback(async () => {
     const remote = await fetchServerAppearance();
     if (!remote) return;
-    const nextUiTheme = isValidUiTheme(remote.uiTheme) ? remote.uiTheme : DEFAULT_UI_THEME;
+    const rawRemoteTheme =
+      typeof remote.uiTheme === "string" && remote.uiTheme.trim()
+        ? remote.uiTheme.trim()
+        : DEFAULT_UI_THEME;
+    desiredUiThemeRef.current = rawRemoteTheme;
+    const nextUiTheme = isValidUiTheme(rawRemoteTheme) ? rawRemoteTheme : DEFAULT_UI_THEME;
     applyServerCustomThemePlugins(remote.customThemePlugins);
     if (remote.appearanceScope) {
       applyServerAppearanceScope(remote.appearanceScope);
@@ -171,7 +179,7 @@ export function ThemeProvider({
       applyServerHeaderThemeOverrides(remote.headerThemeOverrides);
     } else if (hasHeaderOverrides(remote.headerConfig)) {
       // Seamless legacy migration: carry pre-scope global header tweaks onto the active theme's profile
-      saveHeaderPreferencesForTheme(nextUiTheme, remote.headerConfig, {
+      saveHeaderPreferencesForTheme(rawRemoteTheme as UiThemeId, remote.headerConfig, {
         scope: "per-theme",
         syncServer: false
       });
@@ -182,7 +190,7 @@ export function ThemeProvider({
         applyServerLayoutThemeOverrides(remote.layoutThemeOverrides);
       } else if (hasLayoutOverrides(cleanGlobalLayout)) {
         // Seamless legacy migration: carry pre-scope global layout tweaks onto the active theme's profile
-        saveLayoutPreferencesForTheme(nextUiTheme, cleanGlobalLayout, {
+        saveLayoutPreferencesForTheme(rawRemoteTheme as UiThemeId, cleanGlobalLayout, {
           scope: "per-theme",
           syncServer: false
         });
@@ -192,7 +200,7 @@ export function ThemeProvider({
     }
     writeScopedStorage(storageKey, remote.themeMode);
     setThemeState(remote.themeMode);
-    writeScopedStorage(uiStorageKey, nextUiTheme);
+    writeScopedStorage(uiStorageKey, rawRemoteTheme);
     setUiThemeState(nextUiTheme);
   }, [storageKey, uiStorageKey]);
 
@@ -201,7 +209,13 @@ export function ThemeProvider({
     void syncFromServer();
     const unsubRegistry = subscribeThemeRegistry(() => {
       setRegistryVersion((v) => v + 1);
-      setUiThemeState((curr) => (isValidUiTheme(curr) ? curr : DEFAULT_UI_THEME));
+      setUiThemeState((curr) => {
+        const desired = desiredUiThemeRef.current;
+        if (desired && desired !== curr && isValidUiTheme(desired)) {
+          return desired;
+        }
+        return isValidUiTheme(curr) ? curr : DEFAULT_UI_THEME;
+      });
     });
     const unsubResync = onAppearanceResync(() => {
       void syncFromServer();
@@ -304,6 +318,7 @@ export function ThemeProvider({
 
   const setUiTheme = useCallback(
     (next: UiThemeId, origin?: ThemeTransitionOrigin) => {
+      desiredUiThemeRef.current = next;
       writeScopedStorage(uiStorageKey, next);
       void persistServerAppearance({ uiTheme: next });
       runThemeTransition(() => setUiThemeState(next), origin);
@@ -312,6 +327,7 @@ export function ThemeProvider({
   );
 
   const resetTheme = useCallback(() => {
+    desiredUiThemeRef.current = DEFAULT_UI_THEME;
     removeScopedStorage(storageKey);
     removeScopedStorage(uiStorageKey);
     void persistServerAppearance({ themeMode: DEFAULT_THEME, uiTheme: DEFAULT_UI_THEME });

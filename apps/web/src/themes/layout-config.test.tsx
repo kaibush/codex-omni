@@ -17,6 +17,10 @@ import {
   saveLayoutPreferencesForTheme
 } from "./layout-config";
 import {
+  clearInstalledPluginThemesInternal,
+  setInstalledPluginThemeInternal
+} from "./registry";
+import {
   exportThemeAsPluginTemplate,
   registerCustomThemePlugin,
   removeCustomThemePlugin,
@@ -28,6 +32,7 @@ let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
   resetAllCustomThemePlugins(false);
+  clearInstalledPluginThemesInternal();
   resetLayoutPreferences(false);
   document.body.innerHTML = "";
   document.documentElement.className = "";
@@ -38,7 +43,56 @@ afterEach(() => {
 });
 
 describe("unified theme layout engine (sidebar / header / workbench / chat)", () => {
-  it("resolves theme-native layout surfaces and applies user overrides cleanly", () => {
+  it("resolves theme-native layout surfaces for installed plugin themes and applies user overrides cleanly", () => {
+    setInstalledPluginThemeInternal({
+      id: "brutalist",
+      name: "粗野先锋",
+      enName: "Neo-Brutal",
+      badge: "已装插件",
+      category: "avant",
+      layoutMode: "topbar",
+      homeStyle: "brutalist",
+      chatStyle: "brutal-zine",
+      scene: "none",
+      description: "Brutalist plugin theme",
+      layoutHint: "顶栏",
+      themeColorLight: "#fff8d6",
+      themeColorDark: "#121212",
+      preview: {
+        canvas: "#fff8d6",
+        surface: "#fff",
+        sidebar: "#fff",
+        accent: "#111",
+        accentSoft: "#eee",
+        text: "#111",
+        border: "#111"
+      }
+    });
+    setInstalledPluginThemeInternal({
+      id: "dock",
+      name: "浮岛桌面 OS",
+      enName: "Dock OS",
+      badge: "已装插件",
+      category: "spatial",
+      layoutMode: "dock",
+      homeStyle: "dock",
+      chatStyle: "messenger",
+      scene: "shader-silk-mesh",
+      description: "Dock plugin theme",
+      layoutHint: "底部 Dock",
+      themeColorLight: "#f4f6fb",
+      themeColorDark: "#0b1020",
+      preview: {
+        canvas: "#f4f6fb",
+        surface: "#fff",
+        sidebar: "#fff",
+        accent: "#6366f1",
+        accentSoft: "#eef",
+        text: "#111",
+        border: "#ddd"
+      }
+    });
+
     const brutalDefault = resolveThemeDefaultLayout("brutalist");
     expect(brutalDefault.layoutMode).toBe("topbar");
     expect(brutalDefault.workbenchSurface).toBe("brutal");

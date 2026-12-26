@@ -101,6 +101,9 @@ export const OmniThemeContributionSchema = z.object({
   headerPreset: z.enum(["strip", "adaptive", "minimal", "telemetry"]).optional(),
   scene: z.string().max(48).optional(),
   layoutConfig: z.record(z.string(), z.unknown()).optional(),
+  description: z.string().max(260).optional(),
+  layoutHint: z.string().max(96).optional(),
+  liveFxLabel: z.string().max(48).optional(),
   themeColorLight: z.string().default("#ffffff"),
   themeColorDark: z.string().default("#0b1020"),
   preview: z.object({

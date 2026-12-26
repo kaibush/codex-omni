@@ -15,14 +15,68 @@ import {
   saveHeaderPreferencesForTheme
 } from "./header-config";
 
+import {
+  clearInstalledPluginThemesInternal,
+  setInstalledPluginThemeInternal
+} from "./registry";
+
 afterEach(() => {
   clearRegisteredHeaderWidgets();
+  clearInstalledPluginThemesInternal();
   resetHeaderPreferences(false);
   localStorage.clear();
 });
 
 describe("pluggable header-config runtime engine", () => {
   it("resolves theme-aware default header presets cleanly", () => {
+    setInstalledPluginThemeInternal({
+      id: "matrix-core",
+      name: "黑客矩阵",
+      enName: "Matrix Core",
+      badge: "已装插件",
+      category: "scifi",
+      layoutMode: "command-split",
+      homeStyle: "terminal-os",
+      chatStyle: "terminal",
+      scene: "matrix",
+      description: "Matrix plugin theme",
+      layoutHint: "指令双栏",
+      themeColorLight: "#f0fdf4",
+      themeColorDark: "#020804",
+      preview: {
+        canvas: "#020804",
+        surface: "#051409",
+        sidebar: "#041007",
+        accent: "#22c55e",
+        accentSoft: "rgba(34,197,94,0.16)",
+        text: "#dcfce7",
+        border: "rgba(34,197,94,0.25)"
+      }
+    });
+    setInstalledPluginThemeInternal({
+      id: "nordic-frost",
+      name: "北欧冰霜",
+      enName: "Nordic Frost",
+      badge: "已装插件",
+      category: "glass",
+      layoutMode: "zen-focus",
+      homeStyle: "canvas-spatial",
+      chatStyle: "editorial",
+      scene: "shader-alpine-cathedral",
+      description: "Nordic plugin theme",
+      layoutHint: "禅意无框",
+      themeColorLight: "#f4f8fc",
+      themeColorDark: "#0b1320",
+      preview: {
+        canvas: "#f4f8fc",
+        surface: "#fff",
+        sidebar: "#eef4fa",
+        accent: "#0ea5e9",
+        accentSoft: "rgba(14,165,233,0.14)",
+        text: "#0f172a",
+        border: "rgba(14,165,233,0.2)"
+      }
+    });
     expect(resolveThemeDefaultHeaderPreset("matrix-core")).toBe("telemetry");
     expect(resolveThemeDefaultHeaderPreset("nordic-frost")).toBe("minimal");
     expect(resolveThemeDefaultHeaderPreset("studio")).toBe("strip");
