@@ -3267,6 +3267,7 @@ html.dark[data-ui-theme="chrono-studio"] {
   --studio-user-bg: rgba(24, 30, 42, 0.86);
   --studio-user-border: rgba(233, 237, 244, 0.14);
   --live-accent: #cbd5e1;
+  --live-accent-fg: #090c12;
   --live-accent-soft: rgba(203, 213, 225, 0.14);
   --live-accent-border: rgba(203, 213, 225, 0.36);
 }

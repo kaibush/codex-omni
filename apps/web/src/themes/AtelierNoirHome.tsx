@@ -197,8 +197,11 @@ export function AtelierNoirHome({
               <button
                 type="button"
                 onClick={onNewProject}
-                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] px-4 font-mono text-xs font-bold tracking-wider text-white uppercase transition-transform hover:opacity-92 active:translate-y-[1px]"
-                style={{ backgroundColor: "var(--live-accent)" }}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[4px] px-4 font-mono text-xs font-bold tracking-wider uppercase transition-transform hover:opacity-92 active:translate-y-[1px]"
+                style={{
+                  backgroundColor: "var(--live-accent)",
+                  color: "var(--live-accent-fg, #ffffff)"
+                }}
               >
                 <FolderPlus className="size-3.5" />
                 <span>打开工程</span>

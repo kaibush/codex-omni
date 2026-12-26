@@ -58,8 +58,11 @@ function MagneticDockIcon({
 
       {item.badge && item.badge > 0 ? (
         <span
-          className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full px-1 font-mono text-[9.5px] font-bold text-white shadow-sm"
-          style={{ backgroundColor: "var(--live-accent)" }}
+          className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full px-1 font-mono text-[9.5px] font-bold shadow-sm"
+          style={{
+            backgroundColor: "var(--live-accent)",
+            color: "var(--live-accent-fg, #ffffff)"
+          }}
         >
           {item.badge}
         </span>

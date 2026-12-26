@@ -157,8 +157,11 @@ export function KyotoEditorialHome({
               <button
                 type="button"
                 onClick={onNewProject}
-                className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[3px] px-4 text-xs font-medium text-white transition-opacity hover:opacity-90"
-                style={{ backgroundColor: "var(--live-accent)" }}
+                className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[3px] px-4 text-xs font-medium transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--live-accent)",
+                  color: "var(--live-accent-fg, #ffffff)"
+                }}
               >
                 <FolderPlus className="size-3.5" />
                 <span>收录新工程</span>

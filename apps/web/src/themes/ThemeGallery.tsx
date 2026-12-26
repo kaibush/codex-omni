@@ -1415,8 +1415,11 @@ export function ThemeGallery({
                     <MiniThemeWireframe meta={meta} />
                     {active ? (
                       <span
-                        className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full text-white shadow-sm"
-                        style={{ backgroundColor: "var(--live-accent)" }}
+                        className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full shadow-sm"
+                        style={{
+                          backgroundColor: "var(--live-accent)",
+                          color: "var(--live-accent-fg, #ffffff)"
+                        }}
                       >
                         <Check className="size-3 stroke-[2.5]" />
                       </span>

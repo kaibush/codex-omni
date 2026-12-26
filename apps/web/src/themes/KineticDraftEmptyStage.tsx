@@ -98,8 +98,11 @@ export function KineticDraftEmptyProjectStage({
             {latestSession ? (
               <Button
                 size="lg"
-                className="h-10 rounded-xl px-5 text-white shadow-xs transition-opacity hover:opacity-90"
-                style={{ backgroundColor: "var(--live-accent)" }}
+                className="h-10 rounded-xl px-5 shadow-xs transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--live-accent)",
+                  color: "var(--live-accent-fg, #ffffff)"
+                }}
                 disabled={startSessionPending}
                 onClick={() => {
                   playShutterSnap();
@@ -252,7 +255,7 @@ export function KineticDraftEmptySessionStage({
               }}
               className="flex w-full items-start gap-3.5 text-left focus-visible:outline-none"
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/75 bg-muted/60 text-foreground transition-colors duration-200 group-hover:border-[var(--live-accent-border)] group-hover:bg-[var(--live-accent)] group-hover:text-white">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/75 bg-muted/60 text-foreground transition-colors duration-200 group-hover:border-[var(--live-accent-border)] group-hover:bg-[var(--live-accent)] group-hover:text-[var(--live-accent-fg,#ffffff)]">
                 <Icon className="size-4" />
               </span>
               <span className="min-w-0 flex-1">

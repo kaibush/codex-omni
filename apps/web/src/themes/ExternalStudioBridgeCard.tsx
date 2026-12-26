@@ -33,8 +33,11 @@ export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => vo
             href={STUDIO_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: "var(--live-accent)" }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: "var(--live-accent)",
+              color: "var(--live-accent-fg, #ffffff)"
+            }}
           >
             <ExternalLink className="size-3.5" />
             <span>打开 Omni Studio 主题工坊</span>

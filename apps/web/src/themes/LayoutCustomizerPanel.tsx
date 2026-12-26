@@ -568,8 +568,11 @@ export function LayoutCustomizerPanel({
                 <button
                   type="button"
                   onClick={onOpenLiveInspector}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
-                  style={{ backgroundColor: "var(--live-accent)" }}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: "var(--live-accent)",
+                    color: "var(--live-accent-fg, #ffffff)"
+                  }}
                 >
                   <LayoutGrid className="size-3" />
                   <span>切到无遮挡实时预览浮窗</span>

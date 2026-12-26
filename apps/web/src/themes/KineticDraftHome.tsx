@@ -212,7 +212,7 @@ function MagneticTiltRepoPlate({
 
       <div className="relative z-[1] flex w-full items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border/80 bg-muted/60 font-mono text-xs font-bold tracking-tight text-foreground transition-colors duration-200 group-hover:border-[var(--live-accent-border)] group-hover:bg-[var(--live-accent)] group-hover:text-white">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border/80 bg-muted/60 font-mono text-xs font-bold tracking-tight text-foreground transition-colors duration-200 group-hover:border-[var(--live-accent-border)] group-hover:bg-[var(--live-accent)] group-hover:text-[var(--live-accent-fg,#ffffff)]">
             {projectMonogram(project.name)}
           </span>
           <div className="min-w-0">
@@ -482,8 +482,11 @@ export function KineticDraftHome({
                     playShutterSnap();
                     onNewProject();
                   }}
-                  className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition-opacity hover:opacity-90 sm:inline-flex"
-                  style={{ backgroundColor: "var(--live-accent)" }}
+                  className="hidden h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs transition-opacity hover:opacity-90 sm:inline-flex"
+                  style={{
+                    backgroundColor: "var(--live-accent)",
+                    color: "var(--live-accent-fg, #ffffff)"
+                  }}
                 >
                   <FolderPlus className="size-3.5" />
                   打开工程
@@ -495,8 +498,11 @@ export function KineticDraftHome({
                   playShutterSnap();
                   onNewProject();
                 }}
-                className="h-11 rounded-2xl text-white sm:hidden"
-                style={{ backgroundColor: "var(--live-accent)" }}
+                className="h-11 rounded-2xl sm:hidden"
+                style={{
+                  backgroundColor: "var(--live-accent)",
+                  color: "var(--live-accent-fg, #ffffff)"
+                }}
               >
                 <FolderPlus className="size-4" />
                 打开工程

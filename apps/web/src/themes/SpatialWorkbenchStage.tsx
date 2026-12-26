@@ -684,8 +684,11 @@ export function SpatialWorkbenchStage({
                 className="omni-specimen-window absolute left-0 top-0 flex h-16 cursor-grab items-center gap-3 rounded-full px-4 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span
-                  className="grid size-9 shrink-0 place-items-center rounded-full text-white shadow-sm"
-                  style={{ backgroundColor: "var(--live-accent)" }}
+                  className="grid size-9 shrink-0 place-items-center rounded-full shadow-sm"
+                  style={{
+                    backgroundColor: "var(--live-accent)",
+                    color: "var(--live-accent-fg, #ffffff)"
+                  }}
                 >
                   <Sparkles className="size-4" />
                 </span>

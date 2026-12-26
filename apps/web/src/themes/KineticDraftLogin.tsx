@@ -244,8 +244,11 @@ export function KineticDraftLogin({ onLogin }: { onLogin: () => void }) {
             )}
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <Button
-              className="mt-2 h-11 w-full rounded-xl text-white shadow-sm hover:opacity-90 sm:h-10"
-              style={{ backgroundColor: "var(--live-accent)" }}
+              className="mt-2 h-11 w-full rounded-xl shadow-sm hover:opacity-90 sm:h-10"
+              style={{
+                backgroundColor: "var(--live-accent)",
+                color: "var(--live-accent-fg, #ffffff)"
+              }}
               disabled={busy}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : null}
