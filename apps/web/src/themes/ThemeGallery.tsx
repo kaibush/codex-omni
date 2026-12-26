@@ -767,6 +767,7 @@ export function ThemeGallery({
   const [showStudioMarket, setShowStudioMarket] = useState(defaultPluginStudioOpen);
   const [remoteThemes, setRemoteThemes] = useState<OmniMarketplacePackageSummary[]>([]);
   const [remoteLoading, setRemoteLoading] = useState(false);
+  const [remoteLoadedOnce, setRemoteLoadedOnce] = useState(false);
   const [remoteSearch, setRemoteSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -803,15 +804,16 @@ export function ThemeGallery({
         text: err instanceof Error ? err.message : "拉取 Studio 主题广场失败"
       });
     } finally {
+      setRemoteLoadedOnce(true);
       setRemoteLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (showStudioMarket && !compact && remoteThemes.length === 0 && !remoteLoading) {
+    if (showStudioMarket && !compact && !remoteLoadedOnce && !remoteLoading) {
       void fetchStudioThemes();
     }
-  }, [showStudioMarket, compact, remoteThemes.length, remoteLoading, fetchStudioThemes]);
+  }, [showStudioMarket, compact, remoteLoadedOnce, remoteLoading, fetchStudioThemes]);
 
   const handleUploadPackage = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
