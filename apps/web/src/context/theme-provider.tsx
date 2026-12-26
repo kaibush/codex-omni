@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
+  applyServerAppearanceScope,
   fetchServerAppearance,
   onAppearanceResync,
   persistServerAppearance,
@@ -7,11 +8,19 @@ import {
   removeScopedStorage,
   writeScopedStorage
 } from "@/themes/appearance-sync";
-import { applyServerHeaderPreferences } from "@/themes/header-config";
+import {
+  applyServerHeaderPreferences,
+  applyServerHeaderThemeOverrides,
+  hasHeaderOverrides,
+  saveHeaderPreferencesForTheme
+} from "@/themes/header-config";
 import {
   applyServerLayoutPreferences,
+  applyServerLayoutThemeOverrides,
+  hasLayoutOverrides,
   resolveEffectiveLayout,
   resolveThemeDefaultLayout,
+  saveLayoutPreferencesForTheme,
   useLayoutPreferences,
   type ResolvedLayoutState
 } from "@/themes/layout-config";
@@ -138,7 +147,7 @@ export function ThemeProvider({
   const [uiTheme, setUiThemeState] = useState<UiThemeId>(() =>
     readStoredUiTheme(uiStorageKey, defaultUiTheme)
   );
-  const { preferences: layoutPreferences } = useLayoutPreferences();
+  const { preferences: layoutPreferences } = useLayoutPreferences(uiTheme);
   const [registryVersion, setRegistryVersion] = useState(0);
   const [systemDark, setSystemDark] = useState(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -152,14 +161,37 @@ export function ThemeProvider({
   const syncFromServer = useCallback(async () => {
     const remote = await fetchServerAppearance();
     if (!remote) return;
+    const nextUiTheme = isValidUiTheme(remote.uiTheme) ? remote.uiTheme : DEFAULT_UI_THEME;
     applyServerCustomThemePlugins(remote.customThemePlugins);
+    if (remote.appearanceScope) {
+      applyServerAppearanceScope(remote.appearanceScope);
+    }
     applyServerHeaderPreferences(remote.headerConfig);
+    if (remote.headerThemeOverrides && Object.keys(remote.headerThemeOverrides).length > 0) {
+      applyServerHeaderThemeOverrides(remote.headerThemeOverrides);
+    } else if (hasHeaderOverrides(remote.headerConfig)) {
+      // Seamless legacy migration: carry pre-scope global header tweaks onto the active theme's profile
+      saveHeaderPreferencesForTheme(nextUiTheme, remote.headerConfig, {
+        scope: "per-theme",
+        syncServer: false
+      });
+    }
     if (remote.layoutConfig) {
-      applyServerLayoutPreferences(remote.layoutConfig);
+      const cleanGlobalLayout = applyServerLayoutPreferences(remote.layoutConfig);
+      if (remote.layoutThemeOverrides && Object.keys(remote.layoutThemeOverrides).length > 0) {
+        applyServerLayoutThemeOverrides(remote.layoutThemeOverrides);
+      } else if (hasLayoutOverrides(cleanGlobalLayout)) {
+        // Seamless legacy migration: carry pre-scope global layout tweaks onto the active theme's profile
+        saveLayoutPreferencesForTheme(nextUiTheme, cleanGlobalLayout, {
+          scope: "per-theme",
+          syncServer: false
+        });
+      }
+    } else if (remote.layoutThemeOverrides) {
+      applyServerLayoutThemeOverrides(remote.layoutThemeOverrides);
     }
     writeScopedStorage(storageKey, remote.themeMode);
     setThemeState(remote.themeMode);
-    const nextUiTheme = isValidUiTheme(remote.uiTheme) ? remote.uiTheme : DEFAULT_UI_THEME;
     writeScopedStorage(uiStorageKey, nextUiTheme);
     setUiThemeState(nextUiTheme);
   }, [storageKey, uiStorageKey]);

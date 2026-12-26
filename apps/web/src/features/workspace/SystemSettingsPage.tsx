@@ -58,6 +58,7 @@ import type {
 } from "@/types";
 import { DESKTOP_RESOLUTION_OPTIONS } from "./desktop-panel";
 import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
+import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { getUiThemeMeta } from "@/themes/registry";
 import { ApprovalAuditDialog } from "./ApprovalAuditDialog";
@@ -673,8 +674,14 @@ export function SystemSettingsPage() {
                     <ThemeGallery />
                   </SettingsCard>
                   <SettingsCard
+                    title="布局与工作台微调"
+                    description="支持按每个主题独立保存微调（切主题不串味），也可一键切换全局锁定；覆盖壳层、侧栏、顶栏、工作台、对话排版、5 区域背景、自定义壁纸与 26 套动效。"
+                  >
+                    <LayoutCustomizerPanel />
+                  </SettingsCard>
+                  <SettingsCard
                     title="独立主题工坊与微内核插件"
-                    description="完整布局、自定义顶栏、区域背景、壁纸与 26 套动画的深度创作已迁至独立 Codex Omni Studio，支持一键导出 .omni-pkg 在本站热加载。"
+                    description="从零创作新主题、编写 WebGL 着色器与全栈插件请使用独立 Codex Omni Studio，一键导出 .omni-pkg 在本站热加载。"
                   >
                     <ExternalStudioBridgeCard />
                   </SettingsCard>

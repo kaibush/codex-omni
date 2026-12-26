@@ -917,9 +917,18 @@ app.put("/api/settings/preferences", { preHandler: auth }, async (req) => {
   store.updateSettings(parsed.data);
   return store.getSettings(defaultSettings);
 });
+const headerConfigSchema = z.object({
+  preset: z.enum(["theme-auto", "strip", "adaptive", "minimal", "telemetry"]),
+  mobileViewMode: z.enum(["auto", "strip", "dropdown"]),
+  livePulseMode: z.enum(["auto", "active-only", "always", "off"]),
+  widgets: z.record(z.string().max(64), z.boolean()).default({}),
+  customWidgetVisibility: z.record(z.string().max(64), z.boolean()).default({})
+});
+
 const defaultAppearanceSettings = {
   themeMode: "system" as "light" | "dark" | "system",
   uiTheme: "studio",
+  appearanceScope: "per-theme" as "per-theme" | "global",
   headerConfig: {
     preset: "theme-auto" as "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry",
     mobileViewMode: "auto" as "auto" | "strip" | "dropdown",
@@ -928,33 +937,98 @@ const defaultAppearanceSettings = {
     customWidgetVisibility: {} as Record<string, boolean>
   },
   layoutConfig: {} as Record<string, string>,
+  layoutThemeOverrides: {} as Record<string, Record<string, string>>,
+  headerThemeOverrides: {} as Record<
+    string,
+    {
+      preset: "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry";
+      mobileViewMode: "auto" | "strip" | "dropdown";
+      livePulseMode: "auto" | "active-only" | "always" | "off";
+      widgets: Record<string, boolean>;
+      customWidgetVisibility: Record<string, boolean>;
+    }
+  >,
   customThemePlugins: [] as Array<Record<string, unknown>>
 };
 
 const appearanceSettingsSchema = z.object({
   themeMode: z.enum(["light", "dark", "system"]).optional(),
   uiTheme: z.string().trim().min(1).max(64).optional(),
-  headerConfig: z
-    .object({
-      preset: z.enum(["theme-auto", "strip", "adaptive", "minimal", "telemetry"]),
-      mobileViewMode: z.enum(["auto", "strip", "dropdown"]),
-      livePulseMode: z.enum(["auto", "active-only", "always", "off"]),
-      widgets: z.record(z.string().max(64), z.boolean()).default({}),
-      customWidgetVisibility: z.record(z.string().max(64), z.boolean()).default({})
-    })
-    .optional(),
+  appearanceScope: z.enum(["per-theme", "global"]).optional(),
+  headerConfig: headerConfigSchema.optional(),
   layoutConfig: z.record(z.string().max(48), z.string().max(1024)).optional(),
+  layoutThemeOverrides: z
+    .record(z.string().max(64), z.record(z.string().max(48), z.string().max(1024)))
+    .optional(),
+  headerThemeOverrides: z.record(z.string().max(64), headerConfigSchema).optional(),
   customThemePlugins: z.array(z.record(z.string(), z.unknown())).max(50).optional()
 });
+
+function sanitizeHeaderConfigRecord(raw: unknown) {
+  const headerRaw = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    preset:
+      headerRaw.preset === "theme-auto" ||
+      headerRaw.preset === "strip" ||
+      headerRaw.preset === "adaptive" ||
+      headerRaw.preset === "minimal" ||
+      headerRaw.preset === "telemetry"
+        ? headerRaw.preset
+        : defaultAppearanceSettings.headerConfig.preset,
+    mobileViewMode:
+      headerRaw.mobileViewMode === "auto" ||
+      headerRaw.mobileViewMode === "strip" ||
+      headerRaw.mobileViewMode === "dropdown"
+        ? headerRaw.mobileViewMode
+        : defaultAppearanceSettings.headerConfig.mobileViewMode,
+    livePulseMode:
+      headerRaw.livePulseMode === "auto" ||
+      headerRaw.livePulseMode === "active-only" ||
+      headerRaw.livePulseMode === "always" ||
+      headerRaw.livePulseMode === "off"
+        ? headerRaw.livePulseMode
+        : defaultAppearanceSettings.headerConfig.livePulseMode,
+    widgets:
+      headerRaw.widgets && typeof headerRaw.widgets === "object" && !Array.isArray(headerRaw.widgets)
+        ? (headerRaw.widgets as Record<string, boolean>)
+        : {},
+    customWidgetVisibility:
+      headerRaw.customWidgetVisibility &&
+      typeof headerRaw.customWidgetVisibility === "object" &&
+      !Array.isArray(headerRaw.customWidgetVisibility)
+        ? (headerRaw.customWidgetVisibility as Record<string, boolean>)
+        : {}
+  };
+}
 
 function readAppearanceSettings() {
   const stored = store.getSettings({ appearance: defaultAppearanceSettings }).appearance;
   const candidate =
     stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
-  const headerRaw =
-    candidate.headerConfig && typeof candidate.headerConfig === "object"
-      ? (candidate.headerConfig as Record<string, unknown>)
+  const rawLayoutOverrides =
+    candidate.layoutThemeOverrides &&
+    typeof candidate.layoutThemeOverrides === "object" &&
+    !Array.isArray(candidate.layoutThemeOverrides)
+      ? (candidate.layoutThemeOverrides as Record<string, unknown>)
       : {};
+  const layoutThemeOverrides: Record<string, Record<string, string>> = {};
+  for (const [themeKey, entry] of Object.entries(rawLayoutOverrides).slice(0, 80)) {
+    if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      layoutThemeOverrides[themeKey.slice(0, 64)] = entry as Record<string, string>;
+    }
+  }
+  const rawHeaderOverrides =
+    candidate.headerThemeOverrides &&
+    typeof candidate.headerThemeOverrides === "object" &&
+    !Array.isArray(candidate.headerThemeOverrides)
+      ? (candidate.headerThemeOverrides as Record<string, unknown>)
+      : {};
+  const headerThemeOverrides: typeof defaultAppearanceSettings.headerThemeOverrides = {};
+  for (const [themeKey, entry] of Object.entries(rawHeaderOverrides).slice(0, 80)) {
+    if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      headerThemeOverrides[themeKey.slice(0, 64)] = sanitizeHeaderConfigRecord(entry);
+    }
+  }
   return {
     themeMode:
       candidate.themeMode === "light" ||
@@ -966,45 +1040,19 @@ function readAppearanceSettings() {
       typeof candidate.uiTheme === "string" && candidate.uiTheme.trim()
         ? candidate.uiTheme.trim().slice(0, 64)
         : defaultAppearanceSettings.uiTheme,
-    headerConfig: {
-      preset:
-        headerRaw.preset === "theme-auto" ||
-        headerRaw.preset === "strip" ||
-        headerRaw.preset === "adaptive" ||
-        headerRaw.preset === "minimal" ||
-        headerRaw.preset === "telemetry"
-          ? headerRaw.preset
-          : defaultAppearanceSettings.headerConfig.preset,
-      mobileViewMode:
-        headerRaw.mobileViewMode === "auto" ||
-        headerRaw.mobileViewMode === "strip" ||
-        headerRaw.mobileViewMode === "dropdown"
-          ? headerRaw.mobileViewMode
-          : defaultAppearanceSettings.headerConfig.mobileViewMode,
-      livePulseMode:
-        headerRaw.livePulseMode === "auto" ||
-        headerRaw.livePulseMode === "active-only" ||
-        headerRaw.livePulseMode === "always" ||
-        headerRaw.livePulseMode === "off"
-          ? headerRaw.livePulseMode
-          : defaultAppearanceSettings.headerConfig.livePulseMode,
-      widgets:
-        headerRaw.widgets && typeof headerRaw.widgets === "object" && !Array.isArray(headerRaw.widgets)
-          ? (headerRaw.widgets as Record<string, boolean>)
-          : {},
-      customWidgetVisibility:
-        headerRaw.customWidgetVisibility &&
-        typeof headerRaw.customWidgetVisibility === "object" &&
-        !Array.isArray(headerRaw.customWidgetVisibility)
-          ? (headerRaw.customWidgetVisibility as Record<string, boolean>)
-          : {}
-    },
+    appearanceScope:
+      candidate.appearanceScope === "global" || candidate.appearanceScope === "per-theme"
+        ? candidate.appearanceScope
+        : defaultAppearanceSettings.appearanceScope,
+    headerConfig: sanitizeHeaderConfigRecord(candidate.headerConfig),
     layoutConfig:
       candidate.layoutConfig &&
       typeof candidate.layoutConfig === "object" &&
       !Array.isArray(candidate.layoutConfig)
         ? (candidate.layoutConfig as Record<string, string>)
         : {},
+    layoutThemeOverrides,
+    headerThemeOverrides,
     customThemePlugins: Array.isArray(candidate.customThemePlugins)
       ? (candidate.customThemePlugins.slice(0, 50) as Array<Record<string, unknown>>)
       : []
@@ -1027,8 +1075,11 @@ app.put("/api/appearance", { preHandler: auth }, async (req) => {
   const next = {
     themeMode: patch.themeMode ?? current.themeMode,
     uiTheme: patch.uiTheme ?? current.uiTheme,
+    appearanceScope: patch.appearanceScope ?? current.appearanceScope,
     headerConfig: patch.headerConfig ?? current.headerConfig,
     layoutConfig: patch.layoutConfig ?? current.layoutConfig,
+    layoutThemeOverrides: patch.layoutThemeOverrides ?? current.layoutThemeOverrides,
+    headerThemeOverrides: patch.headerThemeOverrides ?? current.headerThemeOverrides,
     customThemePlugins: patch.customThemePlugins ?? current.customThemePlugins
   };
   if (JSON.stringify(next).length > 512 * 1024) {

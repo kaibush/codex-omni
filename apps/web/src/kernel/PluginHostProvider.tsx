@@ -22,16 +22,16 @@ import {
   removeEphemeralPreviewThemePlugin
 } from "@/themes/plugin-sdk";
 import {
-  loadHeaderPreferences,
-  saveHeaderPreferences,
+  loadHeaderPreferencesForTheme,
+  saveHeaderPreferencesForTheme,
   type HeaderPreferences
 } from "@/themes/header-config";
 import {
-  loadLayoutPreferences,
-  saveLayoutPreferences,
+  loadLayoutPreferencesForTheme,
+  saveLayoutPreferencesForTheme,
   type ThemeLayoutPreferences
 } from "@/themes/layout-config";
-import { isValidUiTheme } from "@/themes/registry";
+import { isValidUiTheme, type UiThemeId } from "@/themes/registry";
 import { isSafeMode, RegionFaultBoundary } from "./region-slot";
 import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
 
@@ -348,18 +348,35 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
     void refreshPlugins();
 
     // Allow `.omni-pkg` Theme Studio packages to apply full layout & header presets atomically
+    // Scoped cleanly to that plugin's theme ID (per-theme) so user tweaks on other themes stay intact.
     const onPluginApplyAppearance = (event: Event) => {
       const detail = (
         event as CustomEvent<{
+          themeId?: string;
           layout?: Partial<ThemeLayoutPreferences>;
           header?: Partial<HeaderPreferences>;
         }>
       ).detail;
+      const targetTheme = (
+        (detail?.themeId ? normalizeHostThemeId(detail.themeId) : undefined) ||
+        document.documentElement.dataset.uiTheme ||
+        "studio"
+      ) as UiThemeId;
       if (detail?.layout) {
-        saveLayoutPreferences({ ...loadLayoutPreferences(), ...detail.layout });
+        const curr = loadLayoutPreferencesForTheme(targetTheme, "per-theme");
+        saveLayoutPreferencesForTheme(
+          targetTheme,
+          { ...curr, ...detail.layout },
+          { scope: "per-theme" }
+        );
       }
       if (detail?.header) {
-        saveHeaderPreferences({ ...loadHeaderPreferences(), ...detail.header });
+        const curr = loadHeaderPreferencesForTheme(targetTheme, "per-theme");
+        saveHeaderPreferencesForTheme(
+          targetTheme,
+          { ...curr, ...detail.header },
+          { scope: "per-theme" }
+        );
       }
     };
     window.addEventListener("omni:plugin-apply-appearance", onPluginApplyAppearance);

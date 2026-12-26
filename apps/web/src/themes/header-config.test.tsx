@@ -1,14 +1,18 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it } from "vitest";
+import { saveAppearanceScope } from "./appearance-sync";
 import {
   applyServerHeaderPreferences,
   clearRegisteredHeaderWidgets,
   getRegisteredHeaderWidgets,
   loadHeaderPreferences,
+  loadHeaderPreferencesForTheme,
+  promoteThemeHeaderToGlobal,
   registerHeaderWidget,
   resetHeaderPreferences,
   resolveThemeDefaultHeaderPreset,
-  saveHeaderPreferences
+  saveHeaderPreferences,
+  saveHeaderPreferencesForTheme
 } from "./header-config";
 
 afterEach(() => {
@@ -22,6 +26,26 @@ describe("pluggable header-config runtime engine", () => {
     expect(resolveThemeDefaultHeaderPreset("matrix-core")).toBe("telemetry");
     expect(resolveThemeDefaultHeaderPreset("nordic-frost")).toBe("minimal");
     expect(resolveThemeDefaultHeaderPreset("studio")).toBe("strip");
+  });
+
+  it("isolates per-theme header overrides and supports global promotion", () => {
+    saveHeaderPreferencesForTheme("chrono-studio", {
+      preset: "minimal",
+      mobileViewMode: "dropdown",
+      livePulseMode: "always",
+      widgets: { "host-metrics": false },
+      customWidgetVisibility: {}
+    });
+
+    expect(loadHeaderPreferencesForTheme("chrono-studio").preset).toBe("minimal");
+    expect(loadHeaderPreferencesForTheme("studio").preset).toBe("theme-auto");
+
+    promoteThemeHeaderToGlobal("chrono-studio");
+    expect(loadHeaderPreferencesForTheme("studio").preset).toBe("minimal");
+
+    saveAppearanceScope("per-theme", false);
+    expect(loadHeaderPreferencesForTheme("studio").preset).toBe("theme-auto");
+    expect(loadHeaderPreferencesForTheme("chrono-studio").preset).toBe("minimal");
   });
 
   it("persists presets, mobile view mode, widget toggles, and supports custom third-party header widgets", () => {

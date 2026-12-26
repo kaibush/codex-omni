@@ -16,6 +16,7 @@ import { SessionIcon } from "@/components/SessionIcon";
 import { formatCompactDateTime } from "@/lib/utils";
 import { useThemeActivity } from "./activity-signal";
 import type { ThemeHomeViewProps } from "./home-types";
+import { useTheme } from "@/context/theme-provider";
 import { useLayoutPreferences, type ChronoDialSkin } from "./layout-config";
 
 const DIAL_SKIN_OPTIONS: ReadonlyArray<{ id: ChronoDialSkin; label: string }> = [
@@ -76,9 +77,10 @@ export function ChronoStudioHome({
   onOpenSession,
   onNewProject
 }: ThemeHomeViewProps) {
+  const { uiTheme } = useTheme();
   const [search, setSearch] = useState("");
   const activity = useThemeActivity();
-  const { preferences, updatePreferences } = useLayoutPreferences();
+  const { preferences, updatePreferences } = useLayoutPreferences(uiTheme);
   const activeDialSkin: ChronoDialSkin =
     preferences.dialSkin === "theme-auto" ? "vernier" : preferences.dialSkin;
 

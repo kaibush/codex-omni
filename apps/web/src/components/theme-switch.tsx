@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Moon, Palette, Puzzle, Sun } from "lucide-react";
+import { LayoutGrid, Moon, Palette, Puzzle, SlidersHorizontal, Sun } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,9 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
+import { HeaderCustomizerPanel } from "@/themes/HeaderCustomizerDialog";
+import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
+import { LiveLayoutInspector } from "@/themes/LiveLayoutInspector";
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { getUiThemeMeta } from "@/themes/registry";
 
@@ -23,8 +26,8 @@ export type AppearanceStudioTab = "themes" | "layout" | "header" | "plugins";
 const OPEN_STUDIO_EVENT = "omni:open-theme-studio";
 
 /**
- * Programmatically opens the slim host Theme & Plugin Switcher Dialog.
- * Deep visual layout, header & 26-shader authoring lives in standalone Codex Omni Studio.
+ * Programmatically opens the unified Appearance & Theme Fine-Tuning Dialog
+ * (Themes / Layout & Workbench / Top Bar / External Studio & Plugins) from anywhere.
  */
 export function requestOpenThemeStudio(tab: AppearanceStudioTab = "themes"): void {
   if (typeof window === "undefined") return;
@@ -35,23 +38,36 @@ export function ThemeSwitch() {
   const { resolvedTheme, uiTheme, allUiThemes } = useTheme();
   const [open, setOpen] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
-  const [studioTab, setStudioTab] = useState<"themes" | "studio">("themes");
+  const [liveInspectorOpen, setLiveInspectorOpen] = useState(false);
+  const [studioTab, setStudioTab] = useState<AppearanceStudioTab>("themes");
   const currentMeta = getUiThemeMeta(uiTheme);
 
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ tab?: AppearanceStudioTab }>).detail;
       setOpen(false);
-      setStudioTab(detail?.tab === "themes" || !detail?.tab ? "themes" : "studio");
+      if (detail?.tab === "layout") {
+        setStudioOpen(false);
+        setLiveInspectorOpen(true);
+        return;
+      }
+      setLiveInspectorOpen(false);
+      setStudioTab(detail?.tab ?? "themes");
       setStudioOpen(true);
     };
     window.addEventListener(OPEN_STUDIO_EVENT, handler);
     return () => window.removeEventListener(OPEN_STUDIO_EVENT, handler);
   }, []);
 
-  const openDialogTo = (tab: AppearanceStudioTab = "themes") => {
+  const openStudioTo = (tab: AppearanceStudioTab) => {
     setOpen(false);
-    setStudioTab(tab === "themes" ? "themes" : "studio");
+    if (tab === "layout") {
+      setStudioOpen(false);
+      setLiveInspectorOpen(true);
+      return;
+    }
+    setLiveInspectorOpen(false);
+    setStudioTab(tab);
     setStudioOpen(true);
   };
 
@@ -63,7 +79,7 @@ export function ThemeSwitch() {
             variant="ghost"
             size="icon"
             className="relative scale-95 rounded-full"
-            title={`主题外观：${currentMeta.name}（${resolvedTheme === "dark" ? "深色" : "浅色"}）`}
+            title={`外观与布局微调：${currentMeta.name}（${resolvedTheme === "dark" ? "深色" : "浅色"}）`}
             aria-label="切换主题"
           >
             {uiTheme === "studio" ? (
@@ -89,64 +105,86 @@ export function ThemeSwitch() {
           sideOffset={8}
           className="flex max-h-[80dvh] w-[min(23.5rem,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border-border/85 bg-popover p-0 shadow-2xl"
         >
-          <ThemeGallery compact onOpenStudio={(tab) => openDialogTo(tab ?? "themes")} />
+          <ThemeGallery compact onOpenStudio={(tab) => openStudioTo(tab ?? "themes")} />
         </DropdownMenuContent>
       </DropdownMenu>
 
       <Dialog open={studioOpen} onOpenChange={setStudioOpen}>
-        <DialogContent size="wide" className="max-w-4xl rounded-2xl">
+        <DialogContent size="wide" className="max-w-5xl rounded-2xl">
           <DialogHeader className="pr-7 text-left">
             <DialogTitle className="flex items-center gap-2 text-base">
               <Palette className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
-              <span>主题切换与独立工坊</span>
+              <span>主题管理与工作台微调</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              宿主仅保留轻量主题渲染引擎；全套布局、顶栏组件、26 动效与 3D 主题创作请使用独立 Codex Omni Studio 并通过 .omni-pkg 热导入。
+              支持载入/管理/删除主题，并针对每个主题独立微调（或全局锁定）壳层布局、区域背景、壁纸动效与顶栏组件；深度主题/插件开发请前往独立 Omni Studio。
             </DialogDescription>
           </DialogHeader>
 
           <div
             role="tablist"
-            aria-label="主题切换功能页签"
+            aria-label="外观微调功能页签"
             className="flex flex-wrap items-center gap-1.5 border-b border-border/75 pb-3"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studioTab === "themes"}
-              onClick={() => setStudioTab("themes")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                studioTab === "themes"
-                  ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                  : "border-border/75 bg-card text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Palette className="size-3.5" />
-              <span>已载入主题 ({allUiThemes.length})</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={studioTab === "studio"}
-              onClick={() => setStudioTab("studio")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
-                studioTab === "studio"
-                  ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                  : "border-border/75 bg-card text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Puzzle className="size-3.5" />
-              <span>独立创作工坊与插件中心</span>
-            </button>
+            {(
+              [
+                { id: "themes", label: `主题风格 (${allUiThemes.length})`, icon: Palette },
+                { id: "layout", label: "布局与工作台", icon: LayoutGrid },
+                { id: "header", label: "自定义顶栏", icon: SlidersHorizontal },
+                { id: "plugins", label: "第三方插件", icon: Puzzle }
+              ] as const
+            ).map((tab) => {
+              const active = studioTab === tab.id;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStudioTab(tab.id)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                      : "border-border/75 bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {studioTab === "themes" ? (
             <ThemeGallery />
+          ) : studioTab === "layout" ? (
+            <LayoutCustomizerPanel
+              onOpenHeaderTab={() => setStudioTab("header")}
+              onOpenLiveInspector={() => {
+                setStudioOpen(false);
+                setLiveInspectorOpen(true);
+              }}
+            />
+          ) : studioTab === "header" ? (
+            <HeaderCustomizerPanel onDone={() => setStudioOpen(false)} />
           ) : (
-            <ExternalStudioBridgeCard onNavigate={() => setStudioOpen(false)} />
+            <div className="space-y-4">
+              <ExternalStudioBridgeCard onNavigate={() => setStudioOpen(false)} />
+            </div>
           )}
         </DialogContent>
       </Dialog>
+
+      <LiveLayoutInspector
+        open={liveInspectorOpen}
+        onClose={() => setLiveInspectorOpen(false)}
+        onOpenStudioTab={(tab) => {
+          setLiveInspectorOpen(false);
+          setStudioTab(tab);
+          setStudioOpen(true);
+        }}
+      />
     </>
   );
 }

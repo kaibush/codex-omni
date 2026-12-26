@@ -1,16 +1,24 @@
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+
+export type AppearanceScopeMode = "per-theme" | "global";
+
+export type ServerHeaderConfigPayload = {
+  preset: "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry";
+  mobileViewMode: "auto" | "strip" | "dropdown";
+  livePulseMode: "auto" | "active-only" | "always" | "off";
+  widgets: Record<string, boolean>;
+  customWidgetVisibility: Record<string, boolean>;
+};
 
 export type ServerAppearancePayload = {
   themeMode: "light" | "dark" | "system";
   uiTheme: string;
-  headerConfig: {
-    preset: "theme-auto" | "strip" | "adaptive" | "minimal" | "telemetry";
-    mobileViewMode: "auto" | "strip" | "dropdown";
-    livePulseMode: "auto" | "active-only" | "always" | "off";
-    widgets: Record<string, boolean>;
-    customWidgetVisibility: Record<string, boolean>;
-  };
+  appearanceScope?: AppearanceScopeMode | undefined;
+  headerConfig: ServerHeaderConfigPayload;
   layoutConfig?: Record<string, unknown> | undefined;
+  layoutThemeOverrides?: Record<string, Record<string, unknown>> | undefined;
+  headerThemeOverrides?: Record<string, ServerHeaderConfigPayload> | undefined;
   customThemePlugins: Array<Record<string, unknown>>;
 };
 
@@ -18,6 +26,8 @@ export type ServerAppearancePatch = Partial<ServerAppearancePayload>;
 
 const KNOWN_SPA_ROOT_SEGMENTS = new Set(["projects", "settings", "desktop", "api", "assets"]);
 const APPEARANCE_RESYNC_EVENT = "omni:appearance-resync";
+const APPEARANCE_SCOPE_CHANGE_EVENT = "omni:appearance-scope-change";
+export const APPEARANCE_SCOPE_STORAGE_KEY = "codex-omni-appearance-scope-v1";
 
 /**
  * Computes a sub-path scope key so multiple instances reverse-proxied under
@@ -65,6 +75,49 @@ export function removeScopedStorage(baseKey: string): void {
   }
 }
 
+export function loadAppearanceScope(): AppearanceScopeMode {
+  const raw = readScopedStorage(APPEARANCE_SCOPE_STORAGE_KEY);
+  return raw === "global" ? "global" : "per-theme";
+}
+
+export function saveAppearanceScope(
+  next: AppearanceScopeMode,
+  syncServer = true
+): AppearanceScopeMode {
+  const clean: AppearanceScopeMode = next === "global" ? "global" : "per-theme";
+  writeScopedStorage(APPEARANCE_SCOPE_STORAGE_KEY, clean);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(APPEARANCE_SCOPE_CHANGE_EVENT));
+    if (syncServer) {
+      void persistServerAppearance({ appearanceScope: clean });
+    }
+  }
+  return clean;
+}
+
+export function applyServerAppearanceScope(raw: unknown): AppearanceScopeMode {
+  const next: AppearanceScopeMode = raw === "global" ? "global" : "per-theme";
+  return saveAppearanceScope(next, false);
+}
+
+export function subscribeAppearanceScope(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(APPEARANCE_SCOPE_CHANGE_EVENT, listener);
+  return () => window.removeEventListener(APPEARANCE_SCOPE_CHANGE_EVENT, listener);
+}
+
+export function useAppearanceScope() {
+  const [scope, setScopeState] = useState<AppearanceScopeMode>(loadAppearanceScope);
+
+  useEffect(() => subscribeAppearanceScope(() => setScopeState(loadAppearanceScope())), []);
+
+  const setScope = useCallback((next: AppearanceScopeMode) => {
+    setScopeState(saveAppearanceScope(next, true));
+  }, []);
+
+  return { scope, setScope };
+}
+
 /**
  * Fetches this instance's persisted appearance settings from its own SQLite DB.
  * Returns null gracefully in offline / test environments without a backend.
@@ -85,6 +138,10 @@ export async function fetchServerAppearance(): Promise<ServerAppearancePayload |
           ? data.themeMode
           : "system",
       uiTheme: typeof data.uiTheme === "string" && data.uiTheme.trim() ? data.uiTheme : "studio",
+      appearanceScope:
+        data.appearanceScope === "global" || data.appearanceScope === "per-theme"
+          ? data.appearanceScope
+          : "per-theme",
       headerConfig:
         data.headerConfig && typeof data.headerConfig === "object"
           ? data.headerConfig
@@ -98,6 +155,18 @@ export async function fetchServerAppearance(): Promise<ServerAppearancePayload |
       layoutConfig:
         data.layoutConfig && typeof data.layoutConfig === "object" && !Array.isArray(data.layoutConfig)
           ? (data.layoutConfig as Record<string, unknown>)
+          : undefined,
+      layoutThemeOverrides:
+        data.layoutThemeOverrides &&
+        typeof data.layoutThemeOverrides === "object" &&
+        !Array.isArray(data.layoutThemeOverrides)
+          ? (data.layoutThemeOverrides as Record<string, Record<string, unknown>>)
+          : undefined,
+      headerThemeOverrides:
+        data.headerThemeOverrides &&
+        typeof data.headerThemeOverrides === "object" &&
+        !Array.isArray(data.headerThemeOverrides)
+          ? (data.headerThemeOverrides as Record<string, ServerHeaderConfigPayload>)
           : undefined,
       customThemePlugins: Array.isArray(data.customThemePlugins) ? data.customThemePlugins : []
     };

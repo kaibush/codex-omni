@@ -18,8 +18,8 @@ const SKIN_LABELS: Record<ChronoDialSkin, string> = {
  */
 export function ChronoMiniDial({ isRunning }: { isRunning: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const { resolvedTheme, resolvedLayout } = useTheme();
-  const { updatePreferences } = useLayoutPreferences();
+  const { uiTheme, resolvedTheme, resolvedLayout } = useTheme();
+  const { updatePreferences } = useLayoutPreferences(uiTheme);
   const { mode: localRenderMode, isSoftwareGpu } = useLocalRenderMode();
   const dialSkin = resolvedLayout.dialSkin;
   const dialSkinRef = useRef<ChronoDialSkin>(dialSkin);

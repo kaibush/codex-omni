@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ACTIVE_AMBIENT_SCENE_IDS } from "./ambient-scenes-catalog";
 import {
+  loadAppearanceScope,
   persistServerAppearance,
   readScopedStorage,
-  writeScopedStorage
+  saveAppearanceScope,
+  subscribeAppearanceScope,
+  writeScopedStorage,
+  type AppearanceScopeMode
 } from "./appearance-sync";
 import {
   getUiThemeMeta,
@@ -172,6 +176,7 @@ export type ResolvedLayoutState = {
 };
 
 export const LAYOUT_CONFIG_STORAGE_KEY = "codex-omni-layout-config-v1";
+export const LAYOUT_THEME_OVERRIDES_STORAGE_KEY = "codex-omni-layout-theme-overrides-v1";
 const LAYOUT_CONFIG_CHANGE_EVENT = "omni:layout-config-change";
 
 export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
@@ -846,6 +851,38 @@ export function resolveEffectiveLayout(
   };
 }
 
+export function hasLayoutOverrides(preferences: ThemeLayoutPreferences): boolean {
+  return (
+    preferences.layoutMode !== "theme-auto" ||
+    preferences.homeStyle !== "theme-auto" ||
+    preferences.loginStyle !== "theme-auto" ||
+    preferences.emptyStageStyle !== "theme-auto" ||
+    preferences.sidebarSurface !== "theme-auto" ||
+    preferences.sidebarDensity !== "comfortable" ||
+    preferences.headerSurface !== "theme-auto" ||
+    preferences.workbenchSurface !== "theme-auto" ||
+    preferences.workbenchTabStyle !== "theme-auto" ||
+    preferences.workbenchDensity !== "comfortable" ||
+    preferences.chatStyle !== "theme-auto" ||
+    preferences.chatWidth !== "standard" ||
+    preferences.composerStyle !== "theme-auto" ||
+    preferences.execRailStyle !== "theme-auto" ||
+    preferences.settingsSurface !== "theme-auto" ||
+    preferences.dialSkin !== "theme-auto" ||
+    preferences.ambientScene !== "theme-auto" ||
+    preferences.sceneIntensity !== "balanced" ||
+    preferences.canvasBg !== "theme-auto" ||
+    preferences.canvasBgMedia !== "theme-auto" ||
+    preferences.canvasBgMediaFit !== "cover" ||
+    preferences.canvasBgMediaOpacity !== "soft" ||
+    preferences.canvasBgMediaBlur !== "none" ||
+    preferences.sidebarBg !== "theme-auto" ||
+    preferences.headerBg !== "theme-auto" ||
+    preferences.workbenchBg !== "theme-auto" ||
+    preferences.composerBg !== "theme-auto"
+  );
+}
+
 export function loadLayoutPreferences(): ThemeLayoutPreferences {
   if (typeof window === "undefined") return { ...DEFAULT_LAYOUT_PREFERENCES };
   try {
@@ -854,6 +891,28 @@ export function loadLayoutPreferences(): ThemeLayoutPreferences {
     return sanitizeLayoutPreferences(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_LAYOUT_PREFERENCES };
+  }
+}
+
+export function loadLayoutThemeOverrides(): Record<string, ThemeLayoutPreferences> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = readScopedStorage(LAYOUT_THEME_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, ThemeLayoutPreferences> = {};
+    for (const [themeId, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof themeId === "string" && themeId.trim()) {
+        const clean = sanitizeLayoutPreferences(entry);
+        if (hasLayoutOverrides(clean)) {
+          out[themeId] = clean;
+        }
+      }
+    }
+    return out;
+  } catch {
+    return {};
   }
 }
 
@@ -878,72 +937,183 @@ export function saveLayoutPreferences(
   return clean;
 }
 
+export function saveLayoutThemeOverrides(
+  overrides: Record<string, ThemeLayoutPreferences>,
+  syncServer = true
+): Record<string, ThemeLayoutPreferences> {
+  const cleanMap: Record<string, ThemeLayoutPreferences> = {};
+  for (const [themeId, entry] of Object.entries(overrides)) {
+    const key = themeId.trim();
+    if (!key) continue;
+    const clean = sanitizeLayoutPreferences(entry);
+    if (hasLayoutOverrides(clean)) {
+      cleanMap[key] = clean;
+    }
+  }
+  if (typeof window !== "undefined") {
+    writeScopedStorage(LAYOUT_THEME_OVERRIDES_STORAGE_KEY, JSON.stringify(cleanMap));
+    notifyLayoutChange();
+    if (syncServer) {
+      void persistServerAppearance({ layoutThemeOverrides: cleanMap });
+    }
+  }
+  return cleanMap;
+}
+
+function resolveActiveThemeIdFallback(uiTheme?: UiThemeId): UiThemeId | undefined {
+  if (uiTheme) return uiTheme;
+  if (typeof document !== "undefined") {
+    const attr = document.documentElement.dataset.uiTheme;
+    if (attr && attr.trim()) return attr as UiThemeId;
+  }
+  return undefined;
+}
+
+export function loadLayoutPreferencesForTheme(
+  uiTheme?: UiThemeId,
+  scope: AppearanceScopeMode = loadAppearanceScope()
+): ThemeLayoutPreferences {
+  const targetTheme = resolveActiveThemeIdFallback(uiTheme);
+  if (scope === "global" || !targetTheme) {
+    return loadLayoutPreferences();
+  }
+  const overrides = loadLayoutThemeOverrides();
+  return overrides[targetTheme] ? { ...overrides[targetTheme] } : { ...DEFAULT_LAYOUT_PREFERENCES };
+}
+
+export function saveLayoutPreferencesForTheme(
+  uiTheme: UiThemeId,
+  next: ThemeLayoutPreferences,
+  options?: { scope?: AppearanceScopeMode; syncServer?: boolean }
+): ThemeLayoutPreferences {
+  const scope = options?.scope ?? loadAppearanceScope();
+  const syncServer = options?.syncServer ?? true;
+  if (scope === "global") {
+    return saveLayoutPreferences(next, syncServer);
+  }
+  const clean = sanitizeLayoutPreferences(next);
+  const overrides = loadLayoutThemeOverrides();
+  if (hasLayoutOverrides(clean)) {
+    overrides[uiTheme] = clean;
+  } else {
+    delete overrides[uiTheme];
+  }
+  saveLayoutThemeOverrides(overrides, syncServer);
+  return clean;
+}
+
+export function resetLayoutPreferencesForTheme(
+  uiTheme?: UiThemeId,
+  scope: AppearanceScopeMode = loadAppearanceScope(),
+  syncServer = true
+): ThemeLayoutPreferences {
+  const targetTheme = resolveActiveThemeIdFallback(uiTheme);
+  if (scope === "global" || !targetTheme) {
+    return saveLayoutPreferences({ ...DEFAULT_LAYOUT_PREFERENCES }, syncServer);
+  }
+  const overrides = loadLayoutThemeOverrides();
+  delete overrides[targetTheme];
+  saveLayoutThemeOverrides(overrides, syncServer);
+  return { ...DEFAULT_LAYOUT_PREFERENCES };
+}
+
+export function promoteThemeLayoutToGlobal(uiTheme: UiThemeId): ThemeLayoutPreferences {
+  const current = loadLayoutPreferencesForTheme(uiTheme, "per-theme");
+  const saved = saveLayoutPreferences(current, true);
+  saveAppearanceScope("global", true);
+  return saved;
+}
+
 export function applyServerLayoutPreferences(raw: unknown): ThemeLayoutPreferences {
   return saveLayoutPreferences(sanitizeLayoutPreferences(raw), false);
+}
+
+export function applyServerLayoutThemeOverrides(raw: unknown): Record<string, ThemeLayoutPreferences> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return saveLayoutThemeOverrides({}, false);
+  }
+  const next: Record<string, ThemeLayoutPreferences> = {};
+  for (const [themeId, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (themeId.trim()) {
+      next[themeId.trim()] = sanitizeLayoutPreferences(entry);
+    }
+  }
+  return saveLayoutThemeOverrides(next, false);
 }
 
 export function resetLayoutPreferences(syncServer = true): ThemeLayoutPreferences {
   return saveLayoutPreferences({ ...DEFAULT_LAYOUT_PREFERENCES }, syncServer);
 }
 
-export function useLayoutPreferences() {
-  const [preferences, setPreferences] = useState<ThemeLayoutPreferences>(loadLayoutPreferences);
+export function useLayoutPreferences(uiTheme?: UiThemeId) {
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    const onChange = () => setPreferences(loadLayoutPreferences());
-    window.addEventListener(LAYOUT_CONFIG_CHANGE_EVENT, onChange);
-    return () => window.removeEventListener(LAYOUT_CONFIG_CHANGE_EVENT, onChange);
+    const bump = () => setVersion((v) => v + 1);
+    window.addEventListener(LAYOUT_CONFIG_CHANGE_EVENT, bump);
+    const unsubScope = subscribeAppearanceScope(bump);
+    return () => {
+      window.removeEventListener(LAYOUT_CONFIG_CHANGE_EVENT, bump);
+      unsubScope();
+    };
   }, []);
+
+  const scope = useMemo(() => {
+    void version;
+    return loadAppearanceScope();
+  }, [version]);
+
+  const preferences = useMemo(() => {
+    void version;
+    return loadLayoutPreferencesForTheme(uiTheme, scope);
+  }, [uiTheme, scope, version]);
+
+  const customizedThemeCount = useMemo(() => {
+    void version;
+    return Object.keys(loadLayoutThemeOverrides()).length;
+  }, [version]);
 
   const updatePreferences = useCallback(
     (patch: Partial<ThemeLayoutPreferences>) => {
-      const merged = saveLayoutPreferences({ ...loadLayoutPreferences(), ...patch });
-      setPreferences(merged);
+      const activeScope = loadAppearanceScope();
+      const targetTheme = resolveActiveThemeIdFallback(uiTheme);
+      const curr = loadLayoutPreferencesForTheme(targetTheme, activeScope);
+      if (activeScope === "global" || !targetTheme) {
+        saveLayoutPreferences({ ...curr, ...patch });
+      } else {
+        saveLayoutPreferencesForTheme(targetTheme, { ...curr, ...patch }, { scope: "per-theme" });
+      }
     },
-    []
+    [uiTheme]
   );
 
   const reset = useCallback(() => {
-    const next = resetLayoutPreferences();
-    setPreferences(next);
+    const activeScope = loadAppearanceScope();
+    const targetTheme = resolveActiveThemeIdFallback(uiTheme);
+    resetLayoutPreferencesForTheme(targetTheme, activeScope, true);
+  }, [uiTheme]);
+
+  const setScope = useCallback((next: AppearanceScopeMode) => {
+    saveAppearanceScope(next, true);
   }, []);
 
-  const hasCustomOverrides = useMemo(
-    () =>
-      preferences.layoutMode !== "theme-auto" ||
-      preferences.homeStyle !== "theme-auto" ||
-      preferences.loginStyle !== "theme-auto" ||
-      preferences.emptyStageStyle !== "theme-auto" ||
-      preferences.sidebarSurface !== "theme-auto" ||
-      preferences.sidebarDensity !== "comfortable" ||
-      preferences.headerSurface !== "theme-auto" ||
-      preferences.workbenchSurface !== "theme-auto" ||
-      preferences.workbenchTabStyle !== "theme-auto" ||
-      preferences.workbenchDensity !== "comfortable" ||
-      preferences.chatStyle !== "theme-auto" ||
-      preferences.chatWidth !== "standard" ||
-      preferences.composerStyle !== "theme-auto" ||
-      preferences.execRailStyle !== "theme-auto" ||
-      preferences.settingsSurface !== "theme-auto" ||
-      preferences.dialSkin !== "theme-auto" ||
-      preferences.ambientScene !== "theme-auto" ||
-      preferences.sceneIntensity !== "balanced" ||
-      preferences.canvasBg !== "theme-auto" ||
-      preferences.canvasBgMedia !== "theme-auto" ||
-      preferences.canvasBgMediaFit !== "cover" ||
-      preferences.canvasBgMediaOpacity !== "soft" ||
-      preferences.canvasBgMediaBlur !== "none" ||
-      preferences.sidebarBg !== "theme-auto" ||
-      preferences.headerBg !== "theme-auto" ||
-      preferences.workbenchBg !== "theme-auto" ||
-      preferences.composerBg !== "theme-auto",
-    [preferences]
-  );
+  const promoteToGlobal = useCallback(() => {
+    const targetTheme = resolveActiveThemeIdFallback(uiTheme);
+    if (targetTheme) {
+      promoteThemeLayoutToGlobal(targetTheme);
+    }
+  }, [uiTheme]);
+
+  const hasCustomOverrides = useMemo(() => hasLayoutOverrides(preferences), [preferences]);
 
   return {
     preferences,
     updatePreferences,
     reset,
-    hasCustomOverrides
+    hasCustomOverrides,
+    scope,
+    setScope,
+    promoteToGlobal,
+    customizedThemeCount
   };
 }

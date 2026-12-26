@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  loadAppearanceScope,
   persistServerAppearance,
   readScopedStorage,
-  writeScopedStorage
+  saveAppearanceScope,
+  subscribeAppearanceScope,
+  writeScopedStorage,
+  type AppearanceScopeMode,
+  type ServerHeaderConfigPayload
 } from "./appearance-sync";
 import { getUiThemeMeta, type UiThemeId } from "./registry";
 
@@ -181,6 +186,7 @@ const PRESET_DEFAULTS: Record<ConcreteHeaderPresetId, PresetDefaults> = {
 };
 
 export const HEADER_CONFIG_STORAGE_KEY = "codex-omni-header-config-v1";
+export const HEADER_THEME_OVERRIDES_STORAGE_KEY = "codex-omni-header-theme-overrides-v1";
 
 export const DEFAULT_HEADER_PREFERENCES: HeaderPreferences = {
   preset: "theme-auto",
@@ -260,6 +266,26 @@ function normalizeHeaderPreferences(parsed: Partial<HeaderPreferences>): HeaderP
   };
 }
 
+export function hasHeaderOverrides(prefs: HeaderPreferences): boolean {
+  return (
+    prefs.preset !== "theme-auto" ||
+    prefs.mobileViewMode !== "auto" ||
+    prefs.livePulseMode !== "auto" ||
+    Object.keys(prefs.widgets).length > 0 ||
+    Object.keys(prefs.customWidgetVisibility).length > 0
+  );
+}
+
+function toServerHeaderPayload(normalized: HeaderPreferences): ServerHeaderConfigPayload {
+  return {
+    preset: normalized.preset,
+    mobileViewMode: normalized.mobileViewMode,
+    livePulseMode: normalized.livePulseMode,
+    widgets: normalized.widgets as Record<string, boolean>,
+    customWidgetVisibility: normalized.customWidgetVisibility
+  };
+}
+
 export function loadHeaderPreferences(): HeaderPreferences {
   if (typeof window === "undefined") return { ...DEFAULT_HEADER_PREFERENCES };
   try {
@@ -271,25 +297,132 @@ export function loadHeaderPreferences(): HeaderPreferences {
   }
 }
 
+export function loadHeaderThemeOverrides(): Record<string, HeaderPreferences> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = readScopedStorage(HEADER_THEME_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, HeaderPreferences> = {};
+    for (const [themeId, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      if (themeId.trim() && entry && typeof entry === "object") {
+        const clean = normalizeHeaderPreferences(entry as Partial<HeaderPreferences>);
+        if (hasHeaderOverrides(clean)) {
+          out[themeId.trim()] = clean;
+        }
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export function saveHeaderPreferences(next: HeaderPreferences, syncServer = true): void {
   const normalized = normalizeHeaderPreferences(next);
   writeScopedStorage(HEADER_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
   if (syncServer) {
     void persistServerAppearance({
-      headerConfig: {
-        preset: normalized.preset,
-        mobileViewMode: normalized.mobileViewMode,
-        livePulseMode: normalized.livePulseMode,
-        widgets: normalized.widgets as Record<string, boolean>,
-        customWidgetVisibility: normalized.customWidgetVisibility
-      }
+      headerConfig: toServerHeaderPayload(normalized)
     });
   }
   notifyListeners();
 }
 
+export function saveHeaderThemeOverrides(
+  overrides: Record<string, HeaderPreferences>,
+  syncServer = true
+): Record<string, HeaderPreferences> {
+  const cleanMap: Record<string, HeaderPreferences> = {};
+  const serverMap: Record<string, ServerHeaderConfigPayload> = {};
+  for (const [themeId, entry] of Object.entries(overrides)) {
+    const key = themeId.trim();
+    if (!key) continue;
+    const clean = normalizeHeaderPreferences(entry);
+    if (hasHeaderOverrides(clean)) {
+      cleanMap[key] = clean;
+      serverMap[key] = toServerHeaderPayload(clean);
+    }
+  }
+  writeScopedStorage(HEADER_THEME_OVERRIDES_STORAGE_KEY, JSON.stringify(cleanMap));
+  if (syncServer) {
+    void persistServerAppearance({ headerThemeOverrides: serverMap });
+  }
+  notifyListeners();
+  return cleanMap;
+}
+
+export function loadHeaderPreferencesForTheme(
+  uiTheme: UiThemeId,
+  scope: AppearanceScopeMode = loadAppearanceScope()
+): HeaderPreferences {
+  if (scope === "global") {
+    return loadHeaderPreferences();
+  }
+  const overrides = loadHeaderThemeOverrides();
+  return overrides[uiTheme]
+    ? normalizeHeaderPreferences(overrides[uiTheme])
+    : { ...DEFAULT_HEADER_PREFERENCES, widgets: {}, customWidgetVisibility: {} };
+}
+
+export function saveHeaderPreferencesForTheme(
+  uiTheme: UiThemeId,
+  next: HeaderPreferences,
+  options?: { scope?: AppearanceScopeMode; syncServer?: boolean }
+): void {
+  const scope = options?.scope ?? loadAppearanceScope();
+  const syncServer = options?.syncServer ?? true;
+  if (scope === "global") {
+    saveHeaderPreferences(next, syncServer);
+    return;
+  }
+  const clean = normalizeHeaderPreferences(next);
+  const overrides = loadHeaderThemeOverrides();
+  if (hasHeaderOverrides(clean)) {
+    overrides[uiTheme] = clean;
+  } else {
+    delete overrides[uiTheme];
+  }
+  saveHeaderThemeOverrides(overrides, syncServer);
+}
+
+export function resetHeaderPreferencesForTheme(
+  uiTheme: UiThemeId,
+  scope: AppearanceScopeMode = loadAppearanceScope(),
+  syncServer = true
+): void {
+  if (scope === "global") {
+    resetHeaderPreferences(syncServer);
+    return;
+  }
+  const overrides = loadHeaderThemeOverrides();
+  delete overrides[uiTheme];
+  saveHeaderThemeOverrides(overrides, syncServer);
+}
+
+export function promoteThemeHeaderToGlobal(uiTheme: UiThemeId): void {
+  const current = loadHeaderPreferencesForTheme(uiTheme, "per-theme");
+  saveHeaderPreferences(current, true);
+  saveAppearanceScope("global", true);
+}
+
 export function applyServerHeaderPreferences(raw: Partial<HeaderPreferences>): void {
   saveHeaderPreferences(normalizeHeaderPreferences(raw), false);
+}
+
+export function applyServerHeaderThemeOverrides(raw: unknown): void {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    saveHeaderThemeOverrides({}, false);
+    return;
+  }
+  const next: Record<string, HeaderPreferences> = {};
+  for (const [themeId, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (themeId.trim() && entry && typeof entry === "object") {
+      next[themeId.trim()] = normalizeHeaderPreferences(entry as Partial<HeaderPreferences>);
+    }
+  }
+  saveHeaderThemeOverrides(next, false);
 }
 
 export function resetHeaderPreferences(syncServer = true): void {
@@ -302,12 +435,25 @@ export function resetHeaderPreferences(syncServer = true): void {
 export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
   const [version, setVersion] = useState(0);
 
-  useEffect(() => subscribeHeaderConfig(() => setVersion((v) => v + 1)), []);
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1);
+    const unsubHeader = subscribeHeaderConfig(bump);
+    const unsubScope = subscribeAppearanceScope(bump);
+    return () => {
+      unsubHeader();
+      unsubScope();
+    };
+  }, []);
+
+  const scope = useMemo(() => {
+    void version;
+    return loadAppearanceScope();
+  }, [version]);
 
   const prefs = useMemo(() => {
     void version;
-    return loadHeaderPreferences();
-  }, [version]);
+    return loadHeaderPreferencesForTheme(uiTheme, scope);
+  }, [uiTheme, scope, version]);
 
   const customWidgets = useMemo(() => {
     void version;
@@ -343,17 +489,33 @@ export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
     [prefs.customWidgetVisibility]
   );
 
-  const updatePrefs = useCallback((updater: (curr: HeaderPreferences) => HeaderPreferences) => {
-    const next = updater(loadHeaderPreferences());
-    saveHeaderPreferences(next);
-  }, []);
+  const updatePrefs = useCallback(
+    (updater: (curr: HeaderPreferences) => HeaderPreferences) => {
+      const activeScope = loadAppearanceScope();
+      const next = updater(loadHeaderPreferencesForTheme(uiTheme, activeScope));
+      saveHeaderPreferencesForTheme(uiTheme, next, { scope: activeScope });
+    },
+    [uiTheme]
+  );
 
   const resetToThemeAuto = useCallback(() => {
-    resetHeaderPreferences(true);
+    resetHeaderPreferencesForTheme(uiTheme, loadAppearanceScope(), true);
+  }, [uiTheme]);
+
+  const setScope = useCallback((next: AppearanceScopeMode) => {
+    saveAppearanceScope(next, true);
   }, []);
+
+  const promoteToGlobal = useCallback(() => {
+    promoteThemeHeaderToGlobal(uiTheme);
+  }, [uiTheme]);
 
   return {
     prefs,
+    scope,
+    setScope,
+    promoteToGlobal,
+    hasCustomOverrides: hasHeaderOverrides(prefs),
     effectivePreset,
     mobileViewMode: resolvedMobileViewMode,
     livePulseMode: resolvedLivePulseMode,
