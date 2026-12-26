@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
+import { ThemeSceneAction } from "@/kernel/PluginHostProvider";
 import { requestOpenThemeStudio, ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
 import { getUiThemeMeta } from "@/themes/registry";
@@ -502,6 +503,7 @@ export function WorkspaceHeader({
             <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
           </span>
         ) : null}
+        <ThemeSceneAction />
         {visibleRightCustomWidgets.map((widget) => (
           <span key={widget.id} className="inline-flex shrink-0 items-center">
             {widget.render({ uiTheme, activeRunsCount })}

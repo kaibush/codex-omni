@@ -22,7 +22,7 @@ export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => vo
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
             主工作台仅内置 1 套「极简工作室」保底主题与轻量微调引擎。前往独立的 <strong>Omni Studio</strong>{" "}
-            浏览全部 36 套主题包、自由创作双极性配色、壳层布局、壁纸与 26 套 WebGL 动效，导出{" "}
+            浏览精选主题包，自由组合浅深配色、布局、壁纸与 WebGL 动效，导出{" "}
             <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">.omni-pkg</code>{" "}
             后直接在本站「主题风格」或「微内核插件中心」一键导入、管理与删除。
           </p>

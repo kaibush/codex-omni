@@ -145,6 +145,8 @@ export function WorkspaceAmbientBackdrop() {
   const activeScene = resolvedLayout.ambientScene;
   const activeMedia = resolvedLayout.canvasBgMedia;
   const hasMedia = Boolean(activeMedia && activeMedia !== "none");
+  const illustrated = hasMedia && activeMedia === meta.layoutConfig?.canvasBgMedia &&
+    /\/illustrations\/[a-z0-9-]+\.svg(?:\?|$)/.test(activeMedia);
   const forceEco = localRenderMode === "eco" || localRenderMode === "static";
 
   // Keep `data-omni-perf-tier` synced at root even when Canvas is unmounted (e.g. "static" mode
@@ -158,9 +160,18 @@ export function WorkspaceAmbientBackdrop() {
     }
   }, [localRenderMode, isSoftwareGpu, activeScene]);
 
+  useEffect(() => {
+    if (!illustrated) return;
+    const root = document.documentElement;
+    root.dataset.omniIllustrated = "true";
+    return () => { delete root.dataset.omniIllustrated; };
+  }, [illustrated]);
+
+  const animateIllustration = !reducedMotion && !forceEco && (!isSoftwareGpu || localRenderMode === "dynamic");
+  const variant = isDark ? (animateIllustration ? "night-live" : "night") : (animateIllustration ? "live" : "day");
   const mediaLayer = hasMedia ? (
     <CanvasMediaBackdrop
-      url={activeMedia}
+      url={illustrated ? `${activeMedia}#${variant}` : activeMedia}
       kind={resolvedLayout.canvasBgMediaKind}
       fit={resolvedLayout.canvasBgMediaFit}
       opacity={resolvedLayout.canvasBgMediaOpacity}

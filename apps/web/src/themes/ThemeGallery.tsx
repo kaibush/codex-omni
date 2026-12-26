@@ -65,6 +65,11 @@ function resolveRemoteDownloadUrl(baseUrl: string, downloadPath: string): string
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
 
+  const media = meta.layoutConfig?.canvasBgMedia;
+  if (media?.includes("/illustrations/")) {
+    return <img src={media} loading="lazy" alt="" className="h-16 w-full rounded-xl object-cover" />;
+  }
+
   // 01 Optical Prism — Floating Glass Pill Header + Asymmetric Frosted Glass Islands
   if (id === "optical-prism" || homeStyle === "optical-prism") {
     return (
@@ -1178,7 +1183,7 @@ export function ThemeGallery({
               type="text"
               value={remoteSearch}
               onChange={(e) => setRemoteSearch(e.target.value)}
-              placeholder="搜索 Studio 广场 35+ 套官方与 3D 主题（如：时仪、冰原、京都、曜镜、赛博）..."
+              placeholder="搜索主题，如冰原、灯塔、山间、京都…"
               className="h-8 w-full rounded-lg border border-border/80 bg-card pr-8 pl-8 text-xs text-foreground outline-none focus:border-[var(--live-accent)]"
             />
             {remoteSearch ? (
@@ -1216,7 +1221,7 @@ export function ThemeGallery({
                     className="flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-card p-2.5"
                   >
                     <div className="space-y-2">
-                      <PackagePreviewArt pkg={pkg} className="h-[88px]" />
+                      <PackagePreviewArt registryUrl={readStudioRegistryUrl()} pkg={pkg} className="h-[88px]" />
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-xs font-semibold text-foreground">
                           {t?.name ?? pkg.name}
@@ -1488,7 +1493,7 @@ export function ThemeGallery({
               <Store className="size-5" style={{ color: "var(--live-accent)" }} />
               <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-foreground">
-                  从 Codex Omni Studio 安装更多主题（35+ 套官方与 3D 视效）
+                  从 Codex Omni Studio 安装更多主题
                 </div>
                 <p className="text-[11px] text-muted-foreground">
                   宿主仅内置 1 套保底「极简工作室」，所有其他主题均按需安装、自由管理、随时一键删除

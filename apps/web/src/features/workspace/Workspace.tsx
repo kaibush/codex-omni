@@ -72,7 +72,7 @@ import {
   type OmniSessionsService
 } from "@codex-omni/plugin-sdk";
 import { OmniRegion } from "@/kernel/region-slot";
-import { PluginStatusBar, useOmniKernel } from "@/kernel/PluginHostProvider";
+import { PluginStatusBar, ThemeSceneAction, useOmniKernel } from "@/kernel/PluginHostProvider";
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { CommandStatusBar } from "@/themes/CommandStatusBar";
@@ -4578,6 +4578,7 @@ export function Workspace() {
                     summary={terminalProcesses.data?.summary}
                     onClick={() => setTerminalProcessesOpen(true)}
                   />
+                  <ThemeSceneAction />
                   <ThemeSwitch />
                 </div>
               </header>

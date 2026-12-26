@@ -901,3 +901,16 @@ html[data-omni-perf-tier="eco"][data-ui-sidebar-surface="glass"] .workspace-side
 html[data-omni-perf-tier="eco"][data-ui-header-surface="floating-glass"] .workspace-header {
   background: color-mix(in oklab, var(--card) 92%, var(--background)) !important;
 }
+
+/* Keep paper contrast behind the transcript without filtering a full-screen moving layer. */
+html[data-omni-illustrated] .chat-scroll {
+  background: color-mix(in srgb, var(--background) 84%, transparent);
+}
+html[data-omni-illustrated] :is(.workspace-header, .workspace-sidebar, .composer-shell, .live-workbench-panel) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-omni-illustrated] .composer-shell {
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+  border-color: var(--border);
+}

@@ -919,7 +919,7 @@ export function PluginManagerPanel(): React.ReactElement {
                   className="group flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-border/80 bg-background/60 p-3 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--live-accent-border)] hover:bg-card hover:shadow-sm"
                 >
                   <div className="space-y-2.5">
-                    <PackagePreviewArt pkg={pkg} className="h-[104px]" />
+                    <PackagePreviewArt registryUrl={registryUrl} pkg={pkg} className="h-[104px]" />
 
                     <div className="space-y-1 px-0.5">
                       <div className="flex items-center justify-between gap-2">

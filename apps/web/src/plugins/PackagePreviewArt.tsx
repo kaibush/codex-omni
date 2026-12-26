@@ -12,12 +12,21 @@ const LAYOUT_LABELS: Record<string, string> = {
 
 export function PackagePreviewArt({
   pkg,
+  registryUrl,
   className = "h-24"
 }: {
   pkg: OmniMarketplacePackageSummary;
+  registryUrl?: string;
   className?: string;
 }) {
   const theme = pkg.manifest?.contributes?.themes?.[0];
+
+  const media = theme?.layoutConfig?.canvasBgMedia;
+  if (registryUrl && typeof media === "string" && /^asset:\/\/illustrations\/[a-z0-9-]+\.svg$/.test(media)) {
+    const base = registryUrl.replace(/\/+$/, "");
+    return <img loading="lazy" src={`${base}/${media.slice(8)}`} alt=""
+      className={`w-full rounded-xl object-cover ${className}`} />;
+  }
 
   // Real mini-shell preview for Theme packages
   if (theme?.preview) {

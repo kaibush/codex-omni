@@ -32,7 +32,8 @@ import {
   setInstalledPluginThemeInternal,
   type UiThemeId
 } from "@/themes/registry";
-import { isSafeMode, RegionFaultBoundary, useRegionRevision } from "./region-slot";
+import { useLocalRenderMode, useReducedMotion } from "@/themes/local-render-mode";
+import { OmniRegion, isSafeMode, RegionFaultBoundary, useRegionRevision } from "./region-slot";
 import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
 
 export function normalizeHostThemeId(rawId: string): string {
@@ -332,7 +333,14 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
                   light: asset(shader.posters.light), dark: asset(shader.posters.dark)
                 } });
               }
-              for (const item of dto.manifest.contributes.themes) theme.registerTheme(item);
+              for (const item of dto.manifest.contributes.themes) {
+                const media = item.layoutConfig?.canvasBgMedia;
+                if (typeof media === "string" && media.startsWith("asset://")) {
+                  theme.registerTheme({ ...item, layoutConfig: {
+                    ...item.layoutConfig, canvasBgMedia: `${ctx.assetUrl(media)}?v=${dto.sha256}`
+                  } });
+                } else theme.registerTheme(item);
+              }
               if (css) theme.injectCss(css);
               await entry?.activate(ctx);
             }
@@ -490,4 +498,15 @@ export function PluginStatusBar(): React.ReactElement | null {
       </div>
     </footer>
   );
+}
+
+/** Optional, theme-specific action. Inactive themes never mount their interactive scene. */
+export function ThemeSceneAction() {
+  const kernel = useOmniKernel();
+  const { uiTheme, resolvedTheme } = useTheme();
+  const { mode, isSoftwareGpu } = useLocalRenderMode();
+  const reducedMotion = useReducedMotion();
+  return <OmniRegion kernel={kernel} regionId={`theme.explore:${uiTheme}`} fallback={null}
+    componentProps={{ isDark: resolvedTheme === "dark", lowPower: mode === "eco" || isSoftwareGpu,
+      reducedMotion: reducedMotion || mode === "static" }} />;
 }
