@@ -902,9 +902,9 @@ html[data-omni-perf-tier="eco"][data-ui-header-surface="floating-glass"] .worksp
   background: color-mix(in oklab, var(--card) 92%, var(--background)) !important;
 }
 
-/* Keep paper contrast behind the transcript without filtering a full-screen moving layer. */
+/* CanvasMediaBackdrop owns opacity across both the transcript and the composer dock. */
 html[data-omni-illustrated] .chat-scroll {
-  background: color-mix(in srgb, var(--background) 84%, transparent);
+  background: transparent;
 }
 html[data-omni-illustrated] :is(.workspace-header, .workspace-sidebar, .composer-shell, .live-workbench-panel) {
   backdrop-filter: none !important;
