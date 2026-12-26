@@ -25,7 +25,7 @@ import {
 import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
 import { PackagePreviewArt } from "@/plugins/PackagePreviewArt";
-import { usePluginHost } from "@/kernel/PluginHostProvider";
+import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
 import { api, getCsrf } from "@/lib/api";
 import {
   LOCAL_RENDER_MODE_OPTIONS,
@@ -847,7 +847,7 @@ export function ThemeGallery({
         if (!res.ok) throw new Error(body.error || `安装失败（HTTP ${res.status}）`);
         await pluginHost?.refreshPlugins();
         const firstThemeId = body.plugin?.manifest?.contributes?.themes?.[0]?.id;
-        if (firstThemeId) setUiTheme(firstThemeId);
+        if (firstThemeId) setUiTheme(normalizeHostThemeId(firstThemeId));
         setStatusMsg({
           kind: "ok",
           text: `已热安装主题包「${body.plugin?.manifest?.name ?? file.name}」`
@@ -875,7 +875,7 @@ export function ThemeGallery({
       });
       await pluginHost?.refreshPlugins();
       const firstThemeId = pkg.manifest?.contributes?.themes?.[0]?.id;
-      if (firstThemeId) setUiTheme(firstThemeId);
+      if (firstThemeId) setUiTheme(normalizeHostThemeId(firstThemeId));
       setStatusMsg({ kind: "ok", text: `已从 Studio 安装并切换「${pkg.name}」` });
     } catch (err) {
       setStatusMsg({

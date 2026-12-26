@@ -13,7 +13,7 @@ export type Disposer = () => void | Promise<void>;
 
 export class EffectScope {
   readonly id: string;
-  private disposers: Disposer[] = [];
+  private disposers = new Set<Disposer>();
   private children = new Set<EffectScope>();
   private parent: EffectScope | undefined;
   private _disposed = false;
@@ -30,18 +30,15 @@ export class EffectScope {
   /** Register a cleanup function executed automatically when this scope disposes. */
   onDispose(disposer: Disposer): Disposer {
     if (this._disposed) {
-      void Promise.resolve().then(() => disposer());
+      void Promise.resolve().then(disposer).catch(() => {});
       return () => {};
     }
-    this.disposers.push(disposer);
-    let active = true;
-    return () => {
-      if (!active) return;
-      active = false;
-      const idx = this.disposers.indexOf(disposer);
-      if (idx >= 0) this.disposers.splice(idx, 1);
+    const release = () => {
+      if (!this.disposers.delete(release)) return;
       return disposer();
     };
+    this.disposers.add(release);
+    return release;
   }
 
   /** Create a child EffectScope that automatically disposes when this parent scope disposes. */
@@ -64,8 +61,12 @@ export class EffectScope {
   /** Managed setTimeout automatically cleared on plugin unload/reload. */
   setTimeout(callback: () => void, ms: number): Disposer {
     if (this._disposed) return () => {};
-    const handle = globalThis.setTimeout(callback, ms);
-    return this.onDispose(() => globalThis.clearTimeout(handle));
+    const handle = globalThis.setTimeout(() => {
+      void release();
+      if (!this._disposed) callback();
+    }, ms);
+    const release = this.onDispose(() => globalThis.clearTimeout(handle));
+    return release;
   }
 
   /** Atomically dispose all child scopes and registered resources in LIFO order. */
@@ -83,7 +84,7 @@ export class EffectScope {
       await child.dispose();
     }
 
-    const tasks = this.disposers.splice(0, this.disposers.length).reverse();
+    const tasks = [...this.disposers].reverse();
     for (const fn of tasks) {
       try {
         await fn();

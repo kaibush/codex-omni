@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -11,6 +12,7 @@ import {
   type OmniPluginDefinition,
   type OmniPluginManifest,
   type OmniServerHttpRouteContext,
+  type OmniServerHttpRouterService,
   type OmniSettingField,
   type OmniThemeContribution
 } from "@codex-omni/plugin-sdk";
@@ -430,56 +432,45 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
   const allowServerPlugins = process.env.CODEX_OMNI_ALLOW_SERVER_PLUGINS !== "false";
 
   // Server-side Isomorphic Plugin Kernel & dynamic RPC dispatch table (zero Fastify restart!)
-  const serverKernel = new OmniKernel({ enforcePermissions: false });
+  const serverKernel = new OmniKernel();
   const rpcTables = new Map<string, Map<string, ServerRpcHandler>>();
-  let activeLoadingPluginId = "";
+  const normalizeRpcPath = (p: string) => `/${p.replace(/^\/+/, "").replace(/\/+$/, "")}`;
 
-  const normalizeRpcPath = (p: string): string => {
-    const clean = `/${p.replace(/^\/+/, "").replace(/\/+$/, "")}`;
-    return clean === "/" ? "/" : clean;
-  };
-
-  serverKernel.provideCoreService(OmniServices.ServerHttp, {
-    route: (method, routePath, handler) => {
-      const pid = activeLoadingPluginId;
-      const key = `${method.toUpperCase()}:${normalizeRpcPath(routePath)}`;
-      let table = rpcTables.get(pid);
-      if (!table) {
-        table = new Map<string, ServerRpcHandler>();
-        rpcTables.set(pid, table);
-      }
+  serverKernel.provideScopedService(OmniServices.ServerHttp, (pid, scope) => {
+    const table = new Map<string, ServerRpcHandler>();
+    rpcTables.set(pid, table);
+    scope.onDispose(() => {
+      if (rpcTables.get(pid) === table) rpcTables.delete(pid);
+    });
+    const route: OmniServerHttpRouterService["route"] = (method, routePath, handler) => {
+      const key = `${method}:${normalizeRpcPath(routePath)}`;
       table.set(key, handler);
-      return () => {
-        rpcTables.get(pid)?.delete(key);
-      };
-    },
-    webhook: (method, routePath, handler) => {
-      const pid = activeLoadingPluginId;
-      const key = `${method.toUpperCase()}:${normalizeRpcPath(routePath)}`;
-      let table = rpcTables.get(pid);
-      if (!table) {
-        table = new Map<string, ServerRpcHandler>();
-        rpcTables.set(pid, table);
-      }
-      table.set(key, handler);
-      return () => {
-        rpcTables.get(pid)?.delete(key);
-      };
-    }
+      return scope.onDispose(() => {
+        if (table.get(key) === handler) table.delete(key);
+      });
+    };
+    return { route, webhook: route };
   });
-
-  serverKernel.provideCoreService(OmniServices.ServerRealtime, {
-    publish: (channel, payload, scope) => {
-      const pid = activeLoadingPluginId;
+  serverKernel.provideScopedService(OmniServices.ServerRealtime, (pid, scope) => ({
+    publish: (channel, payload, target) => {
+      if (scope.isDisposed) return;
       const event = { type: `plugin:rpc:${pid}:${channel}`, payload };
-      if (scope?.projectId) {
-        realtimeHub.broadcastProject(scope.projectId, event);
-      } else {
-        realtimeHub.broadcastGlobal(event);
-      }
+      if (target?.projectId) realtimeHub.broadcastProject(target.projectId, event);
+      else realtimeHub.broadcastGlobal(event);
     },
     onClientMessage: () => () => {}
-  });
+  }));
+
+  // External data directories do not inherit the host's node_modules. Forward bare
+  // SDK imports from Studio's ESM output to this installation's single SDK instance.
+  let sdkBridge: Promise<void> | undefined;
+  async function installSdkBridge() {
+    const dir = path.join(pluginsDir, "node_modules", "@codex-omni", "plugin-sdk");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ type: "module", exports: "./index.js" }));
+    const url = pathToFileURL(createRequire(import.meta.url).resolve("@codex-omni/plugin-sdk")).href;
+    await writeFile(path.join(dir, "index.js"), `export * from ${JSON.stringify(url)};\n`);
+  }
 
   async function syncServerPluginLifecycle(dto: InstalledPluginDto): Promise<void> {
     if (!allowServerPlugins) return;
@@ -492,38 +483,26 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     const versionDir = resolvePluginVersionDir(pluginsDir, dto.id, dto.version);
     const serverAbs = path.resolve(versionDir, serverRel);
     if (!serverAbs.startsWith(`${versionDir}${path.sep}`)) return;
-    try {
-      await readFile(serverAbs);
-    } catch {
-      return;
-    }
     const moduleUrl = `${pathToFileURL(serverAbs).href}?v=${dto.sha256}`;
-    activeLoadingPluginId = dto.id;
-    try {
-      await serverKernel.hotReloadPlugin(dto.manifest, async () => {
-        const mod = (await import(moduleUrl)) as { default?: OmniPluginDefinition };
-        if (!mod.default || typeof mod.default.activate !== "function") {
-          throw new Error("Server plugin entry must default-export defineServerPlugin({ activate(ctx) {} })");
-        }
-        return mod.default;
-      });
-    } catch {
-      // Fault isolated inside serverKernel; host stays healthy
-    } finally {
-      activeLoadingPluginId = "";
-    }
+    await serverKernel.hotReloadPlugin(dto.manifest, async () => {
+      await (sdkBridge ??= installSdkBridge());
+      const mod = (await import(moduleUrl)) as { default?: OmniPluginDefinition };
+      if (!mod.default || typeof mod.default.activate !== "function") {
+        throw new Error("Server plugin entry must default-export defineServerPlugin({ activate(ctx) {} })");
+      }
+      return mod.default;
+    }, { enabled: true, settings: dto.settings });
+    const failure = serverKernel.listPlugins().find(p => p.id === dto.id)?.lastError;
+    if (failure) app.log.warn({ pluginId: dto.id, failure }, "Server plugin activation failed");
   }
 
-  // Hydrate enabled server plugins on startup
-  void (async () => {
+  app.addHook("onReady", async () => {
     await serverKernel.start();
     for (const row of store.listInstalledPlugins()) {
       const dto = serializeInstalledPlugin(row);
-      if (dto.enabled && dto.manifest.entrypoints?.server) {
-        await syncServerPluginLifecycle(dto);
-      }
+      if (dto.enabled && dto.manifest.entrypoints?.server) await syncServerPluginLifecycle(dto);
     }
-  })();
+  });
 
   app.addHook("onClose", async () => {
     await serverKernel.dispose();
@@ -534,6 +513,8 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     bundle: OmniPackageBundle,
     meta: { source: string; registryUrl?: string | null }
   ): Promise<InstalledPluginDto> {
+    assertSafePluginId(bundle.manifest.id);
+    if (bundle.manifest.kind === "builtin") throw httpError(400, "内置模块不能作为外部插件安装");
     await writeBundleFilesToDisk(pluginsDir, bundle);
     const existing = store.getInstalledPlugin(bundle.manifest.id);
     const defaults = defaultSettingsFromManifest(bundle.manifest);
@@ -683,6 +664,7 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     const updatedRow = store.updateInstalledPluginSettings(id, JSON.stringify(nextSettings));
     if (!updatedRow) throw httpError(404, "未找到该插件");
     const plugin = serializeInstalledPlugin(updatedRow);
+    serverKernel.updatePluginSettings(id, plugin.settings);
     realtimeHub.broadcastGlobal({
       type: "plugin:settings-changed",
       payload: { pluginId: id, settings: plugin.settings }

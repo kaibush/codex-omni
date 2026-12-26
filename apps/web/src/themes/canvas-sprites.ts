@@ -175,7 +175,7 @@ export function detectSoftwareRenderer(): boolean {
     const debugInfo = webgl.getExtension("WEBGL_debug_renderer_info");
     if (debugInfo) {
       const renderer = String(webgl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || "");
-      if (/swiftshader|llvmpipe|softpipe|software|basic render driver|subzero/i.test(renderer)) {
+      if (/swiftshader|llvmpipe|softpipe|software|basic render driver|subzero|vmware|virtualbox|mesa offscreen/i.test(renderer)) {
         webgl.getExtension("WEBGL_lose_context")?.loseContext();
         cachedSoftwareRenderer = true;
         return true;
@@ -183,8 +183,8 @@ export function detectSoftwareRenderer(): boolean {
     }
     webgl.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
-    cachedSoftwareRenderer = false;
-    return false;
+    cachedSoftwareRenderer = true;
+    return true;
   }
   cachedSoftwareRenderer = false;
   return false;

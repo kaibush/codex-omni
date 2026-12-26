@@ -6,7 +6,6 @@ import {
   type OmniStatusbarItemSpec,
   type OmniThemeContribution,
   type OmniThemeService,
-  type OmniWorkbenchViewSpec,
   type StandardRegionId
 } from "@codex-omni/plugin-sdk";
 import * as React from "react";
@@ -15,7 +14,6 @@ import { api } from "@/lib/api";
 import { useRealtimeWs } from "@/lib/realtime-ws";
 import {
   registerCustomWebGLShader,
-  unregisterCustomWebGLShader
 } from "@/themes/ambient-scenes-catalog";
 import {
   loadHeaderPreferencesForTheme,
@@ -34,10 +32,10 @@ import {
   setInstalledPluginThemeInternal,
   type UiThemeId
 } from "@/themes/registry";
-import { isSafeMode, RegionFaultBoundary } from "./region-slot";
+import { isSafeMode, RegionFaultBoundary, useRegionRevision } from "./region-slot";
 import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
 
-function normalizeHostThemeId(rawId: string): string {
+export function normalizeHostThemeId(rawId: string): string {
   const cleaned = rawId
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
@@ -99,6 +97,7 @@ function registerContributedThemeInHost(
     chatStyle: theme.chatStyle ?? "editorial",
     scene: theme.scene ?? "none",
     headerPreset: theme.headerPreset,
+    headerConfig: theme.headerConfig,
     layoutConfig: sanitizeThemePluginLayoutDefaults(theme.layoutConfig),
     description: theme.description ?? `${theme.name}（来自 Omni Studio 插件包）`,
     layoutHint: theme.layoutHint ?? `${theme.layoutMode ?? "left-rail"} · ${theme.chatStyle ?? "editorial"}`,
@@ -219,7 +218,7 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
   themeStateRef.current = { resolvedTheme, uiTheme, setUiTheme };
 
   const [kernel] = React.useState(() => {
-    const instance = new OmniKernel({ enforcePermissions: false });
+    const instance = new OmniKernel();
     registerHostBuiltinRegions(instance);
     const themeService: OmniThemeService = {
       get resolvedPolarity() {
@@ -248,7 +247,7 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
         if (!shader.fragmentShader?.trim()) {
           return () => {};
         }
-        registerCustomWebGLShader({
+        return registerCustomWebGLShader({
           id: shader.id,
           name: shader.name,
           enName: shader.enName,
@@ -257,9 +256,9 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
           swatch: shader.swatch,
           is3D: shader.is3D,
           includeCommon: shader.includeCommon,
+          posters: shader.posters,
           fragmentShader: shader.fragmentShader
         });
-        return () => unregisterCustomWebGLShader(shader.id);
       },
       injectCss(cssText: string) {
         const el = document.createElement("style");
@@ -270,126 +269,89 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       }
     };
     instance.provideCoreService(OmniServices.Theme, themeService);
+    instance.provideScopedService(OmniServices.Theme, (pluginId, scope) => ({
+      get resolvedPolarity() { return themeService.resolvedPolarity; },
+      get activeThemeId() { return themeService.activeThemeId; },
+      setActiveTheme: themeService.setActiveTheme,
+      registerTheme(theme) {
+        if (scope.isDisposed) return () => {};
+        const id = registerContributedThemeInHost(theme, pluginId);
+        if (!id) return () => {};
+        return scope.onDispose(() => {
+          removeInstalledPluginThemeStyle(id);
+          removeInstalledPluginThemeInternal(id);
+        });
+      },
+      registerShader: shader => scope.onDispose(themeService.registerShader(shader)),
+      injectCss: css => scope.onDispose(themeService.injectCss(css))
+    }));
     return instance;
   });
   const [installedPlugins, setInstalledPlugins] = React.useState<InstalledPluginDto[]>([]);
-  const mountedShadersRef = React.useRef(new Map<string, string[]>());
-  const mountedThemesRef = React.useRef(new Map<string, string[]>());
-  const mountedStylesRef = React.useRef(new Map<string, HTMLStyleElement>());
+  const mounted = React.useRef(new Map<string, InstalledPluginDto>());
+  const queue = React.useRef(Promise.resolve());
+  const alive = React.useRef(true);
+  const enqueue = React.useCallback((task: () => Promise<void>) => {
+    queue.current = queue.current.then(async () => {
+      if (alive.current && !safeMode) await task();
+    }).catch(error => console.warn("Plugin host sync failed", error));
+    return queue.current;
+  }, [safeMode]);
 
-  const cleanupPluginDeclarativeAssets = React.useCallback((pluginId: string) => {
-    const shaderIds = mountedShadersRef.current.get(pluginId) ?? [];
-    for (const sid of shaderIds) {
-      unregisterCustomWebGLShader(sid);
+  const applySnapshot = React.useCallback(async (list: InstalledPluginDto[]) => {
+    const incoming = new Map(list.map(dto => [dto.id, dto]));
+    for (const id of mounted.current.keys()) {
+      if (!incoming.has(id)) {
+        await kernel.uninstallPlugin(id);
+        mounted.current.delete(id);
+      }
     }
-    mountedShadersRef.current.delete(pluginId);
-
-    const themeIds = mountedThemesRef.current.get(pluginId) ?? [];
-    for (const tid of themeIds) {
-      removeInstalledPluginThemeStyle(tid);
-      removeInstalledPluginThemeInternal(tid);
-    }
-    mountedThemesRef.current.delete(pluginId);
-
-    const styleEl = mountedStylesRef.current.get(pluginId);
-    if (styleEl) {
-      styleEl.remove();
-      mountedStylesRef.current.delete(pluginId);
-    }
-  }, []);
-
-  const mountOrUpdatePlugin = React.useCallback(
-    async (dto: InstalledPluginDto) => {
-      if (safeMode) return;
-      cleanupPluginDeclarativeAssets(dto.id);
-
-      if (!dto.enabled) {
+    for (const dto of list) {
+      if (!alive.current) return;
+      const prev = mounted.current.get(dto.id);
+      if (prev && prev.sha256 === dto.sha256 && prev.enabled === dto.enabled) {
+        if (JSON.stringify(prev.settings) !== JSON.stringify(dto.settings)) {
+          kernel.updatePluginSettings(dto.id, dto.settings);
+        }
+      } else if (!dto.enabled) {
         await kernel.setPluginEnabled(dto.id, false);
-        return;
-      }
-
-      // 1. Register declarative WebGL GLSL shaders contributed by this package
-      const registeredShaderIds: string[] = [];
-      for (const sh of dto.manifest.contributes.shaders ?? []) {
-        if (sh.fragmentShader?.trim()) {
-          registerCustomWebGLShader({
-            id: sh.id,
-            name: sh.name,
-            enName: sh.enName,
-            category: sh.category,
-            vibe: sh.vibe,
-            swatch: sh.swatch,
-            is3D: sh.is3D,
-            includeCommon: sh.includeCommon,
-            fragmentShader: sh.fragmentShader
-          });
-          registeredShaderIds.push(sh.id);
-        }
-      }
-      if (registeredShaderIds.length > 0) {
-        mountedShadersRef.current.set(dto.id, registeredShaderIds);
-      }
-
-      // 1b. Register declarative Themes contributed by this package into live Theme Registry
-      const registeredThemeIds: string[] = [];
-      for (const th of dto.manifest.contributes.themes ?? []) {
-        const regId = registerContributedThemeInHost(th, dto.id);
-        if (regId) registeredThemeIds.push(regId);
-      }
-      if (registeredThemeIds.length > 0) {
-        mountedThemesRef.current.set(dto.id, registeredThemeIds);
-      }
-
-      // 2. Inject optional packaged stylesheet (`dist/client.css`)
-      const styleRel = dto.manifest.entrypoints?.style;
-      if (styleRel) {
-        try {
-          const cssUrl = resolveHostRelativeUrl(
-            `${dto.assetBaseUrl}/${styleRel.replace(/^\/+/, "")}?v=${dto.sha256}`
-          );
-          const cssRes = await fetch(cssUrl, { credentials: "include" });
-          if (cssRes.ok) {
-            const cssText = await cssRes.text();
-            const el = document.createElement("style");
-            el.dataset.omniExtCss = dto.id;
-            el.textContent = cssText;
-            document.head.appendChild(el);
-            mountedStylesRef.current.set(dto.id, el);
-          }
-        } catch {
-          // Non-fatal stylesheet fetch failure
-        }
-      }
-
-      // 3. Hot-load compiled ESM entry into OmniKernel
-      if (dto.entryUrl) {
-        const entryUrl = resolveHostRelativeUrl(dto.entryUrl);
-        await kernel.hotReloadPlugin(dto.manifest, () => loadRemoteClientPlugin(entryUrl));
       } else {
-        await kernel.hotReloadPlugin(dto.manifest, () => ({ activate() {} }));
+        const assetBaseUrl = resolveHostRelativeUrl(dto.assetBaseUrl);
+        await kernel.hotReloadPlugin(dto.manifest, async () => {
+          const entry = dto.entryUrl ? await loadRemoteClientPlugin(resolveHostRelativeUrl(dto.entryUrl)) : null;
+          const style = dto.manifest.entrypoints?.style;
+          const css = style ? await fetch(`${assetBaseUrl}/${style.replace(/^\/+/, "")}?v=${dto.sha256}`, {
+            credentials: "include"
+          }).then(res => res.ok ? res.text() : "").catch(() => "") : "";
+          return {
+            async activate(ctx) {
+              const theme = ctx.get(OmniServices.Theme);
+              for (const shader of dto.manifest.contributes.shaders) {
+                const asset = (name: string) => `${ctx.assetUrl(name)}?v=${dto.sha256}`;
+                theme.registerShader({ ...shader, posters: shader.posters && {
+                  light: asset(shader.posters.light), dark: asset(shader.posters.dark)
+                } });
+              }
+              for (const item of dto.manifest.contributes.themes) theme.registerTheme(item);
+              if (css) theme.injectCss(css);
+              await entry?.activate(ctx);
+            }
+          };
+        }, { enabled: true, settings: dto.settings, assetBaseUrl });
       }
-      kernel.updatePluginSettings(dto.id, dto.settings);
-    },
-    [cleanupPluginDeclarativeAssets, kernel, safeMode]
-  );
-
-  const refreshPlugins = React.useCallback(async () => {
-    installSharedPluginRuntime();
-    if (safeMode) return;
-    try {
-      const data = await api<{ plugins: InstalledPluginDto[] }>("/api/plugins");
-      const list = Array.isArray(data.plugins) ? data.plugins : [];
-      setInstalledPlugins(list);
-      await kernel.start();
-      for (const dto of list) {
-        await mountOrUpdatePlugin(dto);
-      }
-    } catch {
-      // Non-fatal: host keeps running even if plugin API is unavailable
+      mounted.current.set(dto.id, dto);
     }
-  }, [kernel, mountOrUpdatePlugin, safeMode]);
+    if (alive.current) setInstalledPlugins(list);
+  }, [kernel]);
+
+  const refreshPlugins = React.useCallback(() => enqueue(async () => {
+    await kernel.start();
+    const data = await api<{ plugins: InstalledPluginDto[] }>("/api/plugins");
+    if (alive.current && Array.isArray(data.plugins)) await applySnapshot(data.plugins);
+  }), [kernel, enqueue, applySnapshot]);
 
   React.useEffect(() => {
+    alive.current = true;
     installSharedPluginRuntime();
     void refreshPlugins();
 
@@ -399,15 +361,16 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       const detail = (
         event as CustomEvent<{
           themeId?: string;
+          pluginId?: string;
           layout?: Partial<ThemeLayoutPreferences>;
           header?: Partial<HeaderPreferences>;
         }>
       ).detail;
-      const targetTheme = (
-        (detail?.themeId ? normalizeHostThemeId(detail.themeId) : undefined) ||
-        document.documentElement.dataset.uiTheme ||
-        "studio"
-      ) as UiThemeId;
+      // Older Studio bundles supplied only pluginId, often before React had applied data-ui-theme.
+      const owner = kernel.listPlugins().find(p => p.id === detail?.pluginId);
+      const id = detail?.themeId ?? owner?.manifest.contributes.themes[0]?.id;
+      if (!id) return;
+      const targetTheme = normalizeHostThemeId(id) as UiThemeId;
       if (detail?.layout) {
         const curr = loadLayoutPreferencesForTheme(targetTheme, "per-theme");
         saveLayoutPreferencesForTheme(
@@ -429,55 +392,34 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
 
     return () => {
       window.removeEventListener("omni:plugin-apply-appearance", onPluginApplyAppearance);
-      for (const pid of Array.from(mountedShadersRef.current.keys())) {
-        cleanupPluginDeclarativeAssets(pid);
-      }
-      for (const el of mountedStylesRef.current.values()) {
-        el.remove();
-      }
-      mountedStylesRef.current.clear();
+      alive.current = false;
+      // StrictMode immediately replays effects on the same kernel during development.
+      queueMicrotask(() => { if (!alive.current) void kernel.dispose(); });
     };
-  }, [cleanupPluginDeclarativeAssets, refreshPlugins]);
+  }, [kernel, refreshPlugins]);
 
-  // Listen to RealtimeHub WebSocket plugin hot-reload / install / state / remove broadcasts
   React.useEffect(() => {
     if (safeMode) return;
-    return realtime.addMessageListener((event) => {
+    return realtime.addMessageListener(event => {
       const type = String(event?.type ?? "");
-      if (
-        type === "plugin:installed" ||
-        type === "plugin:hot-reload" ||
-        type === "plugin:state-changed"
-      ) {
-        const dto = event?.payload?.plugin as InstalledPluginDto | undefined;
-        if (dto) {
-          setInstalledPlugins((prev) => {
-            const next = prev.filter((item) => item.id !== dto.id);
-            return [dto, ...next];
-          });
-          void mountOrUpdatePlugin(dto);
-        } else {
-          void refreshPlugins();
-        }
-      } else if (type === "plugin:settings-changed") {
-        const pluginId = String(event?.payload?.pluginId ?? "");
-        const settings = event?.payload?.settings as Record<string, unknown> | undefined;
-        if (pluginId && settings) {
-          kernel.updatePluginSettings(pluginId, settings);
-          setInstalledPlugins((prev) =>
-            prev.map((item) => (item.id === pluginId ? { ...item, settings } : item))
-          );
-        }
-      } else if (type === "plugin:removed") {
-        const pluginId = String(event?.payload?.pluginId ?? "");
-        if (pluginId) {
-          cleanupPluginDeclarativeAssets(pluginId);
-          void kernel.uninstallPlugin(pluginId);
-          setInstalledPlugins((prev) => prev.filter((item) => item.id !== pluginId));
-        }
+      if (!["plugin:installed", "plugin:hot-reload", "plugin:state-changed", "plugin:settings-changed", "plugin:removed"].includes(type)) return;
+      const dto = event.payload?.plugin as InstalledPluginDto | undefined;
+      const id = dto?.id ?? String(event.payload?.pluginId ?? "");
+      const settings = event.payload?.settings as Record<string, unknown> | undefined;
+      if (!id || (!dto && !settings && type !== "plugin:removed")) {
+        void refreshPlugins();
+        return;
       }
+      void enqueue(async () => {
+        const next = new Map(mounted.current);
+        const prev = next.get(id);
+        if (type === "plugin:removed") next.delete(id);
+        else if (dto) next.set(id, dto);
+        else if (prev && settings) next.set(id, { ...prev, settings });
+        await applySnapshot([...next.values()]);
+      });
     });
-  }, [cleanupPluginDeclarativeAssets, kernel, mountOrUpdatePlugin, realtime, refreshPlugins, safeMode]);
+  }, [applySnapshot, enqueue, realtime, refreshPlugins, safeMode]);
 
   const value = React.useMemo<PluginHostContextValue>(
     () => ({ kernel, installedPlugins, safeMode, refreshPlugins }),
@@ -496,20 +438,14 @@ export function PluginStatusBar(): React.ReactElement | null {
   const kernel = useOmniKernel();
   const { resolvedTheme } = useTheme();
   const safeMode = isSafeMode();
-  const [, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
-
-  React.useEffect(() => {
-    if (!kernel || safeMode) return;
-    return kernel.regions.subscribe(forceUpdate);
-  }, [kernel, safeMode]);
+  useRegionRevision(safeMode ? null : kernel);
 
   if (!kernel || safeMode) return null;
 
   const leftItems = kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left");
   const rightItems = kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:right");
-  const customViews = kernel.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right");
 
-  if (leftItems.length === 0 && rightItems.length === 0 && customViews.length === 0) {
+  if (leftItems.length === 0 && rightItems.length === 0) {
     return null;
   }
 

@@ -71,6 +71,8 @@ export const OmniShaderContributionSchema = z.object({
   is3D: z.boolean().default(false),
   includeCommon: z.boolean().default(true),
   file: z.string().max(160).optional(),
+  /** Optional package-relative still frames for devices without hardware acceleration. */
+  posters: z.object({ light: z.string().max(160), dark: z.string().max(160) }).optional(),
   fragmentShader: z.string().max(64_000).optional()
 });
 export type OmniShaderContribution = z.infer<typeof OmniShaderContributionSchema>;
@@ -100,6 +102,7 @@ export const OmniThemeContributionSchema = z.object({
     .default("editorial"),
   headerPreset: z.enum(["strip", "adaptive", "minimal", "telemetry"]).optional(),
   scene: z.string().max(48).optional(),
+  headerConfig: z.record(z.string(), z.unknown()).optional(),
   layoutConfig: z.record(z.string(), z.unknown()).optional(),
   description: z.string().max(260).optional(),
   layoutHint: z.string().max(96).optional(),

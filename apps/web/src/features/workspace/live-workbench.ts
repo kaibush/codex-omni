@@ -11,7 +11,7 @@ import {
 import type { TimelineItem } from "@/types";
 import { fileChangeEntries, type FileChangeEntry } from "./file-change";
 
-export type LiveWorkbenchTab = "live" | "changes" | "terminal" | "agents" | "outline";
+export type LiveWorkbenchTab = "live" | "changes" | "terminal" | "agents" | "outline" | `plugin:${string}`;
 export type LiveWorkbenchMode = "always" | "running" | "manual";
 
 export const LIVE_WORKBENCH_OPEN_KEY = "codex-omni:live-workbench:open";

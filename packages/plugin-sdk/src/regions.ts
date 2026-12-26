@@ -80,6 +80,8 @@ export interface ResolvedRegionDescriptor<TProps = any> {
 
 export class RegionRegistry {
   private replacements = new Map<string, Array<RegionMountEntry<any>>>();
+  // Keep React component identities stable across unrelated slot updates.
+  private composed = new WeakMap<RegionWrapEntry, WeakMap<GenericUIComponent, GenericUIComponent>>();
   private wrappers = new Map<string, Array<RegionWrapEntry<any>>>();
   private slots = new Map<string, Array<SlotContributionEntry<any>>>();
   private faultedKeys = new Set<string>();
@@ -265,7 +267,22 @@ export class RegionRegistry {
     let composed: GenericUIComponent<TProps> = primary.component;
     const activeWrapperPluginIds: string[] = [];
     for (const w of wraps) {
-      composed = w.wrapper(composed);
+      let cache = this.composed.get(w);
+      if (!cache) {
+        cache = new WeakMap();
+        this.composed.set(w, cache);
+      }
+      let wrapped = cache.get(composed);
+      if (!wrapped) {
+        try {
+          wrapped = w.wrapper(composed);
+        } catch (error) {
+          // Defer factory errors to the host's region error boundary.
+          wrapped = () => { throw error; };
+        }
+        cache.set(composed, wrapped);
+      }
+      composed = wrapped;
       activeWrapperPluginIds.push(w.pluginId);
     }
 

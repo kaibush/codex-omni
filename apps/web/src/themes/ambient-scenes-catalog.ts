@@ -373,6 +373,7 @@ export type CustomWebGLShaderDefinition = {
   includeCommon?: boolean | undefined;
   /** Pure GLSL ES 1.0 fragment shader source (must define `void main()`). */
   fragmentShader: string;
+  posters?: { light: string; dark: string } | undefined;
   /** Optional static fallback blobs for 0-GPU / eco / software-rendered browsers. */
   fallbackBlobs?: CustomWebGLShaderFallbackBlob[] | undefined;
 };
@@ -407,11 +408,12 @@ export function registerCustomWebGLShader(def: CustomWebGLShaderDefinition): () 
   const id = def.id.trim().toLowerCase();
   if (!id || id === "none" || id === "theme-auto") return () => {};
   if (AMBIENT_SCENE_CATALOG.some((s) => s.id === id)) return () => {};
-  customWebGLShaders.set(id, { ...def, id });
+  const registered = { ...def, id };
+  customWebGLShaders.set(id, registered);
   ACTIVE_AMBIENT_SCENE_IDS.add(id);
   SHADER_AMBIENT_SCENE_IDS.add(id);
   notifyCustomWebGLShaderChange();
-  return () => unregisterCustomWebGLShader(id);
+  return () => { if (customWebGLShaders.get(id) === registered) unregisterCustomWebGLShader(id); };
 }
 
 export function unregisterCustomWebGLShader(id: string): void {

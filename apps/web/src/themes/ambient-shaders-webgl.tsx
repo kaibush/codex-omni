@@ -36,6 +36,7 @@ import {
   FRAG_3D_TRON_HORIZON,
   GLSL_3D_COMMON
 } from "./ambient-shaders-3d";
+import { useReducedMotion } from "./local-render-mode";
 import { detectSoftwareRenderer } from "./canvas-sprites";
 import type { SceneIntensityMode } from "./layout-config";
 
@@ -1510,6 +1511,7 @@ export function WebGLShaderCanvas({
   resolvedTheme,
   intensity = "balanced",
   forceEco = false,
+  allowSoftwareAnimation = false,
   className,
   embedded = false
 }: {
@@ -1517,36 +1519,39 @@ export function WebGLShaderCanvas({
   resolvedTheme: ResolvedTheme;
   intensity?: SceneIntensityMode | undefined;
   forceEco?: boolean | undefined;
+  allowSoftwareAnimation?: boolean | undefined;
   className?: string | undefined;
   embedded?: boolean | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [shaderRevision, setShaderRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [failure, setFailure] = useState("");
+  const [brokenPoster, setBrokenPoster] = useState("");
   const isDark = resolvedTheme === "dark";
+  const reducedMotion = useReducedMotion();
+  const isSoftware = detectSoftwareRenderer();
+  const custom = getCustomWebGLShader(scene);
+  const attempt = `${scene}:${revision}:${allowSoftwareAnimation}`;
+  const fallback = forceEco || reducedMotion || (isSoftware && !allowSoftwareAnimation) || failure === attempt;
+  const poster = fallback ? custom?.posters?.[resolvedTheme] : undefined;
+  const showPoster = poster && brokenPoster !== poster;
 
-  useEffect(() => {
-    return subscribeCustomWebGLShaders(() => {
-      setShaderRevision((v) => v + 1);
-    });
-  }, []);
+  useEffect(() => subscribeCustomWebGLShaders(() => {
+    if (getCustomWebGLShader(scene) !== custom) setRevision(v => v + 1);
+  }), [scene, custom]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const isSoftware = detectSoftwareRenderer();
-    if (isSoftware || forceEco) {
-      paintStaticFallback(canvas, scene, isDark, embedded);
+    if (!canvas || showPoster) return;
+    if (fallback) {
       const onResize = () => paintStaticFallback(canvas, scene, isDark, embedded);
+      onResize();
       window.addEventListener("resize", onResize, { passive: true });
       return () => window.removeEventListener("resize", onResize);
     }
-
+    const fail = () => setFailure(attempt);
     const resolved = resolveWebGLFragmentSource(scene);
-    if (!resolved) {
-      paintStaticFallback(canvas, scene, isDark, embedded);
-      return;
-    }
+    if (!resolved) return fail();
 
     const gl =
       (canvas.getContext("webgl", {
@@ -1565,15 +1570,15 @@ export function WebGLShaderCanvas({
       }) as WebGLRenderingContext | null);
 
     if (!gl) {
-      paintStaticFallback(canvas, scene, isDark, embedded);
-      return;
+      return fail();
     }
 
     const program = createProgram(gl, VERTEX_SHADER_SRC, resolved.source);
     if (!program) {
-      paintStaticFallback(canvas, scene, isDark, embedded);
-      return;
+      return fail();
     }
+
+    canvas.addEventListener("webglcontextlost", fail);
 
     // Single fullscreen triangle covering clip space (-1..3) — minimal vertex cost
     const buffer = gl.createBuffer();
@@ -1618,8 +1623,10 @@ export function WebGLShaderCanvas({
             ? 0.5
             : 0.58;
       const maxW = is3D ? (embedded ? 340 : 640) : embedded ? 480 : 960;
-      const w = Math.max(120, Math.min(maxW, Math.round(cssW * baseScale * adaptiveScaleMul)));
-      const h = Math.max(80, Math.round(w * (cssH / Math.max(1, cssW))));
+      const budget = isSoftware ? 64_000 : maxW * maxW;
+      const scale = Math.min(maxW / cssW, baseScale, Math.sqrt(budget / (cssW * cssH))) * adaptiveScaleMul;
+      const w = Math.max(1, Math.round(cssW * scale));
+      const h = Math.max(1, Math.round(cssH * scale));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -1627,10 +1634,6 @@ export function WebGLShaderCanvas({
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
     resize();
-
-    const reducedMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let activity = getThemeActivitySnapshot();
     const unsubActivity = subscribeThemeActivity((next) => {
@@ -1656,7 +1659,7 @@ export function WebGLShaderCanvas({
     let lastDraw = 0;
     const startMs = performance.now();
     // Cap embedded previews at ~24fps; full-screen 3D starts at crisp ~42-60fps and self-throttles to 30fps under load
-    let minIntervalMs = embedded ? 40 : is3D ? 22 : 16;
+    let minIntervalMs = isSoftware ? 1000 / 12 : embedded ? 40 : is3D ? 22 : 16;
     let slowFrameStreak = 0;
     let throttled = false;
 
@@ -1667,17 +1670,17 @@ export function WebGLShaderCanvas({
         const dt = lastDraw === 0 ? 0.016 : Math.min(0.08, rawDeltaMs / 1000);
         lastDraw = now;
 
-        // Lightweight adaptive governor: ignore tab-wake spikes (>250ms)
-        if (!embedded && !throttled && rawDeltaMs > 30 && rawDeltaMs < 250) {
-          slowFrameStreak += 1;
-          if (slowFrameStreak >= 18) {
-            throttled = true;
-            minIntervalMs = 33;
-            adaptiveScaleMul = 0.74;
-            resize();
-          }
-        } else if (rawDeltaMs <= 26) {
-          slowFrameStreak = Math.max(0, slowFrameStreak - 1);
+        // Measure overruns relative to our own cadence. A 22 ms gate on a
+        // healthy 60 Hz display naturally yields 33 ms between draws.
+        if (rawDeltaMs > Math.max(36, minIntervalMs * 1.8)) slowFrameStreak++;
+        else slowFrameStreak = 0;
+        if (slowFrameStreak >= (isSoftware ? 4 : 14)) {
+          if (throttled) return fail();
+          throttled = true;
+          slowFrameStreak = 0;
+          minIntervalMs = isSoftware ? 110 : 40;
+          adaptiveScaleMul = 0.7;
+          resize();
         }
 
         const targetE = targetEnergyForPhase(activity.phase);
@@ -1685,7 +1688,7 @@ export function WebGLShaderCanvas({
         smoothPtr.x += (targetPtr.x - smoothPtr.x) * Math.min(1, dt * 2.2);
         smoothPtr.y += (targetPtr.y - smoothPtr.y) * Math.min(1, dt * 2.2);
 
-        const sec = reducedMotion ? 12.0 : (now - startMs) * 0.001 + 12.0;
+        const sec = (now - startMs) * 0.001 + 12.0;
 
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.uniform2f(uResolution, canvas.width, canvas.height);
@@ -1695,14 +1698,22 @@ export function WebGLShaderCanvas({
         gl.uniform2f(uPointer, smoothPtr.x, smoothPtr.y);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      if (!reducedMotion) {
+      if (!document.hidden) {
         rafId = window.requestAnimationFrame(drawFrame);
       }
     };
 
-    drawFrame();
+    const sync = () => {
+      window.cancelAnimationFrame(rafId);
+      lastDraw = 0;
+      if (!document.hidden) drawFrame();
+    };
+    document.addEventListener("visibilitychange", sync);
+    sync();
 
     return () => {
+      document.removeEventListener("visibilitychange", sync);
+      canvas.removeEventListener("webglcontextlost", fail);
       disposed = true;
       unsubActivity();
       window.cancelAnimationFrame(rafId);
@@ -1713,14 +1724,22 @@ export function WebGLShaderCanvas({
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     };
-  }, [scene, isDark, forceEco, embedded, shaderRevision]);
+  }, [scene, isDark, fallback, embedded, attempt, isSoftware, showPoster, custom]);
+
+  if (showPoster) {
+    return <img src={poster} alt="" aria-hidden="true" data-ambient-scene={scene}
+      data-ambient-renderer="poster" onError={() => setBrokenPoster(poster)}
+      style={{ opacity: INTENSITY_OPACITY[intensity] ?? 0.88, objectFit: "cover" }}
+      className={className ?? "pointer-events-none fixed inset-0 z-0 size-full"} />;
+  }
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
       data-ambient-scene={scene}
-      data-ambient-renderer="webgl-shader"
+      key={fallback ? "2d" : "webgl"}
+      data-ambient-renderer={fallback ? "fallback" : "webgl-shader"}
       style={{
         opacity: INTENSITY_OPACITY[intensity] ?? 0.88,
         contain: "strict"

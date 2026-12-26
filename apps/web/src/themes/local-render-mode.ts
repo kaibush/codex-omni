@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { readScopedStorage, writeScopedStorage } from "./appearance-sync";
 import { detectSoftwareRenderer } from "./canvas-sprites";
 
-export type LocalRenderMode = "auto" | "eco" | "static";
+export type LocalRenderMode = "auto" | "dynamic" | "eco" | "static";
 
 export const LOCAL_RENDER_MODE_STORAGE_KEY = "codex-omni-local-render-mode-v1";
 
@@ -17,6 +17,11 @@ export const LOCAL_RENDER_MODE_OPTIONS: ReadonlyArray<{
     shortDesc: "有 GPU 全特效；纯软件渲染（云桌面）自动降载"
   },
   {
+    id: "dynamic",
+    label: "动态",
+    shortDesc: "在软件 WebGL 上也尝试低分辨率动画，持续掉帧时回退到静帧"
+  },
+  {
     id: "eco",
     label: "低负载",
     shortDesc: "保留轻量背景动效，关闭毛玻璃模糊降低 CPU 占用"
@@ -29,7 +34,7 @@ export const LOCAL_RENDER_MODE_OPTIONS: ReadonlyArray<{
 ];
 
 function sanitizeLocalRenderMode(raw: unknown): LocalRenderMode {
-  return raw === "auto" || raw === "eco" || raw === "static" ? raw : "auto";
+  return raw === "auto" || raw === "dynamic" || raw === "eco" || raw === "static" ? raw : "auto";
 }
 
 let currentMode: LocalRenderMode | null = null;
@@ -92,4 +97,16 @@ export function useLocalRenderMode(): {
     setMode: setLocalRenderMode,
     isSoftwareGpu: detectSoftwareRenderer()
   };
+}
+
+const motionQuery = "(prefers-reduced-motion: reduce)";
+function subscribeMotion(listener: () => void) {
+  const query = window.matchMedia?.(motionQuery);
+  query?.addEventListener?.("change", listener);
+  return () => query?.removeEventListener?.("change", listener);
+}
+
+export function useReducedMotion() {
+  return useSyncExternalStore(subscribeMotion,
+    () => Boolean(window.matchMedia?.(motionQuery).matches), () => true);
 }

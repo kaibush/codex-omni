@@ -236,3 +236,66 @@ describe("OmniKernel — Cordis/VSCode Universal Plugin Microkernel", () => {
     expect(output).toBe("✦ Hello, Omni [via OmniPlugin]");
   });
 });
+
+describe("plugin lifecycle across hosts", () => {
+  it("keeps the original active until a lazy override is ready and restores it if its provider stops", async () => {
+    const kernel = new OmniKernel();
+    kernel.registerPlugin({
+      manifest: makeManifest({ id: "demo.original", name: "Original" }),
+      loader: () => ({ activate() {} })
+    });
+    kernel.registerPlugin({
+      manifest: makeManifest({ id: "demo.lazy", name: "Lazy", inject: ["dep"],
+        activationEvents: ["onRegion:shell.sidebar"], overrides: ["demo.original"] }),
+      loader: () => ({ activate() {} })
+    });
+    const states = () => kernel.listPlugins().map(p => p.state);
+    await kernel.start();
+    expect(states()).toEqual(["active", "registered"]);
+    await kernel.triggerActivationEvent("onRegion:shell.sidebar");
+    expect(states()).toEqual(["active", "registered"]);
+    kernel.registerPlugin({
+      manifest: makeManifest({ id: "demo.dep", name: "Dependency" }),
+      loader: () => ({ activate(ctx) { ctx.provide("dep", 1); } })
+    });
+    await kernel.reconcileGraph();
+    expect(states()).toEqual(["suspended", "active", "active"]);
+    await kernel.uninstallPlugin("demo.dep");
+    expect(states()).toEqual(["active", "registered"]);
+  });
+
+  it("cancels pending imports and uses persisted settings when explicitly re-enabled", async () => {
+    const kernel = new OmniKernel();
+    const manifest = makeManifest({ id: "demo.slow", name: "Slow" });
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    const seen: unknown[] = [];
+    kernel.registerPlugin({ manifest, loader: async () => {
+      await gate;
+      return { activate() { seen.push("stale"); } };
+    } });
+    const boot = kernel.start();
+    await kernel.setPluginEnabled(manifest.id, false);
+    resume();
+    await boot;
+    expect(kernel.listPlugins()[0]?.state).toBe("disabled");
+    await kernel.hotReloadPlugin(manifest, () => ({
+      activate(ctx) { seen.push(ctx.settings.getAll().color); }
+    }), { enabled: true, settings: { color: "blue" } });
+    expect(seen).toEqual(["blue"]);
+  });
+
+  it("releases scoped services exactly once even if the handle is also disposed manually", async () => {
+    const kernel = new OmniKernel();
+    const token = createServiceToken<() => void>("demo.scoped");
+    const released: string[] = [];
+    kernel.provideScopedService(token, (id, scope) => scope.onDispose(() => { released.push(id); }));
+    let release!: () => void;
+    kernel.registerPlugin({ manifest: makeManifest({ id: "demo.user", name: "User", inject: [token.id] }),
+      loader: () => ({ activate(ctx) { release = ctx.get(token); } }) });
+    await kernel.start();
+    await kernel.dispose();
+    release();
+    expect(released).toEqual(["demo.user"]);
+  });
+});

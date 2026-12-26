@@ -9,7 +9,7 @@ import {
   detectSoftwareRenderer
 } from "./canvas-sprites";
 import type { ChronoDialSkin, SceneIntensityMode } from "./layout-config";
-import { getLocalRenderMode } from "./local-render-mode";
+import { getLocalRenderMode, useReducedMotion } from "./local-render-mode";
 import type { UiSceneKind } from "./registry";
 
 export type ActiveSceneKind = Exclude<UiSceneKind, "none">;
@@ -48,6 +48,7 @@ export function ThemeSceneCanvas({
   intensity?: SceneIntensityMode | undefined;
   forceEco?: boolean | undefined;
 }) {
+  const reducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dialSkinRef = useRef<ChronoDialSkin>(dialSkin);
   dialSkinRef.current = dialSkin;
@@ -59,10 +60,6 @@ export function ThemeSceneCanvas({
     if (!ctx) return;
 
     const isDark = resolvedTheme === "dark";
-    const reducedMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -120,7 +117,10 @@ export function ThemeSceneCanvas({
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
-    const handleWindowResize = () => resize(false);
+    const handleWindowResize = () => {
+      resize(false);
+      if (reducedMotion) resume();
+    };
     resize(true);
 
     const onPointerMove = (e: PointerEvent) => {
@@ -605,16 +605,23 @@ export function ThemeSceneCanvas({
           resize(true);
         }
       }
-      if (!reducedMotion) {
+      if (!reducedMotion && !document.hidden) {
         rafId = window.requestAnimationFrame(renderFrame);
       }
     };
 
-    renderFrame();
+    const resume = () => {
+      window.cancelAnimationFrame(rafId);
+      lastDrawTime = prevRafTick = 0;
+      if (!document.hidden) renderFrame();
+    };
+    document.addEventListener("visibilitychange", resume);
+    resume();
 
     return () => {
+      document.removeEventListener("visibilitychange", resume);
       disposed = true;
-      if (getLocalRenderMode() === "auto" && !isSoftwareGpu) {
+      if (["auto", "dynamic"].includes(getLocalRenderMode()) && !isSoftwareGpu) {
         delete document.documentElement.dataset.omniPerfTier;
       }
       unsubActivity();
@@ -623,7 +630,7 @@ export function ThemeSceneCanvas({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [scene, resolvedTheme, forceEco]);
+  }, [scene, resolvedTheme, forceEco, reducedMotion]);
 
   const isSoftwareGpu = detectSoftwareRenderer() || Boolean(forceEco);
   return (

@@ -81,6 +81,7 @@ export type UiThemeMeta = {
   chatStyle: UiChatStyle;
   scene: UiSceneKind;
   headerPreset?: "strip" | "adaptive" | "minimal" | "telemetry" | undefined;
+  headerConfig?: Record<string, unknown> | undefined;
   layoutConfig?: ThemePluginLayoutDefaults | undefined;
   description: string;
   layoutHint: string;

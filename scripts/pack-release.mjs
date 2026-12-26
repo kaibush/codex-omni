@@ -9,7 +9,7 @@ const out = path.join(root, "release", "codex-omni");
 
 const serverPkg = JSON.parse(await readFile(path.join(root, "apps/server/package.json"), "utf8"));
 const workspacePackages = await Promise.all(
-  ["protocol", "db", "agent-runtime", "codex-runtime", "claude-runtime"].map(async (directory) => ({
+  ["protocol", "plugin-sdk", "db", "agent-runtime", "codex-runtime", "claude-runtime"].map(async (directory) => ({
     directory,
     manifest: JSON.parse(
       await readFile(path.join(root, "packages", directory, "package.json"), "utf8")
@@ -79,6 +79,7 @@ execSync("pnpm --filter @codex-omni/server... --filter @codex-omni/web... build"
 const required = [
   path.join(root, "apps/server/dist/cli/codex-omni.js"),
   path.join(root, "apps/web/dist/index.html"),
+  path.join(root, "packages/plugin-sdk/dist/index.js"),
   path.join(root, "packages/codex-runtime/dist/worker-entry.js"),
   path.join(root, "packages/claude-runtime/dist/worker-entry.js"),
   path.join(root, "packages/agent-runtime/dist/index.js")

@@ -158,7 +158,7 @@ interface ServiceRecord {
 export interface OmniKernelOptions {
   /** Base URL generator for plugin assets, e.g. `(id, rel) => /api/plugins/${id}/assets/${rel}` */
   resolveAssetUrl?: ((pluginId: string, relativePath: string) => string) | undefined;
-  /** When false, enforces strict permission checks on `ui:regions:override`, etc. Defaults to true. */
+  /** When true, enforces strict permission checks on `ui:regions:override`, etc. Defaults to true. */
   enforcePermissions?: boolean | undefined;
 }
 
@@ -167,6 +167,7 @@ export class OmniKernel {
   readonly regions = new RegionRegistry();
   private readonly rootScope = new EffectScope("omni-kernel");
   private readonly services = new Map<string, ServiceRecord>();
+  private readonly scopedServices = new Map<string, (pluginId: string, scope: EffectScope) => unknown>();
   private readonly plugins = new Map<string, ManagedPluginRecord>();
   private readonly commands = new Map<string, CommandHandler>();
   private readonly slashIndex = new Map<string, string>();
@@ -199,13 +200,18 @@ export class OmniKernel {
   // Core Host Service Registration
   // --------------------------------------------------------------------------
 
-  provideCoreService<T>(token: ServiceToken<T> | string, implementation: T): void {
+  provideCoreService<T>(token: ServiceToken<T> | string, implementation: T): () => void {
     const id = typeof token === "string" ? token : token.id;
-    this.services.set(id, {
-      base: implementation,
-      ownerPluginId: "@omni-kernel",
-      wrappers: []
-    });
+    const service = { base: implementation, ownerPluginId: "@omni-kernel", wrappers: [] };
+    this.services.set(id, service);
+    return () => {
+      if (this.services.get(id) === service) this.services.delete(id);
+    };
+  }
+
+  /** Bind host resources to the requesting plugin, including callbacks after activation. */
+  provideScopedService<T>(token: ServiceToken<T>, create: (pluginId: string, scope: EffectScope) => T): void {
+    this.scopedServices.set(token.id, create);
   }
 
   getService<T>(token: ServiceToken<T> | string): T {
@@ -241,13 +247,14 @@ export class OmniKernel {
     assetBaseUrl?: string | undefined;
   }): void {
     const { manifest } = input;
+    if (this.plugins.has(manifest.id)) {
+      throw new Error(`Plugin "${manifest.id}" already registered; use hotReloadPlugin`);
+    }
     const defaultSettings: Record<string, unknown> = {};
     for (const field of manifest.contributes.configuration) {
       defaultSettings[field.key] = field.default;
     }
-    const granted =
-      input.grantedPermissions ??
-      (manifest.kind === "builtin" ? manifest.permissions : manifest.permissions);
+    const granted = input.grantedPermissions ?? manifest.permissions;
 
     this.plugins.set(manifest.id, {
       manifest,
@@ -296,8 +303,8 @@ export class OmniKernel {
     for (const rec of this.plugins.values()) {
       if (
         rec.enabled &&
-        rec.state !== "faulted" &&
-        rec.state !== "disabled" &&
+        rec.state === "active" &&
+        rec.manifest.id !== targetPluginId &&
         rec.manifest.overrides.includes(targetPluginId)
       ) {
         return rec.manifest.id;
@@ -308,7 +315,7 @@ export class OmniKernel {
 
   private areDependenciesSatisfied(manifest: OmniPluginManifest): boolean {
     for (const serviceId of manifest.inject) {
-      if (!this.services.has(serviceId)) return false;
+      if (!this.services.has(serviceId) && !this.scopedServices.has(serviceId)) return false;
     }
     return true;
   }
@@ -336,57 +343,32 @@ export class OmniKernel {
 
   /** Reconciles overrides, dependencies, activations, and suspensions in topological order. */
   async reconcileGraph(): Promise<void> {
-    // Pass 1: Suspend any active plugin that is now overridden or missing a dependency
-    for (const rec of this.plugins.values()) {
-      if (!rec.enabled) continue;
-      const overrider = this.findActiveOverrider(rec.manifest.id);
-      if (overrider) {
-        if (rec.state === "active") {
-          await this.deactivateRecord(rec, "suspended");
-        } else {
-          rec.state = "suspended";
-        }
-        this.regions.setPluginSuspended(rec.manifest.id, true);
-      } else {
-        this.regions.setPluginSuspended(rec.manifest.id, false);
-        if (rec.state === "suspended") {
-          rec.state = "registered";
-        }
-      }
-    }
-
-    // Pass 2: Iteratively activate ready plugins until fixed point (resolves multi-hop `provides` -> `inject`)
-    let progressed = true;
-    while (progressed) {
-      progressed = false;
+    // Only a successful activation may displace a working module. Revisit earlier
+    // records when providers or overrides change, but never spin on a cyclic graph.
+    const attempted = new Set<ManagedPluginRecord>();
+    let changed = true;
+    while (changed && !this.rootScope.isDisposed) {
+      changed = false;
       for (const rec of this.plugins.values()) {
-        if (!rec.enabled) continue;
-        if (rec.state !== "registered") continue;
-        if (this.findActiveOverrider(rec.manifest.id)) {
-          rec.state = "suspended";
+        if (!rec.enabled || rec.state === "faulted" || rec.state === "activating") continue;
+        const id = rec.manifest.id;
+        const suspended = Boolean(this.findActiveOverrider(id));
+        this.regions.setPluginSuspended(id, suspended);
+        if (suspended || !this.areDependenciesSatisfied(rec.manifest)) {
+          const next = suspended ? "suspended" : "registered";
+          if (rec.state === "active") {
+            await this.deactivateRecord(rec, next);
+            changed = true;
+          } else {
+            rec.state = next;
+          }
           continue;
         }
-        if (!this.shouldActivateNow(rec)) continue;
-        if (!this.areDependenciesSatisfied(rec.manifest)) continue;
-
-        const activated = await this.activateRecord(rec);
-        if (activated) {
-          progressed = true;
-        }
+        if (rec.state === "suspended") rec.state = "registered";
+        if (rec.state !== "registered" || !this.shouldActivateNow(rec) || attempted.has(rec)) continue;
+        attempted.add(rec);
+        if (await this.activateRecord(rec)) changed = true;
       }
-    }
-
-    // Pass 3: If an overriding plugin faulted during activation in Pass 2, restore overridden plugins immediately!
-    let restoredNeeded = false;
-    for (const rec of this.plugins.values()) {
-      if (rec.enabled && rec.state === "suspended" && !this.findActiveOverrider(rec.manifest.id)) {
-        rec.state = "registered";
-        this.regions.setPluginSuspended(rec.manifest.id, false);
-        restoredNeeded = true;
-      }
-    }
-    if (restoredNeeded) {
-      await this.reconcileGraph();
     }
     this.notifyState();
   }
@@ -399,16 +381,19 @@ export class OmniKernel {
 
     try {
       const mod = await rec.loader();
+      if (scope.isDisposed || this.rootScope.isDisposed || rec.scope !== scope) return false;
       const ctx = this.createPluginContext(rec, scope);
       await mod.activate(ctx);
+      if (scope.isDisposed || this.rootScope.isDisposed || rec.scope !== scope) return false;
       rec.state = "active";
       await this.hooks.emit("plugin:activated", { pluginId: rec.manifest.id });
       return true;
     } catch (err) {
+      if (scope.isDisposed || rec.scope !== scope) return false;
       rec.lastError = err instanceof Error ? err.message : String(err);
       rec.state = "faulted";
-      await scope.dispose();
       rec.scope = null;
+      await scope.dispose();
       await this.hooks.emit("plugin:faulted", {
         pluginId: rec.manifest.id,
         error: rec.lastError
@@ -421,11 +406,10 @@ export class OmniKernel {
     rec: ManagedPluginRecord,
     nextState: PluginRuntimeState
   ): Promise<void> {
-    if (rec.scope) {
-      await rec.scope.dispose();
-      rec.scope = null;
-    }
+    const scope = rec.scope;
+    rec.scope = null;
     rec.state = nextState;
+    await scope?.dispose();
 
     // Cascade suspend any active plugins whose `inject` depended on a service this plugin removed
     for (const other of this.plugins.values()) {
@@ -457,22 +441,25 @@ export class OmniKernel {
    */
   async hotReloadPlugin(
     manifest: OmniPluginManifest,
-    loader: () => OmniPluginDefinition | Promise<OmniPluginDefinition>
+    loader: () => OmniPluginDefinition | Promise<OmniPluginDefinition>,
+    options?: { enabled?: boolean; settings?: Record<string, unknown>; assetBaseUrl?: string }
   ): Promise<void> {
     const existing = this.plugins.get(manifest.id);
     const preservedSettings = existing?.settings;
     const wasEnabled = existing ? existing.enabled : true;
 
     if (existing) {
-      await this.deactivateRecord(existing, "registered");
+      await this.deactivateRecord(existing, "disabled");
+      this.plugins.delete(manifest.id);
       this.regions.clearPluginQuarantine(manifest.id);
     }
 
     this.registerPlugin({
       manifest,
       loader,
-      enabled: wasEnabled,
-      settings: preservedSettings
+      enabled: options?.enabled ?? wasEnabled,
+      settings: options?.settings ?? preservedSettings,
+      assetBaseUrl: options?.assetBaseUrl ?? existing?.assetBaseUrl
     });
     await this.reconcileGraph();
   }
@@ -555,6 +542,9 @@ export class OmniKernel {
     await this.rootScope.dispose();
     this.plugins.clear();
     this.services.clear();
+    this.scopedServices.clear();
+    this.stateListeners.clear();
+    this.firedEvents.clear();
     this.commands.clear();
     this.slashIndex.clear();
   }
@@ -575,6 +565,14 @@ export class OmniKernel {
   private createPluginContext(rec: ManagedPluginRecord, scope: EffectScope): OmniPluginContext {
     const pluginId = rec.manifest.id;
     const isBuiltin = rec.manifest.kind === "builtin";
+    const local = new Map<string, unknown>();
+    const optional = <T>(token: ServiceToken<T> | string): T | undefined => {
+      const id = typeof token === "string" ? token : token.id;
+      const create = this.scopedServices.get(id);
+      if (!create) return this.getOptionalService(token);
+      if (!local.has(id)) local.set(id, create(pluginId, scope));
+      return local.get(id) as T;
+    };
 
     return {
       pluginId,
@@ -591,8 +589,11 @@ export class OmniKernel {
         return `${rec.assetBaseUrl.replace(/\/$/, "")}/${clean}`;
       },
 
-      get: (token) => this.getService(token),
-      optional: (token) => this.getOptionalService(token),
+      get: <T>(token: ServiceToken<T> | string) => {
+        const service = optional<T>(token);
+        return service === undefined ? this.getService<T>(token) : service;
+      },
+      optional,
 
       provide: (token, implementation) => {
         const id = typeof token === "string" ? token : token.id;

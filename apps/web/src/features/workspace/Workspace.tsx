@@ -1975,10 +1975,17 @@ export function Workspace() {
       }
     };
 
-    omniKernel.provideCoreService(OmniServices.Router, routerService);
-    omniKernel.provideCoreService(OmniServices.Projects, projectsService);
-    omniKernel.provideCoreService(OmniServices.JobsSessions, sessionsService);
-    omniKernel.provideCoreService(OmniServices.Runtime, runtimeService);
+    const release = [
+      omniKernel.provideCoreService(OmniServices.Router, routerService),
+      omniKernel.provideCoreService(OmniServices.Projects, projectsService),
+      omniKernel.provideCoreService(OmniServices.JobsSessions, sessionsService),
+      omniKernel.provideCoreService(OmniServices.Runtime, runtimeService)
+    ];
+    void omniKernel.reconcileGraph();
+    return () => {
+      for (const remove of release) remove();
+      void omniKernel.reconcileGraph();
+    };
   }, [omniKernel]);
 
   useEffect(() => {

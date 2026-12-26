@@ -66,6 +66,14 @@ export interface OmniRegionProps<TProps extends object = Record<string, unknown>
   wrapReplacement?: (children: React.ReactNode, pluginId: string | null) => React.ReactNode;
 }
 
+export function useRegionRevision(kernel: OmniKernel | null) {
+  return React.useSyncExternalStore(
+    React.useCallback((notify) => kernel?.regions.subscribe(notify) ?? (() => {}), [kernel]),
+    () => kernel?.regions.getRevision() ?? 0,
+    () => 0
+  );
+}
+
 export function OmniRegion<TProps extends object = Record<string, unknown>>({
   kernel,
   regionId,
@@ -74,12 +82,12 @@ export function OmniRegion<TProps extends object = Record<string, unknown>>({
   wrapReplacement
 }: OmniRegionProps<TProps>): React.ReactElement {
   const safeMode = isSafeMode();
-  const [revision, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
+  const revision = useRegionRevision(safeMode ? null : kernel);
 
   React.useEffect(() => {
     if (!kernel || safeMode) return;
-    return kernel.regions.subscribe(forceUpdate);
-  }, [kernel, safeMode]);
+    void kernel.triggerActivationEvent(`onRegion:${regionId}`);
+  }, [kernel, regionId, safeMode]);
 
   const descriptor = React.useMemo(() => {
     if (!kernel || safeMode) return null;

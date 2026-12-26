@@ -324,14 +324,20 @@ describe("plugin-host routes", () => {
       files: {
         "dist/server.mjs": {
           encoding: "utf8",
-          content: `export default {
+          content: `import { defineServerPlugin } from "@codex-omni/plugin-sdk";
+          export default defineServerPlugin({
             activate(ctx) {
               const http = ctx.optional("server.http");
               if (http) {
+                const ws = ctx.get("server.ws");
+                http.route("GET", "/settings", () => {
+                  ws.publish("read", {});
+                  return ctx.settings.getAll();
+                });
                 http.route("GET", "/gpu-stats", async () => ({ ok: true, gpu: "RTX 4090", tempC: 49 }));
               }
             }
-          };`
+          });`
         }
       }
     });
@@ -354,6 +360,13 @@ describe("plugin-host routes", () => {
     });
     expect(rpcOk.statusCode).toBe(200);
     expect(rpcOk.json()).toEqual({ ok: true, gpu: "RTX 4090", tempC: 49 });
+
+    const headers = { "x-test-auth": "ok" };
+    await app.inject({ method: "PUT", url: "/api/plugins/acme.fullstack-gpu/settings", headers,
+      payload: { settings: { unit: "MB" } } });
+    const readSettings = () => app.inject({ method: "GET", url: "/api/plugins/acme.fullstack-gpu/rpc/settings", headers });
+    expect((await readSettings()).json()).toEqual({ unit: "MB" });
+    expect(sentEvents.at(-1)?.type).toBe("plugin:rpc:acme.fullstack-gpu:read");
 
     // Disable plugin -> server RPC route disappears immediately
     await app.inject({
@@ -382,5 +395,6 @@ describe("plugin-host routes", () => {
       headers: { "x-test-auth": "ok" }
     });
     expect(rpcReenabled.statusCode).toBe(200);
+    expect((await readSettings()).json()).toEqual({ unit: "MB" });
   });
 });

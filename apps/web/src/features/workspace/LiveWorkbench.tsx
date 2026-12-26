@@ -1,3 +1,6 @@
+import type { OmniWorkbenchViewSpec } from "@codex-omni/plugin-sdk";
+import { useOmniKernel } from "@/kernel/PluginHostProvider";
+import { isSafeMode, RegionFaultBoundary, useRegionRevision } from "@/kernel/region-slot";
 import type { AgentEntry, ClientType, GitStatusSummary } from "@codex-omni/protocol";
 import {
   lazy,
@@ -2106,6 +2109,16 @@ function WorkbenchInner({
   onStopRun?: (() => void) | undefined;
   isOverlay?: boolean;
 }) {
+  const host = useOmniKernel();
+  const kernel = isSafeMode() ? null : host;
+  useRegionRevision(kernel);
+  const views = kernel?.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right") ?? [];
+  const viewKey = (v: typeof views[number]) => `plugin:${v.pluginId}:${v.id}` as const;
+  const selected = views.find(view => viewKey(view) === activeTab);
+  const PluginView = selected?.item.component;
+  useEffect(() => {
+    if (activeTab.startsWith("plugin:") && !selected) onTabChange("live");
+  }, [activeTab, selected, onTabChange]);
   const summary = useMemo(() => extractLiveTurnSummary(events), [events]);
   const runningAgents = useMemo(
     () => agentProps.agents.filter(isAgentAlive),
@@ -2243,7 +2256,25 @@ function WorkbenchInner({
         />
       </div>
 
-      {activeTab === "live" ? (
+      {views.length > 0 && (
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1">
+          {views.map(view => (
+            <button key={viewKey(view)} type="button" aria-pressed={selected === view}
+              className="shrink-0 rounded-md px-2 py-1 text-xs hover:bg-muted aria-pressed:bg-accent"
+              onClick={() => onTabChange(viewKey(view))}>
+              {view.item.title}
+            </button>
+          ))}
+        </div>
+      )}
+      {selected && PluginView && kernel ? (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <RegionFaultBoundary key={activeTab} regionId="views:workbench.right" pluginId={selected.pluginId}
+            fallback={null} onFault={(pid, rid, error) => void kernel.reportPluginRenderFault(pid, rid, error)}>
+            <PluginView projectId={projectId || null} sessionId={agentProps.sessionId || null} />
+          </RegionFaultBoundary>
+        </div>
+      ) : activeTab === "live" || activeTab.startsWith("plugin:") ? (
         <LiveExecutionTab
           events={events}
           runState={runState}

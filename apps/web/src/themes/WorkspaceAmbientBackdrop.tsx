@@ -9,7 +9,7 @@ import {
   type CanvasBgMediaKind,
   type CanvasBgMediaOpacity
 } from "./layout-config";
-import { useLocalRenderMode } from "./local-render-mode";
+import { useLocalRenderMode, useReducedMotion } from "./local-render-mode";
 import {
   isShaderSceneKind,
   WebGLShaderCanvas
@@ -55,12 +55,8 @@ function CanvasMediaBackdrop({
     const video = videoRef.current;
     if (!video) return;
 
-    const reducedMotion =
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
     const syncPlayback = () => {
-      if (pauseMotion || reducedMotion || document.hidden) {
+      if (pauseMotion || document.hidden) {
         video.pause();
       } else {
         void video.play().catch(() => {
@@ -99,7 +95,6 @@ function CanvasMediaBackdrop({
           muted
           loop
           playsInline
-          autoPlay={!pauseMotion}
           preload="metadata"
           onError={() => setLoadFailed(true)}
           className={`size-full transition-opacity duration-300 ${
@@ -143,6 +138,7 @@ function CanvasMediaBackdrop({
 export function WorkspaceAmbientBackdrop() {
   const { uiTheme, resolvedTheme, resolvedLayout } = useTheme();
   const { mode: localRenderMode, isSoftwareGpu } = useLocalRenderMode();
+  const reducedMotion = useReducedMotion();
   const isDark = resolvedTheme === "dark";
   const meta = getUiThemeMeta(uiTheme);
 
@@ -157,7 +153,7 @@ export function WorkspaceAmbientBackdrop() {
     const root = document.documentElement;
     if (localRenderMode === "static" || localRenderMode === "eco" || isSoftwareGpu) {
       root.dataset.omniPerfTier = "eco";
-    } else if (activeScene === "none") {
+    } else {
       delete root.dataset.omniPerfTier;
     }
   }, [localRenderMode, isSoftwareGpu, activeScene]);
@@ -170,7 +166,7 @@ export function WorkspaceAmbientBackdrop() {
       opacity={resolvedLayout.canvasBgMediaOpacity}
       blur={resolvedLayout.canvasBgMediaBlur}
       disableBlur={forceEco || isSoftwareGpu}
-      pauseMotion={localRenderMode === "static"}
+      pauseMotion={localRenderMode === "static" || reducedMotion}
     />
   ) : null;
 
@@ -179,6 +175,7 @@ export function WorkspaceAmbientBackdrop() {
       isShaderSceneKind(activeScene) ? (
         <WebGLShaderCanvas
           key="webgl-shader"
+          allowSoftwareAnimation={localRenderMode === "dynamic"}
           scene={activeScene}
           resolvedTheme={resolvedTheme}
           intensity={resolvedLayout.sceneIntensity}

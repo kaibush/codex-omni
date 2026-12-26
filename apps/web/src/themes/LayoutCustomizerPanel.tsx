@@ -1136,6 +1136,8 @@ export function LayoutCustomizerPanel({
             <p className="text-[10.5px] text-muted-foreground">
               {localRenderMode === "static"
                 ? "已仅在本机关闭动态画布与毛玻璃（适合云桌面/软件渲染），不影响其他设备配置。"
+                : localRenderMode === "dynamic"
+                  ? "软件 WebGL 最多每秒 12 帧，持续掉帧或无法启动时改用静帧。"
                 : localRenderMode === "eco"
                   ? "保留轻量背景动画并关闭毛玻璃模糊，仅当前浏览器生效。"
                   : isSoftwareGpu

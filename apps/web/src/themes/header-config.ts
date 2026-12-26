@@ -9,7 +9,7 @@ import {
   type AppearanceScopeMode,
   type ServerHeaderConfigPayload
 } from "./appearance-sync";
-import { getUiThemeMeta, type UiThemeId } from "./registry";
+import { getUiThemeMeta, subscribeThemeRegistry, type UiThemeId } from "./registry";
 
 export type HeaderWidgetId =
   | "view-switcher"
@@ -363,7 +363,7 @@ export function loadHeaderPreferencesForTheme(
   const overrides = loadHeaderThemeOverrides();
   return overrides[uiTheme]
     ? normalizeHeaderPreferences(overrides[uiTheme])
-    : { ...DEFAULT_HEADER_PREFERENCES, widgets: {}, customWidgetVisibility: {} };
+    : normalizeHeaderPreferences(getUiThemeMeta(uiTheme).headerConfig ?? {});
 }
 
 export function saveHeaderPreferencesForTheme(
@@ -438,9 +438,11 @@ export function useResolvedHeaderConfig(uiTheme: UiThemeId) {
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
     const unsubHeader = subscribeHeaderConfig(bump);
+    const unsubRegistry = subscribeThemeRegistry(bump);
     const unsubScope = subscribeAppearanceScope(bump);
     return () => {
       unsubHeader();
+      unsubRegistry();
       unsubScope();
     };
   }, []);
