@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
+import { PackagePreviewArt } from "@/plugins/PackagePreviewArt";
 import { usePluginHost } from "@/kernel/PluginHostProvider";
 import { api, getCsrf } from "@/lib/api";
 import {
@@ -1212,30 +1213,8 @@ export function ThemeGallery({
                     key={pkg.id}
                     className="flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-card p-2.5"
                   >
-                    <div className="space-y-1.5">
-                      {t?.preview ? (
-                        <div
-                          className="flex h-10 items-center justify-between rounded-lg border px-2.5"
-                          style={{
-                            background: t.preview.canvas,
-                            borderColor: t.preview.border
-                          }}
-                        >
-                          <span
-                            className="h-2 w-8 rounded-full"
-                            style={{ background: t.preview.accent }}
-                          />
-                          <span
-                            className="rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold"
-                            style={{
-                              background: t.preview.accentSoft,
-                              color: t.preview.accent
-                            }}
-                          >
-                            {t.badge ?? "THEME"}
-                          </span>
-                        </div>
-                      ) : null}
+                    <div className="space-y-2">
+                      <PackagePreviewArt pkg={pkg} className="h-[88px]" />
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate text-xs font-semibold text-foreground">
                           {t?.name ?? pkg.name}
