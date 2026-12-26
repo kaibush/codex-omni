@@ -21,6 +21,16 @@ import {
   registerEphemeralPreviewThemePlugin,
   removeEphemeralPreviewThemePlugin
 } from "@/themes/plugin-sdk";
+import {
+  loadHeaderPreferences,
+  saveHeaderPreferences,
+  type HeaderPreferences
+} from "@/themes/header-config";
+import {
+  loadLayoutPreferences,
+  saveLayoutPreferences,
+  type ThemeLayoutPreferences
+} from "@/themes/layout-config";
 import { isValidUiTheme } from "@/themes/registry";
 import { isSafeMode, RegionFaultBoundary } from "./region-slot";
 import { installSharedPluginRuntime, loadRemoteClientPlugin } from "./runtime-bridge";
@@ -336,7 +346,26 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
   React.useEffect(() => {
     installSharedPluginRuntime();
     void refreshPlugins();
+
+    // Allow `.omni-pkg` Theme Studio packages to apply full layout & header presets atomically
+    const onPluginApplyAppearance = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          layout?: Partial<ThemeLayoutPreferences>;
+          header?: Partial<HeaderPreferences>;
+        }>
+      ).detail;
+      if (detail?.layout) {
+        saveLayoutPreferences({ ...loadLayoutPreferences(), ...detail.layout });
+      }
+      if (detail?.header) {
+        saveHeaderPreferences({ ...loadHeaderPreferences(), ...detail.header });
+      }
+    };
+    window.addEventListener("omni:plugin-apply-appearance", onPluginApplyAppearance);
+
     return () => {
+      window.removeEventListener("omni:plugin-apply-appearance", onPluginApplyAppearance);
       for (const pid of Array.from(mountedShadersRef.current.keys())) {
         cleanupPluginDeclarativeAssets(pid);
       }

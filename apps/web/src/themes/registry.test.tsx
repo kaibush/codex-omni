@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, publishThemeActivity } from "./activity-signal";
 import { ThemeGallery } from "./ThemeGallery";
-import { ThemePluginStudioPanel } from "./ThemePluginStudioPanel";
 import {
   resolveAppearanceScope,
   scopedAppearanceStorageKey
@@ -644,56 +643,5 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
       });
       expect(r.execRailStyle).toBe(style);
     }
-  });
-
-  it("supports bidirectional Visual <-> JSON sync and ephemeral live hot-preview in ThemePluginStudioPanel", () => {
-    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-
-    act(() => {
-      root!.render(
-        <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
-          <ThemePluginStudioPanel />
-        </ThemeProvider>
-      );
-    });
-
-    // Switch to Visual + Bidirectional JSON mode
-    const splitBtn = host.querySelector('[data-workbench-mode="visual-json"]') as HTMLButtonElement;
-    expect(splitBtn).toBeTruthy();
-    act(() => {
-      splitBtn.click();
-    });
-
-    // Click visual layout option "底部 Dock" -> JSON immediately reflects "dock"
-    const dockBtn = Array.from(host.querySelectorAll("button")).find(
-      (b) => b.textContent?.trim() === "底部 Dock"
-    ) as HTMLButtonElement;
-    expect(dockBtn).toBeTruthy();
-    act(() => {
-      dockBtn.click();
-    });
-
-    const textarea = host.querySelector('textarea[aria-label="主题插件 JSON 清单"]') as HTMLTextAreaElement;
-    expect(textarea).toBeTruthy();
-    expect(textarea.value).toContain('"layoutMode": "dock"');
-
-    // Toggle live hot-preview ON -> registers ephemeral theme & applies to documentElement cleanly
-    const hotBtn = host.querySelector("[data-plugin-hot-apply]") as HTMLButtonElement;
-    expect(hotBtn).toBeTruthy();
-    act(() => {
-      hotBtn.click();
-    });
-    expect(document.documentElement.dataset.uiTheme).toBe("my-studio");
-    expect(document.documentElement.dataset.uiLayout).toBe("dock");
-
-    // Toggle live hot-preview OFF -> restores original "studio" cleanly without persisting draft
-    act(() => {
-      hotBtn.click();
-    });
-    expect(document.documentElement.dataset.uiTheme).toBe("studio");
-    expect(isValidUiTheme("my-studio")).toBe(false);
   });
 });

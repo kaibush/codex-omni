@@ -3,7 +3,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { ThemeProvider } from "@/context/theme-provider";
-import { LayoutCustomizerPanel } from "./LayoutCustomizerPanel";
 import {
   DEFAULT_LAYOUT_PREFERENCES,
   loadLayoutPreferences,
@@ -63,7 +62,7 @@ describe("unified theme layout engine (sidebar / header / workbench / chat)", ()
     });
   });
 
-  it("supports plugin-declared layoutConfig and live DOM dataset syncing via LayoutCustomizerPanel", () => {
+  it("supports plugin-declared layoutConfig and live DOM dataset syncing via saveLayoutPreferences", () => {
     const template = exportThemeAsPluginTemplate("studio");
     const installed = registerCustomThemePlugin({
       ...template,
@@ -99,31 +98,24 @@ describe("unified theme layout engine (sidebar / header / workbench / chat)", ()
     act(() => {
       root!.render(
         <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
-          <LayoutCustomizerPanel />
+          <div />
         </ThemeProvider>
       );
     });
 
     expect(document.documentElement.dataset.uiWorkbenchSurface).toBe("docked");
 
-    const floatingBtn = host.querySelector(
-      '[data-layout-option="workbenchSurface:floating"]'
-    ) as HTMLButtonElement;
-    expect(floatingBtn).toBeTruthy();
-    act(() => {
-      floatingBtn.click();
-    });
-
-    expect(loadLayoutPreferences().workbenchSurface).toBe("floating");
-    expect(document.documentElement.dataset.uiWorkbenchSurface).toBe("floating");
-
     act(() => {
       saveLayoutPreferences({
         ...loadLayoutPreferences(),
+        workbenchSurface: "floating",
         layoutMode: "topbar",
         workbenchTabStyle: "underline"
       });
     });
+
+    expect(loadLayoutPreferences().workbenchSurface).toBe("floating");
+    expect(document.documentElement.dataset.uiWorkbenchSurface).toBe("floating");
     expect(document.documentElement.dataset.uiLayout).toBe("topbar");
     expect(document.documentElement.dataset.uiWorkbenchTabs).toBe("underline");
 

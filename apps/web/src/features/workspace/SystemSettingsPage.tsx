@@ -57,7 +57,7 @@ import type {
   RuntimeInfo
 } from "@/types";
 import { DESKTOP_RESOLUTION_OPTIONS } from "./desktop-panel";
-import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
+import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
 import { ThemeGallery } from "@/themes/ThemeGallery";
 import { getUiThemeMeta } from "@/themes/registry";
 import { ApprovalAuditDialog } from "./ApprovalAuditDialog";
@@ -673,10 +673,10 @@ export function SystemSettingsPage() {
                     <ThemeGallery />
                   </SettingsCard>
                   <SettingsCard
-                    title="主题引擎深度定制与区域背景"
-                    description="支持时仪表盘皮肤切换（游标环 / 弧光环 / 星轨环），以及主画布、侧栏、顶栏、右侧工作台与输入框的背景独立设置（随主题 / 极简默认 / 自定义）。"
+                    title="独立主题工坊与微内核插件"
+                    description="完整布局、自定义顶栏、区域背景、壁纸与 26 套动画的深度创作已迁至独立 Codex Omni Studio，支持一键导出 .omni-pkg 在本站热加载。"
                   >
-                    <LayoutCustomizerPanel />
+                    <ExternalStudioBridgeCard />
                   </SettingsCard>
                   <SettingsCard title="界面与对话" description="只影响当前浏览器中的工作台显示。">
                   <SettingsFormGrid>

@@ -1,12 +1,9 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { ThemeProvider } from "@/context/theme-provider";
-import { HeaderCustomizerDialog } from "./HeaderCustomizerDialog";
 import {
   applyServerHeaderPreferences,
   clearRegisteredHeaderWidgets,
+  getRegisteredHeaderWidgets,
   loadHeaderPreferences,
   registerHeaderWidget,
   resetHeaderPreferences,
@@ -14,17 +11,13 @@ import {
   saveHeaderPreferences
 } from "./header-config";
 
-let root: Root | undefined;
-
 afterEach(() => {
-  act(() => root?.unmount());
   clearRegisteredHeaderWidgets();
   resetHeaderPreferences(false);
-  document.body.innerHTML = "";
   localStorage.clear();
 });
 
-describe("pluggable header-config engine & HeaderCustomizerDialog", () => {
+describe("pluggable header-config runtime engine", () => {
   it("resolves theme-aware default header presets cleanly", () => {
     expect(resolveThemeDefaultHeaderPreset("matrix-core")).toBe("telemetry");
     expect(resolveThemeDefaultHeaderPreset("nordic-frost")).toBe("minimal");
@@ -39,6 +32,8 @@ describe("pluggable header-config engine & HeaderCustomizerDialog", () => {
       position: "right",
       render: () => <span>25:00</span>
     });
+
+    expect(getRegisteredHeaderWidgets().some((w) => w.id === "plugin-clock")).toBe(true);
 
     saveHeaderPreferences({
       preset: "minimal",
@@ -55,31 +50,6 @@ describe("pluggable header-config engine & HeaderCustomizerDialog", () => {
     expect(loaded.widgets["host-metrics"]).toBe(false);
     expect(loaded.widgets["recent-sessions"]).toBe(true);
     expect(loaded.customWidgetVisibility["plugin-clock"]).toBe(true);
-
-    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    const host = document.createElement("div");
-    document.body.append(host);
-    root = createRoot(host);
-
-    act(() => {
-      root!.render(
-        <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
-          <HeaderCustomizerDialog open onOpenChange={() => undefined} />
-        </ThemeProvider>
-      );
-    });
-
-    expect(document.body.textContent).toContain("番茄钟插件");
-    expect(document.body.textContent).toContain("第三方插件");
-
-    const telemetryBtn = document.body.querySelector(
-      '[data-header-preset="telemetry"]'
-    ) as HTMLButtonElement;
-    expect(telemetryBtn).toBeTruthy();
-    act(() => {
-      telemetryBtn.click();
-    });
-    expect(loadHeaderPreferences().preset).toBe("telemetry");
 
     applyServerHeaderPreferences({
       preset: "adaptive",
