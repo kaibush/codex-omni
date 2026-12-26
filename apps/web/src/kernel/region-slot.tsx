@@ -62,13 +62,16 @@ export interface OmniRegionProps<TProps extends object = Record<string, unknown>
   regionId: StandardRegionId;
   componentProps?: TProps | undefined;
   fallback: React.ReactNode;
+  /** Optional host layout frame applied ONLY when a non-builtin plugin replaces this region. */
+  wrapReplacement?: (children: React.ReactNode, pluginId: string | null) => React.ReactNode;
 }
 
 export function OmniRegion<TProps extends object = Record<string, unknown>>({
   kernel,
   regionId,
   componentProps,
-  fallback
+  fallback,
+  wrapReplacement
 }: OmniRegionProps<TProps>): React.ReactElement {
   const safeMode = isSafeMode();
   const [revision, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
@@ -101,15 +104,15 @@ export function OmniRegion<TProps extends object = Record<string, unknown>>({
     ? { ...effectiveProps, __fallback: fallback }
     : effectiveProps;
 
-  return (
+  const activePluginId = isBuiltinOwner
+    ? (descriptor.activeWrapperPluginIds[descriptor.activeWrapperPluginIds.length - 1] ??
+      descriptor.activeOwnerPluginId)
+    : descriptor.activeOwnerPluginId;
+
+  const content = (
     <RegionFaultBoundary
       regionId={regionId}
-      pluginId={
-        isBuiltinOwner
-          ? (descriptor.activeWrapperPluginIds[descriptor.activeWrapperPluginIds.length - 1] ??
-            descriptor.activeOwnerPluginId)
-          : descriptor.activeOwnerPluginId
-      }
+      pluginId={activePluginId}
       fallback={fallback}
       onFault={(pluginId, faultRegionId, error) => {
         void kernel.reportPluginRenderFault(pluginId, faultRegionId, error);
@@ -118,4 +121,10 @@ export function OmniRegion<TProps extends object = Record<string, unknown>>({
       <Component {...renderProps} />
     </RegionFaultBoundary>
   );
+
+  if (!isBuiltinOwner && wrapReplacement) {
+    return <>{wrapReplacement(content, activePluginId)}</>;
+  }
+
+  return content;
 }

@@ -1759,6 +1759,9 @@ export function Workspace() {
     activeSession,
     runtimeData: runtime.data,
     wsConnected,
+    isMobile,
+    drawerMode,
+    setSidebar,
     navigate,
     openWorkspace,
     qc
@@ -1772,6 +1775,9 @@ export function Workspace() {
     activeSession,
     runtimeData: runtime.data,
     wsConnected,
+    isMobile,
+    drawerMode,
+    setSidebar,
     navigate,
     openWorkspace,
     qc
@@ -1829,15 +1835,27 @@ export function Workspace() {
       },
       openHome() {
         omniBridgeRef.current.navigate(workspacePath());
+        if (omniBridgeRef.current.isMobile || omniBridgeRef.current.drawerMode) {
+          omniBridgeRef.current.setSidebar(false);
+        }
       },
       openProject(targetProjectId: string) {
         omniBridgeRef.current.openWorkspace(targetProjectId, "", false, "chat");
+        if (omniBridgeRef.current.isMobile || omniBridgeRef.current.drawerMode) {
+          omniBridgeRef.current.setSidebar(false);
+        }
       },
       openSession(targetProjectId: string, targetSessionId: string) {
         omniBridgeRef.current.openWorkspace(targetProjectId, targetSessionId, false, "chat");
+        if (omniBridgeRef.current.isMobile || omniBridgeRef.current.drawerMode) {
+          omniBridgeRef.current.setSidebar(false);
+        }
       },
       openSettings(section?: string) {
         omniBridgeRef.current.navigate(settingsPath(section));
+        if (omniBridgeRef.current.isMobile || omniBridgeRef.current.drawerMode) {
+          omniBridgeRef.current.setSidebar(false);
+        }
       },
       subscribe(listener: () => void) {
         omniRouterListenersRef.current.add(listener);
@@ -3877,6 +3895,65 @@ export function Workspace() {
       <OmniRegion
         kernel={omniKernel}
         regionId="shell.sidebar"
+        wrapReplacement={(content, pluginId) => {
+          const isDrawer = isMobile || drawerMode;
+          if (isDrawer && !sidebar) return null;
+          const clampedWidth = Math.max(248, Math.min(400, sidebarWidth || 300));
+          return (
+            <>
+              {isDrawer ? (
+                <div
+                  aria-hidden="true"
+                  className="fixed inset-0 z-30 bg-black/40 backdrop-blur-[2px]"
+                  onClick={() => setSidebar(false)}
+                />
+              ) : null}
+              <div
+                data-plugin-sidebar-shell={pluginId ?? "custom"}
+                className={
+                  isDrawer
+                    ? "workspace-sidebar fixed inset-y-0 left-0 z-40 flex h-full w-[min(86vw,340px)] max-w-full shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar shadow-2xl"
+                    : "workspace-sidebar relative flex h-full shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar"
+                }
+                style={
+                  isDrawer
+                    ? undefined
+                    : { width: clampedWidth, minWidth: clampedWidth, maxWidth: clampedWidth }
+                }
+              >
+                <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+                  {content}
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/80 bg-sidebar/95 px-2.5 py-2 text-[11px] text-muted-foreground">
+                  <span className="truncate font-mono text-[10px] opacity-80">
+                    {pluginId ?? "sidebar-plugin"}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isDrawer) setSidebar(false);
+                        navigate(settingsPath("plugins"));
+                      }}
+                      className="inline-flex h-6 items-center rounded-md border border-border/80 bg-card px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                    >
+                      管理/卸载
+                    </button>
+                    {isDrawer ? (
+                      <button
+                        type="button"
+                        onClick={() => setSidebar(false)}
+                        className="inline-flex h-6 items-center rounded-md border border-border/80 bg-card px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                      >
+                        关闭
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </>
+          );
+        }}
         fallback={
           <WorkspaceSidebar
             drawerMode={drawerMode}
