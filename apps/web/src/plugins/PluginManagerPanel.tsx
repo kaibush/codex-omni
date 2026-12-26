@@ -105,7 +105,9 @@ export function PluginManagerPanel(): React.ReactElement {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`${base}/api/registry/packages`);
+      // Avoid literal "/api" so subpath prefix proxies (e.g. /us) do not rewrite external registry URLs.
+      const registryPath = ["api", "registry", "packages"].join("/");
+      const res = await fetch(`${base}/${registryPath}`);
       if (!res.ok) throw new Error(`拉取插件市场失败（HTTP ${res.status}）`);
       const payload = (await res.json()) as
         | OmniMarketplacePackageSummary[]

@@ -24,6 +24,15 @@ function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
   return <>{props.__fallback ?? null}</>;
 }
 
+const HOST_MOUNT_PREFIX = "/api".replace(/\/api$/, "");
+
+function resolveHostRelativeUrl(url: string): string {
+  if (!url || /^https?:\/\//i.test(url)) return url;
+  if (!HOST_MOUNT_PREFIX) return url;
+  if (url === HOST_MOUNT_PREFIX || url.startsWith(`${HOST_MOUNT_PREFIX}/`)) return url;
+  return `${HOST_MOUNT_PREFIX}${url.startsWith("/") ? url : `/${url}`}`;
+}
+
 function registerHostBuiltinRegions(kernel: OmniKernel): void {
   const builtins: Array<{ id: string; name: string; region: StandardRegionId }> = [
     { id: "@omni-builtin/sidebar", name: "Built-in Sidebar", region: "shell.sidebar" },
@@ -32,23 +41,29 @@ function registerHostBuiltinRegions(kernel: OmniKernel): void {
   ];
 
   for (const item of builtins) {
-    const manifest = OmniPluginManifestSchema.parse({
-      schemaVersion: 3,
-      id: item.id,
-      name: item.name,
-      version: "1.0.0",
-      kind: "builtin",
-      activationEvents: ["onStartup"],
-      permissions: []
-    });
-    kernel.registerPlugin({
-      manifest,
-      loader: () => ({
-        activate(ctx) {
-          ctx.ui.mountBuiltinRegion(item.region, BuiltinRegionPassThrough);
-        }
-      })
-    });
+    try {
+      const manifest = OmniPluginManifestSchema.parse({
+        schemaVersion: 3,
+        id: item.id,
+        name: item.name,
+        version: "1.0.0",
+        author: "Codex Omni",
+        description: `${item.name} built-in host region`,
+        kind: "builtin",
+        activationEvents: ["onStartup"],
+        permissions: []
+      });
+      kernel.registerPlugin({
+        manifest,
+        loader: () => ({
+          activate(ctx) {
+            ctx.ui.mountBuiltinRegion(item.region, BuiltinRegionPassThrough);
+          }
+        })
+      });
+    } catch (err) {
+      console.error("[PluginHostProvider] failed to register builtin region:", item.id, err);
+    }
   }
 }
 
@@ -202,10 +217,10 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
       const styleRel = dto.manifest.entrypoints?.style;
       if (styleRel) {
         try {
-          const cssRes = await fetch(
-            `${dto.assetBaseUrl}/${styleRel.replace(/^\/+/, "")}?v=${dto.sha256}`,
-            { credentials: "include" }
+          const cssUrl = resolveHostRelativeUrl(
+            `${dto.assetBaseUrl}/${styleRel.replace(/^\/+/, "")}?v=${dto.sha256}`
           );
+          const cssRes = await fetch(cssUrl, { credentials: "include" });
           if (cssRes.ok) {
             const cssText = await cssRes.text();
             const el = document.createElement("style");
@@ -221,7 +236,8 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
 
       // 3. Hot-load compiled ESM entry into OmniKernel
       if (dto.entryUrl) {
-        await kernel.hotReloadPlugin(dto.manifest, () => loadRemoteClientPlugin(dto.entryUrl!));
+        const entryUrl = resolveHostRelativeUrl(dto.entryUrl);
+        await kernel.hotReloadPlugin(dto.manifest, () => loadRemoteClientPlugin(entryUrl));
       } else {
         await kernel.hotReloadPlugin(dto.manifest, () => ({ activate() {} }));
       }
