@@ -42,6 +42,22 @@ interface RouteErrorBoundaryState {
   error: unknown;
 }
 
+const CHUNK_RELOAD_KEY = "codex-omni:chunk-reload-ts";
+const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
+
+function tryAutoReloadForStaleChunk(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? "0");
+    if (Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) return false;
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Catches route chunk-load failures and unexpected render errors with recovery actions. */
 export class RouteErrorBoundary extends Component<
   RouteErrorBoundaryProps,
@@ -57,6 +73,9 @@ export class RouteErrorBoundary extends Component<
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error("[RouteErrorBoundary]", error, info.componentStack);
+    if (isChunkLoadError(error) && !this.props.onReload) {
+      tryAutoReloadForStaleChunk();
+    }
   }
 
   private handleReload = () => {
