@@ -92,8 +92,8 @@ export const settingsNavGroups: readonly SettingsNavGroup[] = [
           {
             id: "plugins",
             href: "/settings/plugins",
-            title: "微内核插件中心",
-            description: "连接插件广场、热安装 .omni-pkg、管理侧栏/状态栏与全栈扩展"
+            title: "Studio 广场与插件",
+            description: "安装和管理主题、界面增强、工作台与全栈插件"
           },
           {
             id: "templates",

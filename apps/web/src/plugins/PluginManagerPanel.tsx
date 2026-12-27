@@ -19,7 +19,6 @@ import {
   Search,
   Shield,
   Sliders,
-  Sparkles,
   Store,
   Trash2,
   Upload,
@@ -28,7 +27,7 @@ import {
 import * as React from "react";
 import { Switch } from "@/components/ui/switch";
 import { useTheme } from "@/context/theme-provider";
-import { usePluginHost } from "@/kernel/PluginHostProvider";
+import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
 import { api, getCsrf } from "@/lib/api";
 import { PackagePreviewArt } from "./PackagePreviewArt";
 
@@ -59,33 +58,33 @@ const MARKET_FILTERS: ReadonlyArray<{
   icon: typeof Package;
 }> = [
   { id: "all", label: "全部", icon: Package },
-  { id: "theme", label: "主题包", icon: Palette },
-  { id: "ui-region", label: "侧栏与壳层", icon: PanelLeft },
-  { id: "workbench", label: "工作台视图", icon: Database },
-  { id: "fullstack", label: "状态栏与全栈", icon: Activity }
+  { id: "theme", label: "主题", icon: Palette },
+  { id: "ui-region", label: "界面增强", icon: PanelLeft },
+  { id: "workbench", label: "工作台", icon: Database },
+  { id: "fullstack", label: "全栈插件", icon: Activity }
 ];
 
 const KIND_META: Record<string, { label: string; icon: typeof Package; className: string }> = {
   theme: {
-    label: "主题包",
+    label: "主题",
     icon: Palette,
     className:
       "border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
   },
   "ui-region": {
-    label: "界面接管",
+    label: "界面增强",
     icon: PanelLeft,
     className:
       "border-teal-500/25 bg-teal-500/10 text-teal-700 dark:border-teal-400/30 dark:text-teal-300"
   },
   workbench: {
-    label: "工作台视图",
+    label: "工作台",
     icon: Database,
     className:
       "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300"
   },
   fullstack: {
-    label: "全栈扩展",
+    label: "全栈插件",
     icon: Activity,
     className:
       "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:border-amber-400/30 dark:text-amber-300"
@@ -119,7 +118,12 @@ function cleanDisplayDesc(pkg: OmniMarketplacePackageSummary): string {
   return pkg.description.replace(/（[^（）]*）\s*$/, "");
 }
 
-export function PluginManagerPanel(): React.ReactElement {
+export function PluginManagerPanel({
+  applyInstalledTheme = false
+}: {
+  applyInstalledTheme?: boolean;
+} = {}): React.ReactElement {
+  const [view, setView] = React.useState<"market" | "installed">("market");
   const pluginHost = usePluginHost();
   const { uiTheme, setUiTheme } = useTheme();
   const [plugins, setPlugins] = React.useState<InstalledPluginView[]>([]);
@@ -128,6 +132,7 @@ export function PluginManagerPanel(): React.ReactElement {
   const [notice, setNotice] = React.useState<string | null>(null);
 
   const [registryUrl, setRegistryUrl] = React.useState<string>(readInitialRegistryUrl);
+  const [catalogSource, setCatalogSource] = React.useState(registryUrl);
   const [remotePackages, setRemotePackages] = React.useState<OmniMarketplacePackageSummary[]>([]);
   const [remoteLoading, setRemoteLoading] = React.useState(false);
   const [remoteLoadedOnce, setRemoteLoadedOnce] = React.useState(false);
@@ -181,15 +186,14 @@ export function PluginManagerPanel(): React.ReactElement {
             : Array.isArray(payload.items)
               ? payload.items
               : [];
+        setCatalogSource(base);
         setRemotePackages(list);
         setRemoteLoadedOnce(true);
         if (!options?.silent) {
           setNotice(`已同步 Studio 广场，共 ${list.length} 个可用扩展包`);
         }
       } catch (err) {
-        if (!options?.silent) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
+        setError(err instanceof Error ? err.message : String(err));
         setRemotePackages([]);
         setRemoteLoadedOnce(true);
       } finally {
@@ -203,6 +207,11 @@ export function PluginManagerPanel(): React.ReactElement {
     void fetchInstalled();
     void browseRegistry({ silent: true });
   }, []);
+
+  // Keep both views in sync after local imports, theme removals and changes in another tab.
+  React.useEffect(() => {
+    if (pluginHost && !pluginHost.safeMode) setPlugins(pluginHost.installedPlugins);
+  }, [pluginHost?.installedPlugins, pluginHost?.safeMode]);
 
   const persistRegistryUrl = (nextUrl: string) => {
     setRegistryUrl(nextUrl);
@@ -218,7 +227,8 @@ export function PluginManagerPanel(): React.ReactElement {
     setError(null);
     setNotice(null);
     try {
-      const base = registryUrl.trim().replace(/\/+$/, "");
+      // The address field may have changed since these cards were loaded.
+      const base = catalogSource;
       const resolvedDownloadUrl = resolveRegistryDownloadUrl(base, pkg.downloadUrl);
       await api<{ plugin?: InstalledPluginView }>("/api/plugins/install-from-registry", {
         method: "POST",
@@ -230,11 +240,12 @@ export function PluginManagerPanel(): React.ReactElement {
       await fetchInstalled();
       await pluginHost?.refreshPlugins();
       const firstThemeId = pkg.manifest?.contributes?.themes?.[0]?.id;
-      setNotice(
-        firstThemeId
-          ? `已安装主题包「${cleanDisplayTitle(pkg)}」，点击卡片上的「应用主题」即可切换`
-          : `已热安装「${pkg.name}」(${pkg.version})`
-      );
+      if (applyInstalledTheme && pkg.kind === "theme" && firstThemeId) {
+        setUiTheme(normalizeHostThemeId(firstThemeId));
+        setNotice(`已安装并应用「${cleanDisplayTitle(pkg)}」`);
+      } else {
+        setNotice(`已安装「${cleanDisplayTitle(pkg)}」，可在「已安装」中管理`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -266,7 +277,8 @@ export function PluginManagerPanel(): React.ReactElement {
         error?: string;
         message?: string;
       };
-      if (!res.ok) throw new Error(data.message || data.error || `上传安装失败（HTTP ${res.status}）`);
+      if (!res.ok)
+        throw new Error(data.message || data.error || `上传安装失败（HTTP ${res.status}）`);
       setNotice(`已热安装本地插件「${data.plugin?.manifest.name ?? file.name}」`);
       await fetchInstalled();
       await pluginHost?.refreshPlugins();
@@ -303,7 +315,7 @@ export function PluginManagerPanel(): React.ReactElement {
         method: "DELETE"
       });
       if (editingSettingsId === pluginId) setEditingSettingsId(null);
-      if (themeId && uiTheme === themeId) {
+      if (themeId && uiTheme === normalizeHostThemeId(themeId)) {
         setUiTheme("studio");
       }
       setNotice(`已卸载「${displayName}」`);
@@ -345,15 +357,9 @@ export function PluginManagerPanel(): React.ReactElement {
     }
   };
 
-  const installedIdSet = React.useMemo(
-    () => new Set(plugins.map((p) => p.id)),
-    [plugins]
-  );
+  const installedIdSet = React.useMemo(() => new Set(plugins.map((p) => p.id)), [plugins]);
 
-  const enabledCount = React.useMemo(
-    () => plugins.filter((p) => p.enabled).length,
-    [plugins]
-  );
+  const enabledCount = React.useMemo(() => plugins.filter((p) => p.enabled).length, [plugins]);
 
   const categoryCounts = React.useMemo(() => {
     const counts: Record<MarketFilterId, number> = {
@@ -465,8 +471,454 @@ export function PluginManagerPanel(): React.ReactElement {
     );
   };
 
+  const renderInstalled = () => (
+    <section className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <Package className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
+          <h4 className="text-sm font-semibold text-foreground">已安装扩展与主题</h4>
+          <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
+            {plugins.length}
+          </span>
+        </div>
+        {plugins.length > 0 ? (
+          <span className="text-[11px] text-muted-foreground">
+            已启用 {enabledCount} 个，停用或卸载后立即生效
+          </span>
+        ) : null}
+      </div>
+
+      {plugins.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-muted/25 px-4 py-7 text-center">
+          <Package className="size-5 text-muted-foreground/65" />
+          <p className="text-xs font-medium text-foreground">暂未安装任何外部插件或主题</p>
+          <p className="text-[11px] text-muted-foreground">
+            可从「Studio 广场」安装，或点击「上传本地包」导入{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10.5px]">.omni-pkg</code>
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {plugins.map((plugin) => {
+            const fields = plugin.manifest.contributes.configuration ?? [];
+            const theme0 = plugin.manifest.contributes.themes?.[0];
+            const isEditing = editingSettingsId === plugin.id;
+            const isBusy = busyPluginId === plugin.id;
+            const km = KIND_META[plugin.kind] ?? {
+              label: plugin.kind,
+              icon: Package,
+              className: "border-border bg-muted text-muted-foreground"
+            };
+            const KindIcon = km.icon;
+            const isThemeActive = Boolean(theme0 && uiTheme === normalizeHostThemeId(theme0.id));
+
+            return (
+              <div
+                key={plugin.id}
+                className="rounded-2xl border border-border/75 bg-background/60 p-3.5 transition-colors hover:border-border"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    {theme0?.preview ? (
+                      <div
+                        aria-hidden="true"
+                        className="grid size-10 shrink-0 place-items-center rounded-xl border shadow-2xs"
+                        style={{
+                          background: theme0.preview.canvas,
+                          borderColor: theme0.preview.border
+                        }}
+                      >
+                        <span
+                          className="size-4 rounded-full shadow-xs ring-2 ring-white/40"
+                          style={{ background: theme0.preview.accent }}
+                        />
+                      </div>
+                    ) : (
+                      <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/75 bg-muted/60 text-muted-foreground">
+                        <KindIcon className="size-4" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {theme0?.name ?? plugin.manifest.name}
+                        </span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                          v{plugin.version}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${km.className}`}
+                        >
+                          <KindIcon className="size-2.5" />
+                          {km.label}
+                        </span>
+                        {isThemeActive ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <Check className="size-2.5" />
+                            当前主题
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="line-clamp-1 text-xs text-muted-foreground">
+                        {theme0?.description ?? plugin.manifest.description}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-muted-foreground">
+                        <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-mono">
+                          {plugin.id}
+                        </span>
+                        {plugin.manifest.permissions.length > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5">
+                            <Shield className="size-2.5" />
+                            {plugin.manifest.permissions.join(" · ")}
+                          </span>
+                        ) : null}
+                        {plugin.manifest.overrides.length > 0 ? (
+                          <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">
+                            接管: {plugin.manifest.overrides.join(", ")}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-2.5 sm:border-t-0 sm:pt-0">
+                    {theme0 && plugin.enabled && !isThemeActive ? (
+                      <button
+                        type="button"
+                        onClick={() => setUiTheme(normalizeHostThemeId(theme0.id))}
+                        className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-3 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85"
+                      >
+                        应用主题
+                      </button>
+                    ) : null}
+                    {fields.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => openSettings(plugin)}
+                        className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+                      >
+                        <Sliders className="size-3" />
+                        配置
+                      </button>
+                    ) : null}
+                    <div className="flex items-center gap-1.5 pl-1">
+                      <Switch
+                        checked={plugin.enabled}
+                        disabled={isBusy}
+                        aria-label={`${plugin.enabled ? "禁用" : "启用"} ${plugin.manifest.name}`}
+                        onCheckedChange={() => void toggleEnabled(plugin)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void uninstallPlugin(
+                          plugin.id,
+                          theme0?.name ?? plugin.manifest.name,
+                          theme0?.id
+                        )
+                      }
+                      aria-label={`卸载 ${plugin.manifest.name}`}
+                      title="彻底卸载"
+                      className="inline-flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-300"
+                    >
+                      {isBusy ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="size-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {isEditing && fields.length > 0 ? (
+                  <div className="mt-3 space-y-3 rounded-xl border border-border/70 bg-muted/25 p-3.5">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {fields.map(renderSettingField)}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingSettingsId(null)}
+                        className="h-8 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-foreground hover:bg-muted/70"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void saveSettings(plugin)}
+                        className="h-8 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] hover:opacity-85 disabled:opacity-50"
+                      >
+                        保存配置
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
+  const renderMarketplace = () => (
+    <section className="w-full min-w-0 max-w-full space-y-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Store className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
+          <h4 className="text-sm font-semibold text-foreground">Studio 广场</h4>
+          {remotePackages.length > 0 ? (
+            <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
+              {filteredRemotePackages.length} / {remotePackages.length}
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      <details className="w-full text-xs text-muted-foreground">
+        <summary className="cursor-pointer break-all hover:text-foreground">市场源 · {catalogSource}</summary>
+        <div className="mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            type="text"
+            value={registryUrl}
+            onChange={(e) => persistRegistryUrl(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void browseRegistry({ silent: false });
+            }}
+            placeholder="https://space.lvyrix.com/omni-studio"
+            aria-label="Studio 插件市场源地址"
+            className="h-9 w-full min-w-0 flex-1 rounded-full border border-border bg-background px-4 font-mono text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
+          />
+          <button
+            type="button"
+            onClick={() => void browseRegistry({ silent: false })}
+            disabled={remoteLoading}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
+          >
+            {remoteLoading ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            <span>{remoteLoading ? "同步中..." : "同步市场"}</span>
+          </button>
+        </div>
+      </details>
+
+      {/* Search & Rounded Filter Pills */}
+      {remotePackages.length > 0 ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {MARKET_FILTERS.map((f) => {
+              const active = marketFilter === f.id;
+              const Icon = f.icon;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMarketFilter(f.id)}
+                  className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] font-semibold text-[var(--live-accent)]"
+                      : "border-border/75 bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="size-3" />
+                  <span>{f.label}</span>
+                  <span className="font-mono text-[10px] opacity-75">{categoryCounts[f.id]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex min-w-0 flex-1 basis-52 items-center gap-2">
+            <label className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                value={marketQuery}
+                onChange={(e) => setMarketQuery(e.target.value)}
+                aria-label="搜索主题与插件"
+                placeholder="搜索名称、标签或 ID"
+                className="h-8 w-full min-w-0 rounded-full border border-border bg-background pr-7 pl-8 text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
+              />
+              {marketQuery ? (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => setMarketQuery("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
+            </label>
+
+            {plugins.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setHideInstalled((v) => !v)}
+                className={`inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[11px] font-medium transition-colors ${
+                  hideInstalled
+                    ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                    : "border-border/75 bg-background text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                仅未安装
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Cards Grid */}
+      {remoteLoading && remotePackages.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-border/75 bg-muted/20 py-12 text-xs text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" style={{ color: "var(--live-accent)" }} />
+          <span>正在连接 Studio 广场…</span>
+        </div>
+      ) : filteredRemotePackages.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-border/75 bg-muted/20 px-4 py-10 text-center text-xs text-muted-foreground">
+          {remoteLoadedOnce && remotePackages.length === 0
+            ? "未能获取远程扩展列表，请检查市场地址后点击「同步市场」"
+            : "没有匹配的扩展包，试试清空搜索或切换分类"}
+        </div>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3.5">
+          {filteredRemotePackages.map((pkg) => {
+            const installedItem = plugins.find((p) => p.id === pkg.id);
+            const hasUpdate = Boolean(installedItem && installedItem.version !== pkg.version);
+            const isBusy = busyPluginId === pkg.id;
+            const theme0 = pkg.manifest?.contributes?.themes?.[0];
+            const title = cleanDisplayTitle(pkg);
+            const desc = cleanDisplayDesc(pkg);
+            const isThemeActive = Boolean(theme0 && uiTheme === normalizeHostThemeId(theme0.id));
+
+            return (
+              <article
+                key={pkg.id}
+                className="group flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-border/80 bg-background/60 p-3 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--live-accent-border)] hover:bg-card hover:shadow-sm"
+              >
+                <div className="space-y-2.5">
+                  <PackagePreviewArt registryUrl={catalogSource} pkg={pkg} className="h-[104px]" />
+
+                  <div className="space-y-1 px-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h5 className="truncate text-sm font-semibold text-foreground">{title}</h5>
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                        v{pkg.version}
+                      </span>
+                    </div>
+
+                    <p className="line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-muted-foreground">
+                      {desc}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium">
+                        {KIND_META[pkg.kind]?.label ?? pkg.kind}
+                      </span>
+                      <span className="max-w-full truncate rounded-md bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        {pkg.id}
+                      </span>
+                      {pkg.overrides.length > 0 ? (
+                        <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                          接管 {pkg.overrides.join(", ")}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-border/60 px-0.5 pt-2.5">
+                  <span className="truncate text-[11px] text-muted-foreground">
+                    {isThemeActive ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                        <Check className="size-3" />
+                        使用中
+                      </span>
+                    ) : installedItem ? (
+                      <span className="inline-flex items-center gap-1 text-foreground/80">
+                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
+                        已安装
+                      </span>
+                    ) : (
+                      (theme0?.layoutHint ?? pkg.author)
+                    )}
+                  </span>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {installedItem ? (
+                      <>
+                        {hasUpdate ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void installFromRegistry(pkg)}
+                            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-2.5 text-[11px] font-semibold text-[var(--live-accent)] hover:opacity-85 disabled:opacity-50"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="size-3 animate-spin" />
+                            ) : (
+                              <Download className="size-3" />
+                            )}
+                            <span>更新</span>
+                          </button>
+                        ) : theme0 && installedItem.enabled && !isThemeActive ? (
+                          <button
+                            type="button"
+                            onClick={() => setUiTheme(normalizeHostThemeId(theme0.id))}
+                            className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-2.5 text-[11px] font-semibold text-[var(--live-accent)] hover:opacity-85"
+                          >
+                            应用
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void uninstallPlugin(pkg.id, title, theme0?.id)}
+                          className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-300"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="size-3" />
+                          )}
+                          <span>卸载</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void installFromRegistry(pkg)}
+                        className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-3 text-[11px] font-semibold text-[var(--live-accent)] transition-all hover:opacity-85 disabled:opacity-50"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <Download className="size-3" />
+                        )}
+                        <span>{isBusy ? "安装中" : "安装"}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
   return (
-    <div className="w-full min-w-0 max-w-full space-y-5">
+    <div className="w-full min-w-0 max-w-full shrink-0 space-y-3">
       <input
         ref={fileInputRef}
         type="file"
@@ -475,77 +927,60 @@ export function PluginManagerPanel(): React.ReactElement {
         onChange={(e) => void handleFileUpload(e)}
       />
 
-      {/* Top Rounded Overview Card */}
-      <section className="min-w-0 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold tracking-tight text-foreground">
-                扩展微内核与插件市场
-              </h3>
-              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border/75 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                <Sparkles className="size-3 shrink-0" style={{ color: "var(--live-accent)" }} />
-                已装 {plugins.length} · 启用 {enabledCount}
-                {remotePackages.length > 0 ? ` · 广场 ${remotePackages.length}` : ""}
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              支持安装{" "}
-              <code className="whitespace-nowrap rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                .omni-pkg
-              </code>{" "}
-              扩展包与{" "}
-              <code className="whitespace-nowrap rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                .omni-theme.json
-              </code>{" "}
-              主题包，内置崩溃自动隔离与安全模式（
-              <code className="whitespace-nowrap rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                ?safeMode=1
-              </code>
-              ）。
-            </p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="插件管理" className="flex gap-1 rounded-xl bg-muted/70 p-1">
+          {(["market", "installed"] as const).map((id) => (
             <button
+              key={id}
               type="button"
-              disabled={busyPluginId === "__upload__"}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
+              aria-pressed={view === id}
+              onClick={() => setView(id)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
             >
-              {busyPluginId === "__upload__" ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <Upload className="size-3.5" />
-              )}
-              <span>上传本地包</span>
+              {id === "market" ? <Store className="size-3.5" /> : <Package className="size-3.5" />}
+              {id === "market" ? "Studio 广场" : `已安装 (${plugins.length})`}
             </button>
-            <a
-              href={registryUrl.trim() || DEFAULT_REGISTRY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
-            >
-              <ExternalLink className="size-3.5 text-muted-foreground" />
-              <span>打开 Studio</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                void fetchInstalled();
-                void browseRegistry({ silent: false });
-              }}
-              disabled={loading || remoteLoading}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70 disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`size-3.5 text-muted-foreground ${loading || remoteLoading ? "animate-spin" : ""}`}
-              />
-              <span>刷新</span>
-            </button>
-          </div>
+          ))}
         </div>
-      </section>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={busyPluginId === "__upload__"}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
+          >
+            {busyPluginId === "__upload__" ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Upload className="size-3.5" />
+            )}
+            <span>上传本地包</span>
+          </button>
+          <a
+            href={registryUrl.trim() || DEFAULT_REGISTRY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+          >
+            <ExternalLink className="size-3.5 text-muted-foreground" />
+            <span>打开 Studio</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              void fetchInstalled();
+              void browseRegistry({ silent: false });
+            }}
+            disabled={loading || remoteLoading}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`size-3.5 text-muted-foreground ${loading || remoteLoading ? "animate-spin" : ""}`}
+            />
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
 
       {/* Accessible High-Contrast Feedback Banners */}
       {error ? (
@@ -588,446 +1023,7 @@ export function PluginManagerPanel(): React.ReactElement {
         </div>
       ) : null}
 
-      {/* Installed Plugins Section */}
-      <section className="min-w-0 space-y-3 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <Package className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
-            <h4 className="text-sm font-semibold text-foreground">已安装扩展与主题</h4>
-            <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
-              {plugins.length}
-            </span>
-          </div>
-          {plugins.length > 0 ? (
-            <span className="text-[11px] text-muted-foreground">
-              停用或卸载即时热生效，无需重启服务
-            </span>
-          ) : null}
-        </div>
-
-        {plugins.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-muted/25 px-4 py-7 text-center">
-            <Package className="size-5 text-muted-foreground/65" />
-            <p className="text-xs font-medium text-foreground">暂未安装任何外部插件或主题</p>
-            <p className="text-[11px] text-muted-foreground">
-              可从下方 Studio 广场一键安装，或点击右上角「上传本地包」导入{" "}
-              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10.5px]">.omni-pkg</code>
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {plugins.map((plugin) => {
-              const fields = plugin.manifest.contributes.configuration ?? [];
-              const theme0 = plugin.manifest.contributes.themes?.[0];
-              const isEditing = editingSettingsId === plugin.id;
-              const isBusy = busyPluginId === plugin.id;
-              const km = KIND_META[plugin.kind] ?? {
-                label: plugin.kind,
-                icon: Package,
-                className: "border-border bg-muted text-muted-foreground"
-              };
-              const KindIcon = km.icon;
-              const isThemeActive = Boolean(theme0 && uiTheme === theme0.id);
-
-              return (
-                <div
-                  key={plugin.id}
-                  className="rounded-2xl border border-border/75 bg-background/60 p-3.5 transition-colors hover:border-border"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
-                      {theme0?.preview ? (
-                        <div
-                          aria-hidden="true"
-                          className="grid size-10 shrink-0 place-items-center rounded-xl border shadow-2xs"
-                          style={{
-                            background: theme0.preview.canvas,
-                            borderColor: theme0.preview.border
-                          }}
-                        >
-                          <span
-                            className="size-4 rounded-full shadow-xs ring-2 ring-white/40"
-                            style={{ background: theme0.preview.accent }}
-                          />
-                        </div>
-                      ) : (
-                        <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-border/75 bg-muted/60 text-muted-foreground">
-                          <KindIcon className="size-4" />
-                        </div>
-                      )}
-
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-foreground">
-                            {theme0?.name ?? plugin.manifest.name}
-                          </span>
-                          <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                            v{plugin.version}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${km.className}`}
-                          >
-                            <KindIcon className="size-2.5" />
-                            {km.label}
-                          </span>
-                          {isThemeActive ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                              <Check className="size-2.5" />
-                              当前主题
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="line-clamp-1 text-xs text-muted-foreground">
-                          {theme0?.description ?? plugin.manifest.description}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-muted-foreground">
-                          <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-mono">
-                            {plugin.id}
-                          </span>
-                          {plugin.manifest.permissions.length > 0 ? (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5">
-                              <Shield className="size-2.5" />
-                              {plugin.manifest.permissions.join(" · ")}
-                            </span>
-                          ) : null}
-                          {plugin.manifest.overrides.length > 0 ? (
-                            <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-300">
-                              接管: {plugin.manifest.overrides.join(", ")}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/60 pt-2.5 sm:border-t-0 sm:pt-0">
-                      {theme0 && plugin.enabled && !isThemeActive ? (
-                        <button
-                          type="button"
-                          onClick={() => setUiTheme(theme0.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-3 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85"
-                        >
-                          应用主题
-                        </button>
-                      ) : null}
-                      {fields.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => openSettings(plugin)}
-                          className="inline-flex h-8 items-center gap-1 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
-                        >
-                          <Sliders className="size-3" />
-                          配置
-                        </button>
-                      ) : null}
-                      <div className="flex items-center gap-1.5 pl-1">
-                        <Switch
-                          checked={plugin.enabled}
-                          disabled={isBusy}
-                          aria-label={`${plugin.enabled ? "禁用" : "启用"} ${plugin.manifest.name}`}
-                          onCheckedChange={() => void toggleEnabled(plugin)}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          void uninstallPlugin(
-                            plugin.id,
-                            theme0?.name ?? plugin.manifest.name,
-                            theme0?.id
-                          )
-                        }
-                        aria-label={`卸载 ${plugin.manifest.name}`}
-                        title="彻底卸载"
-                        className="inline-flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-300"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="size-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {isEditing && fields.length > 0 ? (
-                    <div className="mt-3 space-y-3 rounded-xl border border-border/70 bg-muted/25 p-3.5">
-                      <div className="grid gap-2.5 sm:grid-cols-2">
-                        {fields.map(renderSettingField)}
-                      </div>
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditingSettingsId(null)}
-                          className="h-8 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-foreground hover:bg-muted/70"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void saveSettings(plugin)}
-                          className="h-8 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] hover:opacity-85 disabled:opacity-50"
-                        >
-                          保存配置
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Studio Marketplace Discovery Section */}
-      <section className="w-full min-w-0 max-w-full space-y-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-4 shadow-2xs sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Store className="size-4 shrink-0" style={{ color: "var(--live-accent)" }} />
-            <h4 className="text-sm font-semibold text-foreground">Studio 插件与主题广场</h4>
-            {remotePackages.length > 0 ? (
-              <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
-                {filteredRemotePackages.length} / {remotePackages.length}
-              </span>
-            ) : null}
-          </div>
-        </div>
-
-        {/* Source URL Bar */}
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-          <input
-            type="text"
-            value={registryUrl}
-            onChange={(e) => persistRegistryUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void browseRegistry({ silent: false });
-            }}
-            placeholder="https://space.lvyrix.com/omni-studio"
-            aria-label="Studio 插件市场源地址"
-            className="h-9 w-full min-w-0 flex-1 rounded-full border border-border bg-background px-4 font-mono text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
-          />
-          <button
-            type="button"
-            onClick={() => void browseRegistry({ silent: false })}
-            disabled={remoteLoading}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
-          >
-            {remoteLoading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3.5" />
-            )}
-            <span>{remoteLoading ? "同步中..." : "同步市场"}</span>
-          </button>
-        </div>
-
-        {/* Search & Rounded Filter Pills */}
-        {remotePackages.length > 0 ? (
-          <div className="flex min-w-0 flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="no-scrollbar flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
-              {MARKET_FILTERS.map((f) => {
-                const active = marketFilter === f.id;
-                const Icon = f.icon;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setMarketFilter(f.id)}
-                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
-                      active
-                        ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] font-semibold text-[var(--live-accent)]"
-                        : "border-border/75 bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="size-3" />
-                    <span>{f.label}</span>
-                    <span className="font-mono text-[10px] opacity-75">
-                      {categoryCounts[f.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto">
-              <label className="relative min-w-0 flex-1 lg:w-56">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={marketQuery}
-                  onChange={(e) => setMarketQuery(e.target.value)}
-                  placeholder="搜索名称、动效或 ID..."
-                  className="h-8 w-full min-w-0 rounded-full border border-border bg-background pr-7 pl-8 text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
-                />
-                {marketQuery ? (
-                  <button
-                    type="button"
-                    aria-label="清空搜索"
-                    onClick={() => setMarketQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                ) : null}
-              </label>
-
-              {plugins.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setHideInstalled((v) => !v)}
-                  className={`inline-flex h-8 shrink-0 items-center rounded-full border px-3 text-[11px] font-medium transition-colors ${
-                    hideInstalled
-                      ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                      : "border-border/75 bg-background text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  仅未安装
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {/* Cards Grid */}
-        {remoteLoading && remotePackages.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-border/75 bg-muted/20 py-12 text-xs text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" style={{ color: "var(--live-accent)" }} />
-            <span>正在连接 Omni Studio 插件与主题广场...</span>
-          </div>
-        ) : filteredRemotePackages.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border/75 bg-muted/20 px-4 py-10 text-center text-xs text-muted-foreground">
-            {remoteLoadedOnce && remotePackages.length === 0
-              ? "未能获取远程扩展列表，请检查市场地址后点击「同步市场」"
-              : "没有匹配的扩展包，试试清空搜索或切换分类"}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredRemotePackages.map((pkg) => {
-              const installedItem = plugins.find((p) => p.id === pkg.id);
-              const hasUpdate = Boolean(installedItem && installedItem.version !== pkg.version);
-              const isBusy = busyPluginId === pkg.id;
-              const theme0 = pkg.manifest?.contributes?.themes?.[0];
-              const title = cleanDisplayTitle(pkg);
-              const desc = cleanDisplayDesc(pkg);
-              const isThemeActive = Boolean(theme0 && uiTheme === theme0.id);
-
-              return (
-                <article
-                  key={pkg.id}
-                  className="group flex min-w-0 flex-col justify-between gap-3 overflow-hidden rounded-2xl border border-border/80 bg-background/60 p-3 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--live-accent-border)] hover:bg-card hover:shadow-sm"
-                >
-                  <div className="space-y-2.5">
-                    <PackagePreviewArt registryUrl={registryUrl} pkg={pkg} className="h-[104px]" />
-
-                    <div className="space-y-1 px-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <h5 className="truncate text-sm font-semibold text-foreground">
-                          {title}
-                        </h5>
-                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
-                          v{pkg.version}
-                        </span>
-                      </div>
-
-                      <p className="line-clamp-2 min-h-[2.25rem] text-xs leading-relaxed text-muted-foreground">
-                        {desc}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                        <span className="max-w-full truncate rounded-md bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                          {pkg.id}
-                        </span>
-                        {pkg.overrides.length > 0 ? (
-                          <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
-                            接管 {pkg.overrides.join(", ")}
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-border/60 px-0.5 pt-2.5">
-                    <span className="truncate text-[11px] text-muted-foreground">
-                      {isThemeActive ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
-                          <Check className="size-3" />
-                          使用中
-                        </span>
-                      ) : installedItem ? (
-                        <span className="inline-flex items-center gap-1 text-foreground/80">
-                          <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" />
-                          已安装
-                        </span>
-                      ) : (
-                        theme0?.layoutHint ?? pkg.author
-                      )}
-                    </span>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {installedItem ? (
-                        <>
-                          {hasUpdate ? (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void installFromRegistry(pkg)}
-                              className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-2.5 text-[11px] font-semibold text-[var(--live-accent)] hover:opacity-85 disabled:opacity-50"
-                            >
-                              {isBusy ? (
-                                <Loader2 className="size-3 animate-spin" />
-                              ) : (
-                                <Download className="size-3" />
-                              )}
-                              <span>更新</span>
-                            </button>
-                          ) : theme0 && !isThemeActive ? (
-                            <button
-                              type="button"
-                              onClick={() => setUiTheme(theme0.id)}
-                              className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--live-accent-border)] bg-[var(--live-accent-soft)] px-2.5 text-[11px] font-semibold text-[var(--live-accent)] hover:opacity-85"
-                            >
-                              应用
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void uninstallPlugin(pkg.id, title, theme0?.id)}
-                            className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-300"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="size-3 animate-spin" />
-                            ) : (
-                              <Trash2 className="size-3" />
-                            )}
-                            <span>卸载</span>
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void installFromRegistry(pkg)}
-                          className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-3 text-[11px] font-semibold text-[var(--live-accent)] transition-all hover:opacity-85 disabled:opacity-50"
-                        >
-                          {isBusy ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <Download className="size-3" />
-                          )}
-                          <span>{isBusy ? "安装中" : "安装"}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      {view === "installed" ? renderInstalled() : renderMarketplace()}
     </div>
   );
 }

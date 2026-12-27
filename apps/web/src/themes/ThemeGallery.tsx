@@ -1,17 +1,13 @@
-import type { OmniMarketplacePackageSummary } from "@codex-omni/plugin-sdk";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Check,
   Cpu,
-  Download,
-  ExternalLink,
   LayoutGrid,
   Loader2,
   Maximize2,
   Monitor,
   Moon,
   Puzzle,
-  RefreshCw,
   Search,
   Shuffle,
   SlidersHorizontal,
@@ -24,7 +20,7 @@ import {
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
-import { PackagePreviewArt } from "@/plugins/PackagePreviewArt";
+import { PluginManagerPanel } from "@/plugins/PluginManagerPanel";
 import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
 import { api, getCsrf } from "@/lib/api";
 import {
@@ -43,24 +39,6 @@ import {
   type UiThemeId,
   type UiThemeMeta
 } from "@/themes/registry";
-
-const DEFAULT_STUDIO_REGISTRY_URL = "https://space.lvyrix.com/omni-studio";
-const REGISTRY_STORAGE_KEY = "codex-omni:plugin-registry-url";
-
-function readStudioRegistryUrl(): string {
-  try {
-    return localStorage.getItem(REGISTRY_STORAGE_KEY)?.trim() || DEFAULT_STUDIO_REGISTRY_URL;
-  } catch {
-    return DEFAULT_STUDIO_REGISTRY_URL;
-  }
-}
-
-function resolveRemoteDownloadUrl(baseUrl: string, downloadPath: string): string {
-  if (/^https?:\/\//i.test(downloadPath)) return downloadPath;
-  const base = baseUrl.trim().replace(/\/+$/, "");
-  const clean = downloadPath.replace(/^\/+/, "");
-  return `${base}/${clean}`;
-}
 
 function MiniThemeWireframe({ meta }: { meta: UiThemeMeta }) {
   const { preview, id, layoutMode, homeStyle } = meta;
@@ -770,55 +748,9 @@ export function ThemeGallery({
   const [category, setCategory] = useState<UiThemeCategory>("all");
   const [search, setSearch] = useState("");
   const [showStudioMarket, setShowStudioMarket] = useState(defaultPluginStudioOpen);
-  const [remoteThemes, setRemoteThemes] = useState<OmniMarketplacePackageSummary[]>([]);
-  const [remoteLoading, setRemoteLoading] = useState(false);
-  const [remoteLoadedOnce, setRemoteLoadedOnce] = useState(false);
-  const [remoteSearch, setRemoteSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const installedPluginIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const m of allUiThemes) {
-      if (m.sourcePluginId) ids.add(m.sourcePluginId);
-    }
-    for (const p of pluginHost?.installedPlugins ?? []) {
-      ids.add(p.id);
-    }
-    return ids;
-  }, [allUiThemes, pluginHost?.installedPlugins]);
-
-  const fetchStudioThemes = useCallback(async () => {
-    const base = readStudioRegistryUrl().replace(/\/+$/, "");
-    setRemoteLoading(true);
-    setStatusMsg(null);
-    try {
-      // Avoid literal "/api" so subpath prefix proxies (e.g. /us) never rewrite external Studio URLs
-      const registryPath = ["api", "registry", "packages"].join("/");
-      const res = await fetch(`${base}/${registryPath}`);
-      if (!res.ok) throw new Error(`连接 Studio 主题广场失败（HTTP ${res.status}）`);
-      const data = (await res.json()) as { packages?: OmniMarketplacePackageSummary[] };
-      const list = Array.isArray(data.packages) ? data.packages : [];
-      setRemoteThemes(
-        list.filter((pkg) => pkg.kind === "theme" || (pkg.manifest?.contributes?.themes?.length ?? 0) > 0)
-      );
-    } catch (err) {
-      setStatusMsg({
-        kind: "err",
-        text: err instanceof Error ? err.message : "拉取 Studio 主题广场失败"
-      });
-    } finally {
-      setRemoteLoadedOnce(true);
-      setRemoteLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (showStudioMarket && !compact && !remoteLoadedOnce && !remoteLoading) {
-      void fetchStudioThemes();
-    }
-  }, [showStudioMarket, compact, remoteLoadedOnce, remoteLoading, fetchStudioThemes]);
 
   const handleUploadPackage = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -868,30 +800,6 @@ export function ThemeGallery({
     }
   };
 
-  const handleInstallFromStudio = async (pkg: OmniMarketplacePackageSummary) => {
-    setBusyId(pkg.id);
-    setStatusMsg(null);
-    try {
-      const base = readStudioRegistryUrl().replace(/\/+$/, "");
-      const resolvedUrl = resolveRemoteDownloadUrl(base, pkg.downloadUrl);
-      await api("/api/plugins/install-from-registry", {
-        method: "POST",
-        body: JSON.stringify({ url: resolvedUrl, registryUrl: base })
-      });
-      await pluginHost?.refreshPlugins();
-      const firstThemeId = pkg.manifest?.contributes?.themes?.[0]?.id;
-      if (firstThemeId) setUiTheme(normalizeHostThemeId(firstThemeId));
-      setStatusMsg({ kind: "ok", text: `已从 Studio 安装并切换「${pkg.name}」` });
-    } catch (err) {
-      setStatusMsg({
-        kind: "err",
-        text: err instanceof Error ? err.message : "安装主题失败"
-      });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const handleUninstallTheme = async (meta: UiThemeMeta) => {
     setBusyId(meta.sourcePluginId ?? meta.id);
     setStatusMsg(null);
@@ -932,17 +840,6 @@ export function ThemeGallery({
         .includes(q);
     });
   }, [allUiThemes, category, search]);
-
-  const filteredRemoteThemes = useMemo(() => {
-    const q = remoteSearch.trim().toLowerCase();
-    if (!q) return remoteThemes;
-    return remoteThemes.filter((pkg) => {
-      const theme0 = pkg.manifest?.contributes?.themes?.[0];
-      return `${pkg.name} ${pkg.enName ?? ""} ${pkg.description} ${theme0?.name ?? ""} ${theme0?.id ?? ""} ${(pkg.tags ?? []).join(" ")}`
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [remoteThemes, remoteSearch]);
 
   const handleSelectColor = (next: Theme, event: React.MouseEvent<HTMLButtonElement>) => {
     setTheme(next, extractClickOrigin(event));
@@ -1021,7 +918,7 @@ export function ThemeGallery({
                 }`}
               >
                 <Store className="size-3" />
-                <span>{showStudioMarket ? "收起 Studio 广场" : "从 Studio 广场安装主题"}</span>
+                <span>{showStudioMarket ? "收起 Studio 广场" : "从 Studio 安装主题与插件"}</span>
               </button>
             </>
           ) : null}
@@ -1142,178 +1039,7 @@ export function ThemeGallery({
         </div>
       ) : null}
 
-      {/* Inline Studio Theme Marketplace Browser (1-click install / uninstall any of 35+ official & custom themes) */}
-      {!compact && showStudioMarket ? (
-        <div className="space-y-3 rounded-2xl border border-border/85 bg-muted/25 p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Store className="size-4" style={{ color: "var(--live-accent)" }} />
-              <span className="text-xs font-semibold text-foreground">
-                Codex Omni Studio 主题广场（按需一键安装 / 卸载）
-              </span>
-              <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                {remoteThemes.length} 套可用
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void fetchStudioThemes()}
-                disabled={remoteLoading}
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-card px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-              >
-                <RefreshCw className={`size-3 ${remoteLoading ? "animate-spin" : ""}`} />
-                <span>刷新</span>
-              </button>
-              <a
-                href={readStudioRegistryUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border/80 bg-card px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-              >
-                <ExternalLink className="size-3" />
-                <span>打开 Studio 创作台</span>
-              </a>
-            </div>
-          </div>
-
-          <label className="relative block">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={remoteSearch}
-              onChange={(e) => setRemoteSearch(e.target.value)}
-              placeholder="搜索主题，如冰原、灯塔、山间、京都…"
-              className="h-8 w-full rounded-lg border border-border/80 bg-card pr-8 pl-8 text-xs text-foreground outline-none focus:border-[var(--live-accent)]"
-            />
-            {remoteSearch ? (
-              <button
-                type="button"
-                onClick={() => setRemoteSearch("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : null}
-          </label>
-
-          {remoteLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-              <span>正在连接 Omni Studio 主题广场...</span>
-            </div>
-          ) : filteredRemoteThemes.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border/75 py-6 text-center text-xs text-muted-foreground">
-              未找到匹配的远程主题包
-            </div>
-          ) : (
-            <div className="grid max-h-[340px] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredRemoteThemes.map((pkg) => {
-                const t = pkg.manifest?.contributes?.themes?.[0];
-                const installed = installedPluginIds.has(pkg.id);
-                const isBusy = busyId === pkg.id;
-                const matchedInstalled = installed
-                  ? allUiThemes.find((m) => m.sourcePluginId === pkg.id || (t && m.id === t.id))
-                  : undefined;
-                return (
-                  <div
-                    key={pkg.id}
-                    className="flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-card p-2.5"
-                  >
-                    <div className="space-y-2">
-                      <PackagePreviewArt registryUrl={readStudioRegistryUrl()} pkg={pkg} className="h-[88px]" />
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-xs font-semibold text-foreground">
-                          {t?.name ?? pkg.name}
-                        </span>
-                        <span className="shrink-0 font-mono text-[9.5px] text-muted-foreground">
-                          v{pkg.version}
-                        </span>
-                      </div>
-                      <p className="line-clamp-2 text-[10.5px] leading-relaxed text-muted-foreground">
-                        {t?.description ?? pkg.description}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 pt-1">
-                      {installed ? (
-                        <>
-                          {matchedInstalled ? (
-                            <button
-                              type="button"
-                              onClick={(e) => handleSelectUiTheme(matchedInstalled.id, e)}
-                              className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-lg border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-2 text-[11px] font-semibold text-[var(--live-accent)]"
-                            >
-                              <Check className="size-3" />
-                              <span>{uiTheme === matchedInstalled.id ? "使用中" : "切换使用"}</span>
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              void handleUninstallTheme(
-                                matchedInstalled ?? {
-                                  id: t?.id ?? pkg.id,
-                                  name: t?.name ?? pkg.name,
-                                  enName: pkg.enName ?? pkg.name,
-                                  badge: "插件",
-                                  category: "custom",
-                                  layoutMode: "left-rail",
-                                  homeStyle: "studio",
-                                  chatStyle: "editorial",
-                                  scene: "none",
-                                  description: pkg.description,
-                                  layoutHint: "",
-                                  isCustom: true,
-                                  sourcePluginId: pkg.id,
-                                  themeColorLight: "#ffffff",
-                                  themeColorDark: "#161618",
-                                  preview: {
-                                    canvas: "#fff",
-                                    surface: "#fff",
-                                    sidebar: "#fff",
-                                    accent: "#111",
-                                    accentSoft: "#eee",
-                                    text: "#111",
-                                    border: "#ddd"
-                                  }
-                                }
-                              )
-                            }
-                            className="inline-flex h-7 items-center justify-center gap-1 rounded-lg border border-border/80 bg-background px-2 text-[11px] font-medium text-muted-foreground hover:border-destructive/50 hover:text-destructive disabled:opacity-50"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="size-3 animate-spin" />
-                            ) : (
-                              <Trash2 className="size-3" />
-                            )}
-                            <span>卸载</span>
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleInstallFromStudio(pkg)}
-                          className="inline-flex h-7 flex-1 items-center justify-center gap-1 rounded-lg border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-2 text-[11px] font-semibold text-[var(--live-accent)] transition-opacity hover:opacity-85 disabled:opacity-50"
-                        >
-                          {isBusy ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <Download className="size-3" />
-                          )}
-                          <span>一键安装</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : null}
+      {!compact && showStudioMarket ? <PluginManagerPanel applyInstalledTheme /> : null}
 
       {/* Category Filter Pills + Full-Mode Search */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1493,10 +1219,10 @@ export function ThemeGallery({
               <Store className="size-5" style={{ color: "var(--live-accent)" }} />
               <div className="space-y-0.5">
                 <div className="text-xs font-semibold text-foreground">
-                  从 Codex Omni Studio 安装更多主题
+                  从 Studio 安装主题与插件
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  宿主仅内置 1 套保底「极简工作室」，所有其他主题均按需安装、自由管理、随时一键删除
+                  浏览主题、界面增强、工作台和全栈插件，按需安装或卸载
                 </p>
               </div>
             </button>
@@ -1541,7 +1267,7 @@ export function ThemeGallery({
           <button
             type="button"
             onClick={() => onOpenStudio("plugins")}
-            title="创作或导入第三方主题插件"
+            title="打开 Studio 广场，安装主题与插件"
             className="inline-flex items-center gap-1 rounded-xl border border-border/80 bg-card px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-[var(--live-accent-border)] hover:bg-accent/55"
           >
             <Puzzle className="size-3.5" style={{ color: "var(--live-accent)" }} />

@@ -14,7 +14,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
-import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
+import { PluginManagerPanel } from "@/plugins/PluginManagerPanel";
 import { HeaderCustomizerPanel } from "@/themes/HeaderCustomizerDialog";
 import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
 import { LiveLayoutInspector } from "@/themes/LiveLayoutInspector";
@@ -117,7 +117,7 @@ export function ThemeSwitch() {
               <span>主题管理与工作台微调</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              支持载入/管理/删除主题，并针对每个主题独立微调（或全局锁定）壳层布局、区域背景、壁纸动效与顶栏组件；深度主题/插件开发请前往独立 Omni Studio。
+              切换主题、调整布局和顶栏，或在「第三方插件」中从 Studio 安装和管理主题与插件。
             </DialogDescription>
           </DialogHeader>
 
@@ -169,9 +169,7 @@ export function ThemeSwitch() {
           ) : studioTab === "header" ? (
             <HeaderCustomizerPanel onDone={() => setStudioOpen(false)} />
           ) : (
-            <div className="space-y-4">
-              <ExternalStudioBridgeCard onNavigate={() => setStudioOpen(false)} />
-            </div>
+            <PluginManagerPanel applyInstalledTheme />
           )}
         </DialogContent>
       </Dialog>

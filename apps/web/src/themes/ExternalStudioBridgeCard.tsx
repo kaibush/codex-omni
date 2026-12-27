@@ -21,10 +21,7 @@ export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => vo
             <span>主题创作与插件开发已独立至 Codex Omni Studio</span>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            主工作台仅内置 1 套「极简工作室」保底主题与轻量微调引擎。前往独立的 <strong>Omni Studio</strong>{" "}
-            浏览精选主题包，自由组合浅深配色、布局、壁纸与 WebGL 动效，导出{" "}
-            <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">.omni-pkg</code>{" "}
-            后直接在本站「主题风格」或「微内核插件中心」一键导入、管理与删除。
+            在「Studio 广场与插件」直接安装、配置和管理主题与插件。要创作或预览自己的扩展包，请打开 Studio 创作台。
           </p>
         </div>
 
@@ -40,7 +37,7 @@ export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => vo
             }}
           >
             <ExternalLink className="size-3.5" />
-            <span>打开 Omni Studio 主题工坊</span>
+            <span>打开 Studio 创作台</span>
           </a>
           <button
             type="button"
@@ -51,7 +48,7 @@ export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => vo
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
           >
             <Puzzle className="size-3.5" />
-            <span>前往微内核插件中心</span>
+            <span>前往 Studio 广场与插件</span>
           </button>
         </div>
       </div>
