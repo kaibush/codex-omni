@@ -705,8 +705,8 @@ export function WorkspaceTimeline({
         }}
         className="chat-scroll no-scrollbar absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
       >
-        <div className="chat-content-width mx-auto flex min-w-0 flex-col py-3 sm:py-4">
-          <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3">
+        {!sessionLoading && !detail.isError && (
+          <div className="chat-content-width mx-auto flex min-w-0 flex-col gap-2.5 py-3 sm:gap-3 sm:py-4">
             {historyLoading ? (
               <div className="timeline-history-loading" role="status">
                 <LoaderCircle className="size-3.5 animate-spin" />
@@ -730,13 +730,11 @@ export function WorkspaceTimeline({
             {activeSession?.parentSessionId && (
               <div className="rounded-xl border border-border bg-muted px-4 py-3 text-xs text-foreground">
                 {activeSession.continuationMode === "fork"
-                  ? "此 Session 由消息分叉生成，来源 Session 保持可回看。"
-                  : "此 Session 由其他 Provider 续接生成，来源 Session 保持可回看。"}
+                  ? "这是分叉对话，原对话仍可查看。"
+                  : "已换用其他供应商继续对话，原对话仍可查看。"}
               </div>
             )}
-            {sessionLoading ? (
-              <div className="min-h-[45dvh] sm:min-h-[55vh]" />
-            ) : timelineItems.length ? (
+            {timelineItems.length ? (
               <TimelineErrorBoundary
                 resetKey={`${timelineView}:${timelineItems[0]?.id}:${timelineItems.length}`}
                 fallback={
@@ -1063,7 +1061,7 @@ export function WorkspaceTimeline({
               </div>
             )}
           </div>
-        </div>
+        )}
       </section>
     </div>
   );
