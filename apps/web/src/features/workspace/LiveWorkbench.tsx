@@ -907,7 +907,7 @@ function LiveExecutionTab({
           {!outputCollapsed ? (
             <>
               {selectedStep.request ? (
-                <div className="no-scrollbar max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <div className="subtle-scrollbar max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {selectedStep.command ? `$ ${selectedStep.request}` : selectedStep.request}
                 </div>
               ) : null}
@@ -955,7 +955,7 @@ function LiveExecutionTab({
               ) : null}
 
               {selectedStep.kind === "file" && selectedStep.files.length > 0 ? (
-                <div className="no-scrollbar max-h-60 space-y-2 overflow-y-auto overscroll-contain p-2.5">
+                <div className="subtle-scrollbar max-h-60 space-y-2 overflow-y-auto overscroll-contain p-2.5">
                   {selectedStep.files.map((entry) => (
                     <div key={entry.path} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -980,7 +980,7 @@ function LiveExecutionTab({
                 filteredOutput.text ? (
                   <pre
                     ref={outputBoxRef}
-                    className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
+                    className="subtle-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
                   >
                     {filteredOutput.text}
                   </pre>
@@ -2967,7 +2967,7 @@ export function MobileLiveIsland({
             >
               <div
                 ref={previewScrollRef}
-                className="no-scrollbar max-h-[5.4rem] overflow-y-auto overscroll-contain px-3 py-2"
+                className="subtle-scrollbar max-h-[5.4rem] overflow-y-auto overscroll-contain px-3 py-2"
               >
                 {activePane === "reasoning" && latestSegment ? (
                   <div className="space-y-1">

@@ -48,7 +48,7 @@ describe("TimelineOutline", () => {
     expect(html).not.toContain('aria-label="对话大纲"');
   });
 
-  it("hides scrollbar and toggles downward scroll hint button on overflow", async () => {
+  it("keeps a thin scrollbar and offers page scrolling and jumping to the bottom on overflow", async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -70,12 +70,16 @@ describe("TimelineOutline", () => {
           />
         );
       });
-      const list = host.querySelector(".timeline-outline-list.no-scrollbar") as HTMLDivElement | null;
+      const list = host.querySelector(
+        ".timeline-outline-list.subtle-scrollbar"
+      ) as HTMLDivElement | null;
       expect(list).not.toBeNull();
       expect(host.querySelector('button[aria-label="向下滚动查看更多大纲"]')).toBeNull();
 
       const scrollBySpy = vi.fn();
       list!.scrollBy = scrollBySpy;
+      const scrollToSpy = vi.fn();
+      list!.scrollTo = scrollToSpy;
       Object.defineProperty(list!, "clientHeight", { configurable: true, value: 220 });
       Object.defineProperty(list!, "scrollHeight", { configurable: true, value: 580 });
       Object.defineProperty(list!, "scrollTop", { configurable: true, writable: true, value: 0 });
@@ -96,11 +100,21 @@ describe("TimelineOutline", () => {
         behavior: "smooth"
       });
 
+      const bottomBtn = host.querySelector(
+        'button[aria-label="滚动到大纲底部"]'
+      ) as HTMLButtonElement | null;
+      expect(bottomBtn).not.toBeNull();
+      await act(async () => {
+        bottomBtn?.click();
+      });
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 360, behavior: "smooth" });
+
       list!.scrollTop = 360;
       await act(async () => {
         list!.dispatchEvent(new Event("scroll"));
       });
       expect(host.querySelector('button[aria-label="向下滚动查看更多大纲"]')).toBeNull();
+      expect(host.querySelector('button[aria-label="滚动到大纲底部"]')).toBeNull();
     } finally {
       act(() => root.unmount());
       host.remove();

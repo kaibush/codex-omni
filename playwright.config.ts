@@ -16,6 +16,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   use: {
     baseURL: webUrl,
+    launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
     trace: "on-first-retry"
   },
   webServer: [

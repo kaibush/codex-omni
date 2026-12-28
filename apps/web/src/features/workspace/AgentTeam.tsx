@@ -246,7 +246,10 @@ function AgentLiveStreamCard({ stream }: { stream: SubagentLiveStream }) {
   const outputRef = useRef<HTMLPreElement | null>(null);
   const streaming = stream.reasoningStreaming || stream.messageStreaming || stream.commandStreaming;
   const hasContent = Boolean(
-    stream.reasoning.trim() || stream.message.trim() || stream.command || stream.commandOutput.trim()
+    stream.reasoning.trim() ||
+    stream.message.trim() ||
+    stream.command ||
+    stream.commandOutput.trim()
   );
 
   useEffect(() => {
@@ -307,7 +310,7 @@ function AgentLiveStreamCard({ stream }: { stream: SubagentLiveStream }) {
           {stream.commandOutput.trim() ? (
             <pre
               ref={outputRef}
-              className="no-scrollbar max-h-44 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
+              className="subtle-scrollbar max-h-44 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
             >
               {stream.commandOutput}
             </pre>
@@ -341,20 +344,21 @@ function AgentLiveStreamCard({ stream }: { stream: SubagentLiveStream }) {
 
 function AgentTaskSummaryCard({
   agent,
-  hasLogs,
   onMentionAgent,
   onCloseOverlay
 }: {
   agent: AgentEntry;
-  hasLogs: boolean;
   onMentionAgent?: ((mention: string) => void) | undefined;
   onCloseOverlay?: (() => void) | undefined;
 }) {
-  const [promptOpen, setPromptOpen] = useState(!hasLogs);
+  const [promptOpen, setPromptOpen] = useState(true);
   const firstLine = (agent.prompt || "未提供任务描述").replace(/\s+/g, " ").trim();
 
   return (
-    <section className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70">
+    <section
+      aria-label="子代理任务输入"
+      className="overflow-hidden rounded-xl border border-border/80 bg-card divide-y divide-border/70"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
           <Cpu className="size-3 shrink-0" />
@@ -383,6 +387,7 @@ function AgentTaskSummaryCard({
           <button
             type="button"
             aria-expanded={promptOpen}
+            aria-label={promptOpen ? "收起完整任务输入" : "展开完整任务输入"}
             onClick={() => setPromptOpen((value) => !value)}
             className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
           >
@@ -392,7 +397,7 @@ function AgentTaskSummaryCard({
                 promptOpen && "rotate-90"
               )}
             />
-            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">分配任务</span>
+            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">任务输入</span>
             {!promptOpen ? (
               <span className="min-w-0 flex-1 truncate text-[11.5px] text-foreground/75">
                 · {firstLine}
@@ -509,7 +514,7 @@ function AgentLogItem({ log }: { log: AgentEntry["logs"][number] }) {
                 {log.text}
               </div>
             ) : (
-              <pre className="no-scrollbar max-h-56 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <pre className="subtle-scrollbar max-h-56 overflow-y-auto overscroll-contain rounded-lg bg-muted/40 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {log.text}
               </pre>
             )
@@ -678,7 +683,10 @@ export function AgentTeamPanel({
     () =>
       agents
         .filter(isAgentAlive)
-        .sort((left, right) => (left.status === "running" ? -1 : 1) - (right.status === "running" ? -1 : 1)),
+        .sort(
+          (left, right) =>
+            (left.status === "running" ? -1 : 1) - (right.status === "running" ? -1 : 1)
+        ),
     [agents]
   );
   const history = useMemo(() => agents.filter((agent) => !isAgentAlive(agent)), [agents]);
@@ -693,7 +701,12 @@ export function AgentTeamPanel({
     return () => clearInterval(timer);
   }, [active, running.length]);
 
-  const visibleGroups: Array<{ key: string; title: string; items: AgentEntry[]; isHistory: boolean }> =
+  const visibleGroups: Array<{
+    key: string;
+    title: string;
+    items: AgentEntry[];
+    isHistory: boolean;
+  }> =
     filter === "running"
       ? [{ key: "running", title: "当前活跃", items: running, isHistory: false }]
       : filter === "history"
@@ -850,15 +863,14 @@ export function AgentTeamPanel({
 
         {current ? (
           <div className="space-y-3">
-            {currentStream ? <AgentLiveStreamCard stream={currentStream} /> : null}
-
             <AgentTaskSummaryCard
               key={`task:${agentKey(current)}`}
               agent={current}
-              hasLogs={Boolean(detail.data?.length || currentStream)}
               onMentionAgent={onMentionAgent}
               onCloseOverlay={onCloseOverlay}
             />
+
+            {currentStream ? <AgentLiveStreamCard stream={currentStream} /> : null}
 
             <section className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 px-0.5">
@@ -952,6 +964,9 @@ export function AgentTeamPanel({
                                   ? new Date(agent.startedAt).toLocaleString()
                                   : (agent.logs.at(-1)?.title ?? "等待输出")}
                               </span>
+                              <span className="ml-auto shrink-0 text-foreground/70 group-hover:text-foreground">
+                                查看完整输入
+                              </span>
                             </span>
                           </span>
                           <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
@@ -1016,7 +1031,10 @@ export function AgentTeam({
     () =>
       agents
         .filter(isAgentAlive)
-        .sort((left, right) => (left.status === "running" ? -1 : 1) - (right.status === "running" ? -1 : 1)),
+        .sort(
+          (left, right) =>
+            (left.status === "running" ? -1 : 1) - (right.status === "running" ? -1 : 1)
+        ),
     [agents]
   );
   const history = useMemo(() => agents.filter((agent) => !isAgentAlive(agent)), [agents]);
@@ -1043,7 +1061,12 @@ export function AgentTeam({
         ? `代理协作 · 共 ${agents.length} 条子代理记录`
         : "代理协作与子代理模型配置";
 
-  const visibleGroups: Array<{ key: string; title: string; items: AgentEntry[]; isHistory: boolean }> =
+  const visibleGroups: Array<{
+    key: string;
+    title: string;
+    items: AgentEntry[];
+    isHistory: boolean;
+  }> =
     filter === "running"
       ? [{ key: "running", title: "运行中", items: running, isHistory: false }]
       : filter === "history"
@@ -1199,7 +1222,12 @@ export function AgentTeam({
           </div>
         ) : null}
 
-        <div key={selected} className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+        <ScrollableWorkbenchPane
+          key={selected}
+          hintLabel="向下滚动查看更多子代理信息"
+          watchKey={`${selected}:${filter}:${agents.length}:${detail.data?.length ?? 0}:${currentStream?.updatedAt ?? 0}`}
+          contentClassName="space-y-0"
+        >
           {!current && modelProps.providerId ? (
             <AgentModel key={modelProps.providerId} {...modelProps} />
           ) : null}
@@ -1248,15 +1276,14 @@ export function AgentTeam({
 
           {current ? (
             <div className="space-y-3">
-              {currentStream ? <AgentLiveStreamCard stream={currentStream} /> : null}
-
               <AgentTaskSummaryCard
                 key={`sheet-task:${agentKey(current)}`}
                 agent={current}
-                hasLogs={Boolean(detail.data?.length || currentStream)}
                 onMentionAgent={onMentionAgent}
                 onCloseOverlay={() => setOpen(false)}
               />
+
+              {currentStream ? <AgentLiveStreamCard stream={currentStream} /> : null}
 
               <section className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 px-0.5">
@@ -1352,6 +1379,9 @@ export function AgentTeam({
                                     ? new Date(agent.startedAt).toLocaleString()
                                     : (agent.logs.at(-1)?.title ?? "等待输出")}
                                 </span>
+                                <span className="ml-auto shrink-0 text-foreground/70 group-hover:text-foreground">
+                                  查看完整输入
+                                </span>
                               </span>
                             </span>
                             <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
@@ -1369,7 +1399,7 @@ export function AgentTeam({
               ) : null}
             </div>
           )}
-        </div>
+        </ScrollableWorkbenchPane>
 
         {current?.controllable && !stale ? (
           <AgentControls

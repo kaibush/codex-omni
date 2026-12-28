@@ -48,13 +48,29 @@ describe("LiveWorkbench", () => {
 
     const events: TimelineItem[] = [
       { id: "u-1", kind: "user", text: "run tests", createdAt: 10 },
-      { id: "r-0", kind: "reasoning", text: "**检查历史分页**\n先看游标逻辑", streaming: false, createdAt: 10 },
-      { id: "r-1", kind: "reasoning", text: "**分析虚拟列表边界**\n正在验证滚动锁定", streaming: true, createdAt: 11 },
+      {
+        id: "r-0",
+        kind: "reasoning",
+        text: "**检查历史分页**\n先看游标逻辑",
+        streaming: false,
+        createdAt: 10
+      },
+      {
+        id: "r-1",
+        kind: "reasoning",
+        text: "**分析虚拟列表边界**\n正在验证滚动锁定",
+        streaming: true,
+        createdAt: 11
+      },
       {
         id: "t-1",
         kind: "tool",
         text: "PASS VirtualTimeline.test.tsx",
-        data: { command: "pnpm test", status: "in_progress", output: "PASS VirtualTimeline.test.tsx" },
+        data: {
+          command: "pnpm test",
+          status: "in_progress",
+          output: "PASS VirtualTimeline.test.tsx"
+        },
         streaming: true,
         createdAt: 12
       }
@@ -121,7 +137,9 @@ describe("LiveWorkbench", () => {
     expect(host.textContent).toContain("PASS VirtualTimeline.test.tsx");
 
     // Clicking earlier segment #01 expands it cleanly
-    const seg1Btn = host.querySelector('[data-reasoning-segment="r-0"] button') as HTMLButtonElement | null;
+    const seg1Btn = host.querySelector(
+      '[data-reasoning-segment="r-0"] button'
+    ) as HTMLButtonElement | null;
     expect(seg1Btn).not.toBeNull();
     await act(async () => {
       seg1Btn?.click();
@@ -214,7 +232,7 @@ describe("LiveWorkbench", () => {
     expect(onOpen).toHaveBeenCalledWith("live");
   });
 
-  it("hides scrollbars and shows bottom scroll-down hint icon when content overflows", async () => {
+  it("keeps a thin scrollbar and shows bottom scroll-down hint icon when content overflows", async () => {
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -235,7 +253,13 @@ describe("LiveWorkbench", () => {
               onTabChange={vi.fn()}
               events={[
                 { id: "u-1", kind: "user", text: "inspect", createdAt: 10 },
-                { id: "r-1", kind: "reasoning", text: "**检查**\n内容", streaming: false, createdAt: 11 }
+                {
+                  id: "r-1",
+                  kind: "reasoning",
+                  text: "**检查**\n内容",
+                  streaming: false,
+                  createdAt: 11
+                }
               ]}
               runState={null}
               clientType="codex"
@@ -256,15 +280,23 @@ describe("LiveWorkbench", () => {
       );
     });
 
-    const scrollBox = host.querySelector(".no-scrollbar.overflow-y-auto") as HTMLDivElement | null;
+    const scrollBox = host.querySelector(
+      ".subtle-scrollbar.overflow-y-auto"
+    ) as HTMLDivElement | null;
     expect(scrollBox).not.toBeNull();
     expect(host.querySelector('button[aria-label="向下滚动查看更多执行内容"]')).toBeNull();
 
     const scrollBySpy = vi.fn();
     scrollBox!.scrollBy = scrollBySpy;
+    const scrollToSpy = vi.fn();
+    scrollBox!.scrollTo = scrollToSpy;
     Object.defineProperty(scrollBox!, "clientHeight", { configurable: true, value: 300 });
     Object.defineProperty(scrollBox!, "scrollHeight", { configurable: true, value: 780 });
-    Object.defineProperty(scrollBox!, "scrollTop", { configurable: true, writable: true, value: 0 });
+    Object.defineProperty(scrollBox!, "scrollTop", {
+      configurable: true,
+      writable: true,
+      value: 0
+    });
 
     await act(async () => {
       scrollBox!.dispatchEvent(new Event("scroll"));
@@ -280,10 +312,20 @@ describe("LiveWorkbench", () => {
     });
     expect(scrollBySpy).toHaveBeenCalledWith({ top: 220, behavior: "smooth" });
 
+    const bottomButton = host.querySelector(
+      'button[aria-label="滚动到底部"]'
+    ) as HTMLButtonElement | null;
+    expect(bottomButton).not.toBeNull();
+    await act(async () => {
+      bottomButton?.click();
+    });
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 480, behavior: "smooth" });
+
     scrollBox!.scrollTop = 480;
     await act(async () => {
       scrollBox!.dispatchEvent(new Event("scroll"));
     });
     expect(host.querySelector('button[aria-label="向下滚动查看更多执行内容"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="滚动到底部"]')).toBeNull();
   });
 });

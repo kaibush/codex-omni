@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ListTree } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SessionOutlineItem } from "@/types";
 import {
@@ -66,12 +66,14 @@ export function TimelineOutlinePanel({
 }) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
+  const [hasLongContent, setHasLongContent] = useState(false);
 
   const syncScrollHint = useCallback(() => {
     const node = listRef.current;
     if (!node) return;
     const remaining = node.scrollHeight - node.scrollTop - node.clientHeight;
     setHasMoreBelow(remaining > 12);
+    setHasLongContent(node.clientHeight > 0 && node.scrollHeight > node.clientHeight * 2);
   }, []);
 
   useEffect(() => {
@@ -95,7 +97,10 @@ export function TimelineOutlinePanel({
   const stepJump = (delta: -1 | 1) => {
     if (!items.length) return;
     const base = activeIndex >= 0 ? activeIndex : delta < 0 ? items.length - 1 : 0;
-    const targetIndex = Math.max(0, Math.min(items.length - 1, base + (activeIndex >= 0 ? delta : 0)));
+    const targetIndex = Math.max(
+      0,
+      Math.min(items.length - 1, base + (activeIndex >= 0 ? delta : 0))
+    );
     const target = items[targetIndex];
     if (target) onJump(target.id);
   };
@@ -143,7 +148,8 @@ export function TimelineOutlinePanel({
           <div
             ref={listRef}
             onScroll={syncScrollHint}
-            className="timeline-outline-list no-scrollbar"
+            tabIndex={0}
+            className="timeline-outline-list subtle-scrollbar focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
           >
             <div className="flex flex-col gap-0.5 pb-1">
               {items.map((item, index) => (
@@ -161,7 +167,7 @@ export function TimelineOutlinePanel({
             </div>
           </div>
           {hasMoreBelow ? (
-            <div className="timeline-outline-scroll-fade">
+            <div className="timeline-outline-scroll-fade gap-1.5">
               <button
                 type="button"
                 aria-label="向下滚动查看更多大纲"
@@ -178,6 +184,24 @@ export function TimelineOutlinePanel({
               >
                 <ArrowDown className="size-3" />
               </button>
+              {hasLongContent ? (
+                <button
+                  type="button"
+                  aria-label="滚动到大纲底部"
+                  title="直接滚动到大纲底部"
+                  className="timeline-outline-scroll-btn"
+                  onClick={() => {
+                    const node = listRef.current;
+                    if (!node) return;
+                    node.scrollTo({
+                      top: node.scrollHeight - node.clientHeight,
+                      behavior: "smooth"
+                    });
+                  }}
+                >
+                  <ArrowDownToLine className="size-3" />
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

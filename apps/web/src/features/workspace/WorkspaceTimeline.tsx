@@ -712,7 +712,7 @@ export function WorkspaceTimeline({
             void loadNewerMessages();
           }
         }}
-        className="chat-scroll no-scrollbar absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
+        className="chat-scroll subtle-scrollbar absolute inset-0 min-w-0 overflow-x-hidden overflow-y-auto px-3 sm:px-5 lg:px-8"
       >
         {!sessionLoading && !detail.isError && (
           <div className="chat-content-width mx-auto flex min-w-0 flex-col gap-2.5 py-3 sm:gap-3 sm:py-4">

@@ -5,9 +5,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { AgentTeam, AgentTeamPanel } from "./AgentTeam";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("@/lib/clipboard", () => ({
+  copyTextToClipboard: vi.fn(async () => true)
+}));
 
 vi.mock("@/lib/api", () => ({
   api: vi.fn(async (url: string) => {
@@ -100,17 +105,21 @@ describe("AgentTeam", () => {
     localStorage.clear();
   });
 
-  function renderTeam(props: Partial<Parameters<typeof AgentTeam>[0]> = {}) {
+  function renderTeam(
+    props: Partial<Parameters<typeof AgentTeam>[0]> = {},
+    surface: "sheet" | "panel" = "sheet"
+  ) {
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
     const refresh = vi.fn();
+    const Team = surface === "panel" ? AgentTeamPanel : AgentTeam;
     act(() => {
       root!.render(
         <QueryClientProvider client={qc!}>
           <TooltipProvider>
-            <AgentTeam
+            <Team
               agents={[]}
               sessionId="sess-1"
               providerId="prov-1"
@@ -128,6 +137,71 @@ describe("AgentTeam", () => {
     });
     return { refresh };
   }
+
+  it.each(["sheet", "panel"] as const)(
+    "shows and copies the complete task input before live output with cached logs in the %s",
+    async (surface) => {
+      const prompt = [
+        "你是一个前端开发 agent，请根据指定 Skill 完成页面。",
+        ...Array.from({ length: 30 }, (_, index) => `要求 ${index + 1}：保留布局和交互细节。`),
+        "最后一条要求：汇报完成情况和验证结果。"
+      ].join("\n");
+      const agent = { ...sampleAgents[0]!, prompt };
+      renderTeam(
+        {
+          agents: [agent],
+          liveStreams: {
+            [agent.id]: {
+              reasoning: "正在检查布局",
+              reasoningStreaming: true,
+              message: "",
+              messageStreaming: false,
+              command: "",
+              commandOutput: "",
+              commandStreaming: false,
+              updatedAt: Date.now()
+            }
+          }
+        },
+        surface
+      );
+      qc!.setQueryData(["session-agents", "sess-1", `${agent.runId}:${agent.id}`], agent.logs);
+
+      if (surface === "sheet") {
+        await act(async () => {
+          (document.querySelector('button[aria-label*="代理协作"]') as HTMLButtonElement).click();
+        });
+      }
+      const container = surface === "sheet" ? document.querySelector('[role="dialog"]')! : host!;
+      const card = Array.from(container.querySelectorAll("button")).find((button) =>
+        button.textContent?.includes(agent.name)
+      );
+      expect(card?.textContent).toContain("查看完整输入");
+      await act(async () => {
+        card!.click();
+      });
+
+      const task = container.querySelector('section[aria-label="子代理任务输入"]')!;
+      const stream = container.querySelector('section[aria-label="子代理实时流式输出"]')!;
+      expect(task.querySelector("p")?.textContent).toBe(prompt);
+      expect(task.compareDocumentPosition(stream) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(container.querySelector('button[aria-label="收起完整任务输入"]')).not.toBeNull();
+
+      await act(async () => {
+        (task.querySelector('button[aria-label="复制任务描述"]') as HTMLButtonElement).click();
+      });
+      expect(copyTextToClipboard).toHaveBeenLastCalledWith(prompt);
+
+      await act(async () => {
+        (task.querySelector('button[aria-label="收起完整任务输入"]') as HTMLButtonElement).click();
+      });
+      expect(task.querySelector("p")).toBeNull();
+      await act(async () => {
+        (task.querySelector('button[aria-label="展开完整任务输入"]') as HTMLButtonElement).click();
+      });
+      expect(task.querySelector("p")?.textContent).toBe(prompt);
+    }
+  );
 
   it("renders a compact header pill aligned with top-bar utility controls and inserts quick prompt", async () => {
     const onInsertPrompt = vi.fn();
