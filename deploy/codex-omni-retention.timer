@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Codex Omni npm 7-day history retention
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+RandomizedDelaySec=5min
+Persistent=true
+Unit=codex-omni-retention.service
+
+[Install]
+WantedBy=timers.target

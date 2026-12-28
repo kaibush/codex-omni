@@ -1,6 +1,7 @@
 node_modules
 dist
 coverage
+__pycache__/
 .env
 .DS_Store
 data/*.db*
