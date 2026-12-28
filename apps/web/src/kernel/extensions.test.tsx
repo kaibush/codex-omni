@@ -38,6 +38,7 @@ it("shows tools only when contributed, dispatches once with context and cleans u
               id: "test.item",
               menuId: "header/more",
               label: "调光",
+              icon: "sliders-horizontal",
               command: "test.toggle"
             });
           }
@@ -59,6 +60,9 @@ it("shows tools only when contributed, dispatches once with context and cleans u
     const items = document.querySelectorAll<HTMLElement>('[role="menuitem"]');
     expect(items).toHaveLength(1);
     expect(items[0]?.textContent).toBe("调光");
+    expect(
+      items[0]?.querySelector("svg.lucide-sliders-horizontal")?.getAttribute("aria-hidden")
+    ).toBe("true");
     await act(async () => items[0]!.click());
     expect(run).toHaveBeenCalledExactlyOnceWith({ projectId: "p", sessionId: "s" });
     await act(async () => kernel.setPluginEnabled(manifest.id, false));

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useOmniKernel } from "./PluginHostProvider";
 import { OmniRegion, RegionFaultBoundary, useRegionRevision } from "./region-slot";
+import { MenuIcon } from "./menu-icon";
 
 export function HostRegion({
   name,
@@ -54,7 +55,7 @@ export function ExtensionMenu({
     () => 0
   );
   if (!kernel) return null;
-  const items = new Map<string, string>();
+  const items = new Map<string, { label: string; icon?: string | undefined }>();
   for (const p of kernel.listPlugins()) {
     if (
       !p.enabled ||
@@ -72,14 +73,14 @@ export function ExtensionMenu({
           )
       )
         continue;
-      items.set(
-        m.command,
-        p.manifest.contributes.commands.find((c) => c.command === m.command)?.title ?? m.command
-      );
+      items.set(m.command, {
+        label:
+          p.manifest.contributes.commands.find((c) => c.command === m.command)?.title ?? m.command
+      });
     }
   }
   for (const { item } of kernel.regions.getSlotItems<OmniMenuContributionSpec>("menu:" + id))
-    items.set(item.command, item.label);
+    items.set(item.command, { label: item.label, icon: item.icon });
   if (!items.size) return null;
   const content = (
     <>
@@ -92,20 +93,22 @@ export function ExtensionMenu({
           </DropdownMenuLabel>
         </>
       )}
-      {[...items].map(([command, label]) => {
+      {[...items].map(([command, { label, icon }]) => {
         const run = () =>
           void kernel.executeCommand(command, context).catch((e) => toast.error(String(e)));
         return dropdown ? (
           <DropdownMenuItem key={command} onSelect={run}>
+            <MenuIcon name={icon} />
             {label}
           </DropdownMenuItem>
         ) : (
           <button
             key={command}
             type="button"
-            className="mx-1 w-fit rounded-md border border-border bg-background px-2 py-1 text-xs hover:bg-muted"
+            className="mx-1 inline-flex w-fit items-center gap-2 rounded-md border border-border bg-background px-2 py-1 text-xs hover:bg-muted"
             onClick={run}
           >
+            <MenuIcon name={icon} />
             {label}
           </button>
         );
