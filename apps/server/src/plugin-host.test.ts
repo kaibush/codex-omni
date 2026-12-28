@@ -315,11 +315,13 @@ describe("plugin-host routes", () => {
       export default { async activate(ctx) {
         const db=ctx.get("server.db"), http=ctx.get("server.http"), ws=ctx.get("server.ws"), ai=ctx.get("server.ai");
         db.execSqlite("CREATE TABLE IF NOT EXISTS notes (msg TEXT); INSERT INTO notes VALUES ('hello')");
-        let denied=false, ticks=0;
+        let denied=false, deniedQuery=false, ticks=0;
         try { db.execSqlite("ATTACH DATABASE ':memory:' AS extra"); } catch { denied=true; }
+        try { db.querySqlite("/* plugin query */ aTtAcH DATABASE ':memory:' AS extra"); } catch { deniedQuery=true; }
+        const literal=db.querySqlite("SELECT 'ATTACH' AS word /* DETACH */")[0].word;
         await db.kvSet("test","true");
         ctx.get("server.cron").schedule(20,()=>{ticks++});
-        http.route("GET","/read",async()=>({ticks,denied,count:db.querySqlite("SELECT count(*) n FROM notes")[0].n,kv:await db.kvGet("test")}));
+        http.route("GET","/read",async()=>({ticks,denied,deniedQuery,literal,count:db.querySqlite("SELECT count(*) n FROM notes")[0].n,kv:await db.kvGet("test")}));
         http.route("POST","/exit",()=>{setTimeout(()=>process.exit(1),30);return true});
         http.webhook("POST","/echo",req=>({body:req.body,cookie:req.headers.cookie}));
         ws.onClientMessage("input",data=>ws.publish("output",data));
@@ -331,7 +333,8 @@ describe("plugin-host routes", () => {
       }}`}}});
     const res=await app.inject({method:"POST",url:"/api/plugins/install",headers:{...headers,"content-type":"application/octet-stream"},payload:archiveBuffer});
     expect(res.statusCode,res.body).toBe(201);
-    expect(runtime.kernel.diagnostics()[0]).toMatchObject({state:"active"});
+    const diagnostic=runtime.kernel.diagnostics()[0];
+    expect(diagnostic,diagnostic?.lastError).toMatchObject({state:"active"});
     expect((await app.inject({url:url+"/rpc/read"})).statusCode).toBe(401);
     expect((await app.inject({url:"/ext/acme.agent/echo",method:"POST",headers:{cookie:"secret"},payload:{ok:true}})).json()).toEqual({body:{ok:true}});
     await app.inject({url:url+"/messages/input",method:"POST",headers,payload:{test:1}});
@@ -349,7 +352,7 @@ describe("plugin-host routes", () => {
     await expect(running).rejects.toThrow();
     await vi.waitFor(()=>expect(sentEvents.some(e=>e.type.endsWith(":aborted"))).toBe(true));
     const read=async()=> (await app.inject({url:url+"/rpc/read",headers})).json();
-    expect(await read()).toMatchObject({kv:"true",count:1,denied:true});
+    expect(await read()).toMatchObject({kv:"true",count:1,denied:true,deniedQuery:true,literal:"ATTACH"});
     await vi.waitFor(async()=>expect((await read()).ticks).toBeGreaterThan(0));
     await app.inject({url:url+"/rpc/exit",method:"POST",headers});
     await vi.waitFor(async()=>expect((await read()).count).toBe(2),{timeout:8000,interval:150});

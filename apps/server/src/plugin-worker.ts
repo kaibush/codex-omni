@@ -67,14 +67,29 @@ async function start(input: {
     const open = () => {
       if (!db) {
         db = new DatabaseSync(input.database);
-        db.setAuthorizer((code) =>
-          code === constants.SQLITE_ATTACH || code === constants.SQLITE_DETACH
-            ? constants.SQLITE_DENY
-            : constants.SQLITE_OK
-        );
+        if (typeof db.setAuthorizer === "function") {
+          db.setAuthorizer((code) =>
+            code === constants.SQLITE_ATTACH || code === constants.SQLITE_DETACH
+              ? constants.SQLITE_DENY
+              : constants.SQLITE_OK
+          );
+        }
         scope.onDispose(() => db?.close());
       }
       return db;
+    };
+    const isolatedSql = (sql: string) => {
+      // Node 22 has no SQLite authorizer. Reject attachment commands before
+      // preparing/executing SQL, ignoring quoted values, identifiers and comments.
+      if (typeof db?.setAuthorizer === "function") return sql;
+      const tokens = sql.replace(
+        /'(?:''|[^'])*'|"(?:""|[^"])*"|\x60(?:\x60\x60|[^\x60])*\x60|\[[^\]]*\]|--[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
+        " "
+      );
+      if (/\b(?:ATTACH|DETACH)\b/i.test(tokens)) {
+        throw new Error("SQLite ATTACH/DETACH is not allowed for plugins");
+      }
+      return sql;
     };
     const service: OmniServerDatabaseService = {
       kvGet: (key) => host("get", { key }),
@@ -82,11 +97,11 @@ async function start(input: {
       kvDelete: (key) => host("delete", { key }),
       querySqlite<T>(sql: string, params: unknown[] = []) {
         return open()
-          .prepare(sql)
+          .prepare(isolatedSql(sql))
           .all(...(params as SQLInputValue[])) as T[];
       },
       execSqlite(sql) {
-        open().exec(sql);
+        open().exec(isolatedSql(sql));
       }
     };
     return service;
