@@ -152,6 +152,40 @@ docker compose up -d --build
 
 Nginx 需保留 WebSocket 的 `Upgrade` / `Connection` 头、足够长的读写超时、静态页面的 `index.html` 回退和安全响应头；加载第三方统计脚本时按实际情况调整 CSP。
 
+## 每日历史清理
+
+npm 实例可使用独立的 Python 维护任务，无需依赖源码构建产物。示例以
+`/var/lib/codex-omni-npm/codex-omni.db` 为数据库，运行目录取数据库旁的 `runtime/`。
+
+```bash
+python3 deploy/retention.py --database /var/lib/codex-omni-npm/codex-omni.db --days 7
+python3 -m unittest discover -s deploy -p test_retention.py -v
+
+sudo install -d -m 755 /usr/local/lib/codex-omni-maintenance
+sudo install -m 644 deploy/retention.py /usr/local/lib/codex-omni-maintenance/retention.py
+sudo install -m 644 deploy/codex-omni-retention.service /etc/systemd/system/
+sudo install -m 644 deploy/codex-omni-retention.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now codex-omni-retention.timer
+systemctl list-timers codex-omni-retention.timer
+journalctl -u codex-omni-retention.service -n 30 --no-pager
+```
+
+默认每天 UTC 03:30（北京时间 11:30），附加最多 5 分钟随机延迟。
+仅清理超过 7 天无活动的会话及其消息、运行记录和关联历史，以及过期的已完成或已取消任务。
+运行中、置顶、收藏、排队、待审批、活动终端、未完成任务或启用的定时任务引用的会话会保留。
+判断活动时间同时检查会话、消息、运行心跳等记录。
+
+关联的 Codex/Claude 历史仅按已删除会话的线程 ID 清理，共享线程会保留。
+项目文件、供应商凭据、主题、插件和 Skills 不在清理范围内。
+运行库锁定或中途退出时，`retention-pending.json` 保留重试队列。
+维护任务不重启应用，也不对在线数据库执行需要独占锁的 `VACUUM`。
+
+其他数据目录须同时修改 service 的 `WorkingDirectory`、`CODEX_OMNI_DATABASE`、
+`ReadWritePaths` 和 `ConditionPathExists`。调整保留天数修改 service 的 `--days`，
+调整执行时间修改 timer 的 `OnCalendar`，然后执行 `systemctl daemon-reload` 并重启 timer。
+脚本默认只读预览，只有传入 `--apply` 才会删除数据。
+
 ## 运行与验证
 
 ```bash
