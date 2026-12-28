@@ -5,6 +5,7 @@ import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  encodeJsonLine,
   eventSchema,
   type ApprovalResponse,
   type BridgeEvent,
@@ -252,7 +253,7 @@ export class AgentBridgeWorkerAdapter {
         if (error) reject(error);
         else resolve();
       });
-      child.stdin?.write(`${JSON.stringify(request)}\n`);
+      child.stdin?.write(encodeJsonLine(request));
     });
   }
 
@@ -265,7 +266,7 @@ export class AgentBridgeWorkerAdapter {
     const child = this.active.get(sessionId)?.child;
     if (!child?.stdin?.writable) return false;
     child.stdin.write(
-      `${JSON.stringify({ type: "approval.respond", requestId, ...response, decision })}\n`
+      encodeJsonLine({ type: "approval.respond", requestId, ...response, decision })
     );
     return true;
   }
@@ -274,7 +275,11 @@ export class AgentBridgeWorkerAdapter {
     const child = this.active.get(sessionId)?.child;
     if (!child?.stdin?.writable) return false;
     child.stdin.write(
-      `${JSON.stringify({ type: "turn.steer", message, ...(attachments?.length ? { attachments } : {}) })}\n`
+      encodeJsonLine({
+        type: "turn.steer",
+        message,
+        ...(attachments?.length ? { attachments } : {})
+      })
     );
     return true;
   }
@@ -282,7 +287,7 @@ export class AgentBridgeWorkerAdapter {
   stopTask(sessionId: string, taskId: string) {
     const child = this.active.get(sessionId)?.child;
     if (!child?.stdin?.writable) return false;
-    child.stdin.write(`${JSON.stringify({ type: "task.stop", taskId })}\n`);
+    child.stdin.write(encodeJsonLine({ type: "task.stop", taskId }));
     return true;
   }
 
@@ -307,7 +312,7 @@ export class AgentBridgeWorkerAdapter {
         else resolve(response.accepted);
       };
       active.pendingCommands.set(commandId, finish);
-      active.child.stdin!.write(`${JSON.stringify({ ...command, commandId })}\n`, (error) => {
+      active.child.stdin!.write(encodeJsonLine({ ...command, commandId }), (error) => {
         if (error) finish({ accepted: false });
       });
     });

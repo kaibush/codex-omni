@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import readline from "node:readline";
 import {
+  encodeJsonLine,
   parseReconnectNotice,
   sanitizeCodexExecError,
   type ApprovalResponse,
@@ -376,7 +377,7 @@ export async function runCodexAppServerSession(
 
   const writeRpc = (payload: unknown) => {
     if (closed || child.stdin.destroyed || !child.stdin.writable) return;
-    child.stdin.write(`${JSON.stringify(payload)}\n`);
+    child.stdin.write(encodeJsonLine(payload));
   };
 
   const callRpc = <T = RecordValue>(method: string, params: unknown, timeoutMs = HANDSHAKE_TIMEOUT_MS) => {
@@ -1051,14 +1052,16 @@ export async function runCodexAppServerSession(
   child.on("error", (error) => {
     failPending(error);
   });
-  child.on("exit", (code, signal) => {
+  // `exit` can precede the final RPC response or completion notification.
+  // Reject pending work only once stdout and stderr have drained.
+  child.on("close", (code, signal) => {
     const detail = signal ? `signal ${signal}` : `code ${code ?? 1}`;
     const stderrText = stderrBuffer.trim();
     const fallback = lastFailureMessage || stderrText || `Codex app-server exited with ${detail}`;
     failPending(new Error(fallback));
   });
   child.stdin.on("error", () => {
-    // Handled by child exit listener.
+    // Handled by child close listener.
   });
 
   try {

@@ -1,5 +1,5 @@
 import readline from "node:readline";
-import { approvalResponseSchema, bridgeRequestSchema } from "@codex-omni/protocol";
+import { approvalResponseSchema, bridgeRequestSchema, encodeJsonLine } from "@codex-omni/protocol";
 import { ClaudeTurn } from "./turn.js";
 
 const lines = readline.createInterface({ input: process.stdin });
@@ -24,7 +24,7 @@ lines.on("line", (line) => {
       return;
     }
     const request = parsed.data;
-    const send = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\n`);
+    const send = (event: unknown) => process.stdout.write(encodeJsonLine(event));
     turn = new ClaudeTurn(request, send);
     void turn
       .run()
@@ -46,12 +46,17 @@ lines.on("line", (line) => {
       ?.steer(String(command.message), command.attachments)
       .then((accepted) => {
         process.stdout.write(
-          `${JSON.stringify({ type: "command.response", commandId: command.commandId, accepted })}\n`
+          encodeJsonLine({ type: "command.response", commandId: command.commandId, accepted })
         );
       })
       .catch((error) => {
         process.stdout.write(
-          `${JSON.stringify({ type: "command.response", commandId: command.commandId, accepted: false, error: String(error) })}\n`
+          encodeJsonLine({
+            type: "command.response",
+            commandId: command.commandId,
+            accepted: false,
+            error: String(error)
+          })
         );
       });
   } else if (command.type === "task.stop") {
@@ -59,12 +64,17 @@ lines.on("line", (line) => {
       ?.stopTask(String(command.taskId))
       .then(() => {
         process.stdout.write(
-          `${JSON.stringify({ type: "command.response", commandId: command.commandId, accepted: true })}\n`
+          encodeJsonLine({ type: "command.response", commandId: command.commandId, accepted: true })
         );
       })
       .catch((error) => {
         process.stdout.write(
-          `${JSON.stringify({ type: "command.response", commandId: command.commandId, accepted: false, error: String(error) })}\n`
+          encodeJsonLine({
+            type: "command.response",
+            commandId: command.commandId,
+            accepted: false,
+            error: String(error)
+          })
         );
       });
   }

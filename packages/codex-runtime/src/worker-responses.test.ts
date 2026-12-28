@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BridgeEvent, BridgeRequest } from "@codex-omni/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { BridgeWorkerAdapter } from "./index.js";
+import { BridgeWorkerAdapter, withNativeFork } from "./index.js";
 
 let dir: string | undefined;
 let server: Server | undefined;
@@ -275,6 +275,40 @@ describe.skipIf(process.platform === "win32")(
       };
       return { request, requests };
     }
+
+    it("keeps Unicode separators intact across a real CLI turn, native fork and continuation", async () => {
+      const { request, requests } = await fixture();
+      const prompt = "English prompt\u2028第二行\u2029第三段\u0085next line\n普通换行 🌍\\u2028";
+      request.message = prompt;
+      const first: BridgeEvent[] = [];
+      await worker!.run(request, (event) => first.push(event));
+      expect(first.at(-1)?.type).toBe("turn.completed");
+      const threadId = first.find((event) => event.type === "thread.started")?.threadId;
+      expect(threadId).toBeTruthy();
+
+      const forkId = await withNativeFork({ ...request, threadId: threadId! }, (id) => id);
+      expect(forkId).toBeTruthy();
+      expect(forkId).not.toBe(threadId);
+      const continued: BridgeEvent[] = [];
+      await worker!.run(
+        { ...request, requestId: "continued", threadId: forkId!, message: "继续" },
+        (event) => continued.push(event)
+      );
+      expect(continued.at(-1)?.type).toBe("turn.completed");
+      expect(continued.find((event) => event.type === "thread.started")?.threadId).toBe(forkId);
+      expect(requests).toHaveLength(2);
+      for (const entry of requests) {
+        const input = entry.body.input as Array<{
+          role?: string;
+          content?: Array<{ text?: string }>;
+        }>;
+        const userTexts = input
+          .filter((item) => item.role === "user")
+          .flatMap((item) => item.content?.map((part) => part.text) ?? []);
+        expect(userTexts).toContain(prompt);
+      }
+      expect(JSON.stringify(requests[1]?.body.input)).toContain("继续");
+    }, 30_000);
 
     it("collects a child transcript without replacing the main thread", async () => {
       const { request, requests } = await fixture(false, false, false, false, true, 0, "complete");

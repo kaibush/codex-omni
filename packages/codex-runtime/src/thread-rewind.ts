@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
 import readline from "node:readline";
-import type { BridgeRequest } from "@codex-omni/protocol";
+import { encodeJsonLine, type BridgeRequest } from "@codex-omni/protocol";
 import { bundledCodexCliPath } from "./codex-versions.js";
 import { codexLaunchOptions } from "./configuration.js";
 
@@ -255,7 +255,8 @@ async function withHistoryRpc<T>(
     pending.clear();
   };
   child.on("error", rejectAll);
-  child.on("exit", rejectAll);
+  // The final history RPC response can still be buffered when `exit` fires.
+  child.on("close", rejectAll);
   child.stdin.on("error", rejectAll);
   lines.on("line", (line) => {
     let data;
@@ -290,7 +291,7 @@ async function withHistoryRpc<T>(
           reject(error);
         }
       });
-      child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+      child.stdin.write(encodeJsonLine({ id, method, params }));
     });
   };
   try {
@@ -298,7 +299,7 @@ async function withHistoryRpc<T>(
       clientInfo: { name: clientName, version: "1" },
       capabilities: { experimentalApi: true }
     });
-    child.stdin.write(`${JSON.stringify({ method: "initialized" })}\n`);
+    child.stdin.write(encodeJsonLine({ method: "initialized" }));
     return await run(call);
   } finally {
     lines.close();

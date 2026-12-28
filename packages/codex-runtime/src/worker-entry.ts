@@ -2,6 +2,7 @@ import readline from "node:readline";
 import {
   approvalResponseSchema,
   bridgeRequestSchema,
+  encodeJsonLine,
   type ApprovalResponse,
   type TurnAttachment
 } from "@codex-omni/protocol";
@@ -16,7 +17,7 @@ const line = await new Promise<string>((resolve, reject) => {
   rl.once("close", () => reject(new Error("Bridge request missing")));
 });
 const request = bridgeRequestSchema.parse(JSON.parse(line));
-const send = (event: unknown) => process.stdout.write(`${JSON.stringify(event)}\n`);
+const send = (event: unknown) => process.stdout.write(encodeJsonLine(event));
 
 const approvalResponses = new Map<string, (response: ApprovalResponse) => void>();
 const steerInputs: Array<{ message: string; attachments?: TurnAttachment[] }> = [];
