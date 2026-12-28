@@ -280,6 +280,8 @@ export function WorkspaceTimeline({
   const timelineItems = useMemo(
     () =>
       displayEvents.filter((item) => {
+        // Empty completed assistant lifecycle events have no user-facing content.
+        if (item.kind === "assistant") return item.streaming === true || Boolean(item.text?.trim());
         if (item.kind !== "reasoning") return true;
         return showReasoning && Boolean(item.text?.trim());
       }),

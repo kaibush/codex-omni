@@ -1194,10 +1194,14 @@ export class RunManager {
       : undefined;
     if (compact.type === "assistant.delta" || compact.type === "assistant.completed") {
       if (persistentItemId) {
+        const content = applyTextPatch(existing?.content ?? "", payload);
+        // Some runtimes emit empty/whitespace assistant lifecycle events. Keep
+        // those out of message history while still broadcasting the event.
+        if (!content.trim()) return;
         return this.store.upsertEventMessage({
           sessionId,
           role: "assistant",
-          content: applyTextPatch(existing?.content ?? "", payload),
+          content,
           providerId,
           eventType: compact.type,
           itemId: persistentItemId,
