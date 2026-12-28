@@ -1,3 +1,4 @@
+import {HostRegion} from "@/kernel/extensions";
 import { clientName, type AgentEntry, type ClientType } from "@codex-omni/protocol";
 import { agentDirective, agentKey, agentMention } from "./agent-team";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -942,6 +943,7 @@ export function WorkspaceComposer({
         </div>
       </footer>
 
+      <HostRegion name="shell.mobileComposer">
       <MobileModelProviderSheet
         open={activeSheet === "model"}
         onClose={() => openPanel("none")}
@@ -979,6 +981,7 @@ export function WorkspaceComposer({
         onAttach={() => attachInputRef.current?.click()}
         homePath={selectedProvider?.runtimeHome || runtimeClientHome}
       />
+      </HostRegion>
       <PromptEnhanceDialog
         open={enhanceOpen}
         original={enhanceOriginal}

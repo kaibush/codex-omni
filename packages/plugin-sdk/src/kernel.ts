@@ -1,3 +1,4 @@
+import { hookPermission, operationPermission, satisfies, withDeadline } from "./policy.js";
 /**
  * `OmniKernel` — Universal Cordis/VSCode-Grade Isomorphic Microkernel Runtime.
  *
@@ -10,7 +11,12 @@
  * 5. Command & `/slash` Command Bus + Scoped Reactive Plugin Configuration
  */
 
-import { HookRegistry, type AroundMiddleware, type TapHandler, type WaterfallHandler } from "./hooks.js";
+import {
+  HookRegistry,
+  type AroundMiddleware,
+  type TapHandler,
+  type WaterfallHandler
+} from "./hooks.js";
 import type { OmniPluginManifest, OmniPluginPermission } from "./manifest.js";
 import {
   RegionRegistry,
@@ -27,10 +33,10 @@ import type {
 } from "./services.js";
 
 export type PluginRuntimeState =
-  | "registered"   // Installed & enabled, waiting for activationEvent or dependencies
+  | "registered" // Installed & enabled, waiting for activationEvent or dependencies
   | "activating"
   | "active"
-  | "suspended"    // Cleanly suspended because another active plugin `overrides` it, or missing dependency
+  | "suspended" // Cleanly suspended because another active plugin `overrides` it, or missing dependency
   | "disabled"
   | "faulted";
 
@@ -146,6 +152,7 @@ interface ManagedPluginRecord {
   settings: Record<string, unknown>;
   settingsListeners: Set<(next: Record<string, unknown>) => void>;
   scope: EffectScope | null;
+  activationMs?: number;
   lastError?: string | undefined;
 }
 
@@ -159,6 +166,9 @@ export interface OmniKernelOptions {
   /** Base URL generator for plugin assets, e.g. `(id, rel) => /api/plugins/${id}/assets/${rel}` */
   resolveAssetUrl?: ((pluginId: string, relativePath: string) => string) | undefined;
   /** When true, enforces strict permission checks on `ui:regions:override`, etc. Defaults to true. */
+  target?: "client" | "server";
+  activationTimeoutMs?: number;
+  commandTimeoutMs?: number;
   enforcePermissions?: boolean | undefined;
 }
 
@@ -167,11 +177,18 @@ export class OmniKernel {
   readonly regions = new RegionRegistry();
   private readonly rootScope = new EffectScope("omni-kernel");
   private readonly services = new Map<string, ServiceRecord>();
-  private readonly scopedServices = new Map<string, (pluginId: string, scope: EffectScope) => unknown>();
+  private readonly scopedServices = new Map<
+    string,
+    (pluginId: string, scope: EffectScope) => unknown
+  >();
   private readonly plugins = new Map<string, ManagedPluginRecord>();
   private readonly commands = new Map<string, CommandHandler>();
   private readonly slashIndex = new Map<string, string>();
   private readonly firedEvents = new Set<string>();
+  private revision = 0;
+  getRevision() {
+    return this.revision;
+  }
   private readonly stateListeners = new Set<() => void>();
   private readonly options: OmniKernelOptions;
 
@@ -187,6 +204,7 @@ export class OmniKernel {
   }
 
   private notifyState(): void {
+    this.revision++;
     for (const listener of this.stateListeners) {
       try {
         listener();
@@ -210,8 +228,14 @@ export class OmniKernel {
   }
 
   /** Bind host resources to the requesting plugin, including callbacks after activation. */
-  provideScopedService<T>(token: ServiceToken<T>, create: (pluginId: string, scope: EffectScope) => T): void {
+  provideScopedService<T>(
+    token: ServiceToken<T>,
+    create: (pluginId: string, scope: EffectScope) => T
+  ): () => void {
     this.scopedServices.set(token.id, create);
+    return () => {
+      if (this.scopedServices.get(token.id) === create) this.scopedServices.delete(token.id);
+    };
   }
 
   getService<T>(token: ServiceToken<T> | string): T {
@@ -254,7 +278,9 @@ export class OmniKernel {
     for (const field of manifest.contributes.configuration) {
       defaultSettings[field.key] = field.default;
     }
-    const granted = input.grantedPermissions ?? manifest.permissions;
+    const granted = manifest.permissions.filter(
+      (p) => !input.grantedPermissions || input.grantedPermissions.includes(p)
+    );
 
     this.plugins.set(manifest.id, {
       manifest,
@@ -313,15 +339,58 @@ export class OmniKernel {
     return null;
   }
 
-  private areDependenciesSatisfied(manifest: OmniPluginManifest): boolean {
-    for (const serviceId of manifest.inject) {
-      if (!this.services.has(serviceId) && !this.scopedServices.has(serviceId)) return false;
+  private missing(manifest: OmniPluginManifest): string[] {
+    const missing = manifest.inject.filter((id) => {
+      if (this.options.target === "server" && id.startsWith("omni.")) return false;
+      if (this.options.target === "client" && id.startsWith("server.")) return false;
+      return !this.services.has(id) && !this.scopedServices.has(id);
+    });
+    for (const [id, range] of Object.entries(manifest.dependencies ?? {})) {
+      const dep = this.plugins.get(id);
+      if (dep?.state !== "active" || !satisfies(dep.manifest.version, range))
+        missing.push(id + "@" + range);
     }
-    return true;
+    return missing;
+  }
+
+  private areDependenciesSatisfied(manifest: OmniPluginManifest): boolean {
+    return this.missing(manifest).length === 0;
+  }
+
+  diagnostics() {
+    return this.listPlugins().map(({ id, state, lastError, manifest, overriddenBy }) => ({
+      id,
+      state,
+      lastError,
+      overriddenBy,
+      missing: this.missing(manifest),
+      activationMs: this.plugins.get(id)?.activationMs,
+      commands: this.listCommands()
+        .filter((cmd) => cmd.pluginId === id)
+        .map((cmd) => cmd.id)
+    }));
+  }
+
+  async restartPlugin(id: string) {
+    const rec = this.plugins.get(id);
+    if (!rec?.enabled) return;
+    await this.deactivateRecord(rec, "registered");
+    this.regions.clearPluginQuarantine(id);
+    await this.reconcileGraph();
   }
 
   private shouldActivateNow(rec: ManagedPluginRecord): boolean {
     const events = rec.manifest.activationEvents;
+    if (
+      rec.manifest.contributes.commands.some(
+        (c) =>
+          this.firedEvents.has("onCommand:" + c.command) ||
+          (c.slash && this.firedEvents.has("onSlash:/" + c.slash.replace(/^\//, "")))
+      )
+    )
+      return true;
+    if (rec.manifest.contributes.views.some((v) => this.firedEvents.has("onView:" + v.id)))
+      return true;
     if (events.includes("*") || events.includes("onStartup")) return true;
     for (const ev of events) {
       if (this.firedEvents.has(ev)) return true;
@@ -337,6 +406,7 @@ export class OmniKernel {
 
   /** Trigger a lazy activation event (e.g. `onView:sql-console`, `onCommand:arc.toggle`). */
   async triggerActivationEvent(event: string): Promise<void> {
+    if (this.firedEvents.has(event)) return;
     this.firedEvents.add(event);
     await this.reconcileGraph();
   }
@@ -365,7 +435,8 @@ export class OmniKernel {
           continue;
         }
         if (rec.state === "suspended") rec.state = "registered";
-        if (rec.state !== "registered" || !this.shouldActivateNow(rec) || attempted.has(rec)) continue;
+        if (rec.state !== "registered" || !this.shouldActivateNow(rec) || attempted.has(rec))
+          continue;
         attempted.add(rec);
         if (await this.activateRecord(rec)) changed = true;
       }
@@ -380,13 +451,26 @@ export class OmniKernel {
     rec.scope = scope;
 
     try {
-      const mod = await rec.loader();
+      const start = Date.now();
+      const timeout = this.options.activationTimeoutMs ?? 15000;
+      const mod = await withDeadline(
+        Promise.resolve(rec.loader()),
+        timeout,
+        "load " + rec.manifest.id,
+        scope.signal
+      );
       if (scope.isDisposed || this.rootScope.isDisposed || rec.scope !== scope) return false;
       const ctx = this.createPluginContext(rec, scope);
-      await mod.activate(ctx);
+      await withDeadline(
+        Promise.resolve(mod.activate(ctx)),
+        timeout,
+        "activate " + rec.manifest.id,
+        scope.signal
+      );
+      rec.activationMs = Date.now() - start;
       if (scope.isDisposed || this.rootScope.isDisposed || rec.scope !== scope) return false;
       rec.state = "active";
-      await this.hooks.emit("plugin:activated", { pluginId: rec.manifest.id });
+      void this.hooks.emit("plugin:activated", { pluginId: rec.manifest.id });
       return true;
     } catch (err) {
       if (scope.isDisposed || rec.scope !== scope) return false;
@@ -394,7 +478,7 @@ export class OmniKernel {
       rec.state = "faulted";
       rec.scope = null;
       await scope.dispose();
-      await this.hooks.emit("plugin:faulted", {
+      void this.hooks.emit("plugin:faulted", {
         pluginId: rec.manifest.id,
         error: rec.lastError
       });
@@ -410,6 +494,7 @@ export class OmniKernel {
     rec.scope = null;
     rec.state = nextState;
     await scope?.dispose();
+    if (scope) void this.hooks.emit("plugin:deactivated", { pluginId: rec.manifest.id });
 
     // Cascade suspend any active plugins whose `inject` depended on a service this plugin removed
     for (const other of this.plugins.values()) {
@@ -442,7 +527,12 @@ export class OmniKernel {
   async hotReloadPlugin(
     manifest: OmniPluginManifest,
     loader: () => OmniPluginDefinition | Promise<OmniPluginDefinition>,
-    options?: { enabled?: boolean; settings?: Record<string, unknown>; assetBaseUrl?: string }
+    options?: {
+      enabled?: boolean;
+      grantedPermissions?: OmniPluginPermission[];
+      settings?: Record<string, unknown>;
+      assetBaseUrl?: string;
+    }
   ): Promise<void> {
     const existing = this.plugins.get(manifest.id);
     const preservedSettings = existing?.settings;
@@ -458,6 +548,8 @@ export class OmniKernel {
       manifest,
       loader,
       enabled: options?.enabled ?? wasEnabled,
+      grantedPermissions:
+        options?.grantedPermissions ?? (existing ? [...existing.grantedPermissions] : undefined),
       settings: options?.settings ?? preservedSettings,
       assetBaseUrl: options?.assetBaseUrl ?? existing?.assetBaseUrl
     });
@@ -512,10 +604,15 @@ export class OmniKernel {
     if (!cmd) {
       throw new Error(`OmniKernel: command "${commandId}" is not registered`);
     }
-    return this.hooks.runAround(
-      "command:execute",
-      { commandId, args },
-      async (finalPayload) => (await cmd.run(...finalPayload.args)) as TRes
+    return withDeadline(
+      this.hooks.runAround(
+        "command:execute",
+        { commandId, args },
+        async (finalPayload) => (await cmd.run(...finalPayload.args)) as TRes
+      ),
+      this.options.commandTimeoutMs ?? 30000,
+      commandId,
+      this.plugins.get(cmd.pluginId)?.scope?.signal
     );
   }
 
@@ -532,6 +629,38 @@ export class OmniKernel {
       throw new Error(`OmniKernel: slash command "${normalized}" is not registered`);
     }
     return this.executeCommand<TRes>(cmdId, rest);
+  }
+
+  commandCatalog(): Omit<CommandHandler, "run">[] {
+    const result = new Map<string, Omit<CommandHandler, "run">>();
+    for (const rec of this.plugins.values()) {
+      if (!rec.enabled || rec.state !== "registered") continue;
+      for (const { command, ...spec } of rec.manifest.contributes.commands) {
+        result.set(command, { id: command, pluginId: rec.manifest.id, ...spec });
+      }
+    }
+    for (const { id, pluginId, title, keybinding, slash } of this.commands.values())
+      result.set(id, { id, pluginId, title, keybinding, slash });
+    return [...result.values()];
+  }
+
+  async trySlash(input: string): Promise<boolean> {
+    const slash = input.trim().split(/\s+/)[0];
+    if (!slash?.startsWith("/")) return false;
+    if (
+      !this.slashIndex.has(slash) &&
+      ![...this.plugins.values()].some(
+        (p) =>
+          p.enabled &&
+          (p.manifest.activationEvents.includes("onSlash:" + slash) ||
+            p.manifest.contributes.commands.some(
+              (c) => c.slash && "/" + c.slash.replace(/^\//, "") === slash
+            ))
+      )
+    )
+      return false;
+    await this.executeSlashCommand(input);
+    return true;
   }
 
   listCommands(): CommandHandler[] {
@@ -556,9 +685,7 @@ export class OmniKernel {
   private assertPermission(rec: ManagedPluginRecord, perm: OmniPluginPermission): void {
     if (this.options.enforcePermissions === false || rec.manifest.kind === "builtin") return;
     if (!rec.grantedPermissions.has(perm)) {
-      throw new Error(
-        `Plugin "${rec.manifest.id}" lacks required permission "${perm}"`
-      );
+      throw new Error(`Plugin "${rec.manifest.id}" lacks required permission "${perm}"`);
     }
   }
 
@@ -566,11 +693,40 @@ export class OmniKernel {
     const pluginId = rec.manifest.id;
     const isBuiltin = rec.manifest.kind === "builtin";
     const local = new Map<string, unknown>();
+    const check = (permission?: OmniPluginPermission) => {
+      scope.signal.throwIfAborted();
+      if (permission) this.assertPermission(rec, permission);
+    };
+    const guard = (id: string, base: unknown) => {
+      if (!base || typeof base !== "object" || !/^(omni|server)\./.test(id)) return base;
+      const facade = Object.create(null);
+      for (const key of Object.keys(base)) {
+        const permission = operationPermission(id, key);
+        const value = Object.getOwnPropertyDescriptor(base, key)?.value;
+        if (typeof value !== "function") {
+          Object.defineProperty(facade, key, {
+            enumerable: true,
+            get() {
+              check(permission);
+              return Reflect.get(base, key);
+            }
+          });
+          continue;
+        }
+        facade[key] = (...args: unknown[]) => {
+          check(permission);
+          const result = value.apply(base, args);
+          return typeof result === "function" ? scope.onDispose(result) : result;
+        };
+      }
+      return Object.freeze(facade);
+    };
     const optional = <T>(token: ServiceToken<T> | string): T | undefined => {
       const id = typeof token === "string" ? token : token.id;
       const create = this.scopedServices.get(id);
-      if (!create) return this.getOptionalService(token);
-      if (!local.has(id)) local.set(id, create(pluginId, scope));
+      check();
+      if (!create) return guard(id, this.getOptionalService(token)) as T | undefined;
+      if (!local.has(id)) local.set(id, guard(id, create(pluginId, scope)));
       return local.get(id) as T;
     };
 
@@ -579,7 +735,7 @@ export class OmniKernel {
       manifest: rec.manifest,
       scope,
 
-      hasPermission: (perm) => isBuiltin || rec.grantedPermissions.has(perm),
+      hasPermission: (perm) => !scope.isDisposed && (isBuiltin || rec.grantedPermissions.has(perm)),
 
       assetUrl: (relativePath) => {
         const clean = relativePath.replace(/^asset:\/\//, "").replace(/^\/+/, "");
@@ -597,6 +753,9 @@ export class OmniKernel {
 
       provide: (token, implementation) => {
         const id = typeof token === "string" ? token : token.id;
+        check();
+        if (this.services.has(id) || this.scopedServices.has(id) || /^(omni|server)\./.test(id))
+          throw new Error("Reserved or duplicate service " + id);
         this.services.set(id, {
           base: implementation,
           ownerPluginId: pluginId,
@@ -616,6 +775,8 @@ export class OmniKernel {
         if (!svc) {
           throw new Error(`Cannot wrap unregistered service "${id}"`);
         }
+        check();
+        for (const key of Object.keys(svc.base as object)) check(operationPermission(id, key));
         const entry = { pluginId, decorate: decorator };
         svc.wrappers.push(entry);
         return scope.onDispose(() => {
@@ -625,12 +786,18 @@ export class OmniKernel {
       },
 
       hooks: {
-        tap: (hookName, handler, opts) =>
-          this.hooks.tap(hookName, pluginId, scope, handler, opts),
-        waterfall: (hookName, handler, opts) =>
-          this.hooks.waterfall(hookName, pluginId, scope, handler, opts),
-        around: (hookName, middleware, opts) =>
-          this.hooks.around(hookName, pluginId, scope, middleware, opts)
+        tap: (hookName, handler, opts) => {
+          check(hookPermission(hookName, true));
+          return this.hooks.tap(hookName, pluginId, scope, handler, opts);
+        },
+        waterfall: (hookName, handler, opts) => {
+          check(hookPermission(hookName, false));
+          return this.hooks.waterfall(hookName, pluginId, scope, handler, opts);
+        },
+        around: (hookName, middleware, opts) => {
+          check(hookPermission(hookName, false));
+          return this.hooks.around(hookName, pluginId, scope, middleware, opts);
+        }
       },
 
       ui: {
@@ -641,23 +808,22 @@ export class OmniKernel {
           return this.regions.mountBuiltin(regionId, pluginId, scope, component);
         },
         replaceRegion: (regionId, component, opts) => {
-          this.assertPermission(rec, "ui:regions:override");
+          check("ui:regions:override");
           return this.regions.replace(regionId, pluginId, scope, component, opts);
         },
         wrapRegion: (regionId, wrapper, opts) => {
-          this.assertPermission(rec, "ui:regions:wrap");
+          check("ui:regions:wrap");
           return this.regions.wrap(regionId, pluginId, scope, wrapper, opts);
         },
         registerStatusbarItem: (spec) => {
-          this.assertPermission(rec, "ui:statusbar");
-          const slotId =
-            spec.alignment === "left" ? "statusbar:left" : "statusbar:right";
+          check("ui:statusbar");
+          const slotId = spec.alignment === "left" ? "statusbar:left" : "statusbar:right";
           return this.regions.contribute(slotId, pluginId, scope, spec.id, spec, {
             priority: spec.priority
           });
         },
         registerView: (spec) => {
-          this.assertPermission(rec, "ui:workbench");
+          check(spec.container === "page.route" ? "ui:routes" : "ui:workbench");
           return this.regions.contribute(
             `views:${spec.container}`,
             pluginId,
@@ -668,42 +834,52 @@ export class OmniKernel {
           );
         },
         registerMenu: (spec) => {
-          this.assertPermission(rec, "ui:workbench");
-          return this.regions.contribute(
-            `menu:${spec.menuId}`,
-            pluginId,
-            scope,
-            spec.id,
-            spec
-          );
+          check("ui:workbench");
+          return this.regions.contribute(`menu:${spec.menuId}`, pluginId, scope, spec.id, spec);
         },
-        contributeSlot: (slotId, id, item, opts) =>
-          this.regions.contribute(slotId, pluginId, scope, id, item, opts)
+        contributeSlot: (slotId, id, item, opts) => {
+          check(
+            slotId.startsWith("statusbar:")
+              ? "ui:statusbar"
+              : slotId === "views:page.route"
+                ? "ui:routes"
+                : "ui:workbench"
+          );
+          return this.regions.contribute(slotId, pluginId, scope, id, item, opts);
+        }
       },
 
       commands: {
         register: (cmd) => {
-          const full: CommandHandler = { ...cmd, pluginId };
+          check();
+          const spec = rec.manifest.contributes.commands.find((c) => c.command === cmd.id);
+          const full: CommandHandler = { ...spec, ...cmd, pluginId };
+          const normSlash = full.slash ? "/" + full.slash.replace(/^\//, "") : null;
+          if (this.commands.has(cmd.id) || (normSlash && this.slashIndex.has(normSlash)))
+            throw new Error("Duplicate command or slash " + cmd.id);
           this.commands.set(cmd.id, full);
-          const normSlash = cmd.slash
-            ? cmd.slash.startsWith("/")
-              ? cmd.slash
-              : `/${cmd.slash}`
-            : null;
+          this.notifyState();
           if (normSlash) {
             this.slashIndex.set(normSlash, cmd.id);
           }
           return scope.onDispose(() => {
             if (this.commands.get(cmd.id) === full) {
               this.commands.delete(cmd.id);
+              this.notifyState();
             }
             if (normSlash && this.slashIndex.get(normSlash) === cmd.id) {
               this.slashIndex.delete(normSlash);
             }
           });
         },
-        execute: (cmdId, ...args) => this.executeCommand(cmdId, ...args),
-        executeSlash: (slashText) => this.executeSlashCommand(slashText)
+        execute: (cmdId, ...args) => {
+          check();
+          return this.executeCommand(cmdId, ...args);
+        },
+        executeSlash: (slashText) => {
+          check();
+          return this.executeSlashCommand(slashText);
+        }
       },
 
       settings: {

@@ -42,6 +42,10 @@ export interface OmniSessionSummary {
   archived: boolean;
   isRunning: boolean;
   unread: boolean;
+  runStatus?: "running" | "completed" | "cancelled" | "failed" | "interrupted" | undefined;
+  stopReason?: string | undefined;
+  pendingApprovals?: number | undefined;
+  lastRunId?: string | undefined;
   updatedAt: string;
 }
 
@@ -69,7 +73,10 @@ export interface OmniProjectsService {
 export interface OmniSessionsService {
   listByProject(projectId: string, options?: { includeArchived?: boolean }): OmniSessionSummary[];
   getActive(): OmniSessionSummary | null;
-  create(projectId: string, options?: { title?: string; client?: string }): Promise<OmniSessionSummary>;
+  create(
+    projectId: string,
+    options?: { title?: string; client?: string }
+  ): Promise<OmniSessionSummary>;
   rename(sessionId: string, title: string): Promise<void>;
   /** Follows AGENTS.md rule: Session archive updates strictly use HTTP PUT. */
   setArchived(sessionId: string, archived: boolean): Promise<void>;
@@ -90,6 +97,7 @@ export interface OmniTimelineEvent {
 }
 
 export interface OmniConversationService {
+  loadEvents?(sessionId: string): Promise<OmniTimelineEvent[]>;
   getPhase(sessionId?: string): OmniAiExecutionPhase;
   getEvents(sessionId?: string): OmniTimelineEvent[];
   getComposerDraft(sessionId?: string): string;
@@ -107,15 +115,24 @@ export interface OmniConversationService {
 }
 
 export interface OmniFilesService {
-  listDirectory(projectId: string, relPath?: string): Promise<Array<{ name: string; path: string; isDir: boolean }>>;
-  search(projectId: string, query: string, scope: "tree" | "filename" | "content"): Promise<unknown[]>;
+  listDirectory(
+    projectId: string,
+    relPath?: string
+  ): Promise<Array<{ name: string; path: string; isDir: boolean }>>;
+  search(
+    projectId: string,
+    query: string,
+    scope: "tree" | "filename" | "content"
+  ): Promise<unknown[]>;
   readFile(projectId: string, relPath: string): Promise<{ content: string; encoding: string }>;
   writeFile(projectId: string, relPath: string, content: string): Promise<void>;
   openInWorkbench(projectId: string, relPath: string, line?: number): void;
 }
 
 export interface OmniGitService {
-  getStatus(projectId: string): Promise<{ branch: string; changedFiles: Array<{ path: string; status: string }> }>;
+  getStatus(
+    projectId: string
+  ): Promise<{ branch: string; changedFiles: Array<{ path: string; status: string }> }>;
   getDiff(projectId: string, relPath?: string): Promise<string>;
   stage(projectId: string, paths: string[]): Promise<void>;
   unstage(projectId: string, paths: string[]): Promise<void>;
@@ -123,8 +140,13 @@ export interface OmniGitService {
 }
 
 export interface OmniTerminalService {
-  listProcesses(projectId?: string): Promise<Array<{ id: string; title: string; cwd: string; pid: number }>>;
-  createTerminal(projectId: string, options?: { cwd?: string; command?: string }): Promise<{ id: string }>;
+  listProcesses(
+    projectId?: string
+  ): Promise<Array<{ id: string; title: string; cwd: string; pid: number }>>;
+  createTerminal(
+    projectId: string,
+    options?: { cwd?: string; command?: string }
+  ): Promise<{ id: string }>;
   sendInput(terminalId: string, data: string): Promise<void>;
   killTerminal(terminalId: string): Promise<void>;
 }
@@ -187,7 +209,57 @@ export interface OmniThemeService {
   injectCss(cssText: string): Disposer;
 }
 
+export interface OmniStorageService {
+  get<T = unknown>(key: string): Promise<T | null>;
+  set(key: string, value: unknown): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+export interface OmniWindowService {
+  notify(message: string, level?: "success" | "info" | "error"): void;
+  confirm(message: string): Promise<boolean>;
+  input(message: string, initial?: string): Promise<string | null>;
+  openView(id: string): void;
+}
+export interface OmniDocument {
+  projectId: string;
+  path: string;
+  content: string;
+  line?: number;
+  column?: number;
+}
+export interface OmniLanguageResult {
+  diagnostics: Array<{
+    line: number;
+    column: number;
+    endLine: number;
+    endColumn: number;
+    severity: "error" | "warning" | "info";
+    message: string;
+    source: string;
+  }>;
+  definition: { path: string; line: number; column: number } | null;
+  symbols: Array<{ name: string; kind: string; line: number; column: number }>;
+  completions?: string[];
+}
+export interface OmniLanguageService {
+  analyze(document: OmniDocument): Promise<OmniLanguageResult>;
+  registerProvider(
+    extension: string,
+    provide: (
+      document: OmniDocument,
+      signal: AbortSignal
+    ) => Partial<OmniLanguageResult> | Promise<Partial<OmniLanguageResult>>
+  ): Disposer;
+}
+export interface OmniAgentService {
+  list(): Promise<{
+    tools: Array<{ id: string; description: string; inputSchema: Record<string, unknown> }>;
+    models: Array<{ id: string; label: string }>;
+  }>;
+  executeTool(id: string, sessionId: string, args: Record<string, unknown>): Promise<unknown>;
+}
 export interface OmniClientRpcClient {
+  send(channel: string, payload: unknown): Promise<void>;
   get<TRes = unknown>(path: string): Promise<TRes>;
   post<TRes = unknown>(path: string, body?: unknown): Promise<TRes>;
   put<TRes = unknown>(path: string, body?: unknown): Promise<TRes>;
@@ -204,6 +276,7 @@ export interface OmniServerHttpRouteContext {
   query: Record<string, string | undefined>;
   headers: Record<string, string | string[] | undefined>;
   body: unknown;
+  signal?: AbortSignal;
   userId?: string | undefined;
 }
 
@@ -227,14 +300,20 @@ export interface OmniServerHttpRouterService {
 export interface OmniServerRealtimeService {
   /** Broadcasts real-time JSON payload to subscribed browser plugin instances over existing RealtimeHub WS. */
   publish(channel: string, payload: unknown, scope?: { projectId?: string }): void;
-  onClientMessage(channel: string, handler: (payload: unknown, clientInfo: { userId?: string }) => void): Disposer;
+  onClientMessage(
+    channel: string,
+    handler: (payload: unknown, clientInfo: { userId?: string }) => void
+  ): Disposer;
 }
 
 export interface OmniServerAiToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  execute(args: Record<string, unknown>, context: { projectId: string; sessionId: string; cwd: string }): Promise<unknown>;
+  execute(
+    args: Record<string, unknown>,
+    context: { projectId: string; sessionId: string; cwd: string }
+  ): Promise<unknown>;
 }
 
 export interface OmniServerAiAdapterDefinition {
@@ -246,6 +325,7 @@ export interface OmniServerAiAdapterDefinition {
     cwd: string;
     prompt: string;
     model: string;
+    executeTool: (id: string, args: Record<string, unknown>) => Promise<unknown>;
     emitEvent: (evt: OmniTimelineEvent) => void;
     signal: AbortSignal;
   }): Promise<void>;
@@ -286,6 +366,11 @@ export const OmniServices = {
   Terminal: createServiceToken<OmniTerminalService>("omni.terminal"),
   Runtime: createServiceToken<OmniRuntimeService>("omni.runtime"),
   Theme: createServiceToken<OmniThemeService>("omni.theme"),
+  Rpc: createServiceToken<OmniClientRpcClient>("omni.rpc"),
+  Storage: createServiceToken<OmniStorageService>("omni.storage"),
+  Window: createServiceToken<OmniWindowService>("omni.window"),
+  Language: createServiceToken<OmniLanguageService>("omni.language"),
+  Agents: createServiceToken<OmniAgentService>("omni.agents"),
   // Server tokens
   ServerHttp: createServiceToken<OmniServerHttpRouterService>("server.http"),
   ServerRealtime: createServiceToken<OmniServerRealtimeService>("server.ws"),

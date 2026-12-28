@@ -1,3 +1,5 @@
+import {useOmniKernel} from "@/kernel/PluginHostProvider";
+import {ExtensionMenu} from "@/kernel/extensions";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -201,6 +203,7 @@ export function GitPanel({
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, string>>({});
+  const kernel=useOmniKernel();
   const [message, setMessage] = useState("");
   const [suggesting, setSuggesting] = useState<"commit" | "summary" | "release" | null>(null);
   const [error, setError] = useState("");
@@ -596,10 +599,11 @@ export function GitPanel({
     setWorking("commit");
     setError("");
     try {
-      const result = await api<{ ok: boolean; output: string; hash: string }>(
+      const submit=({message}:{message:string})=>api<{ ok: boolean; output: string; hash: string }>(
         `/api/projects/${project.id}/git/commit`,
         { method: "POST", body: JSON.stringify({ message }) }
       );
+      const result=await (kernel?kernel.hooks.runAround("git:commit",{projectId:project.id,message},submit):submit({message}));
       setMessage("");
       await refresh();
       toast.success(`提交完成 · ${result.hash}`, { description: result.output });
@@ -679,6 +683,7 @@ export function GitPanel({
               <ChevronRight className="size-3.5" />
             )}
           </button>
+          <ExtensionMenu id="git/file/context" context={{projectId:project.id,path:file.path,staged:kind==="staged"}}/>
           <span className={`git-status-badge git-status-${badge.toLowerCase()}`}>{badge}</span>
           <button
             className="min-w-0 flex-1 truncate text-left text-xs text-foreground hover:text-primary"

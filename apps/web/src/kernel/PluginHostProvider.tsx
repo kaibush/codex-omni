@@ -1,3 +1,5 @@
+import {bindClientServices} from "./client-services";
+import {toast} from "sonner";
 import {
   OmniKernel,
   OmniPluginManifestSchema,
@@ -136,6 +138,7 @@ function resolveHostRelativeUrl(url: string): string {
 
 function registerHostBuiltinRegions(kernel: OmniKernel): void {
   const builtins: Array<{ id: string; name: string; region: StandardRegionId }> = [
+    ...["app.shell","shell.activitybar","shell.header","shell.stage","stage.home","stage.emptyProject","stage.emptySession","chat.timeline","chat.eventCard","chat.execRail","chat.codeBlock","shell.mobileComposer","shell.workbench","shell.backdrop","shell.overlays","settings.page"].map(region=>({region,name:region,id:"@omni-builtin/"+region.replaceAll(".","-").toLowerCase()})),
     { id: "@omni-builtin/sidebar", name: "Built-in Sidebar", region: "shell.sidebar" },
     { id: "@omni-builtin/composer", name: "Built-in Composer", region: "shell.composer" },
     { id: "@omni-builtin/statusbar", name: "Built-in Statusbar", region: "shell.statusbar" }
@@ -185,6 +188,7 @@ export interface InstalledPluginDto {
 }
 
 interface PluginHostContextValue {
+  userId:string;
   kernel: OmniKernel;
   installedPlugins: InstalledPluginDto[];
   safeMode: boolean;
@@ -211,7 +215,7 @@ export function usePluginHost(): PluginHostContextValue | null {
  *   `plugin:settings-changed`, `plugin:removed`, and `plugin:hot-reload` events so
  *   changes from PluginManagerPanel or Studio Dev-Link apply in <50ms with zero page reload.
  */
-export function PluginHostProvider({ children }: { children: React.ReactNode }) {
+export function PluginHostProvider({ children,userId="local" }: { children: React.ReactNode;userId?:string|undefined }) {
   const safeMode = isSafeMode();
   const realtime = useRealtimeWs();
   const { resolvedTheme, uiTheme, setUiTheme } = useTheme();
@@ -219,7 +223,8 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
   themeStateRef.current = { resolvedTheme, uiTheme, setUiTheme };
 
   const [kernel] = React.useState(() => {
-    const instance = new OmniKernel();
+    const instance = new OmniKernel({target:"client"});
+    bindClientServices(instance,realtime.addMessageListener);
     registerHostBuiltinRegions(instance);
     const themeService: OmniThemeService = {
       get resolvedPolarity() {
@@ -345,7 +350,7 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
               await entry?.activate(ctx);
             }
           };
-        }, { enabled: true, settings: dto.settings, assetBaseUrl });
+        }, { enabled: true, grantedPermissions:dto.manifest.permissions,settings: dto.settings, assetBaseUrl });
       }
       mounted.current.set(dto.id, dto);
     }
@@ -410,6 +415,7 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
     if (safeMode) return;
     return realtime.addMessageListener(event => {
       const type = String(event?.type ?? "");
+      if (/^(run|approval|tool|turn|assistant|reasoning|files|git|session|project)\./.test(type)) void kernel.hooks.emit(type.replaceAll(".",":"),event);
       if (!["plugin:installed", "plugin:hot-reload", "plugin:state-changed", "plugin:settings-changed", "plugin:removed"].includes(type)) return;
       const dto = event.payload?.plugin as InstalledPluginDto | undefined;
       const id = dto?.id ?? String(event.payload?.pluginId ?? "");
@@ -429,9 +435,25 @@ export function PluginHostProvider({ children }: { children: React.ReactNode }) 
     });
   }, [applySnapshot, enqueue, realtime, refreshPlugins, safeMode]);
 
+  React.useEffect(()=>{
+    if(safeMode)return;
+    const onKey=(e:KeyboardEvent)=>{
+      if(e.defaultPrevented||e.isComposing||e.repeat||!(e.altKey||e.ctrlKey||e.metaKey)|| (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]")))return;
+      const key=e.key.toLowerCase();
+      if((e.ctrlKey||e.metaKey)&&["r","t","l","w","n","q","p","k","s","f","a","c","v","x","z"].includes(key))return;
+      const item=kernel.commandCatalog().find(c=>{
+        const keys=c.keybinding?.toLowerCase().split("+").map(k=>k.trim());
+        if(!keys||keys.pop()!==key)return false;
+        const mod=keys.includes("mod")||keys.includes("cmdorctrl");
+        return keys.includes("alt")===e.altKey && keys.includes("shift")===e.shiftKey && (mod ? e.ctrlKey!==e.metaKey : keys.includes("ctrl")===e.ctrlKey && (keys.includes("cmd")||keys.includes("meta"))===e.metaKey);
+      });
+      if(item){e.preventDefault();void kernel.executeCommand(item.id).catch(err=>toast.error(String(err)))}
+    };
+    window.addEventListener("keydown",onKey); return ()=>window.removeEventListener("keydown",onKey);
+  },[kernel,safeMode]);
   const value = React.useMemo<PluginHostContextValue>(
-    () => ({ kernel, installedPlugins, safeMode, refreshPlugins }),
-    [kernel, installedPlugins, safeMode, refreshPlugins]
+    () => ({ userId,kernel, installedPlugins, safeMode, refreshPlugins }),
+    [userId,kernel, installedPlugins, safeMode, refreshPlugins]
   );
 
   return <PluginHostContext.Provider value={value}>{children}</PluginHostContext.Provider>;
@@ -475,7 +497,7 @@ export function PluginStatusBar(): React.ReactElement | null {
               fallback={null}
               onFault={(pid, rid, err) => void kernel.reportPluginRenderFault(pid, rid, err)}
             >
-              <Comp isDark={isDark} />
+              {entry.item.command ? <button type="button" title={entry.item.tooltip} onClick={()=>void kernel.executeCommand(entry.item.command!).catch(e=>toast.error(String(e)))}><Comp isDark={isDark} /></button> : <Comp isDark={isDark} />}
             </RegionFaultBoundary>
           );
         })}
@@ -491,7 +513,7 @@ export function PluginStatusBar(): React.ReactElement | null {
               fallback={null}
               onFault={(pid, rid, err) => void kernel.reportPluginRenderFault(pid, rid, err)}
             >
-              <Comp isDark={isDark} />
+              {entry.item.command ? <button type="button" title={entry.item.tooltip} onClick={()=>void kernel.executeCommand(entry.item.command!).catch(e=>toast.error(String(e)))}><Comp isDark={isDark} /></button> : <Comp isDark={isDark} />}
             </RegionFaultBoundary>
           );
         })}

@@ -1,3 +1,4 @@
+import {HostRegion} from "@/kernel/extensions";
 import { ApprovalPrompt, type ApprovalHandler } from "./ApprovalPrompt";
 import { clientName, type ClientType } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -208,7 +209,10 @@ const PRISM_LANGUAGE: Record<string, Language> = {
   sql: "sql"
 };
 
-function MarkdownCodeBlock({
+function MarkdownCodeBlock(props:Parameters<typeof OriginalCodeBlock>[0]){
+  return <HostRegion name="chat.codeBlock" data={{code:props.rawCode??(hastNodeText(props.node)||reactNodeText(props.children)),language:props.rawLanguage??codeLanguage(props.children)}}><OriginalCodeBlock {...props}/></HostRegion>;
+}
+function OriginalCodeBlock({
   children,
   node,
   onCreateFile,
@@ -1554,13 +1558,13 @@ function EventCardComponent({
     return <ApprovalPrompt item={item} onApproval={onApproval} className={highlightClass} />;
   if (item.kind === "activity") {
     return (
-      <ActivityRailCard
+      <HostRegion name="chat.execRail" data={{item}}><ActivityRailCard
         item={item}
         defaultOpen={defaultOpen}
         autoCollapse={autoCollapseReasoning}
         offloadLiveStream={offloadLiveStream}
         highlightClass={highlightClass}
-      />
+      /></HostRegion>
     );
   }
   const isTool = item.kind === "tool";

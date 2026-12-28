@@ -1,3 +1,6 @@
+import {useOmniKernel} from "@/kernel/PluginHostProvider";
+import {ExtensionMenu} from "@/kernel/extensions";
+import {analyzeDocument} from "@/kernel/client-services";
 import {
   lazy,
   Suspense,
@@ -427,6 +430,7 @@ function FilesWorkspace({
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [goToLineOpen, setGoToLineOpen] = useState(false);
   const [goToLineValue, setGoToLineValue] = useState("");
+  const kernel=useOmniKernel();
   const [language, setLanguage] = useState<LanguageAnalysis | null>(null);
   const [blameOn, setBlameOn] = useState(readBlameEnabled);
   const [blameLoading, setBlameLoading] = useState(false);
@@ -816,16 +820,14 @@ function FilesWorkspace({
       setLanguage(null);
       return;
     }
+    let current=true;
     const timer = window.setTimeout(() => {
-      void api<LanguageAnalysis>(`/api/projects/${project.id}/language`, {
-        method: "POST",
-        body: JSON.stringify({ path: activeTab.path, content: activeTab.draft })
-      })
-        .then(setLanguage)
-        .catch(() => setLanguage(null));
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [activeTab?.draft, activeTab?.path, activeTab?.previewKind, project.id]);
+      void analyzeDocument(kernel,{projectId:project.id,path:activeTab.path,content:activeTab.draft})
+        .then(result=>{if(current)setLanguage(result)})
+        .catch(()=>{if(current)setLanguage(null)});
+    },350);
+    return ()=>{current=false;window.clearTimeout(timer)};
+  }, [kernel,activeTab?.draft, activeTab?.path, activeTab?.previewKind, project.id]);
 
   const refreshBlame = useCallback(
     async (path: string, content: string, useBuffer: boolean) => {
@@ -902,15 +904,7 @@ function FilesWorkspace({
     if (!activeTab || isMediaPreview(activeTab.previewKind) || isExternalEditorPath(activeTab.path))
       return;
     try {
-      const result = await api<LanguageAnalysis>(`/api/projects/${project.id}/language`, {
-        method: "POST",
-        body: JSON.stringify({
-          path: activeTab.path,
-          content: activeTab.draft,
-          line,
-          column
-        })
-      });
+      const result = await analyzeDocument(kernel,{projectId:project.id,path:activeTab.path,content:activeTab.draft,line,column});
       setLanguage(result);
       if (result.definition) await openPath(result.definition.path, result.definition.line);
     } catch (reason) {
@@ -947,10 +941,9 @@ function FilesWorkspace({
     setSavingPath(path);
     setError("");
     try {
-      const saved = await api<FilePreview>(`/api/projects/${project.id}/file`, {
-        method: "PUT",
-        body: JSON.stringify({ path: tab.path, content: tab.draft, revision })
-      });
+      const write=({content}:{content:string})=>api<FilePreview>(`/api/projects/${project.id}/file`,{method:"PUT",body:JSON.stringify({path:tab.path,content,revision})});
+      const data={projectId:project.id,path:tab.path,content:tab.draft};
+      const saved=await (kernel?kernel.hooks.runAround("files:write",data,write):write(data));
       updateTab(path, (current) => ({
         ...current,
         content: current.draft === tab.draft ? saved.content : current.content,
@@ -1278,6 +1271,7 @@ function FilesWorkspace({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
+        <ExtensionMenu dropdown id="file/tree/context" context={{projectId:project.id,path:entry.path,isDir:entry.type==="directory"}}/>
         <DropdownMenuItem onSelect={() => void copyAbsolutePath(entry.path)}>
           复制绝对路径
         </DropdownMenuItem>
@@ -2098,6 +2092,7 @@ function FilesWorkspace({
                         editable={activeTab.writable && savingPath !== activeTab.path}
                         line={activeTab.line}
                         diagnostics={language?.diagnostics ?? []}
+                        completions={language?.completions}
                         blame={blameLines}
                         onBlameCommit={onOpenCommit}
                         onDefinitionRequest={(line, column) => void requestDefinition(line, column)}

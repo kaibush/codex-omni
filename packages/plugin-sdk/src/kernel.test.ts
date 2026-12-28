@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseCron, OmniServices,
   createServiceToken,
   defineOmniPlugin,
   OmniKernel,
@@ -297,5 +298,48 @@ describe("plugin lifecycle across hosts", () => {
     await kernel.dispose();
     release();
     expect(released).toEqual(["demo.user"]);
+  });
+});
+
+
+describe("host capabilities",()=>{
+  it("applies operation grants, rejects stale calls and recovers a faulted extension",async()=>{
+    const kernel=new OmniKernel({target:"client",activationTimeoutMs:80, commandTimeoutMs:30});
+    const manifest=makeManifest({id:"test.control",name:"control",inject:["server.db"],permissions:["storage:kv"]});
+    let get!:()=>Promise<unknown>, fault=true;
+    kernel.provideScopedService(OmniServices.Storage,()=>({get:async()=>null,set:async()=>{},delete:async()=>{}}));
+    kernel.registerPlugin({manifest,grantedPermissions:[],loader:()=>({activate(ctx){
+      if(fault) return new Promise<void>(()=>{});
+      get=()=>ctx.get(OmniServices.Storage).get("key");
+      ctx.commands.register({id:"wait",run:()=>new Promise(()=>{})});
+    }})});
+    await kernel.start(); expect(kernel.diagnostics()[0]?.lastError).toContain("timed out");
+    fault=false; await kernel.restartPlugin(manifest.id);
+    expect(get).toThrow("storage:kv");
+    await expect(kernel.executeCommand("wait")).rejects.toThrow("timed out");
+    await kernel.dispose(); expect(get).toThrow();
+  });
+  it("waits for compatible versions and handles declared lazy slash commands",async()=>{
+    const kernel=new OmniKernel();
+    const manifest=makeManifest({id:"test.consumer",name:"consumer",dependencies:{"test.provider":"^1.1.0"},activationEvents:["onCommand:greet"]});
+    manifest.contributes.commands.push({command:"greet",title:"Hello",slash:"hi"});
+    const seen:unknown[]=[];
+    kernel.registerPlugin({manifest,loader:()=>({activate(ctx){ctx.commands.register({id:"greet",run:value=>seen.push(value)});}})});
+    const provider=makeManifest({id:"test.provider",name:"provider"});
+    const loader=()=>({activate(){}});
+    await kernel.hotReloadPlugin(provider,loader);
+    expect(kernel.diagnostics()[0]?.missing).toEqual(["test.provider@^1.1.0"]);
+    await kernel.hotReloadPlugin({...provider,version:"1.2.0"},loader);
+    expect(kernel.commandCatalog()[0]?.title).toBe("Hello");
+    expect(await kernel.trySlash("/other")).toBe(false);
+    expect(await kernel.trySlash("/hi world")).toBe(true); expect(seen).toEqual(["world"]);
+    await kernel.hotReloadPlugin(makeManifest({id:"test.conflict",name:"duplicate"}),()=>({activate(ctx){ctx.commands.register({id:"greet",run:()=>0});}}));
+    expect(kernel.diagnostics().at(-1)?.lastError).toContain("Duplicate");
+    await kernel.uninstallPlugin(provider.id); expect(kernel.listCommands()).toEqual([]);
+    await kernel.dispose();
+  });
+  it("handles cron ranges, steps and sunday aliases",()=>{
+    expect(parseCron("*/15 1-4 * * 7")(new Date(2026,11,27,2,45))).toBe(true);
+    expect(()=>parseCron("0 24 * * *")).toThrow();expect(()=>parseCron("*/0 * * * *")).toThrow();
   });
 });

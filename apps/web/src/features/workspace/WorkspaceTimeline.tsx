@@ -1,3 +1,5 @@
+import { useOmniKernel } from "@/kernel/PluginHostProvider";
+import { HostRegion, ExtensionMenu } from "@/kernel/extensions";
 import type { ApprovalResponse } from "@codex-omni/protocol";
 import {
   Suspense,
@@ -38,10 +40,7 @@ import {
 } from "@/components/ui/motion-primitives";
 import { SessionIcon } from "@/components/SessionIcon";
 import { useTheme } from "@/context/theme-provider";
-import {
-  resolveEmptyProjectSurface,
-  resolveEmptySessionSurface
-} from "@/themes/surface-registry";
+import { resolveEmptyProjectSurface, resolveEmptySessionSurface } from "@/themes/surface-registry";
 import {
   liveFollowActionFromScroll,
   shouldPauseLiveFollowFromKey,
@@ -370,6 +369,7 @@ export function WorkspaceTimeline({
     },
     [onOpenSession, recentSessions]
   );
+  const omniKernel = useOmniKernel();
   const onApproval = useCallback(
     (
       requestId: string,
@@ -380,38 +380,47 @@ export function WorkspaceTimeline({
         setSendNotice("连接已断开，恢复连接后再提交确认");
         return;
       }
-      socket.current.send(
-        JSON.stringify({
-          type: "approval.respond",
-          sessionId,
-          requestId,
-          ...response,
-          decision
-        })
-      );
-      setEvents((current) =>
-        current.map((event) =>
-          event.id === `approval-${requestId}`
-            ? {
-                ...event,
-                kind: "approval" as const,
-                text:
-                  decision === "decline"
-                    ? "已拒绝该命令"
-                    : decision === "acceptForSession"
-                      ? "已允许本会话后续命令"
-                      : "已允许本次命令",
-                data: {
-                  ...event.data,
-                  ...response,
-                  status: decision === "decline" ? "declined" : "accepted"
-                }
-              }
-            : event
-        )
-      );
+      void (omniKernel?.hooks
+        .runAround(
+          "approval:respond",
+          { sessionId, requestId, decision, response },
+          async (args) => {
+            socket.current?.send(
+              JSON.stringify({
+                type: "approval.respond",
+                sessionId: args.sessionId,
+                requestId: args.requestId,
+                ...args.response,
+                decision: args.decision
+              })
+            );
+            setEvents((current) =>
+              current.map((event) =>
+                event.id === "approval-" + requestId
+                  ? {
+                      ...event,
+                      kind: "approval" as const,
+                      text:
+                        decision === "decline"
+                          ? "已拒绝该命令"
+                          : decision === "acceptForSession"
+                            ? "已允许本会话后续命令"
+                            : "已允许本次命令",
+                      data: {
+                        ...event.data,
+                        ...response,
+                        status: decision === "decline" ? "declined" : "accepted"
+                      }
+                    }
+                  : event
+              )
+            );
+            return true;
+          }
+        ) ?? Promise.resolve(false))
+        .catch((error) => setSendNotice(error instanceof Error ? error.message : String(error)));
     },
-    [sessionId, setEvents, setSendNotice, socket]
+    [sessionId, setEvents, setSendNotice, socket, omniKernel]
   );
   return (
     <div
@@ -762,268 +771,295 @@ export function WorkspaceTimeline({
                   lockItemId={timelineLockId}
                   onLockHandled={onTimelineLockHandled}
                   renderItem={(item, _index, meta) => (
-                    <EventCard
-                      item={item}
-                      clientType={activeSession?.clientType}
-                      lite={meta.lite}
-                      liteHeight={meta.height}
-                      onLoadFull={item.messageId ? () => loadFullMessage(item) : undefined}
-                      highlighted={
-                        highlightMessageId === item.id || highlightMessageId === item.messageId
-                      }
-                      defaultOpen={
-                        timelineView === "expanded" ||
-                        (timelineView === "flat" &&
-                          item.kind !== "reasoning" &&
-                          workspaceSettings.expandToolCalls &&
-                          item.streaming !== false)
-                      }
-                      autoCollapseReasoning={workspaceSettings.autoCollapseReasoning !== false}
-                      offloadLiveStream={offloadLiveStream && timelineView === "folded"}
-                      hidden={item.kind === "reasoning" && !showReasoning}
-                      showProviderLabel={workspaceSettings.showProviderLabels}
-                      providerName={
-                        item.providerId ? providerNames.get(item.providerId) : undefined
-                      }
-                      projectId={activeSession?.projectId}
-                      projectPath={projectPath}
-                      projectDisplayPath={projectDisplayPath}
-                      onReply={onReply}
-                      onOpenThread={onOpenThread}
-                      onFork={
-                        item.kind === "user"
-                          ? () => void forkSessionFrom(item.messageId ?? item.id)
-                          : undefined
-                      }
-                      onRewind={
-                        (item.kind === "user" || item.kind === "assistant") &&
-                        item.streaming !== true
-                          ? () => onRewind(item)
-                          : undefined
-                      }
-                      onEdit={
-                        item.kind === "user"
-                          ? () => {
-                              setInput(item.text ?? "");
-                              setAttachments([]);
-                              requestAnimationFrame(() => inputRef.current?.focus());
-                            }
-                          : undefined
-                      }
-                      onRetry={item.kind === "user" ? () => void retryMessage(item) : undefined}
-                      onQuote={
-                        item.kind === "user" || item.kind === "assistant"
-                          ? () => quoteToInput(item.text ?? "")
-                          : undefined
-                      }
-                      onCopyLink={() => void copyMessageLink(item.id)}
-                      onCreateFile={onCreateFile}
-                      onOpenFile={onOpenFile}
-                      onApproval={onApproval}
-                      onStopTask={
-                        runState?.status === "running"
-                          ? (taskId) => {
-                              if (socket.current?.readyState !== WebSocket.OPEN) {
-                                setSendNotice("连接已断开，恢复连接后重试");
-                                return;
+                    <HostRegion name="chat.eventCard" data={{ item, sessionId }}>
+                      <EventCard
+                        item={item}
+                        clientType={activeSession?.clientType}
+                        lite={meta.lite}
+                        liteHeight={meta.height}
+                        onLoadFull={item.messageId ? () => loadFullMessage(item) : undefined}
+                        highlighted={
+                          highlightMessageId === item.id || highlightMessageId === item.messageId
+                        }
+                        defaultOpen={
+                          timelineView === "expanded" ||
+                          (timelineView === "flat" &&
+                            item.kind !== "reasoning" &&
+                            workspaceSettings.expandToolCalls &&
+                            item.streaming !== false)
+                        }
+                        autoCollapseReasoning={workspaceSettings.autoCollapseReasoning !== false}
+                        offloadLiveStream={offloadLiveStream && timelineView === "folded"}
+                        hidden={item.kind === "reasoning" && !showReasoning}
+                        showProviderLabel={workspaceSettings.showProviderLabels}
+                        providerName={
+                          item.providerId ? providerNames.get(item.providerId) : undefined
+                        }
+                        projectId={activeSession?.projectId}
+                        projectPath={projectPath}
+                        projectDisplayPath={projectDisplayPath}
+                        onReply={onReply}
+                        onOpenThread={onOpenThread}
+                        onFork={
+                          item.kind === "user"
+                            ? () => void forkSessionFrom(item.messageId ?? item.id)
+                            : undefined
+                        }
+                        onRewind={
+                          (item.kind === "user" || item.kind === "assistant") &&
+                          item.streaming !== true
+                            ? () => onRewind(item)
+                            : undefined
+                        }
+                        onEdit={
+                          item.kind === "user"
+                            ? () => {
+                                setInput(item.text ?? "");
+                                setAttachments([]);
+                                requestAnimationFrame(() => inputRef.current?.focus());
                               }
-                              socket.current.send(
-                                JSON.stringify({ type: "task.stop", sessionId, taskId })
-                              );
-                            }
-                          : undefined
-                      }
-                    />
+                            : undefined
+                        }
+                        onRetry={item.kind === "user" ? () => void retryMessage(item) : undefined}
+                        onQuote={
+                          item.kind === "user" || item.kind === "assistant"
+                            ? () => quoteToInput(item.text ?? "")
+                            : undefined
+                        }
+                        onCopyLink={() => void copyMessageLink(item.id)}
+                        onCreateFile={onCreateFile}
+                        onOpenFile={onOpenFile}
+                        onApproval={onApproval}
+                        onStopTask={
+                          runState?.status === "running"
+                            ? (taskId) => {
+                                if (socket.current?.readyState !== WebSocket.OPEN) {
+                                  setSendNotice("连接已断开，恢复连接后重试");
+                                  return;
+                                }
+                                socket.current.send(
+                                  JSON.stringify({ type: "task.stop", sessionId, taskId })
+                                );
+                              }
+                            : undefined
+                        }
+                      />
+                      <ExtensionMenu
+                        id="chat/message/context"
+                        context={{ sessionId, messageId: item.id }}
+                      />
+                    </HostRegion>
                   )}
                 />
               </TimelineErrorBoundary>
             ) : !activeSession ? (
-              ThemedEmptyProjectStage ? (
-                <Suspense fallback={<div className="min-h-[45dvh]" />}>
-                  <ThemedEmptyProjectStage
-                    recentSessions={recentSessions}
-                    latestSession={latestSession}
-                    sessionsPending={sessionsPending}
-                    startSessionPending={startSessionPending}
-                    providerNames={providerNames}
-                    projectDisplayPath={projectDisplayPath}
-                    onOpenSession={onOpenSession}
-                    beginNewSession={beginNewSession}
-                    onShowRecent={onShowRecent}
-                  />
-                </Suspense>
-              ) : (
-              <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:px-8 sm:py-14">
-                <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
-                <div className="relative z-[1] text-center">
-                  <p className="font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-                    WORKSPACE SESSIONS
-                  </p>
-                  <h2 className="studio-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-                    <SplitTextReveal text="选择对话继续工作" delayStepMs={24} />
-                  </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                    {sessionsPending
-                      ? "正在读取这个工程的对话记录…"
-                      : latestSession
-                        ? "直达最近一次会话，或开启一条全新工程对话。"
-                        : "这个工程还没有对话，开启你的第一条实时工程会话。"}
-                  </p>
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-                    {latestSession ? (
-                      <MagneticPull>
-                        <Button
-                          size="lg"
-                          className="omni-shimmer-btn rounded-full px-5"
-                          onClick={() => onOpenSession(latestSession.id)}
-                          disabled={startSessionPending}
-                        >
-                          <SessionIcon
-                            session={latestSession}
-                            className="text-primary-foreground dark:text-primary-foreground"
-                            labelled
-                          />
-                          打开最近对话
-                        </Button>
-                      </MagneticPull>
-                    ) : null}
-                    <MagneticPull>
-                      <Button
-                        size="lg"
-                        className={latestSession ? "rounded-full px-4" : "omni-shimmer-btn rounded-full px-5"}
-                        variant={latestSession ? "outline" : "default"}
-                        onClick={beginNewSession}
-                        disabled={startSessionPending}
-                      >
-                        <MessageSquarePlus className="size-4" />
-                        新建对话
-                      </Button>
-                    </MagneticPull>
-                    {onShowRecent ? (
-                      <Button variant="ghost" size="lg" className="rounded-full px-4" onClick={onShowRecent}>
-                        <History className="size-4" />
-                        全部最近对话
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-                {sessionsPending ? (
-                  <div className="relative z-[1] flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                    <LoaderCircle className="size-4 animate-spin" />
-                    正在读取对话
-                  </div>
-                ) : recentSessions.length ? (
-                  <div className="relative z-[1] space-y-2">
-                    <div className="flex items-center justify-between px-1">
-                      <p className="font-mono text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                        RECENT · {recentSessions.length}
+              <HostRegion name="stage.emptyProject">
+                {ThemedEmptyProjectStage ? (
+                  <Suspense fallback={<div className="min-h-[45dvh]" />}>
+                    <ThemedEmptyProjectStage
+                      recentSessions={recentSessions}
+                      latestSession={latestSession}
+                      sessionsPending={sessionsPending}
+                      startSessionPending={startSessionPending}
+                      providerNames={providerNames}
+                      projectDisplayPath={projectDisplayPath}
+                      onOpenSession={onOpenSession}
+                      beginNewSession={beginNewSession}
+                      onShowRecent={onShowRecent}
+                    />
+                  </Suspense>
+                ) : (
+                  <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:px-8 sm:py-14">
+                    <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
+                    <div className="relative z-[1] text-center">
+                      <p className="font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
+                        WORKSPACE SESSIONS
                       </p>
+                      <h2 className="studio-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+                        <SplitTextReveal text="选择对话继续工作" delayStepMs={24} />
+                      </h2>
+                      <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                        {sessionsPending
+                          ? "正在读取这个工程的对话记录…"
+                          : latestSession
+                            ? "直达最近一次会话，或开启一条全新工程对话。"
+                            : "这个工程还没有对话，开启你的第一条实时工程会话。"}
+                      </p>
+                      <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+                        {latestSession ? (
+                          <MagneticPull>
+                            <Button
+                              size="lg"
+                              className="omni-shimmer-btn rounded-full px-5"
+                              onClick={() => onOpenSession(latestSession.id)}
+                              disabled={startSessionPending}
+                            >
+                              <SessionIcon
+                                session={latestSession}
+                                className="text-primary-foreground dark:text-primary-foreground"
+                                labelled
+                              />
+                              打开最近对话
+                            </Button>
+                          </MagneticPull>
+                        ) : null}
+                        <MagneticPull>
+                          <Button
+                            size="lg"
+                            className={
+                              latestSession
+                                ? "rounded-full px-4"
+                                : "omni-shimmer-btn rounded-full px-5"
+                            }
+                            variant={latestSession ? "outline" : "default"}
+                            onClick={beginNewSession}
+                            disabled={startSessionPending}
+                          >
+                            <MessageSquarePlus className="size-4" />
+                            新建对话
+                          </Button>
+                        </MagneticPull>
+                        {onShowRecent ? (
+                          <Button
+                            variant="ghost"
+                            size="lg"
+                            className="rounded-full px-4"
+                            onClick={onShowRecent}
+                          >
+                            <History className="size-4" />
+                            全部最近对话
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
-                    {recentSessions.map((session) => (
-                      <SpotlightCard
-                        key={session.id}
-                        className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onOpenSession(session.id)}
-                          className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
-                        >
-                          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/55 text-foreground">
-                            <SessionIcon session={session} labelled />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              {session.pinnedAt ? (
-                                <Pin className="size-3 shrink-0 text-foreground/70" />
-                              ) : null}
-                              <span className="truncate text-sm font-semibold text-foreground">
-                                {session.title}
+                    {sessionsPending ? (
+                      <div className="relative z-[1] flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                        <LoaderCircle className="size-4 animate-spin" />
+                        正在读取对话
+                      </div>
+                    ) : recentSessions.length ? (
+                      <div className="relative z-[1] space-y-2">
+                        <div className="flex items-center justify-between px-1">
+                          <p className="font-mono text-[10.5px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                            RECENT · {recentSessions.length}
+                          </p>
+                        </div>
+                        {recentSessions.map((session) => (
+                          <SpotlightCard
+                            key={session.id}
+                            className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onOpenSession(session.id)}
+                              className="flex w-full items-center gap-3.5 px-4 py-3 text-left"
+                            >
+                              <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/55 text-foreground">
+                                <SessionIcon session={session} labelled />
                               </span>
-                            </span>
-                            <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
-                              {[
-                                formatCompactDateTime(session.lastMessageAt ?? session.updatedAt),
-                                session.providerId ? providerNames.get(session.providerId) : null
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          </span>
-                          <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
-                        </button>
-                      </SpotlightCard>
-                    ))}
+                              <span className="min-w-0 flex-1">
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  {session.pinnedAt ? (
+                                    <Pin className="size-3 shrink-0 text-foreground/70" />
+                                  ) : null}
+                                  <span className="truncate text-sm font-semibold text-foreground">
+                                    {session.title}
+                                  </span>
+                                </span>
+                                <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+                                  {[
+                                    formatCompactDateTime(
+                                      session.lastMessageAt ?? session.updatedAt
+                                    ),
+                                    session.providerId
+                                      ? providerNames.get(session.providerId)
+                                      : null
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </span>
+                              </span>
+                              <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground" />
+                            </button>
+                          </SpotlightCard>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
-              </div>
-              )
-            ) : ThemedEmptySessionStage ? (
-              <Suspense fallback={<div className="min-h-[45dvh]" />}>
-                <ThemedEmptySessionStage
-                  quickStartPrompts={QUICK_START_PROMPTS}
-                  projectDisplayPath={projectDisplayPath}
-                  sessionTitle={activeSession.title}
-                  onPickPrompt={(prompt) => {
-                    setInput(prompt);
-                    requestAnimationFrame(() => inputRef.current?.focus());
-                  }}
-                  onSubmitPrompt={(prompt) => {
-                    void submitMessage(prompt);
-                  }}
-                />
-              </Suspense>
+                )}
+              </HostRegion>
             ) : (
-              <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:min-h-[55vh] sm:px-8">
-                <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
-                <div className="relative z-[1] mx-auto w-full max-w-2xl text-center">
-                  <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/85 px-3 py-1 font-mono text-[10.5px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
-                    OMNI STUDIO · READY
+              <HostRegion name="stage.emptySession">
+                {ThemedEmptySessionStage ? (
+                  <Suspense fallback={<div className="min-h-[45dvh]" />}>
+                    <ThemedEmptySessionStage
+                      quickStartPrompts={QUICK_START_PROMPTS}
+                      projectDisplayPath={projectDisplayPath}
+                      sessionTitle={activeSession.title}
+                      onPickPrompt={(prompt) => {
+                        setInput(prompt);
+                        requestAnimationFrame(() => inputRef.current?.focus());
+                      }}
+                      onSubmitPrompt={(prompt) => {
+                        void submitMessage(prompt);
+                      }}
+                    />
+                  </Suspense>
+                ) : (
+                  <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:min-h-[55vh] sm:px-8">
+                    <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
+                    <div className="relative z-[1] mx-auto w-full max-w-2xl text-center">
+                      <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/85 px-3 py-1 font-mono text-[10.5px] font-medium tracking-[0.16em] text-muted-foreground uppercase">
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        OMNI STUDIO · READY
+                      </div>
+                      <h2 className="studio-display mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
+                        <SplitTextReveal text="开始处理这个工程" delayStepMs={22} />
+                      </h2>
+                      <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                        实时呈现思考过程、命令执行流与代码改动，完成后自动折叠不占屏。
+                      </p>
+                      <div className="mt-7 grid gap-2.5 text-left sm:grid-cols-2">
+                        {QUICK_START_PROMPTS.map(
+                          ({ icon: Icon, title, description, prompt }, idx) => (
+                            <SpotlightCard
+                              key={title}
+                              className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInput(prompt);
+                                  requestAnimationFrame(() => inputRef.current?.focus());
+                                }}
+                                className="flex h-full w-full items-start gap-3.5 p-4 text-left"
+                              >
+                                <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/60 text-foreground transition-colors duration-150 group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
+                                  <Icon className="size-4" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="flex items-center justify-between gap-2">
+                                    <span className="studio-display truncate text-sm font-semibold text-foreground">
+                                      {title}
+                                    </span>
+                                    <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground/60">
+                                      0{idx + 1}
+                                      <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+                                    </span>
+                                  </span>
+                                  <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                                    {description}
+                                  </span>
+                                </span>
+                              </button>
+                            </SpotlightCard>
+                          )
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <h2 className="studio-display mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-                    <SplitTextReveal text="开始处理这个工程" delayStepMs={22} />
-                  </h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                    实时呈现思考过程、命令执行流与代码改动，完成后自动折叠不占屏。
-                  </p>
-                  <div className="mt-7 grid gap-2.5 text-left sm:grid-cols-2">
-                    {QUICK_START_PROMPTS.map(({ icon: Icon, title, description, prompt }, idx) => (
-                      <SpotlightCard
-                        key={title}
-                        className="group rounded-2xl border border-border/80 bg-card/90 shadow-2xs hover:-translate-y-0.5 hover:shadow-md"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setInput(prompt);
-                            requestAnimationFrame(() => inputRef.current?.focus());
-                          }}
-                          className="flex h-full w-full items-start gap-3.5 p-4 text-left"
-                        >
-                          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-border/70 bg-muted/60 text-foreground transition-colors duration-150 group-hover:border-foreground group-hover:bg-foreground group-hover:text-background">
-                            <Icon className="size-4" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-center justify-between gap-2">
-                              <span className="studio-display truncate text-sm font-semibold text-foreground">
-                                {title}
-                              </span>
-                              <span className="flex items-center gap-1 font-mono text-[10px] text-muted-foreground/60">
-                                0{idx + 1}
-                                <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                              </span>
-                            </span>
-                            <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                              {description}
-                            </span>
-                          </span>
-                        </button>
-                      </SpotlightCard>
-                    ))}
-                  </div>
-                </div>
-              </div>
+                )}
+              </HostRegion>
             )}
             {newerMessagesLoading ? (
               <div className="timeline-history-loading" role="status">

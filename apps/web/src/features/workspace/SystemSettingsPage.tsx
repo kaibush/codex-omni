@@ -1,3 +1,4 @@
+import {ExtensionViews} from "@/kernel/extensions";
 import { useEffect, useMemo, useState } from "react";
 import { clientName, clientType, type ClientType } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -882,7 +883,7 @@ export function SystemSettingsPage() {
                 />
               ) : null}
 
-              {active.id === "plugins" ? <PluginManagerPanel /> : null}
+              {active.id === "plugins" ? <><ExtensionViews container="settings.drilldown"/><PluginManagerPanel /></> : null}
 
               {active.id === "templates" ? (
                 <>

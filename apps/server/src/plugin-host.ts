@@ -1,18 +1,13 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createPluginRuntime } from "./plugin-runtime.js";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
-  OmniKernel,
-  OmniServices,
   PLUGIN_ID_REGEX,
   validateOmniPluginManifest,
-  type OmniPluginDefinition,
   type OmniPluginManifest,
-  type OmniServerHttpRouteContext,
-  type OmniServerHttpRouterService,
   type OmniSettingField,
   type OmniThemeContribution
 } from "@codex-omni/plugin-sdk";
@@ -424,76 +419,33 @@ function assertSafeRegistryUrl(rawUrl: string): URL {
   return parsed;
 }
 
-type ServerRpcHandler = (req: OmniServerHttpRouteContext) => Promise<unknown> | unknown;
 
-export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHostOptions): void {
+export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHostOptions) {
   const { store, pluginsDir, auth, realtimeHub } = options;
   const devToken = options.devToken ?? process.env.CODEX_OMNI_PLUGIN_DEV_TOKEN;
   const allowServerPlugins = process.env.CODEX_OMNI_ALLOW_SERVER_PLUGINS !== "false";
 
-  // Server-side Isomorphic Plugin Kernel & dynamic RPC dispatch table (zero Fastify restart!)
-  const serverKernel = new OmniKernel();
-  const rpcTables = new Map<string, Map<string, ServerRpcHandler>>();
-  const normalizeRpcPath = (p: string) => `/${p.replace(/^\/+/, "").replace(/\/+$/, "")}`;
-
-  serverKernel.provideScopedService(OmniServices.ServerHttp, (pid, scope) => {
-    const table = new Map<string, ServerRpcHandler>();
-    rpcTables.set(pid, table);
-    scope.onDispose(() => {
-      if (rpcTables.get(pid) === table) rpcTables.delete(pid);
-    });
-    const route: OmniServerHttpRouterService["route"] = (method, routePath, handler) => {
-      const key = `${method}:${normalizeRpcPath(routePath)}`;
-      table.set(key, handler);
-      return scope.onDispose(() => {
-        if (table.get(key) === handler) table.delete(key);
-      });
-    };
-    return { route, webhook: route };
-  });
-  serverKernel.provideScopedService(OmniServices.ServerRealtime, (pid, scope) => ({
-    publish: (channel, payload, target) => {
-      if (scope.isDisposed) return;
-      const event = { type: `plugin:rpc:${pid}:${channel}`, payload };
-      if (target?.projectId) realtimeHub.broadcastProject(target.projectId, event);
-      else realtimeHub.broadcastGlobal(event);
-    },
-    onClientMessage: () => () => {}
-  }));
-
-  // External data directories do not inherit the host's node_modules. Forward bare
-  // SDK imports from Studio's ESM output to this installation's single SDK instance.
-  let sdkBridge: Promise<void> | undefined;
-  async function installSdkBridge() {
-    const dir = path.join(pluginsDir, "node_modules", "@codex-omni", "plugin-sdk");
-    await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, "package.json"), JSON.stringify({ type: "module", exports: "./index.js" }));
-    const url = pathToFileURL(createRequire(import.meta.url).resolve("@codex-omni/plugin-sdk")).href;
-    await writeFile(path.join(dir, "index.js"), `export * from ${JSON.stringify(url)};\n`);
-  }
-
-  async function syncServerPluginLifecycle(dto: InstalledPluginDto): Promise<void> {
-    if (!allowServerPlugins) return;
-    rpcTables.delete(dto.id);
-    if (!dto.enabled || !dto.manifest.entrypoints?.server) {
-      await serverKernel.uninstallPlugin(dto.id);
-      return;
+  function storage(id:string,op:string,key:string,value?:unknown) {
+    if (typeof key !== "string" || !SAFE_KV_KEY.test(key) || key === "." || key === "..") throw httpError(400,"存储键格式无效");
+    const row=store.getInstalledPlugin(id);
+    if(!row) throw httpError(404,"未找到该插件");
+    if (!serializeInstalledPlugin(row).manifest.permissions.includes("storage:kv")) throw httpError(403,"缺少 storage:kv 权限");
+    if (op === "delete") return store.deletePluginKv(id,key);
+    const old=store.getPluginKv(id,key);
+    if (op === "get") {
+      if(!old) return null;
+      try { return JSON.parse(old.value); } catch { return old.value; }
     }
-    const serverRel = sanitizePackageRelativePath(dto.manifest.entrypoints.server);
-    const versionDir = resolvePluginVersionDir(pluginsDir, dto.id, dto.version);
-    const serverAbs = path.resolve(versionDir, serverRel);
-    if (!serverAbs.startsWith(`${versionDir}${path.sep}`)) return;
-    const moduleUrl = `${pathToFileURL(serverAbs).href}?v=${dto.sha256}`;
-    await serverKernel.hotReloadPlugin(dto.manifest, async () => {
-      await (sdkBridge ??= installSdkBridge());
-      const mod = (await import(moduleUrl)) as { default?: OmniPluginDefinition };
-      if (!mod.default || typeof mod.default.activate !== "function") {
-        throw new Error("Server plugin entry must default-export defineServerPlugin({ activate(ctx) {} })");
-      }
-      return mod.default;
-    }, { enabled: true, settings: dto.settings });
-    const failure = serverKernel.listPlugins().find(p => p.id === dto.id)?.lastError;
-    if (failure) app.log.warn({ pluginId: dto.id, failure }, "Server plugin activation failed");
+    const encoded=JSON.stringify(value);
+    if(encoded===undefined) throw httpError(400,"缺少 value");
+    if(store.getPluginKvUsageBytes(id)-(old?.sizeBytes??0)+Buffer.byteLength(encoded)>PLUGIN_KV_QUOTA_BYTES) throw httpError(413,"超出插件 1 MB 存储配额");
+    return store.setPluginKv(id,key,encoded);
+  }
+  const runtime=createPluginRuntime(app,options,storage);
+  const serverKernel=runtime.kernel;
+  async function syncServerPluginLifecycle(dto:InstalledPluginDto) {
+    const entry=dto.manifest.entrypoints.server;
+    await runtime.install(dto,allowServerPlugins && entry ? path.join(resolvePluginVersionDir(pluginsDir,dto.id,dto.version),sanitizePackageRelativePath(entry)) : "");
   }
 
   app.addHook("onReady", async () => {
@@ -506,7 +458,7 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
 
   app.addHook("onClose", async () => {
     await serverKernel.dispose();
-    rpcTables.clear();
+
   });
 
   async function persistInstalledBundle(
@@ -675,10 +627,10 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
   // Uninstall plugin, cascade KV rows, and clean disk directory
   app.delete("/api/plugins/:id", { preHandler: auth }, async (req) => {
     const id = assertSafePluginId((req.params as { id: string }).id);
+    const existing = store.getInstalledPlugin(id);
     const removed = store.deleteInstalledPlugin(id);
     if (!removed) throw httpError(404, "未找到该插件");
-    await serverKernel.uninstallPlugin(id);
-    rpcTables.delete(id);
+    await runtime.install(serializeInstalledPlugin(existing!), "");
     const root = path.resolve(pluginsDir);
     const pluginRoot = path.resolve(root, id);
     if (pluginRoot.startsWith(`${root}${path.sep}`)) {
@@ -772,78 +724,23 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
     return reply.send(buffer);
   });
 
-  // Plugin-scoped KV storage (1 MB quota)
-  app.get("/api/plugins/:id/storage/:key", { preHandler: auth }, async (req, reply) => {
-    const params = req.params as { id: string; key: string };
-    const id = assertSafePluginId(params.id);
-    if (!SAFE_KV_KEY.test(params.key)) throw httpError(400, "存储键格式无效");
-    if (!store.getInstalledPlugin(id)) return reply.code(404).send({ error: "未找到该插件" });
-    const row = store.getPluginKv(id, params.key);
-    if (!row) return reply.code(404).send({ error: "键不存在" });
-    let value: unknown = row.value;
-    try {
-      value = JSON.parse(row.value);
-    } catch {
-      // Return raw string when value is not JSON
-    }
-    return { key: row.key, value, sizeBytes: row.sizeBytes, updatedAt: row.updatedAt };
+  app.get("/api/plugins/:id/storage/:key", { preHandler: auth }, async (req,reply) => {
+    const {id,key} = req.params as {id:string;key:string};
+    const value = storage(id,"get",key);
+    const row = store.getPluginKv(id,key);
+    if (!row && (req.query as {optional?:string}).optional !== "1") return reply.code(404).send({error:"键不存在"});
+    return {key,value,sizeBytes:row?.sizeBytes,updatedAt:row?.updatedAt};
   });
-
   app.put("/api/plugins/:id/storage/:key", { preHandler: auth }, async (req) => {
-    const params = req.params as { id: string; key: string };
-    const id = assertSafePluginId(params.id);
-    if (!SAFE_KV_KEY.test(params.key)) throw httpError(400, "存储键格式无效");
-    if (!store.getInstalledPlugin(id)) throw httpError(404, "未找到该插件");
-    const parsed = putStorageSchema.safeParse(req.body);
-    if (!parsed.success) throw httpError(400, "请求体必须包含 value 字段");
-    const serialized =
-      typeof parsed.data.value === "string"
-        ? parsed.data.value
-        : JSON.stringify(parsed.data.value);
-    const nextBytes = Buffer.byteLength(serialized, "utf8");
-    const currentUsage = store.getPluginKvUsageBytes(id);
-    const existingRow = store.getPluginKv(id, params.key);
-    const projected = currentUsage - (existingRow?.sizeBytes ?? 0) + nextBytes;
-    if (projected > PLUGIN_KV_QUOTA_BYTES) {
-      throw httpError(413, "超出插件 1 MB 存储配额");
-    }
-    const saved = store.setPluginKv(id, params.key, serialized);
-    return { key: saved.key, sizeBytes: saved.sizeBytes, updatedAt: saved.updatedAt };
+    const {id,key}=req.params as {id:string;key:string};
+    const parsed=putStorageSchema.safeParse(req.body);
+    if(!parsed.success) throw httpError(400,"缺少 value");
+    const saved=storage(id,"set",key,parsed.data.value);
+    return {key,sizeBytes:saved.sizeBytes,updatedAt:saved.updatedAt};
   });
-
   app.delete("/api/plugins/:id/storage/:key", { preHandler: auth }, async (req) => {
-    const params = req.params as { id: string; key: string };
-    const id = assertSafePluginId(params.id);
-    if (!SAFE_KV_KEY.test(params.key)) throw httpError(400, "存储键格式无效");
-    if (!store.getInstalledPlugin(id)) throw httpError(404, "未找到该插件");
-    const deleted = store.deletePluginKv(id, params.key);
-    return { ok: deleted, key: params.key };
-  });
-
-  // Dynamic Server-Side Plugin RPC Dispatcher (`/api/plugins/:id/rpc/*`, zero Fastify restart!)
-  app.all("/api/plugins/:id/rpc/*", { preHandler: auth }, async (req, reply) => {
-    if (!allowServerPlugins) {
-      return reply.code(403).send({ error: "服务端插件运行已由管理员环境变量禁用" });
-    }
-    const params = req.params as { id: string; "*": string };
-    const id = assertSafePluginId(params.id);
-    const subPath = normalizeRpcPath(params["*"] ?? "");
-    const key = `${req.method.toUpperCase()}:${subPath}`;
-    const handler = rpcTables.get(id)?.get(key);
-    if (!handler) {
-      return reply.code(404).send({ error: `插件 ${id} 未注册服务端路由 ${key}` });
-    }
-    try {
-      const result = await handler({
-        params: { "*": subPath },
-        query: (req.query as Record<string, string | undefined>) ?? {},
-        headers: req.headers as Record<string, string | string[] | undefined>,
-        body: req.body
-      });
-      return result;
-    } catch (err) {
-      throw httpError(500, err instanceof Error ? err.message : "插件服务端 RPC 执行失败");
-    }
+    const {id,key}=req.params as {id:string;key:string};
+    return {ok:storage(id,"delete",key),key};
   });
 
   // Dev hot-push endpoint (accepts CODEX_OMNI_PLUGIN_DEV_TOKEN bearer OR normal auth)
@@ -882,4 +779,5 @@ export function registerPluginHostRoutes(app: FastifyInstance, options: PluginHo
       return { ok: true, pluginId: plugin.id, sha256: plugin.sha256, plugin };
     }
   );
+  return runtime;
 }

@@ -1142,12 +1142,20 @@ app.delete("/api/appearance/wallpaper", { preHandler: auth }, async () =>
   clearWallpaper(wallpaperDir)
 );
 
-registerPluginHostRoutes(app, {
+const pluginRuntime = registerPluginHostRoutes(app, {
   store,
   pluginsDir,
   auth,
   realtimeHub,
   devToken: process.env.CODEX_OMNI_PLUGIN_DEV_TOKEN
+});
+
+runs.setPluginRuntime(pluginRuntime);
+app.post("/api/plugins/_runtime/conversation", {preHandler: auth}, async req => {
+  const command = wsCommandSchema.parse(req.body);
+  if (command.type === "turn.enqueue") return runs.enqueueTurn(command);
+  if (command.type === "approval.respond") { runs.respondApproval(command); return {ok:true}; }
+  throw Object.assign(new Error("Unsupported conversation command"),{statusCode:400});
 });
 
 app.get("/api/branding", async (req, reply) => {
@@ -1470,6 +1478,10 @@ app.get("/api/projects/:id/git/status", { preHandler: auth }, async (req) => {
 });
 app.get("/api/projects/:id/git/diff", { preHandler: auth }, async (req) => {
   const { rootPath } = await getGitRoot(req);
+  if (queryValue(req,"path") === undefined) {
+    const staged = queryValue(req,"staged") === "true";
+    return {diff:(await runGit(rootPath,["diff","--no-ext-diff",...(staged?["--cached"]:[]),"--"])).stdout};
+  }
   const query = z
     .object({
       path: z.string().min(1),
@@ -2818,16 +2830,20 @@ app.post("/api/projects/:id/terminals", { preHandler: auth }, async (req, reply)
   const { project, rootPath } = await getProjectRoot(projectId);
   const input = z
     .object({
+      cwd: z.string().trim().min(1).optional(),
       name: z.string().trim().min(1).max(80).optional(),
       cols: z.number().int().min(20).max(400).optional(),
       rows: z.number().int().min(5).max(200).optional()
     })
     .parse(req.body ?? {});
   try {
+    const cwd = input.cwd ? (await resolveProjectDirectory(path.resolve(rootPath,input.cwd))).realPath : rootPath;
+    const relative = path.relative(rootPath,cwd);
+    if (relative === ".." || relative.startsWith(".."+path.sep) || path.isAbsolute(relative)) return reply.code(400).send({error:"终端目录必须在工程内"});
     return terminals.create({
       projectId,
       projectName: project.name,
-      cwd: rootPath,
+      cwd,
       ...(input.name ? { name: input.name } : {}),
       ...(input.cols ? { cols: input.cols } : {}),
       ...(input.rows ? { rows: input.rows } : {})
@@ -2835,6 +2851,11 @@ app.post("/api/projects/:id/terminals", { preHandler: auth }, async (req, reply)
   } catch (error) {
     return reply.code(400).send({ error: error instanceof Error ? error.message : String(error) });
   }
+});
+app.post("/api/terminals/:id/input", {preHandler:auth}, async (req,reply)=>{
+  const {data}=z.object({data:z.string().max(65536)}).parse(req.body);
+  if (!terminals.input(routeId(req),data)) return reply.code(404).send({error:"Terminal not found"});
+  return {ok:true};
 });
 app.patch("/api/terminals/:id", { preHandler: auth }, async (req, reply) => {
   const id = routeId(req);

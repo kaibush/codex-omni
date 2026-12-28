@@ -1,3 +1,4 @@
+import { withDeadline } from "./policy.js";
 /**
  * Hierarchical EffectScope (Cordis-inspired automatic resource garbage collector).
  *
@@ -16,6 +17,10 @@ export class EffectScope {
   private disposers = new Set<Disposer>();
   private children = new Set<EffectScope>();
   private parent: EffectScope | undefined;
+  private controller = new AbortController();
+  get signal(): AbortSignal {
+    return this.controller.signal;
+  }
   private _disposed = false;
 
   constructor(id: string, parent?: EffectScope) {
@@ -30,7 +35,9 @@ export class EffectScope {
   /** Register a cleanup function executed automatically when this scope disposes. */
   onDispose(disposer: Disposer): Disposer {
     if (this._disposed) {
-      void Promise.resolve().then(disposer).catch(() => {});
+      void Promise.resolve()
+        .then(disposer)
+        .catch(() => {});
       return () => {};
     }
     const release = () => {
@@ -73,6 +80,7 @@ export class EffectScope {
   async dispose(): Promise<void> {
     if (this._disposed) return;
     this._disposed = true;
+    this.controller.abort();
     if (this.parent) {
       this.parent.children.delete(this);
       this.parent = undefined;
@@ -87,7 +95,8 @@ export class EffectScope {
     const tasks = [...this.disposers].reverse();
     for (const fn of tasks) {
       try {
-        await fn();
+        const result = fn();
+        if (result) await withDeadline(Promise.resolve(result), 2000, "dispose " + this.id);
       } catch {
         // Isolate individual disposer errors so remaining cleanups always run.
       }

@@ -93,6 +93,7 @@ export type LanguageDefinition = {
 };
 
 export type LanguageAnalysis = {
+  completions?: string[];
   symbols: LanguageSymbol[];
   diagnostics: LanguageDiagnostic[];
   definition: LanguageDefinition | null;

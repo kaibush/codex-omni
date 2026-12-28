@@ -130,6 +130,18 @@ export function PluginManagerPanel({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [runtimeDiagnostics, setRuntimeDiagnostics] = React.useState<
+    Array<{
+      id: string;
+      state: string;
+      lastError?: string;
+      activationMs?: number;
+      missing: string[];
+      restarts?: number;
+      process?: { pid: number; inFlight: number };
+    }>
+  >([]);
+  const [diagnosticsBusy, setDiagnosticsBusy] = React.useState(false);
 
   const [registryUrl, setRegistryUrl] = React.useState<string>(readInitialRegistryUrl);
   const [catalogSource, setCatalogSource] = React.useState(registryUrl);
@@ -156,6 +168,29 @@ export function PluginManagerPanel({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const fetchDiagnostics = React.useCallback(async () => {
+    setDiagnosticsBusy(true);
+    try {
+      setRuntimeDiagnostics(
+        await api<
+          Array<{
+            id: string;
+            state: string;
+            lastError?: string;
+            activationMs?: number;
+            missing: string[];
+            restarts?: number;
+            process?: { pid: number; inFlight: number };
+          }>
+        >("/api/plugins/_runtime/diagnostics")
+      );
+    } catch {
+      setRuntimeDiagnostics([]);
+    } finally {
+      setDiagnosticsBusy(false);
     }
   }, []);
 
@@ -205,8 +240,9 @@ export function PluginManagerPanel({
 
   React.useEffect(() => {
     void fetchInstalled();
+    void fetchDiagnostics();
     void browseRegistry({ silent: true });
-  }, []);
+  }, [fetchDiagnostics]);
 
   // Keep both views in sync after local imports, theme removals and changes in another tab.
   React.useEffect(() => {
@@ -486,6 +522,75 @@ export function PluginManagerPanel({
             已启用 {enabledCount} 个，停用或卸载后立即生效
           </span>
         ) : null}
+      </div>
+
+      <div className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold">运行诊断</span>
+          <button
+            type="button"
+            className="rounded-md border px-2 py-1 text-[11px]"
+            disabled={diagnosticsBusy}
+            onClick={() => void fetchDiagnostics()}
+          >
+            {diagnosticsBusy ? "刷新中" : "刷新诊断"}
+          </button>
+        </div>
+        <div className="space-y-1">
+          {pluginHost?.kernel.diagnostics().map((d) => {
+            const server = runtimeDiagnostics.find((x) => x.id === d.id);
+            return (
+              <div
+                key={d.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+              >
+                <span className="font-mono">{d.id}</span>
+                <span
+                  className={
+                    d.lastError || server?.lastError ? "text-destructive" : "text-muted-foreground"
+                  }
+                >
+                  {d.state}
+                  {d.activationMs !== undefined ? ` · ${Math.round(d.activationMs)}ms` : ""}
+                  {server?.process
+                    ? ` · PID ${server.process.pid} · ${server.process.inFlight} 个调用`
+                    : ""}
+                  {server?.restarts ? ` · 重启 ${server.restarts} 次` : ""}
+                  {d.lastError || server?.lastError ? ` · ${d.lastError ?? server?.lastError}` : ""}
+                  {d.missing.length ? ` · 缺少依赖 ${d.missing.join(", ")}` : ""}
+                </span>
+                <button
+                  type="button"
+                  className="rounded border px-2 py-0.5"
+                  disabled={
+                    !pluginHost?.kernel.listPlugins().some((p) => p.id === d.id && p.enabled)
+                  }
+                  onClick={() =>
+                    void pluginHost?.kernel
+                      .restartPlugin(d.id)
+                      .then(fetchDiagnostics)
+                      .then(fetchInstalled)
+                  }
+                >
+                  重启客户端
+                </button>
+                {server ? (
+                  <button
+                    type="button"
+                    className="rounded border px-2 py-0.5"
+                    onClick={() =>
+                      void api(`/api/plugins/${encodeURIComponent(d.id)}/restart`, {
+                        method: "POST"
+                      }).then(fetchDiagnostics)
+                    }
+                  >
+                    重启服务端
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {plugins.length === 0 ? (

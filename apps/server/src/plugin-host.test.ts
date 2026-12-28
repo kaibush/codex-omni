@@ -58,6 +58,7 @@ function createTestPlugin(overrides?: { id?: string; version?: string; clientCod
 }
 
 describe("plugin-host routes", () => {
+  let runtime: ReturnType<typeof registerPluginHostRoutes>;
   let tmpDir: string;
   let store: Store;
   let app: FastifyInstance;
@@ -82,7 +83,7 @@ describe("plugin-host routes", () => {
     app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, body, done) => {
       done(null, body);
     });
-    registerPluginHostRoutes(app, {
+    runtime = registerPluginHostRoutes(app, {
       store,
       pluginsDir: path.join(tmpDir, "plugins"),
       realtimeHub,
@@ -306,6 +307,56 @@ describe("plugin-host routes", () => {
     expect(ssrfRes.statusCode).toBe(400);
   });
 
+  it("isolates server state, forwards tool and model events, cancels and recovers from exit", async () => {
+    const headers={"x-test-auth":"ok"};
+    const url="/api/plugins/acme.agent";
+    const {archiveBuffer}=buildOmniPackage({manifest:{schemaVersion:3,id:"acme.agent",name:"Example agent",kind:"fullstack",version:"1.0.0",author:"acme",description:"Integration test",
+      permissions:["server:rpc","server:webhook","server:sqlite","storage:kv","server:cron","server:ai-tools"],entrypoints:{server:"main.mjs"}},files:{"main.mjs":{encoding:"utf8",content:`
+      export default { async activate(ctx) {
+        const db=ctx.get("server.db"), http=ctx.get("server.http"), ws=ctx.get("server.ws"), ai=ctx.get("server.ai");
+        db.execSqlite("CREATE TABLE IF NOT EXISTS notes (msg TEXT); INSERT INTO notes VALUES ('hello')");
+        let denied=false, ticks=0;
+        try { db.execSqlite("ATTACH DATABASE ':memory:' AS extra"); } catch { denied=true; }
+        await db.kvSet("test","true");
+        ctx.get("server.cron").schedule(20,()=>{ticks++});
+        http.route("GET","/read",async()=>({ticks,denied,count:db.querySqlite("SELECT count(*) n FROM notes")[0].n,kv:await db.kvGet("test")}));
+        http.route("POST","/exit",()=>{setTimeout(()=>process.exit(1),30);return true});
+        http.webhook("POST","/echo",req=>({body:req.body,cookie:req.headers.cookie}));
+        ws.onClientMessage("input",data=>ws.publish("output",data));
+        ai.registerTool({name:"echo",description:"echo",inputSchema:{},execute:(args,ctx)=>args.text+ctx.projectId});
+        ai.registerAgentAdapter({id:"demo",displayName:"Demo",listModels:()=>[{id:"local",label:"Local"}],async runTurn(req){
+          if(req.prompt==="wait") return new Promise(resolve=>req.signal.addEventListener("abort",()=>{ws.publish("aborted",{});resolve()}));
+          req.emitEvent({kind:"assistant",content:await req.executeTool("acme.agent/echo",{text:req.prompt}),id:"a"});
+        }});
+      }}`}}});
+    const res=await app.inject({method:"POST",url:"/api/plugins/install",headers:{...headers,"content-type":"application/octet-stream"},payload:archiveBuffer});
+    expect(res.statusCode,res.body).toBe(201);
+    expect(runtime.kernel.diagnostics()[0]).toMatchObject({state:"active"});
+    expect((await app.inject({url:url+"/rpc/read"})).statusCode).toBe(401);
+    expect((await app.inject({url:"/ext/acme.agent/echo",method:"POST",headers:{cookie:"secret"},payload:{ok:true}})).json()).toEqual({body:{ok:true}});
+    await app.inject({url:url+"/messages/input",method:"POST",headers,payload:{test:1}});
+    expect(sentEvents).toContainEqual(expect.objectContaining({type:"plugin:rpc:acme.agent:output",payload:{test:1}}));
+    const project=store.createProject({name:"A",displayPath:tmpDir,realPath:tmpDir});
+    const session=store.createSession({projectId:project.id});
+    expect((await app.inject({url:"/api/plugins/_runtime/sessions",headers})).json()[0]).toMatchObject({id:session.id,pendingApprovals:0});
+    const model="omni:acme.agent/demo/local";
+    expect((await app.inject({url:"/api/plugins/_runtime/agents",headers})).json().models[0].id).toBe(model);
+    const turn={model,sessionId:session.id,projectId:project.id,cwd:tmpDir,prompt:"Hello",requestId:"q"};
+    const emit=vi.fn(); await runtime.run(turn,emit);
+    expect(emit.mock.calls[0]?.[0].payload.text).toBe("Hello"+project.id);
+    expect(emit.mock.calls[1]?.[0].type).toBe("turn.completed");
+    const running=runtime.run({...turn,prompt:"wait"},emit);runtime.cancel(session.id);
+    await expect(running).rejects.toThrow();
+    await vi.waitFor(()=>expect(sentEvents.some(e=>e.type.endsWith(":aborted"))).toBe(true));
+    const read=async()=> (await app.inject({url:url+"/rpc/read",headers})).json();
+    expect(await read()).toMatchObject({kv:"true",count:1,denied:true});
+    await vi.waitFor(async()=>expect((await read()).ticks).toBeGreaterThan(0));
+    await app.inject({url:url+"/rpc/exit",method:"POST",headers});
+    await vi.waitFor(async()=>expect((await read()).count).toBe(2),{timeout:8000,interval:150});
+    await runtime.kernel.setPluginEnabled("acme.agent",false);
+    expect((await app.inject({url:url+"/rpc/read",headers})).statusCode).toBe(404);
+  },20000);
+
   it("hot-loads dist/server.mjs RPC routes without restarting Fastify and unloads on disable/uninstall", async () => {
     const { archiveBuffer } = buildOmniPackage({
       manifest: {
@@ -358,6 +409,7 @@ describe("plugin-host routes", () => {
       url: "/api/plugins/acme.fullstack-gpu/rpc/gpu-stats",
       headers: { "x-test-auth": "ok" }
     });
+expect((await app.inject({url:"/api/plugins/_runtime/diagnostics", headers:{"x-test-auth":"ok"}})).json()[0].lastError).toBeUndefined();
     expect(rpcOk.statusCode).toBe(200);
     expect(rpcOk.json()).toEqual({ ok: true, gpu: "RTX 4090", tempC: 49 });
 

@@ -1,3 +1,5 @@
+import {useOmniKernel} from "@/kernel/PluginHostProvider";
+import {useSyncExternalStore} from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FileCode2,
@@ -206,14 +208,18 @@ export function CommandPalette({
     return () => window.clearTimeout(timer);
   }, [open, projectId, query, scope, sessionStatus]);
 
+  const kernel=useOmniKernel();
+  const revision=useSyncExternalStore(cb=>kernel?.subscribe(cb)??(()=>{}),()=>kernel?.getRevision()??0,()=>0);
   const items = useMemo(() => {
-    const commands = filterPaletteItems(PALETTE_COMMANDS, query).filter((item) =>
+    void revision;
+    const plugins:PaletteItem[]=kernel?.commandCatalog().map(cmd=>({id:"plugin:"+cmd.id,group:"command",title:cmd.title??cmd.id,subtitle:cmd.pluginId,shortcut:cmd.keybinding,keywords:[cmd.id,cmd.pluginId,cmd.slash??""],action:{type:"plugin",command:cmd.id}}))??[];
+    const commands = filterPaletteItems([...PALETTE_COMMANDS,...plugins], query).filter((item) =>
       itemMatchesScope(item, scope)
     );
     const remote = hitsToItems(hits).filter((item) => itemMatchesScope(item, scope));
     if (!query.trim()) return commands;
     return scope === "command" ? commands : [...commands, ...remote];
-  }, [hits, query, scope]);
+  }, [hits, query, scope,kernel,revision]);
   const groups = useMemo(() => groupPaletteItems(items), [items]);
   const flat = items;
 

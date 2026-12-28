@@ -119,6 +119,7 @@ export function OmniRegion<TProps extends object = Record<string, unknown>>({
 
   const content = (
     <RegionFaultBoundary
+      key={activePluginId}
       regionId={regionId}
       pluginId={activePluginId}
       fallback={fallback}

@@ -22,27 +22,27 @@ export type OmniPluginKind = z.infer<typeof OmniPluginKindSchema>;
 
 export const OmniPluginPermissionSchema = z.enum([
   // Client UI & Theme permissions
-  "ui:theme",               // CSS tokens, custom CSS, 2D/3D WebGL shaders, dynamic wallpapers
-  "ui:statusbar",           // Contribute statusbar widgets & popovers
-  "ui:workbench",           // Add workbench tabs, header actions, composer chips, menus, commands
-  "ui:regions:wrap",        // Wrap existing UI regions with decorators
-  "ui:regions:override",    // Completely replace core UI regions (e.g., Sidebar, Header, Composer, Shell)
-  "ui:routes",              // Register new top-level client routes
+  "ui:theme", // CSS tokens, custom CSS, 2D/3D WebGL shaders, dynamic wallpapers
+  "ui:statusbar", // Contribute statusbar widgets & popovers
+  "ui:workbench", // Add workbench tabs, header actions, composer chips, menus, commands
+  "ui:regions:wrap", // Wrap existing UI regions with decorators
+  "ui:regions:override", // Completely replace core UI regions (e.g., Sidebar, Header, Composer, Shell)
+  "ui:routes", // Register new top-level client routes
   // Client Workspace & AI Data permissions
-  "workspace:read",         // Subscribe to projects, sessions, timeline events, file trees, git status
-  "workspace:write",        // Create/modify sessions, write project files, stage/commit git
-  "conversation:control",   // Send/abort/intercept prompts, switch models, approve tool runs
-  "terminal:control",       // Create or send input to PTY terminal sessions
-  "storage:kv",             // Scoped plugin KV storage (1 MB default quota)
+  "workspace:read", // Subscribe to projects, sessions, timeline events, file trees, git status
+  "workspace:write", // Create/modify sessions, write project files, stage/commit git
+  "conversation:control", // Send/abort/intercept prompts, switch models, approve tool runs
+  "terminal:control", // Create or send input to PTY terminal sessions
+  "storage:kv", // Scoped plugin KV storage (1 MB default quota)
   // Server & AI Runtime Extension permissions (gated by CODEX_OMNI_ALLOW_SERVER_PLUGINS)
-  "server:rpc",             // Mount Fastify sub-routes `/api/plugins/:id/rpc/*` & WS channels
-  "server:webhook",         // Mount public/external webhook endpoints `/ext/:id/*`
-  "server:sqlite",          // Dedicated isolated SQLite database `data/plugins/:id/data.sqlite`
-  "server:fs",              // Server-side workspace or plugin-dir filesystem access
-  "server:process",         // Spawn managed child processes / system telemetry probes (e.g. nvidia-smi)
-  "server:cron",            // Register background scheduled jobs
-  "server:ai-tools",        // Register new Agent tools / MCP bridges / Provider adapters / Turn hooks
-  "server:network"          // Outbound HTTP/WebSocket calls from server plugin
+  "server:rpc", // Mount Fastify sub-routes `/api/plugins/:id/rpc/*` & WS channels
+  "server:webhook", // Mount public/external webhook endpoints `/ext/:id/*`
+  "server:sqlite", // Dedicated isolated SQLite database `data/plugins/:id/data.sqlite`
+  "server:fs", // Server-side workspace or plugin-dir filesystem access
+  "server:process", // Spawn managed child processes / system telemetry probes (e.g. nvidia-smi)
+  "server:cron", // Register background scheduled jobs
+  "server:ai-tools", // Register new Agent tools / MCP bridges / Provider adapters / Turn hooks
+  "server:network" // Outbound HTTP/WebSocket calls from server plugin
 ]);
 export type OmniPluginPermission = z.infer<typeof OmniPluginPermissionSchema>;
 
@@ -151,6 +151,12 @@ export const OmniPluginManifestSchema = z.object({
   // Lazy activation & Cordis IoC dependency graph
   activationEvents: z.array(z.string().min(1).max(96)).default(["onStartup"]),
   inject: z.array(z.string().min(1).max(64)).default([]),
+  dependencies: z
+    .record(
+      z.string().regex(PLUGIN_ID_REGEX),
+      z.string().regex(/^(?:\*|(?:>=|\^|~)?\d+\.\d+\.\d+)$/)
+    )
+    .optional(),
   optionalInject: z.array(z.string().min(1).max(64)).default([]),
   provides: z.array(z.string().min(1).max(64)).default([]),
   /** IDs of built-in or third-party plugins cleanly suspended while this plugin is active. */
@@ -273,7 +279,9 @@ export function validateOmniPluginManifest(
     const first = parsed.error.issues[0];
     return {
       ok: false,
-      error: first ? `${first.path.join(".") || "manifest"}: ${first.message}` : "Invalid plugin manifest"
+      error: first
+        ? `${first.path.join(".") || "manifest"}: ${first.message}`
+        : "Invalid plugin manifest"
     };
   }
   return { ok: true, manifest: parsed.data };

@@ -1,3 +1,7 @@
+import { HostRegion, ExtensionMenu, ExtensionViews } from "@/kernel/extensions";
+import { bindConversation, useExtensionSessions, summarize } from "@/kernel/session-services";
+import { bindFiles } from "@/kernel/client-services";
+import { usePluginHost } from "@/kernel/PluginHostProvider";
 import {
   clientType,
   type AgentEntry,
@@ -77,11 +81,7 @@ import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { CommandStatusBar } from "@/themes/CommandStatusBar";
 import { api, apiText, apiUpload } from "@/lib/api";
-import {
-  gitStatusSummaryQueryKey,
-  readSavedGitRepository,
-  useRealtimeWs
-} from "@/lib/realtime-ws";
+import { gitStatusSummaryQueryKey, readSavedGitRepository, useRealtimeWs } from "@/lib/realtime-ws";
 import type { GitStatusSummary } from "@codex-omni/protocol";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { useDocumentTitle, workspaceDocumentTitle } from "@/lib/document-title";
@@ -403,9 +403,7 @@ export function Workspace() {
   const [projectSort, setProjectSortState] = useState<"created" | "updated">(() =>
     readProjectSort()
   );
-  const [sessionSort, setSessionSortState] = useState<SessionListSort>(() =>
-    readSessionListSort()
-  );
+  const [sessionSort, setSessionSortState] = useState<SessionListSort>(() => readSessionListSort());
   const [recentOpen, setRecentOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
   const [renamingProjectId, setRenamingProjectId] = useState("");
@@ -1615,11 +1613,7 @@ export function Workspace() {
               ...metadata
             })
           );
-          if (
-            skipNewCards &&
-            !metadata.messageId &&
-            !current.some((item) => item.id === id)
-          ) {
+          if (skipNewCards && !metadata.messageId && !current.some((item) => item.id === id)) {
             return current;
           }
           return next;
@@ -1751,12 +1745,37 @@ export function Workspace() {
 
   // Bind live Workspace state into OmniKernel IoC Core Services so any plugin
   // (e.g. custom Sidebar replacement, Workbench tab, Statusbar widget) can read & drive the real host.
+  const extensionIndex = useExtensionSessions(sessionId, sessions.data);
+  const pluginHost = usePluginHost();
+  const aiPlugins =
+    pluginHost?.installedPlugins
+      .filter((p) => p.enabled && p.manifest.permissions.includes("server:ai-tools"))
+      .map((p) => p.sha256) ?? [];
+  const extensionAgents = useQuery({
+    queryKey: ["plugin-agents", ...aiPlugins],
+    enabled: !!aiPlugins.length,
+    queryFn: () => api<{ models: { id: string }[] }>("/api/plugins/_runtime/agents")
+  });
+  const conversationListeners = useRef(new Set<() => void>());
+  const pendingPluginFile = useRef<{ projectId: string; path: string; line: number | null } | null>(
+    null
+  );
+  useEffect(() => {
+    const pending = pendingPluginFile.current;
+    if (activeProject && pending?.projectId === activeProject.id) {
+      pendingPluginFile.current = null;
+      requestOpenFile(pending.path, pending.line);
+    }
+  }, [activeProject, requestOpenFile]);
   const omniBridgeRef = useRef({
     projectId,
     sessionId,
     projectList,
     activeProject,
-    sessionsData: sessions.data ?? [],
+    index: extensionIndex,
+    input,
+    events,
+    running: runState?.status === "running",
     activeSession,
     runtimeData: runtime.data,
     wsConnected,
@@ -1772,7 +1791,10 @@ export function Workspace() {
     sessionId,
     projectList,
     activeProject,
-    sessionsData: sessions.data ?? [],
+    index: extensionIndex,
+    input,
+    events,
+    running: runState?.status === "running",
     activeSession,
     runtimeData: runtime.data,
     wsConnected,
@@ -1798,18 +1820,7 @@ export function Workspace() {
       pinned: Boolean(p.pinnedAt),
       updatedAt: new Date(p.updatedAt).toISOString()
     });
-    const toSessionSummary = (s: Session) => ({
-      id: s.id,
-      projectId: s.projectId,
-      title: s.title,
-      client: s.clientType === "claude-code" ? "claude" : "codex",
-      model: s.model ?? undefined,
-      providerId: s.providerId ?? undefined,
-      archived: Boolean(s.archivedAt),
-      isRunning: s.status === "running",
-      unread: false,
-      updatedAt: new Date(s.lastMessageAt ?? s.updatedAt ?? Date.now()).toISOString()
-    });
+    const toSessionSummary = (s: Session) => omniBridgeRef.current.index.get(s.id) ?? summarize(s);
     const readRuntimeSnapshot = (): OmniHostRuntimeTelemetry => {
       const host = omniBridgeRef.current.runtimeData?.host;
       return {
@@ -1903,13 +1914,11 @@ export function Workspace() {
 
     const sessionsService: OmniSessionsService = {
       listByProject(targetProjectId: string, options?: { includeArchived?: boolean }) {
-        return omniBridgeRef.current.sessionsData
+        return [...omniBridgeRef.current.index.values()]
           .filter(
-            (s) =>
-              s.projectId === targetProjectId &&
-              (options?.includeArchived ? true : !s.archivedAt)
+            (s) => s.projectId === targetProjectId && (options?.includeArchived || !s.archived)
           )
-          .map(toSessionSummary);
+          .map((s) => ({ ...s }));
       },
       getActive() {
         const cur = omniBridgeRef.current.activeSession;
@@ -1977,6 +1986,19 @@ export function Workspace() {
     };
 
     const release = [
+      bindFiles(omniKernel, (id, path, line) => {
+        if (id === omniBridgeRef.current.projectId) requestOpenFile(path, line ?? null);
+        else {
+          pendingPluginFile.current = { projectId: id, path, line: line ?? null };
+          omniBridgeRef.current.openWorkspace(id, "", false, "chat");
+        }
+      }),
+      bindConversation(
+        omniKernel,
+        () => omniBridgeRef.current,
+        setInput,
+        conversationListeners.current
+      ),
       omniKernel.provideCoreService(OmniServices.Router, routerService),
       omniKernel.provideCoreService(OmniServices.Projects, projectsService),
       omniKernel.provideCoreService(OmniServices.JobsSessions, sessionsService),
@@ -1987,11 +2009,21 @@ export function Workspace() {
       for (const remove of release) remove();
       void omniKernel.reconcileGraph();
     };
-  }, [omniKernel]);
+  }, [omniKernel, requestOpenFile]);
 
   useEffect(() => {
+    for (const fn of conversationListeners.current) {
+      try {
+        fn();
+      } catch {
+        /* isolate observers */
+      }
+    }
+  }, [events, input, runState, sessionId, extensionIndex]);
+  useEffect(() => {
+    void omniKernel?.hooks.emit("session:switched", { projectId, sessionId });
     for (const fn of omniRouterListenersRef.current) fn();
-  }, [projectId, sessionId]);
+  }, [projectId, sessionId, omniKernel]);
 
   useEffect(() => {
     for (const fn of omniProjectsListenersRef.current) fn();
@@ -1999,7 +2031,7 @@ export function Workspace() {
 
   useEffect(() => {
     for (const fn of omniSessionsListenersRef.current) fn();
-  }, [sessions.data, activeSession?.id]);
+  }, [extensionIndex, activeSession?.id]);
 
   useEffect(() => {
     const host = runtime.data?.host;
@@ -2089,7 +2121,8 @@ export function Workspace() {
         const older: SessionDetailPage = await api<SessionDetailPage>(
           `/api/sessions/${sessionId}?${queryParams}`
         );
-        if (currentSessionId.current !== sessionId || historyRequestId.current !== requestId) return;
+        if (currentSessionId.current !== sessionId || historyRequestId.current !== requestId)
+          return;
         const olderEvents = older.messages
           .filter(isVisibleTimelineMessage)
           .map((message) => fromMessage(message));
@@ -2412,9 +2445,7 @@ export function Workspace() {
     const templatesList = (templates.data ?? [])
       .filter((item) => item.command)
       .map((item) => ({ name: item.command as string, title: item.name, prompt: item.content }));
-    const enabledSkills = (activeSkills.data?.skills ?? []).filter(
-      (item) => item.effectiveEnabled
-    );
+    const enabledSkills = (activeSkills.data?.skills ?? []).filter((item) => item.effectiveEnabled);
     const skillCommands: SlashCommand[] = enabledSkills.flatMap((skill) => {
       const tag =
         skill.source === "project"
@@ -2470,8 +2501,14 @@ export function Workspace() {
   const lastAssistantText =
     [...events].reverse().find((item) => item.kind === "assistant")?.text ?? "";
   const availableModels = useMemo(
-    () => [...new Set([...(model ? [model] : []), ...(selectedProvider?.models ?? [])])],
-    [model, selectedProvider?.models]
+    () => [
+      ...new Set([
+        ...(model ? [model] : []),
+        ...(selectedProvider?.models ?? []),
+        ...(extensionAgents.data?.models.map((m) => m.id) ?? [])
+      ])
+    ],
+    [model, selectedProvider?.models, extensionAgents.data]
   );
   const saveSessionModel = (session: Session, selectedProviderId: string, nextModel: string) => {
     const updateCache = (value: string | null) => {
@@ -2679,7 +2716,27 @@ export function Workspace() {
     }
     setWorkspaceView(view);
   };
+  useEffect(() => {
+    if (!omniKernel) return;
+    const handler = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const view = omniKernel.regions
+        .getSlotItems("views:workbench.right")
+        .find((v) => v.id === id);
+      if (!view) return;
+      setWorkbenchTab(`plugin:${view.pluginId}:${id}`);
+      setWorkspaceView("chat");
+      if (isWideDesktop) setWorkbenchOpen(true);
+      else setWorkbenchOverlayOpen(true);
+    };
+    window.addEventListener("omni:open-view", handler);
+    return () => window.removeEventListener("omni:open-view", handler);
+  }, [isWideDesktop, omniKernel]);
   const runPaletteAction = (action: PaletteAction) => {
+    if (action.type === "plugin") {
+      void omniKernel?.executeCommand(action.command).catch((e) => toast.error(String(e)));
+      return;
+    }
     if (action.type === "new-session") {
       beginNewSession();
       return;
@@ -3145,6 +3202,18 @@ export function Workspace() {
     const usingOverride = overrideText != null;
     const raw = (usingOverride ? overrideText : input).trim();
     const files = usingOverride ? [] : attachments;
+    if (!usingOverride && raw.startsWith("/") && omniKernel && !sending) {
+      try {
+        if (await omniKernel.trySlash(raw)) {
+          if (currentSessionId.current === sessionId)
+            setInput((current) => (current === input ? "" : current));
+          return;
+        }
+      } catch (error) {
+        toast.error(String(error));
+        return;
+      }
+    }
     const directive = !usingOverride && agentDirective(raw, agents);
     if (directive) {
       if (sending) return;
@@ -3249,6 +3318,21 @@ export function Workspace() {
             attachments: retryAttachments
           }
         : await composeTurnPayload(raw, files);
+      if (omniKernel) {
+        const context = { projectId, sessionId };
+        const prompt = await omniKernel.hooks.runWaterfall(
+          "prompt:transform",
+          composed.message,
+          context
+        );
+        const result = await omniKernel.hooks.runAround(
+          "conversation:send",
+          { ...context, prompt },
+          async (args) => args.prompt
+        );
+        if (!result || currentSessionId.current !== sessionId) return;
+        composed.message = result;
+      }
       if (isPlaceholderSessionTitle(activeSession.title)) {
         const title = titleFromFirstMessage(composed.displayMessage);
         qc.setQueriesData<Session[]>({ queryKey: ["sessions", projectId] }, (current) =>
@@ -3265,6 +3349,7 @@ export function Workspace() {
       const now = Date.now();
       const queueOnly = workspaceSettings.sendMode === "queue";
       const steering =
+        !chosenModel?.startsWith("omni:") &&
         runState?.status === "running" &&
         !queueOnly &&
         socket.current?.readyState === WebSocket.OPEN;
@@ -3319,9 +3404,7 @@ export function Workspace() {
               approvalPolicy: workspaceSettings.approvalPolicy,
               networkAccessEnabled: workspaceSettings.networkAccessEnabled,
               mode: workspaceSettings.executionMode,
-              ...(targetClient === "claude-code"
-                ? { claude: workspaceSettings.claude ?? {} }
-                : {}),
+              ...(targetClient === "claude-code" ? { claude: workspaceSettings.claude ?? {} } : {}),
               displayMessage: composed.displayMessage,
               ...(composed.attachments.length ? { attachments: composed.attachments } : {})
             },
@@ -3347,8 +3430,8 @@ export function Workspace() {
         );
       }
       if (!usingOverride) {
-        setInput("");
-        setAttachments([]);
+        setInput((current) => (current === input ? "" : current));
+        setAttachments((current) => (current === attachments ? [] : current));
         setAttachError("");
       }
     } catch (error) {
@@ -3849,32 +3932,41 @@ export function Workspace() {
         setSendNotice("连接已断开，恢复连接后再提交确认");
         return;
       }
-      socket.current.send(
-        JSON.stringify({
-          type: "approval.respond",
-          sessionId,
-          requestId: approvalId,
-          decision
-        })
-      );
-      setEvents((current) =>
-        current.map((event) =>
-          event.id === `approval-${approvalId}`
-            ? {
-                ...event,
-                kind: "approval" as const,
-                text: decision === "decline" ? "已拒绝该命令" : "已允许本次命令",
-                data: {
-                  ...event.data,
-                  decision,
-                  status: decision === "decline" ? "declined" : "accepted"
-                }
-              }
-            : event
-        )
-      );
+      void (omniKernel?.hooks
+        .runAround(
+          "approval:respond",
+          { sessionId, requestId: approvalId, decision },
+          async (args) => {
+            socket.current?.send(
+              JSON.stringify({
+                type: "approval.respond",
+                sessionId: args.sessionId,
+                requestId: args.requestId,
+                decision: args.decision
+              })
+            );
+            setEvents((current) =>
+              current.map((event) =>
+                event.id === "approval-" + approvalId
+                  ? {
+                      ...event,
+                      kind: "approval" as const,
+                      text: decision === "decline" ? "已拒绝该命令" : "已允许本次命令",
+                      data: {
+                        ...event.data,
+                        decision,
+                        status: decision === "decline" ? "declined" : "accepted"
+                      }
+                    }
+                  : event
+              )
+            );
+            return true;
+          }
+        ) ?? Promise.resolve(false))
+        .catch((error) => setSendNotice(error instanceof Error ? error.message : String(error)));
     },
-    [sessionId, socket]
+    [sessionId, socket, omniKernel, setEvents, setSendNotice]
   );
   const cancelTurn = () => {
     if (socket.current?.readyState === WebSocket.OPEN) {
@@ -3910,27 +4002,29 @@ export function Workspace() {
       style={{ ["--ui-font-size" as string]: `${workspaceSettings.uiFontSize}px` }}
     >
       {activeLayoutMode === "topbar" ? (
-        <TopNavShellBar
-          projects={projectList}
-          activeProjectId={projectId}
-          drawerOpen={sidebar}
-          activeRunsCount={activeRuns.data?.length ?? 0}
-          onGoHome={() => {
-            setSidebar(false);
-            navigate(workspacePath());
-          }}
-          onSelectProject={(id) => {
-            openWorkspace(id, "", false, "chat");
-            setSidebar(false);
-          }}
-          onNewProject={() => setNewProject(true)}
-          onToggleDrawer={() => setSidebar((open) => !open)}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenRunningCenter={() => setRunningCenterOpen(true)}
-          onOpenDesktop={() => navigate(desktopPath())}
-          onOpenProviders={() => setProviderManager(true)}
-          onOpenSettings={() => navigate(settingsPath())}
-        />
+        <HostRegion name="shell.activitybar" data={{ projectId, sessionId }}>
+          <TopNavShellBar
+            projects={projectList}
+            activeProjectId={projectId}
+            drawerOpen={sidebar}
+            activeRunsCount={activeRuns.data?.length ?? 0}
+            onGoHome={() => {
+              setSidebar(false);
+              navigate(workspacePath());
+            }}
+            onSelectProject={(id) => {
+              openWorkspace(id, "", false, "chat");
+              setSidebar(false);
+            }}
+            onNewProject={() => setNewProject(true)}
+            onToggleDrawer={() => setSidebar((open) => !open)}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenRunningCenter={() => setRunningCenterOpen(true)}
+            onOpenDesktop={() => navigate(desktopPath())}
+            onOpenProviders={() => setProviderManager(true)}
+            onOpenSettings={() => navigate(settingsPath())}
+          />
+        </HostRegion>
       ) : null}
       <OmniRegion
         kernel={omniKernel}
@@ -4084,607 +4178,630 @@ export function Workspace() {
           />
         }
       />
-      <main className="workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {activeProject ? (
-          <>
-            <WorkspaceHeader
-              agentTeam={
-                sessionId ? (
-                  <LiveWorkbenchTrigger
-                    open={isWideDesktop ? workbenchOpen : workbenchOverlayOpen}
-                    running={runState?.status === "running"}
-                    runningAgentsCount={agents.filter(isAgentAlive).length}
-                    totalAgentsCount={agents.length}
-                    stale={agentQuery.isError}
-                    onToggle={() => {
-                      if (isWideDesktop) {
-                        setWorkbenchOpen((current) => !current);
-                      } else {
-                        setWorkbenchOverlayOpen((current) => !current);
-                      }
-                    }}
-                  />
-                ) : null
-              }
-              host={runtime.data?.host}
-              sidebar={sidebar}
-              isMobile={isMobile}
-              setSidebar={setSidebar}
-              activeProject={activeProject}
-              activeSession={activeSession ?? undefined}
-              sessionDisplayTitle={
-                activeSession
-                  ? (sessionDisplayTitles.get(activeSession.id) ?? activeSession.title)
-                  : undefined
-              }
-              renamingSessionId={sessionRenameLocation === "header" ? renamingSessionId : ""}
-              setRenamingSessionId={setRenamingSessionId}
-              renameDraft={renameDraft}
-              setRenameDraft={setRenameDraft}
-              saveSessionTitle={saveSessionTitle}
-              beginRenameSession={(session) => beginRenameSession(session, "header")}
-              runState={runState}
-              selectedProvider={selectedProvider ?? undefined}
-              runtimeClientHome={
-                activeSession?.clientType === "claude-code"
-                  ? runtime.data?.defaultClaudeHome
-                  : runtime.data?.defaultCodexHome
-              }
-              runElapsed={runElapsed}
-              runFirstResponse={runFirstResponse}
-              runTokenLabel={runTokenLabel}
-              workspaceView={workspaceView}
-              changeWorkspaceView={changeWorkspaceView}
-              dirtyCount={dirtyCount}
-              gitCount={effectiveGitCount}
-              forkSessionFrom={forkSessionFrom}
-              reloadSession={reloadSession}
-              clearRunRecords={clearRunRecords}
-              threadGoalLocked={isThreadGoalLocked(detail.data?.threadGoal)}
-              onClearThreadGoal={() => void clearThreadGoal()}
-              updateSession={updateSession}
-              archiveSession={archiveSession}
-              exportSession={exportSession}
-              copySession={(id) => void copySession(id)}
-              onDeleteSession={(session) => requestDeleteSessions([session])}
-              deletingSessions={deleteSessions.isPending}
-              recentOpen={recentOpen}
-              onToggleRecent={() => {
-                setRecentOpen((open) => {
-                  const next = !open;
-                  if (next && isMobile) setSidebar(false);
-                  return next;
-                });
-              }}
-              terminalProcessesSummary={terminalProcesses.data?.summary}
-              onOpenTerminalProcesses={() => setTerminalProcessesOpen(true)}
-              activeRunsCount={activeRuns.data?.length ?? 0}
-              onOpenRunningCenter={() => setRunningCenterOpen(true)}
-              onOpenMobileWorkbench={
-                sessionId ? () => setWorkbenchOverlayOpen(true) : undefined
-              }
-            />
-            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-              {workspaceView !== "terminal-chat" && (
-                <ChatPreviewProvider key={`${projectId}:${sessionId}`} project={activeProject}>
-                  <div
-                    className={
-                      workspaceView === "chat"
-                        ? "flex min-h-0 flex-1 overflow-hidden"
-                        : "hidden"
-                    }
-                  >
-                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                      <WorkspaceTimeline
-                        workspaceView={workspaceView}
-                        messageHits={messageHits}
-                        highlightMessageId={highlightMessageId}
-                        jumpMessageHit={jumpMessageHit}
-                        setMessageHits={setMessageHits}
-                        events={events}
-                        setHighlightMessageId={setHighlightMessageId}
-                        chatScroll={chatScroll}
-                        stickToBottom={stickToBottom}
-                        followingLive={followingLive}
-                        liveReturnNonce={liveReturnNonce}
-                        hasDeferredLiveEvents={hasDeferredLiveEvents}
-                        pauseLiveTimeline={pauseLiveTimeline}
-                        resumeLiveTimeline={resumeLiveTimeline}
-                        loadOlderMessages={loadOlderMessages}
-                        loadNewerMessages={loadNewerMessages}
-                        hasNewerMessages={Boolean(newerCursor)}
-                        newerMessagesLoading={newerMessagesLoading}
-                        hasOlderMessages={hasOlderMessages}
-                        historyLoading={historyLoading}
-                        historyExpanded={historyExpanded.current}
-                        timelineLockId={timelineLockId}
-                        onTimelineLockHandled={handleTimelineLockHandled}
-                        activeSession={activeSession ?? undefined}
-                        projectPath={activeProject?.realPath}
-                        projectDisplayPath={activeProject?.displayPath}
-                        sessionLoading={sessionLoading}
-                        detailError={detail.isError}
-                        refetchDetail={() => void detail.refetch()}
-                        workspaceSettings={workspaceSettings}
-                        providerNames={providerNames}
-                        forkSessionFrom={forkSessionFrom}
-                        setWorkspaceView={setWorkspaceView}
-                        setOpenFileRequest={requestOpenFile}
-                        setInput={setInput}
-                        setAttachments={setAttachments}
-                        inputRef={inputRef}
-                        submitMessage={submitMessage}
-                        retryMessage={retryMessage}
-                        onRewind={(item) => setRewindMessageId(item.messageId ?? item.id)}
-                        quoteToInput={quoteToInput}
-                        copyMessageLink={copyMessageLink}
-                        setCreateFile={setCreateFile}
-                        setCreateFilePath={setCreateFilePath}
-                        socket={socket}
-                        sessionId={sessionId}
-                        setSendNotice={setSendNotice}
-                        setEvents={setEvents}
-                        beginNewSession={beginNewSession}
-                        startSessionPending={startSession.isPending}
-                        recentSessions={projectSessions
-                          .filter((session) => !session.archivedAt)
-                          .slice(0, 12)}
-                        sessionsPending={sessions.isPending}
-                        onOpenSession={(id) =>
-                          openWorkspace(
-                            projectId,
-                            id,
-                            false,
-                            projectSessions.find((session) => session.id === id)?.kind ===
-                              "terminal-chat"
-                              ? "terminal-chat"
-                              : "chat"
-                          )
-                        }
-                        recentOpen={recentOpen}
-                        onCloseRecent={() => setRecentOpen(false)}
-                        onShowRecent={() => {
-                          setRecentOpen(true);
-                          if (isMobile) setSidebar(false);
-                        }}
-                        runState={runState}
-                        connection={connection}
-                        sendNotice={sendNotice}
-                        saveWorkspaceSettings={saveWorkspaceSettings}
-                        loadFullMessage={loadFullMessage}
-                        threadGoal={detail.data?.threadGoal ?? null}
-                        clearingGoal={clearingGoal}
-                        onClearThreadGoal={() => void clearThreadGoal()}
-                        outlineItems={mergedOutlineItems}
-                        onJumpOutline={(id) => void jumpToOutlineMessage(id)}
-                        offloadLiveStream={Boolean(sessionId && (workbenchOpen || !isWideDesktop))}
-                      />
-                      {sessionId ? (
-                        <MobileLiveIsland
-                          events={events}
-                          runState={runState}
-                          agents={agentQuery.isError ? [] : agents}
-                          onOpen={(tab) => {
-                            setWorkbenchTab(tab);
-                            setWorkbenchOverlayOpen(true);
-                          }}
-                        />
-                      ) : null}
-                      <OmniRegion
-                        kernel={omniKernel}
-                        regionId="shell.composer"
-                        fallback={
-                          <WorkspaceComposer
-                            agents={agentQuery.isError ? [] : agents}
-                            workspaceView={workspaceView}
-                            activeSession={activeSession ?? undefined}
-                            dragActive={dragActive}
-                            setDragActive={setDragActive}
-                            addAttachments={addAttachments}
-                            queuedTurns={queuedTurns}
-                            runState={runState}
-                            editingQueueId={editingQueueId}
-                            queueDraft={queueDraft}
-                            setQueueDraft={setQueueDraft}
-                            setEditingQueueId={setEditingQueueId}
-                            updateQueuedTurn={updateQueuedTurn}
-                            removeQueuedTurn={removeQueuedTurn}
-                            moveQueuedTurn={moveQueuedTurn}
-                            insertQueuedTurn={insertQueuedTurn}
-                            restoreQueuedTurn={restoreQueuedTurn}
-                            insertingQueueId={insertingQueueId}
-                            selectedProvider={selectedProvider ?? undefined}
-                            mentionRange={mentionRange}
-                            slashOpen={slashOpen}
-                            extraSlashCommands={extraSlashCommands}
-                            input={input}
-                            setInput={setInput}
-                            inputRef={inputRef}
-                            mentionItems={mentionItems}
-                            setMentionRange={setMentionRange}
-                            setMentionItems={setMentionItems}
-                            setSlashOpen={setSlashOpen}
-                            attachments={attachments}
-                            setAttachments={setAttachments}
-                            attachError={attachError}
-                            preparingAttachments={preparingAttachments}
-                            attachInputRef={attachInputRef}
-                            projectId={projectId}
-                            providerId={providerId}
-                            setProviderId={chooseProvider}
-                            clientType={composerClient}
-                            onClientChange={chooseClient}
-                            providers={providers.data?.filter(
-                              (entry) => clientType(entry.kind) === composerClient
-                            )}
-                            connection={connection}
-                            reconnectAttempt={reconnectAttempt}
-                            runtimeClientHome={
-                              activeSession?.clientType === "claude-code"
-                                ? runtime.data?.defaultClaudeHome
-                                : runtime.data?.defaultCodexHome
-                            }
-                            workspaceSettings={workspaceSettings}
-                            approvalNotice={approvalNotice}
-                            pendingApprovalsCount={pendingApprovals.length}
-                            contextEstimate={contextEstimate}
-                            runtimeOptionsOpen={runtimeOptionsOpen}
-                            setRuntimeOptionsOpen={setRuntimeOptionsOpen}
-                            saveWorkspaceSettings={saveWorkspaceSettings}
-                            model={model}
-                            setModel={chooseModel}
-                            availableModels={availableModels}
-                            cancelTurn={cancelTurn}
-                            blockReason={blockReason}
-                            send={send}
-                            sendNotice={sendNotice}
-                            activeProject={activeProject}
-                            enhanceNonce={enhanceNonce}
-                            hasConversation={timelineHasConversation(events)}
-                            continuationOpen={Boolean(continuation)}
-                            promptHistory={promptHistory}
-                          />
-                        }
-                      />
-                    </div>
-                    {sessionId && isWideDesktop ? (
-                      <LiveWorkbenchDesktopPanel
-                        open={workbenchOpen}
-                        onOpenChange={setWorkbenchOpen}
-                        mode={workbenchMode}
-                        onModeChange={(nextMode) => {
-                          setWorkbenchMode(nextMode);
-                          if (nextMode === "always") setWorkbenchOpen(true);
-                          else if (nextMode === "running") {
-                            setWorkbenchOpen(runState?.status === "running");
+      <ExtensionViews container="page.route" projectId={projectId} sessionId={sessionId} />
+      <HostRegion name="shell.stage" data={{ projectId, sessionId }}>
+        <main className="workspace-main relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {activeProject ? (
+            <>
+              <ExtensionMenu id="header/actions" context={{ projectId, sessionId }} />
+              <HostRegion name="shell.header" data={{ projectId, sessionId }}>
+                <WorkspaceHeader
+                  agentTeam={
+                    sessionId ? (
+                      <LiveWorkbenchTrigger
+                        open={isWideDesktop ? workbenchOpen : workbenchOverlayOpen}
+                        running={runState?.status === "running"}
+                        runningAgentsCount={agents.filter(isAgentAlive).length}
+                        totalAgentsCount={agents.length}
+                        stale={agentQuery.isError}
+                        onToggle={() => {
+                          if (isWideDesktop) {
+                            setWorkbenchOpen((current) => !current);
+                          } else {
+                            setWorkbenchOverlayOpen((current) => !current);
                           }
                         }}
-                        width={workbenchWidth}
-                        onWidthChange={setWorkbenchWidth}
-                        activeTab={workbenchTab}
-                        onTabChange={setWorkbenchTab}
-                        projectId={projectId}
-                        project={activeProject ?? undefined}
-                        gitSummary={gitSummaryQuery.data ?? null}
-                        outlineItems={mergedOutlineItems}
-                        contextEstimate={contextEstimate}
-                        events={events}
-                        runState={runState}
-                        clientType={activeSession?.clientType ?? composerClient}
-                        runTokenLabel={runTokenLabel ?? undefined}
-                        runFirstResponse={runFirstResponse ?? undefined}
-                        onOpenFile={requestOpenFile}
-                        onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
-                        onOpenGitTab={() => changeWorkspaceView("git")}
-                        onOpenTerminalTab={() => changeWorkspaceView("terminal")}
-                        onOpenTaskBoard={() => setTaskBoardOpen(true)}
-                        onRespondApproval={respondApprovalFromWorkbench}
-                        onStopRun={() => void cancelTurn()}
-                        agentProps={{
-                          agents,
-                          liveStreams: subagentStreams,
-                          sessionId,
-                          providerId,
-                          providerName: selectedProvider?.name ?? "",
-                          client: composerClient,
-                          models: availableModels,
-                          mainModel: model,
-                          stale: agentQuery.isError,
-                          refreshing: agentQuery.isFetching,
-                          onInsertPrompt: (prompt) => {
-                            setInput(prompt);
-                            requestAnimationFrame(() => inputRef.current?.focus());
-                          },
-                          onMentionAgent: (mention) => {
-                            setInput((current) => {
-                              const trimmed = current.trimStart();
-                              return trimmed.startsWith(mention.trim())
-                                ? current
-                                : `${mention}${trimmed}`;
-                            });
-                            requestAnimationFrame(() => inputRef.current?.focus());
-                          },
-                          refresh: () =>
-                            void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
-                        }}
                       />
-                    ) : null}
-                  </div>
-                  {sessionId && !isWideDesktop ? (
-                    <LiveWorkbenchOverlay
-                      open={workbenchOverlayOpen}
-                      onOpenChange={setWorkbenchOverlayOpen}
-                      isMobile={isMobile}
-                      mode={workbenchMode}
-                      onModeChange={setWorkbenchMode}
-                      activeTab={workbenchTab}
-                      onTabChange={setWorkbenchTab}
-                      projectId={projectId}
-                      project={activeProject ?? undefined}
-                      gitSummary={gitSummaryQuery.data ?? null}
-                      outlineItems={mergedOutlineItems}
-                      contextEstimate={contextEstimate}
-                      events={events}
-                      runState={runState}
-                      clientType={activeSession?.clientType ?? composerClient}
-                      runTokenLabel={runTokenLabel ?? undefined}
-                      runFirstResponse={runFirstResponse ?? undefined}
-                      onOpenFile={requestOpenFile}
-                      onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
-                      onOpenGitTab={() => changeWorkspaceView("git")}
-                      onOpenTerminalTab={() => changeWorkspaceView("terminal")}
-                      onOpenTaskBoard={() => setTaskBoardOpen(true)}
-                      onRespondApproval={respondApprovalFromWorkbench}
-                      onStopRun={() => void cancelTurn()}
-                      agentProps={{
-                        agents,
-                        liveStreams: subagentStreams,
-                        sessionId,
-                        providerId,
-                        providerName: selectedProvider?.name ?? "",
-                        client: composerClient,
-                        models: availableModels,
-                        mainModel: model,
-                        stale: agentQuery.isError,
-                        refreshing: agentQuery.isFetching,
-                        onInsertPrompt: (prompt) => {
-                          setInput(prompt);
-                          requestAnimationFrame(() => inputRef.current?.focus());
-                        },
-                        onMentionAgent: (mention) => {
-                          setInput((current) => {
-                            const trimmed = current.trimStart();
-                            return trimmed.startsWith(mention.trim())
-                              ? current
-                              : `${mention}${trimmed}`;
-                          });
-                          requestAnimationFrame(() => inputRef.current?.focus());
-                        },
-                        refresh: () =>
-                          void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
-                      }}
-                    />
-                  ) : null}
-                </ChatPreviewProvider>
-              )}
-              {activeProject && filesVisited ? (
-                <div
-                  className={terminalKeepaliveClassName(
-                    workspaceView === "files" || workspaceView === "git"
-                  )}
-                  aria-hidden={workspaceView !== "files" && workspaceView !== "git"}
-                  {...(workspaceView === "files" || workspaceView === "git" ? {} : { inert: true })}
-                >
-                  <ProjectFilesPanel
-                    key={`${activeProject.id}:${activeProject.realPath}`}
-                    project={activeProject}
-                    view={workspaceView === "git" ? "git" : "files"}
-                    onViewChange={setWorkspaceView}
-                    openFileRequest={openFileRequest}
-                    onOpenFileHandled={() => setOpenFileRequest(null)}
-                    editorCommand={editorCommand}
-                    onCommandHandled={() => setEditorCommand(null)}
-                    focusCommit={focusCommit}
-                    onOpenCommit={openGitCommit}
-                    onDirtyCount={setDirtyCount}
-                    onGitCount={setGitCount}
-                  />
-                </div>
-              ) : null}
-              {activeProject && workspaceView === "terminal" && (
-                <div className="min-h-0 flex-1 overflow-hidden">
-                  <Suspense
-                    fallback={
-                      <div className="grid h-full place-items-center text-sm text-muted-foreground">
-                        <span className="flex items-center gap-2">
-                          <LoaderCircle className="size-4 animate-spin" /> 正在加载终端
-                        </span>
-                      </div>
-                    }
-                  >
-                    <TerminalPanel
-                      key={`${activeProject.id}:${activeProject.realPath}`}
-                      project={activeProject}
-                      requestedTerminalId={requestedTerminalId}
-                    />
-                  </Suspense>
-                </div>
-              )}
-              {activeProject && workspaceView === "desktop" && (
-                <div className="min-h-0 flex-1 overflow-hidden">
-                  <Suspense
-                    fallback={
-                      <div className="grid h-full place-items-center text-sm text-muted-foreground">
-                        <span className="flex items-center gap-2">
-                          <LoaderCircle className="size-4 animate-spin" /> 正在加载虚拟桌面
-                        </span>
-                      </div>
-                    }
-                  >
-                    <DesktopPanel
-                      projectId={activeProject.id}
-                      defaultResolution={workspaceSettings.desktopResolution}
-                    />
-                  </Suspense>
-                </div>
-              )}
-              {activeProject && terminalChatVisited ? (
-                <div
-                  className={terminalKeepaliveClassName(workspaceView === "terminal-chat")}
-                  aria-hidden={workspaceView !== "terminal-chat"}
-                  {...(workspaceView === "terminal-chat" ? {} : { inert: true })}
-                >
-                  <Suspense
-                    fallback={
-                      <div className="grid h-full place-items-center text-sm text-muted-foreground">
-                        <LoaderCircle className="size-4 animate-spin" />
-                        正在加载终端对话
-                      </div>
-                    }
-                  >
-                    <TerminalChatPanel
-                      key={`${activeProject.id}:${activeProject.realPath}`}
-                      project={activeProject}
-                      sessionId={sessionId}
-                      active={workspaceView === "terminal-chat"}
-                      onOpenSession={(nextSessionId) =>
-                        openWorkspace(projectId, nextSessionId, false, "terminal-chat")
+                    ) : null
+                  }
+                  host={runtime.data?.host}
+                  sidebar={sidebar}
+                  isMobile={isMobile}
+                  setSidebar={setSidebar}
+                  activeProject={activeProject}
+                  activeSession={activeSession ?? undefined}
+                  sessionDisplayTitle={
+                    activeSession
+                      ? (sessionDisplayTitles.get(activeSession.id) ?? activeSession.title)
+                      : undefined
+                  }
+                  renamingSessionId={sessionRenameLocation === "header" ? renamingSessionId : ""}
+                  setRenamingSessionId={setRenamingSessionId}
+                  renameDraft={renameDraft}
+                  setRenameDraft={setRenameDraft}
+                  saveSessionTitle={saveSessionTitle}
+                  beginRenameSession={(session) => beginRenameSession(session, "header")}
+                  runState={runState}
+                  selectedProvider={selectedProvider ?? undefined}
+                  runtimeClientHome={
+                    activeSession?.clientType === "claude-code"
+                      ? runtime.data?.defaultClaudeHome
+                      : runtime.data?.defaultCodexHome
+                  }
+                  runElapsed={runElapsed}
+                  runFirstResponse={runFirstResponse}
+                  runTokenLabel={runTokenLabel}
+                  workspaceView={workspaceView}
+                  changeWorkspaceView={changeWorkspaceView}
+                  dirtyCount={dirtyCount}
+                  gitCount={effectiveGitCount}
+                  forkSessionFrom={forkSessionFrom}
+                  reloadSession={reloadSession}
+                  clearRunRecords={clearRunRecords}
+                  threadGoalLocked={isThreadGoalLocked(detail.data?.threadGoal)}
+                  onClearThreadGoal={() => void clearThreadGoal()}
+                  updateSession={updateSession}
+                  archiveSession={archiveSession}
+                  exportSession={exportSession}
+                  copySession={(id) => void copySession(id)}
+                  onDeleteSession={(session) => requestDeleteSessions([session])}
+                  deletingSessions={deleteSessions.isPending}
+                  recentOpen={recentOpen}
+                  onToggleRecent={() => {
+                    setRecentOpen((open) => {
+                      const next = !open;
+                      if (next && isMobile) setSidebar(false);
+                      return next;
+                    });
+                  }}
+                  terminalProcessesSummary={terminalProcesses.data?.summary}
+                  onOpenTerminalProcesses={() => setTerminalProcessesOpen(true)}
+                  activeRunsCount={activeRuns.data?.length ?? 0}
+                  onOpenRunningCenter={() => setRunningCenterOpen(true)}
+                  onOpenMobileWorkbench={
+                    sessionId ? () => setWorkbenchOverlayOpen(true) : undefined
+                  }
+                />
+              </HostRegion>
+              <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+                {workspaceView !== "terminal-chat" && (
+                  <ChatPreviewProvider key={`${projectId}:${sessionId}`} project={activeProject}>
+                    <div
+                      className={
+                        workspaceView === "chat" ? "flex min-h-0 flex-1 overflow-hidden" : "hidden"
                       }
-                      onDeleteSession={(session) => requestDeleteSessions([session])}
-                      deletingSessions={deleteSessions.isPending}
-                    />
-                  </Suspense>
-                </div>
-              ) : null}
-              <RecentSessionsOverlay
-                open={recentOpen}
-                activeSessionId={sessionId || undefined}
-                sort={sessionSort}
-                onSort={setSessionSort}
-                onClose={() => setRecentOpen(false)}
-                onOpen={(nextProjectId, nextSessionId, kind) => {
-                  setRecentOpen(false);
-                  openWorkspace(
-                    nextProjectId,
-                    nextSessionId,
-                    false,
-                    kind === "terminal-chat" ? "terminal-chat" : "chat"
-                  );
-                  if (isMobile) setSidebar(false);
-                }}
-              />
-            </div>
-          </>
-        ) : (
-          <>
-            {activeLayoutMode !== "topbar" ? (
-              <header className="workspace-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/55 px-3 sm:px-6">
-                <div className="flex min-w-0 items-center gap-2">
-                  {(!sidebar || isMobile) && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-8 shrink-0 rounded-full"
-                      aria-label="打开项目侧栏"
-                      onClick={() => setSidebar(true)}
                     >
-                      <Menu className="size-4" />
-                    </Button>
-                  )}
-                  <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-                    <span
-                      className="size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: "var(--live-accent)" }}
-                      aria-hidden="true"
+                      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                        <HostRegion name="chat.timeline" data={{ projectId, sessionId }}>
+                          <WorkspaceTimeline
+                            workspaceView={workspaceView}
+                            messageHits={messageHits}
+                            highlightMessageId={highlightMessageId}
+                            jumpMessageHit={jumpMessageHit}
+                            setMessageHits={setMessageHits}
+                            events={events}
+                            setHighlightMessageId={setHighlightMessageId}
+                            chatScroll={chatScroll}
+                            stickToBottom={stickToBottom}
+                            followingLive={followingLive}
+                            liveReturnNonce={liveReturnNonce}
+                            hasDeferredLiveEvents={hasDeferredLiveEvents}
+                            pauseLiveTimeline={pauseLiveTimeline}
+                            resumeLiveTimeline={resumeLiveTimeline}
+                            loadOlderMessages={loadOlderMessages}
+                            loadNewerMessages={loadNewerMessages}
+                            hasNewerMessages={Boolean(newerCursor)}
+                            newerMessagesLoading={newerMessagesLoading}
+                            hasOlderMessages={hasOlderMessages}
+                            historyLoading={historyLoading}
+                            historyExpanded={historyExpanded.current}
+                            timelineLockId={timelineLockId}
+                            onTimelineLockHandled={handleTimelineLockHandled}
+                            activeSession={activeSession ?? undefined}
+                            projectPath={activeProject?.realPath}
+                            projectDisplayPath={activeProject?.displayPath}
+                            sessionLoading={sessionLoading}
+                            detailError={detail.isError}
+                            refetchDetail={() => void detail.refetch()}
+                            workspaceSettings={workspaceSettings}
+                            providerNames={providerNames}
+                            forkSessionFrom={forkSessionFrom}
+                            setWorkspaceView={setWorkspaceView}
+                            setOpenFileRequest={requestOpenFile}
+                            setInput={setInput}
+                            setAttachments={setAttachments}
+                            inputRef={inputRef}
+                            submitMessage={submitMessage}
+                            retryMessage={retryMessage}
+                            onRewind={(item) => setRewindMessageId(item.messageId ?? item.id)}
+                            quoteToInput={quoteToInput}
+                            copyMessageLink={copyMessageLink}
+                            setCreateFile={setCreateFile}
+                            setCreateFilePath={setCreateFilePath}
+                            socket={socket}
+                            sessionId={sessionId}
+                            setSendNotice={setSendNotice}
+                            setEvents={setEvents}
+                            beginNewSession={beginNewSession}
+                            startSessionPending={startSession.isPending}
+                            recentSessions={projectSessions
+                              .filter((session) => !session.archivedAt)
+                              .slice(0, 12)}
+                            sessionsPending={sessions.isPending}
+                            onOpenSession={(id) =>
+                              openWorkspace(
+                                projectId,
+                                id,
+                                false,
+                                projectSessions.find((session) => session.id === id)?.kind ===
+                                  "terminal-chat"
+                                  ? "terminal-chat"
+                                  : "chat"
+                              )
+                            }
+                            recentOpen={recentOpen}
+                            onCloseRecent={() => setRecentOpen(false)}
+                            onShowRecent={() => {
+                              setRecentOpen(true);
+                              if (isMobile) setSidebar(false);
+                            }}
+                            runState={runState}
+                            connection={connection}
+                            sendNotice={sendNotice}
+                            saveWorkspaceSettings={saveWorkspaceSettings}
+                            loadFullMessage={loadFullMessage}
+                            threadGoal={detail.data?.threadGoal ?? null}
+                            clearingGoal={clearingGoal}
+                            onClearThreadGoal={() => void clearThreadGoal()}
+                            outlineItems={mergedOutlineItems}
+                            onJumpOutline={(id) => void jumpToOutlineMessage(id)}
+                            offloadLiveStream={Boolean(
+                              sessionId && (workbenchOpen || !isWideDesktop)
+                            )}
+                          />
+                        </HostRegion>
+                        {sessionId ? (
+                          <MobileLiveIsland
+                            events={events}
+                            runState={runState}
+                            agents={agentQuery.isError ? [] : agents}
+                            onOpen={(tab) => {
+                              setWorkbenchTab(tab);
+                              setWorkbenchOverlayOpen(true);
+                            }}
+                          />
+                        ) : null}
+                        <ExtensionMenu id="composer/toolbar" context={{ projectId, sessionId }} />
+                        <OmniRegion
+                          kernel={omniKernel}
+                          regionId="shell.composer"
+                          fallback={
+                            <WorkspaceComposer
+                              agents={agentQuery.isError ? [] : agents}
+                              workspaceView={workspaceView}
+                              activeSession={activeSession ?? undefined}
+                              dragActive={dragActive}
+                              setDragActive={setDragActive}
+                              addAttachments={addAttachments}
+                              queuedTurns={queuedTurns}
+                              runState={runState}
+                              editingQueueId={editingQueueId}
+                              queueDraft={queueDraft}
+                              setQueueDraft={setQueueDraft}
+                              setEditingQueueId={setEditingQueueId}
+                              updateQueuedTurn={updateQueuedTurn}
+                              removeQueuedTurn={removeQueuedTurn}
+                              moveQueuedTurn={moveQueuedTurn}
+                              insertQueuedTurn={insertQueuedTurn}
+                              restoreQueuedTurn={restoreQueuedTurn}
+                              insertingQueueId={insertingQueueId}
+                              selectedProvider={selectedProvider ?? undefined}
+                              mentionRange={mentionRange}
+                              slashOpen={slashOpen}
+                              extraSlashCommands={extraSlashCommands}
+                              input={input}
+                              setInput={setInput}
+                              inputRef={inputRef}
+                              mentionItems={mentionItems}
+                              setMentionRange={setMentionRange}
+                              setMentionItems={setMentionItems}
+                              setSlashOpen={setSlashOpen}
+                              attachments={attachments}
+                              setAttachments={setAttachments}
+                              attachError={attachError}
+                              preparingAttachments={preparingAttachments}
+                              attachInputRef={attachInputRef}
+                              projectId={projectId}
+                              providerId={providerId}
+                              setProviderId={chooseProvider}
+                              clientType={composerClient}
+                              onClientChange={chooseClient}
+                              providers={providers.data?.filter(
+                                (entry) => clientType(entry.kind) === composerClient
+                              )}
+                              connection={connection}
+                              reconnectAttempt={reconnectAttempt}
+                              runtimeClientHome={
+                                activeSession?.clientType === "claude-code"
+                                  ? runtime.data?.defaultClaudeHome
+                                  : runtime.data?.defaultCodexHome
+                              }
+                              workspaceSettings={workspaceSettings}
+                              approvalNotice={approvalNotice}
+                              pendingApprovalsCount={pendingApprovals.length}
+                              contextEstimate={contextEstimate}
+                              runtimeOptionsOpen={runtimeOptionsOpen}
+                              setRuntimeOptionsOpen={setRuntimeOptionsOpen}
+                              saveWorkspaceSettings={saveWorkspaceSettings}
+                              model={model}
+                              setModel={chooseModel}
+                              availableModels={availableModels}
+                              cancelTurn={cancelTurn}
+                              blockReason={blockReason}
+                              send={send}
+                              sendNotice={sendNotice}
+                              activeProject={activeProject}
+                              enhanceNonce={enhanceNonce}
+                              hasConversation={timelineHasConversation(events)}
+                              continuationOpen={Boolean(continuation)}
+                              promptHistory={promptHistory}
+                            />
+                          }
+                        />
+                      </div>
+                      {sessionId && isWideDesktop ? (
+                        <HostRegion name="shell.workbench" data={{ projectId, sessionId }}>
+                          <LiveWorkbenchDesktopPanel
+                            open={workbenchOpen}
+                            onOpenChange={setWorkbenchOpen}
+                            mode={workbenchMode}
+                            onModeChange={(nextMode) => {
+                              setWorkbenchMode(nextMode);
+                              if (nextMode === "always") setWorkbenchOpen(true);
+                              else if (nextMode === "running") {
+                                setWorkbenchOpen(runState?.status === "running");
+                              }
+                            }}
+                            width={workbenchWidth}
+                            onWidthChange={setWorkbenchWidth}
+                            activeTab={workbenchTab}
+                            onTabChange={setWorkbenchTab}
+                            projectId={projectId}
+                            project={activeProject ?? undefined}
+                            gitSummary={gitSummaryQuery.data ?? null}
+                            outlineItems={mergedOutlineItems}
+                            contextEstimate={contextEstimate}
+                            events={events}
+                            runState={runState}
+                            clientType={activeSession?.clientType ?? composerClient}
+                            runTokenLabel={runTokenLabel ?? undefined}
+                            runFirstResponse={runFirstResponse ?? undefined}
+                            onOpenFile={requestOpenFile}
+                            onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
+                            onOpenGitTab={() => changeWorkspaceView("git")}
+                            onOpenTerminalTab={() => changeWorkspaceView("terminal")}
+                            onOpenTaskBoard={() => setTaskBoardOpen(true)}
+                            onRespondApproval={respondApprovalFromWorkbench}
+                            onStopRun={() => void cancelTurn()}
+                            agentProps={{
+                              agents,
+                              liveStreams: subagentStreams,
+                              sessionId,
+                              providerId,
+                              providerName: selectedProvider?.name ?? "",
+                              client: composerClient,
+                              models: availableModels,
+                              mainModel: model,
+                              stale: agentQuery.isError,
+                              refreshing: agentQuery.isFetching,
+                              onInsertPrompt: (prompt) => {
+                                setInput(prompt);
+                                requestAnimationFrame(() => inputRef.current?.focus());
+                              },
+                              onMentionAgent: (mention) => {
+                                setInput((current) => {
+                                  const trimmed = current.trimStart();
+                                  return trimmed.startsWith(mention.trim())
+                                    ? current
+                                    : `${mention}${trimmed}`;
+                                });
+                                requestAnimationFrame(() => inputRef.current?.focus());
+                              },
+                              refresh: () =>
+                                void qc.invalidateQueries({
+                                  queryKey: ["session-agents", sessionId]
+                                })
+                            }}
+                          />
+                        </HostRegion>
+                      ) : null}
+                    </div>
+                    {sessionId && !isWideDesktop ? (
+                      <HostRegion name="shell.workbench" data={{ projectId, sessionId }}>
+                        <LiveWorkbenchOverlay
+                          open={workbenchOverlayOpen}
+                          onOpenChange={setWorkbenchOverlayOpen}
+                          isMobile={isMobile}
+                          mode={workbenchMode}
+                          onModeChange={setWorkbenchMode}
+                          activeTab={workbenchTab}
+                          onTabChange={setWorkbenchTab}
+                          projectId={projectId}
+                          project={activeProject ?? undefined}
+                          gitSummary={gitSummaryQuery.data ?? null}
+                          outlineItems={mergedOutlineItems}
+                          contextEstimate={contextEstimate}
+                          events={events}
+                          runState={runState}
+                          clientType={activeSession?.clientType ?? composerClient}
+                          runTokenLabel={runTokenLabel ?? undefined}
+                          runFirstResponse={runFirstResponse ?? undefined}
+                          onOpenFile={requestOpenFile}
+                          onJumpToMessage={(id) => void jumpToOutlineMessage(id)}
+                          onOpenGitTab={() => changeWorkspaceView("git")}
+                          onOpenTerminalTab={() => changeWorkspaceView("terminal")}
+                          onOpenTaskBoard={() => setTaskBoardOpen(true)}
+                          onRespondApproval={respondApprovalFromWorkbench}
+                          onStopRun={() => void cancelTurn()}
+                          agentProps={{
+                            agents,
+                            liveStreams: subagentStreams,
+                            sessionId,
+                            providerId,
+                            providerName: selectedProvider?.name ?? "",
+                            client: composerClient,
+                            models: availableModels,
+                            mainModel: model,
+                            stale: agentQuery.isError,
+                            refreshing: agentQuery.isFetching,
+                            onInsertPrompt: (prompt) => {
+                              setInput(prompt);
+                              requestAnimationFrame(() => inputRef.current?.focus());
+                            },
+                            onMentionAgent: (mention) => {
+                              setInput((current) => {
+                                const trimmed = current.trimStart();
+                                return trimmed.startsWith(mention.trim())
+                                  ? current
+                                  : `${mention}${trimmed}`;
+                              });
+                              requestAnimationFrame(() => inputRef.current?.focus());
+                            },
+                            refresh: () =>
+                              void qc.invalidateQueries({ queryKey: ["session-agents", sessionId] })
+                          }}
+                        />
+                      </HostRegion>
+                    ) : null}
+                  </ChatPreviewProvider>
+                )}
+                {activeProject && filesVisited ? (
+                  <div
+                    className={terminalKeepaliveClassName(
+                      workspaceView === "files" || workspaceView === "git"
+                    )}
+                    aria-hidden={workspaceView !== "files" && workspaceView !== "git"}
+                    {...(workspaceView === "files" || workspaceView === "git"
+                      ? {}
+                      : { inert: true })}
+                  >
+                    <ProjectFilesPanel
+                      key={`${activeProject.id}:${activeProject.realPath}`}
+                      project={activeProject}
+                      view={workspaceView === "git" ? "git" : "files"}
+                      onViewChange={setWorkspaceView}
+                      openFileRequest={openFileRequest}
+                      onOpenFileHandled={() => setOpenFileRequest(null)}
+                      editorCommand={editorCommand}
+                      onCommandHandled={() => setEditorCommand(null)}
+                      focusCommit={focusCommit}
+                      onOpenCommit={openGitCommit}
+                      onDirtyCount={setDirtyCount}
+                      onGitCount={setGitCount}
                     />
-                    <span className="truncate whitespace-nowrap">OMNI</span>
-                    <span className="hidden whitespace-nowrap text-muted-foreground/60 sm:inline">
-                      / {getUiThemeMeta(uiTheme).enName.toUpperCase()}
-                    </span>
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <HostResourceStatus
-                    host={runtime.data?.host}
-                    className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
-                  />
-                  <TerminalProcessesButton
-                    summary={terminalProcesses.data?.summary}
-                    onClick={() => setTerminalProcessesOpen(true)}
-                  />
-                  <ThemeSceneAction />
-                  <ThemeSwitch />
-                </div>
-              </header>
-            ) : null}
-            {projectId && projects.isPending ? (
-              <div
-                className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
-                role="status"
-              >
-                <LoaderCircle className="size-4 animate-spin" /> 正在读取工程
+                  </div>
+                ) : null}
+                {activeProject && workspaceView === "terminal" && (
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    <Suspense
+                      fallback={
+                        <div className="grid h-full place-items-center text-sm text-muted-foreground">
+                          <span className="flex items-center gap-2">
+                            <LoaderCircle className="size-4 animate-spin" /> 正在加载终端
+                          </span>
+                        </div>
+                      }
+                    >
+                      <TerminalPanel
+                        key={`${activeProject.id}:${activeProject.realPath}`}
+                        project={activeProject}
+                        requestedTerminalId={requestedTerminalId}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+                {activeProject && workspaceView === "desktop" && (
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    <Suspense
+                      fallback={
+                        <div className="grid h-full place-items-center text-sm text-muted-foreground">
+                          <span className="flex items-center gap-2">
+                            <LoaderCircle className="size-4 animate-spin" /> 正在加载虚拟桌面
+                          </span>
+                        </div>
+                      }
+                    >
+                      <DesktopPanel
+                        projectId={activeProject.id}
+                        defaultResolution={workspaceSettings.desktopResolution}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+                {activeProject && terminalChatVisited ? (
+                  <div
+                    className={terminalKeepaliveClassName(workspaceView === "terminal-chat")}
+                    aria-hidden={workspaceView !== "terminal-chat"}
+                    {...(workspaceView === "terminal-chat" ? {} : { inert: true })}
+                  >
+                    <Suspense
+                      fallback={
+                        <div className="grid h-full place-items-center text-sm text-muted-foreground">
+                          <LoaderCircle className="size-4 animate-spin" />
+                          正在加载终端对话
+                        </div>
+                      }
+                    >
+                      <TerminalChatPanel
+                        key={`${activeProject.id}:${activeProject.realPath}`}
+                        project={activeProject}
+                        sessionId={sessionId}
+                        active={workspaceView === "terminal-chat"}
+                        onOpenSession={(nextSessionId) =>
+                          openWorkspace(projectId, nextSessionId, false, "terminal-chat")
+                        }
+                        onDeleteSession={(session) => requestDeleteSessions([session])}
+                        deletingSessions={deleteSessions.isPending}
+                      />
+                    </Suspense>
+                  </div>
+                ) : null}
+                <RecentSessionsOverlay
+                  open={recentOpen}
+                  activeSessionId={sessionId || undefined}
+                  sort={sessionSort}
+                  onSort={setSessionSort}
+                  onClose={() => setRecentOpen(false)}
+                  onOpen={(nextProjectId, nextSessionId, kind) => {
+                    setRecentOpen(false);
+                    openWorkspace(
+                      nextProjectId,
+                      nextSessionId,
+                      false,
+                      kind === "terminal-chat" ? "terminal-chat" : "chat"
+                    );
+                    if (isMobile) setSidebar(false);
+                  }}
+                />
               </div>
-            ) : (
-              <WorkspaceHome
-                projects={projectList}
-                projectsPending={projects.isPending}
-                host={runtime.data?.host}
-                activeRunsCount={activeRuns.data?.length ?? 0}
-                providersCount={providers.data?.length ?? 0}
-                onOpenPalette={() => setPaletteOpen(true)}
-                onOpenRunningCenter={() => setRunningCenterOpen(true)}
-                onOpenProviders={() => setProviderManager(true)}
-                onOpenDesktop={() => navigate(desktopPath())}
-                onOpenSettings={() => navigate(settingsPath())}
-                onNewProject={() => setNewProject(true)}
-                onOpenProject={(id) => {
-                  openWorkspace(id, "", false, "chat");
-                  if (isMobile) setSidebar(false);
-                }}
-                onOpenSession={(session) => {
-                  openWorkspace(
-                    session.projectId,
-                    session.sessionId,
-                    false,
-                    session.kind === "terminal-chat" ? "terminal-chat" : "chat"
-                  );
-                  if (isMobile) setSidebar(false);
-                }}
-              />
-            )}
-          </>
-        )}
-        {activeLayoutMode === "command-split" ? (
-          <CommandStatusBar
-            host={runtime.data?.host}
+            </>
+          ) : (
+            <>
+              {activeLayoutMode !== "topbar" ? (
+                <header className="workspace-header flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/55 px-3 sm:px-6">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {(!sidebar || isMobile) && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-8 shrink-0 rounded-full"
+                        aria-label="打开项目侧栏"
+                        onClick={() => setSidebar(true)}
+                      >
+                        <Menu className="size-4" />
+                      </Button>
+                    )}
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                      <span
+                        className="size-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: "var(--live-accent)" }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate whitespace-nowrap">OMNI</span>
+                      <span className="hidden whitespace-nowrap text-muted-foreground/60 sm:inline">
+                        / {getUiThemeMeta(uiTheme).enName.toUpperCase()}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <HostResourceStatus
+                      host={runtime.data?.host}
+                      className="inline-flex h-7 rounded-full border border-border/70 bg-muted/45 px-2.5"
+                    />
+                    <TerminalProcessesButton
+                      summary={terminalProcesses.data?.summary}
+                      onClick={() => setTerminalProcessesOpen(true)}
+                    />
+                    <ThemeSceneAction />
+                    <ThemeSwitch />
+                  </div>
+                </header>
+              ) : null}
+              {projectId && projects.isPending ? (
+                <div
+                  className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
+                  role="status"
+                >
+                  <LoaderCircle className="size-4 animate-spin" /> 正在读取工程
+                </div>
+              ) : (
+                <HostRegion name="stage.home" data={{ projectId, sessionId }}>
+                  <WorkspaceHome
+                    projects={projectList}
+                    projectsPending={projects.isPending}
+                    host={runtime.data?.host}
+                    activeRunsCount={activeRuns.data?.length ?? 0}
+                    providersCount={providers.data?.length ?? 0}
+                    onOpenPalette={() => setPaletteOpen(true)}
+                    onOpenRunningCenter={() => setRunningCenterOpen(true)}
+                    onOpenProviders={() => setProviderManager(true)}
+                    onOpenDesktop={() => navigate(desktopPath())}
+                    onOpenSettings={() => navigate(settingsPath())}
+                    onNewProject={() => setNewProject(true)}
+                    onOpenProject={(id) => {
+                      openWorkspace(id, "", false, "chat");
+                      if (isMobile) setSidebar(false);
+                    }}
+                    onOpenSession={(session) => {
+                      openWorkspace(
+                        session.projectId,
+                        session.sessionId,
+                        false,
+                        session.kind === "terminal-chat" ? "terminal-chat" : "chat"
+                      );
+                      if (isMobile) setSidebar(false);
+                    }}
+                  />
+                </HostRegion>
+              )}
+            </>
+          )}
+          {activeLayoutMode === "command-split" ? (
+            <CommandStatusBar
+              host={runtime.data?.host}
+              activeRunsCount={activeRuns.data?.length ?? 0}
+              projectName={activeProject?.name}
+              onOpenPalette={() => setPaletteOpen(true)}
+              onOpenRunningCenter={() => setRunningCenterOpen(true)}
+              onOpenDesktop={() => navigate(desktopPath())}
+              onNewProject={() => setNewProject(true)}
+              onOpenSettings={() => navigate(settingsPath())}
+            />
+          ) : null}
+          <HostRegion name="shell.statusbar">
+            <PluginStatusBar />
+          </HostRegion>
+        </main>
+      </HostRegion>
+      {activeLayoutMode === "dock" ? (
+        <HostRegion name="shell.activitybar" data={{ projectId, sessionId }}>
+          <FloatingOsDock
+            hasActiveProject={Boolean(activeProject)}
+            sidebarOpen={sidebar}
             activeRunsCount={activeRuns.data?.length ?? 0}
-            projectName={activeProject?.name}
+            onGoHome={() => {
+              setSidebar(false);
+              navigate(workspacePath());
+            }}
+            onToggleDrawer={() => setSidebar((open) => !open)}
             onOpenPalette={() => setPaletteOpen(true)}
+            onNewProject={() => setNewProject(true)}
             onOpenRunningCenter={() => setRunningCenterOpen(true)}
             onOpenDesktop={() => navigate(desktopPath())}
-            onNewProject={() => setNewProject(true)}
+            onOpenProviders={() => setProviderManager(true)}
             onOpenSettings={() => navigate(settingsPath())}
           />
-        ) : null}
-        <PluginStatusBar />
-      </main>
-      {activeLayoutMode === "dock" ? (
-        <FloatingOsDock
-          hasActiveProject={Boolean(activeProject)}
-          sidebarOpen={sidebar}
-          activeRunsCount={activeRuns.data?.length ?? 0}
-          onGoHome={() => {
-            setSidebar(false);
-            navigate(workspacePath());
-          }}
-          onToggleDrawer={() => setSidebar((open) => !open)}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onNewProject={() => setNewProject(true)}
-          onOpenRunningCenter={() => setRunningCenterOpen(true)}
-          onOpenDesktop={() => navigate(desktopPath())}
-          onOpenProviders={() => setProviderManager(true)}
-          onOpenSettings={() => navigate(settingsPath())}
-        />
+        </HostRegion>
       ) : null}
       {sessionDeletion ? (
         <DeleteSessionsDialog

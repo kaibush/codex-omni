@@ -1,3 +1,4 @@
+import {HostRegion} from "@/kernel/extensions";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes } from "react-router";
@@ -69,21 +70,24 @@ export function App() {
     );
   return (
     <RealtimeWsProvider>
-      <PluginHostProvider>
-        <WorkspaceAmbientBackdrop />
+      <PluginHostProvider key={session.data.user?.id} userId={session.data.user?.id}>
+        <HostRegion name="app.shell">
+        <HostRegion name="shell.backdrop"><WorkspaceAmbientBackdrop /></HostRegion>
         <ThemeSwitchBanner />
         <RouteErrorBoundary>
           <Routes>
             <Route path="/" element={<Workspace />} />
+            <Route path="/extensions/*" element={<Workspace />} />
             <Route path="/desktop" element={<DesktopPage />} />
             <Route path="/projects/:projectId" element={<Workspace />} />
             <Route path="/projects/:projectId/sessions/:sessionId" element={<Workspace />} />
             <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
-            <Route path="/settings/:section" element={<SystemSettingsPage />} />
+            <Route path="/settings/:section" element={<HostRegion name="settings.page"><SystemSettingsPage /></HostRegion>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </RouteErrorBoundary>
-        <SystemUpdateDialog />
+        <HostRegion name="shell.overlays"><SystemUpdateDialog /></HostRegion>
+        </HostRegion>
       </PluginHostProvider>
     </RealtimeWsProvider>
   );

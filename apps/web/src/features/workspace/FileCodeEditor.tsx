@@ -8,7 +8,7 @@ import { sql } from "@codemirror/lang-sql";
 import { yaml } from "@codemirror/lang-yaml";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
-import CodeMirror, { type Extension } from "@uiw/react-codemirror";
+import CodeMirror, { EditorState, type Extension } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef } from "react";
 import { blameHue, blameLabel, blameTooltip, type GitBlameLine } from "./git-blame";
 import type { LanguageDiagnostic } from "./file-workspace";
@@ -122,6 +122,7 @@ export default function FileCodeEditor({
   onChange,
   line = null,
   diagnostics = [],
+  completions,
   onDefinitionRequest,
   autoFocus = true,
   blame = null,
@@ -134,6 +135,7 @@ export default function FileCodeEditor({
   onChange: (value: string) => void;
   line?: number | null;
   diagnostics?: LanguageDiagnostic[];
+  completions?:string[]|undefined;
   onDefinitionRequest?: (line: number, column: number) => void;
   autoFocus?: boolean;
   blame?: readonly GitBlameLine[] | null;
@@ -147,6 +149,7 @@ export default function FileCodeEditor({
     const language = extensionsFor(path);
     return [
       ...language,
+      ...(completions?.length?[EditorState.languageData.of(()=>[{autocomplete:completions.map(label=>({label,type:"text"}))}])]:[]),
       ...(blame?.length ? [blameGutter(blame, (hash) => blameCommitRef.current?.(hash))] : []),
       lintGutter(),
       EditorView.domEventHandlers({
@@ -160,7 +163,7 @@ export default function FileCodeEditor({
         }
       })
     ];
-  }, [blame, path]);
+  }, [blame, path,completions]);
   const viewRef = useRef<EditorViewLike | null>(null);
 
   useEffect(() => {

@@ -238,6 +238,59 @@ function resolveFailureMessage(
 }
 
 export class RunManager {
+  private pluginRuntime?: import("./plugin-runtime.js").PluginRuntime;
+  setPluginRuntime(runtime: import("./plugin-runtime.js").PluginRuntime) { this.pluginRuntime = runtime; }
+
+  respondApproval(command: Extract<RunCommand, {type:"approval.respond"}>) {
+      const approval = this.store.getApproval(command.requestId);
+      if (!approval || approval.sessionId !== command.sessionId || approval.status !== "pending")
+        throw new Error("Approval request is no longer active");
+      if (
+        !this.worker.respond(command.sessionId, command.requestId, command.decision, {
+          ...(command.answers ? { answers: command.answers } : {}),
+          ...(command.updatedInput ? { updatedInput: command.updatedInput } : {})
+        })
+      )
+        throw new Error("Approval request is no longer active");
+      const status =
+        command.decision === "decline"
+          ? "declined"
+          : command.decision === "cancel"
+            ? "cancelled"
+            : "accepted";
+      const resolved = this.store.resolveApproval(command.requestId, status, command.decision);
+      const session = this.store.getSession(command.sessionId);
+      const payload = {
+        ...parseJson<Record<string, unknown>>(approval.payloadJson, {}),
+        approvalId: approval.id,
+        ...(command.answers ? { answers: command.answers } : {}),
+        ...(command.updatedInput ? { updatedInput: command.updatedInput } : {}),
+        status,
+        decision: command.decision,
+        resolvedAt: resolved?.resolvedAt
+      };
+      this.store.upsertEventMessage({
+        sessionId: command.sessionId,
+        role: "approval",
+        content: approval.command,
+        providerId: session?.providerId ?? null,
+        eventType: "approval.resolved",
+        itemId: `approval:${approval.id}`,
+        dataJson: JSON.stringify(payload)
+      });
+      this.broadcast(command.sessionId, {
+        type: "approval.resolved",
+        sessionId: command.sessionId,
+        requestId: approval.runId,
+        payload
+      });
+      this.emitGlobal({
+        type: "approvals.changed",
+        projectId: session?.projectId,
+        sessionId: command.sessionId,
+        payload: { reason: "resolved", approvalId: approval.id, status }
+      });
+  }
   private worker = new RuntimeRouter();
   private subscribers = new Map<string, Set<WebSocket>>();
   private cancelling = new Set<string>();
@@ -659,6 +712,7 @@ export class RunManager {
   }
 
   private broadcast(sessionId: string, event: ClientEvent | BridgeEvent) {
+    if (!event.type.endsWith(".delta")) this.pluginRuntime?.publish({...event,sessionId});
     const body = JSON.stringify({ ...event, sessionId });
     const bodyBytes = Buffer.byteLength(body);
     const droppable = isDroppableStreamEvent(event.type);
@@ -697,7 +751,7 @@ export class RunManager {
       ),
       usage: parseJson<Record<string, number> | null>(run.usageJson, null),
       reconnecting: parseJson<Record<string, unknown> | null>(run.reconnectingJson, null),
-      runtimeAlive: this.worker.isActive(run.sessionId)
+      runtimeAlive: this.worker.isActive(run.sessionId) || !!this.pluginRuntime?.isActive(run.sessionId)
     };
   }
 
@@ -866,6 +920,7 @@ export class RunManager {
     broadcast = true
   ) {
     this.flushPendingDeltas(sessionId, true);
+    this.pluginRuntime?.cancel(sessionId);
     if (status === "cancelled") this.cancelling.add(sessionId);
     const active = this.activeRuns.get(sessionId);
     if (active) clearTimeout(active.timeout);
@@ -2023,7 +2078,10 @@ export class RunManager {
           return;
         }
       }
-      if (process.env.CODEX_OMNI_FAKE_RUNTIME === "1") {
+      if (selectedModel?.startsWith("omni:")) {
+        if (!this.pluginRuntime) throw new Error("插件模型服务不可用");
+        await this.pluginRuntime.run({model:selectedModel,requestId,sessionId:session.id,projectId:project.id,cwd:project.realPath,prompt:runtimeMessage},onRuntimeEvent);
+      } else if (process.env.CODEX_OMNI_FAKE_RUNTIME === "1") {
         await this.runFakeTurn({
           requestId,
           projectId: project.id,
@@ -2444,57 +2502,7 @@ export class RunManager {
         throw new Error("当前会话没有可停止的子任务");
       return;
     }
-    if (command.type === "approval.respond") {
-      const approval = this.store.getApproval(command.requestId);
-      if (!approval || approval.sessionId !== command.sessionId || approval.status !== "pending")
-        throw new Error("Approval request is no longer active");
-      if (
-        !this.worker.respond(command.sessionId, command.requestId, command.decision, {
-          ...(command.answers ? { answers: command.answers } : {}),
-          ...(command.updatedInput ? { updatedInput: command.updatedInput } : {})
-        })
-      )
-        throw new Error("Approval request is no longer active");
-      const status =
-        command.decision === "decline"
-          ? "declined"
-          : command.decision === "cancel"
-            ? "cancelled"
-            : "accepted";
-      const resolved = this.store.resolveApproval(command.requestId, status, command.decision);
-      const session = this.store.getSession(command.sessionId);
-      const payload = {
-        ...parseJson<Record<string, unknown>>(approval.payloadJson, {}),
-        approvalId: approval.id,
-        ...(command.answers ? { answers: command.answers } : {}),
-        ...(command.updatedInput ? { updatedInput: command.updatedInput } : {}),
-        status,
-        decision: command.decision,
-        resolvedAt: resolved?.resolvedAt
-      };
-      this.store.upsertEventMessage({
-        sessionId: command.sessionId,
-        role: "approval",
-        content: approval.command,
-        providerId: session?.providerId ?? null,
-        eventType: "approval.resolved",
-        itemId: `approval:${approval.id}`,
-        dataJson: JSON.stringify(payload)
-      });
-      this.broadcast(command.sessionId, {
-        type: "approval.resolved",
-        sessionId: command.sessionId,
-        requestId: approval.runId,
-        payload
-      });
-      this.emitGlobal({
-        type: "approvals.changed",
-        projectId: session?.projectId,
-        sessionId: command.sessionId,
-        payload: { reason: "resolved", approvalId: approval.id, status }
-      });
-      return;
-    }
+    if (command.type === "approval.respond") return this.respondApproval(command);
     if (command.type === "turn.enqueue") {
       this.queueCommand(command);
       return;

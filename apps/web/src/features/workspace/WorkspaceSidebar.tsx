@@ -1,3 +1,4 @@
+import {ExtensionMenu,ExtensionViews} from "@/kernel/extensions";
 import {
   useEffect,
   useMemo,
@@ -1033,6 +1034,7 @@ export function WorkspaceSidebar({
 
               {/* Workspaces & Conversations Tree */}
               <div ref={projectListRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+                <ExtensionViews container="sidebar.primary" projectId={projectId} sessionId={sessionId}/>
                 <div className="mb-2 flex items-center gap-1 px-0.5">
                   <SlidingSegmentedControl<SidebarProjectViewMode>
                     size="sm"
@@ -1280,6 +1282,7 @@ export function WorkspaceSidebar({
                               </button>
                             </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="rounded-xl">
+                            <ExtensionMenu dropdown id="project/item/context" context={{projectId:project.id}}/>
                             <DropdownMenuItem onSelect={() => openProject(project.id)}>
                               <Folder /> 打开项目
                             </DropdownMenuItem>
@@ -1635,6 +1638,7 @@ export function WorkspaceSidebar({
                                             }
                                           }}
                                         >
+                                          <ExtensionMenu dropdown id="session/item/context" context={{projectId:project.id,sessionId:s.id}}/>
                                           <DropdownMenuItem onSelect={() => beginRenameSession(s)}>
                                             <Pencil /> 重命名
                                           </DropdownMenuItem>

@@ -3,6 +3,7 @@ import type { Session } from "@/types";
 export type PaletteGroup = "command" | "session" | "message" | "file" | "git" | "project";
 
 export type PaletteAction =
+  | {type:"plugin"; command:string}
   | { type: "new-session" }
   | { type: "new-project" }
   | { type: "open-view"; view: "chat" | "files" | "git" | "terminal" | "terminal-chat" }
