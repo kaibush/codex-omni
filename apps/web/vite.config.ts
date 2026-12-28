@@ -15,7 +15,10 @@ export default defineConfig({
   },
   server: {
     host: process.env.CODEX_OMNI_WEB_HOST ?? "127.0.0.1",
-    allowedHosts: true,
+    allowedHosts: (process.env.CODEX_OMNI_WEB_ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map(host => host.trim())
+      .filter(Boolean),
     port: Number(process.env.CODEX_OMNI_WEB_PORT ?? 5173),
     strictPort: true,
     watch: {

@@ -8,11 +8,11 @@ import { defaultProviderIdForClient, NewSessionDialog } from "./NewSessionDialog
 const providers: Provider[] = [
   {
     id: "codex-old",
-    name: "grok-4.7/lvyrix",
+    name: "grok-4.7/example",
     kind: "codex",
     model: "grok-4.7",
     models: ["grok-4.7"],
-    baseUrl: "https://api.lvyrix.com/v1",
+    baseUrl: "https://api.example.test/v1",
     apiKey: "sk-old",
     configToml: null,
     authJson: null,

@@ -24,9 +24,7 @@ const regionNavDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "re
 const regionNavIconDir = process.env.REGION_NAV_ICON_DIR
   ? path.resolve(process.env.REGION_NAV_ICON_DIR)
   : path.join(regionNavDir, "icons");
-const regionNav = parseRegionNav(
-  process.env.REGION_NAV === undefined ? "us:美国,ca:加拿大" : process.env.REGION_NAV
-);
+const regionNav = parseRegionNav(process.env.REGION_NAV || "");
 const REGION_NAV_ASSETS = new Map([
   ["/region-nav.css", { file: "region-nav.css", type: "text/css; charset=utf-8" }],
   ["/region-nav.js", { file: "region-nav.js", type: "text/javascript; charset=utf-8" }]
@@ -39,7 +37,7 @@ const upstreamAgent = useTls
 function normalizePrefix(value) {
   const trimmed = value.trim();
   if (!trimmed || trimmed === "/") {
-    throw new Error("PREFIX must be a path such as /ca");
+    throw new Error("PREFIX must be a path such as /app");
   }
   const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return withSlash.replace(/\/+$/, "");
@@ -137,8 +135,8 @@ export function rewriteLocation(value) {
 }
 
 export function rewriteJavascript(code) {
-  const apiPattern = new RegExp(`(?<!${prefixPattern})\\/api(?=\\/|["'\`?#]|$)`, "g");
-  let next = code.replace(apiPattern, `${prefix}/api`);
+  const apiPattern = /(["'`]|\$\{(?:window\.)?location\.host\})\/api(?=\/|["'`?#]|$)/g;
+  let next = code.replace(apiPattern, `$1${prefix}/api`);
   const preloadBase =
     /("modulepreload"\s*,\s*[A-Za-z_$][\w$]*\s*=\s*)(?:function\s*\(\s*([A-Za-z_$][\w$]*)\s*\)\s*\{\s*return\s*"\/"\s*\+\s*\2\s*;?\s*\}|\(\s*([A-Za-z_$][\w$]*)\s*\)\s*=>\s*"\/"\s*\+\s*\3)/g;
   next = next.replace(preloadBase, (_match, lead, fnArg, arrowArg) => {
@@ -161,7 +159,12 @@ export function rewriteHtml(html) {
   );
   // Do not add a cache-busting query to the entry module. Lazy chunks import
   // that file by its plain URL, and a different query creates a second React.
-  const rewritten = html.replace(attributes, `$1${prefix}/`);
+  let rewritten = html.replace(attributes, `$1${prefix}/`);
+  const baseMeta = `<meta name="codex-omni-base-path" content="${escapeHtml(prefix)}">`;
+  const existingBase = /<meta\s+name=["']codex-omni-base-path["'][^>]*>/i;
+  rewritten = existingBase.test(rewritten)
+    ? rewritten.replace(existingBase, baseMeta)
+    : rewritten.replace(/<head\b[^>]*>/i, `$&${baseMeta}`);
   if (!/<body[\s>]/i.test(rewritten)) return rewritten;
   const switcher = buildRegionNav(regionNav, segment);
   if (!switcher) return rewritten;

@@ -29,6 +29,8 @@ import { Switch } from "@/components/ui/switch";
 import { useTheme } from "@/context/theme-provider";
 import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
 import { api, getCsrf } from "@/lib/api";
+import { appApiUrl, appStorageKey } from "@/lib/deployment";
+import { resolveStudioIntegration, studioIntegration } from "@/lib/studio-integration";
 import { PackagePreviewArt } from "./PackagePreviewArt";
 
 export interface InstalledPluginView {
@@ -48,7 +50,7 @@ export interface InstalledPluginView {
 }
 
 const REGISTRY_STORAGE_KEY = "codex-omni:plugin-registry-url";
-const DEFAULT_REGISTRY_URL = "https://space.lvyrix.com/omni-studio";
+const DEFAULT_REGISTRY_URL = studioIntegration().registryUrl;
 
 type MarketFilterId = "all" | "theme" | "ui-region" | "workbench" | "fullstack";
 
@@ -100,7 +102,7 @@ function resolveRegistryDownloadUrl(baseUrl: string, downloadPath: string): stri
 
 function readInitialRegistryUrl(): string {
   try {
-    return localStorage.getItem(REGISTRY_STORAGE_KEY) || DEFAULT_REGISTRY_URL;
+    return localStorage.getItem(appStorageKey(REGISTRY_STORAGE_KEY)) ?? DEFAULT_REGISTRY_URL;
   } catch {
     return DEFAULT_REGISTRY_URL;
   }
@@ -144,6 +146,9 @@ export function PluginManagerPanel({
   const [diagnosticsBusy, setDiagnosticsBusy] = React.useState(false);
 
   const [registryUrl, setRegistryUrl] = React.useState<string>(readInitialRegistryUrl);
+  const studioUrl =
+    studioIntegration().studioUrl ||
+    resolveStudioIntegration({ VITE_STUDIO_URL: registryUrl }).studioUrl;
   const [catalogSource, setCatalogSource] = React.useState(registryUrl);
   const [remotePackages, setRemotePackages] = React.useState<OmniMarketplacePackageSummary[]>([]);
   const [remoteLoading, setRemoteLoading] = React.useState(false);
@@ -207,7 +212,6 @@ export function PluginManagerPanel({
         setNotice(null);
       }
       try {
-        // Avoid literal "/api" so subpath prefix proxies (e.g. /us) do not rewrite external registry URLs.
         const registryPath = ["api", "registry", "packages"].join("/");
         const res = await fetch(`${base}/${registryPath}`);
         if (!res.ok) throw new Error(`拉取插件市场失败（HTTP ${res.status}）`);
@@ -252,7 +256,7 @@ export function PluginManagerPanel({
   const persistRegistryUrl = (nextUrl: string) => {
     setRegistryUrl(nextUrl);
     try {
-      localStorage.setItem(REGISTRY_STORAGE_KEY, nextUrl);
+      localStorage.setItem(appStorageKey(REGISTRY_STORAGE_KEY), nextUrl);
     } catch {
       // Ignore storage errors
     }
@@ -302,7 +306,7 @@ export function PluginManagerPanel({
       const csrf = getCsrf();
       if (csrf) headers.set("x-csrf-token", csrf);
       headers.set("content-type", isJson ? "application/json" : "application/octet-stream");
-      const res = await fetch("/api/plugins/install", {
+      const res = await fetch(appApiUrl("/api/plugins/install"), {
         method: "POST",
         credentials: "include",
         headers,
@@ -785,7 +789,9 @@ export function PluginManagerPanel({
       </div>
 
       <details className="w-full text-xs text-muted-foreground">
-        <summary className="cursor-pointer break-all hover:text-foreground">市场源 · {catalogSource}</summary>
+        <summary className="cursor-pointer break-all hover:text-foreground">
+          市场源 · {catalogSource || "未配置"}
+        </summary>
         <div className="mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           <input
             type="text"
@@ -794,7 +800,7 @@ export function PluginManagerPanel({
             onKeyDown={(e) => {
               if (e.key === "Enter") void browseRegistry({ silent: false });
             }}
-            placeholder="https://space.lvyrix.com/omni-studio"
+            placeholder="https://studio.example.com"
             aria-label="Studio 插件市场源地址"
             className="h-9 w-full min-w-0 flex-1 rounded-full border border-border bg-background px-4 font-mono text-xs text-foreground outline-none transition-colors focus:border-[var(--live-accent)]"
           />
@@ -889,9 +895,11 @@ export function PluginManagerPanel({
         </div>
       ) : filteredRemotePackages.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/75 bg-muted/20 px-4 py-10 text-center text-xs text-muted-foreground">
-          {remoteLoadedOnce && remotePackages.length === 0
-            ? "未能获取远程扩展列表，请检查市场地址后点击「同步市场」"
-            : "没有匹配的扩展包，试试清空搜索或切换分类"}
+          {!registryUrl.trim()
+            ? "填写 Studio 插件市场地址后同步，或上传本地扩展包"
+            : remoteLoadedOnce && remotePackages.length === 0
+              ? "未能获取远程扩展列表，请检查市场地址后点击「同步市场」"
+              : "没有匹配的扩展包，试试清空搜索或切换分类"}
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3.5">
@@ -1061,15 +1069,17 @@ export function PluginManagerPanel({
             )}
             <span>上传本地包</span>
           </button>
-          <a
-            href={registryUrl.trim() || DEFAULT_REGISTRY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
-          >
-            <ExternalLink className="size-3.5 text-muted-foreground" />
-            <span>打开 Studio</span>
-          </a>
+          {studioUrl ? (
+            <a
+              href={studioUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
+            >
+              <ExternalLink className="size-3.5 text-muted-foreground" />
+              <span>打开 Studio</span>
+            </a>
+          ) : null}
           <button
             type="button"
             onClick={() => {

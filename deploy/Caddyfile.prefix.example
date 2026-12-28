@@ -1,0 +1,34 @@
+http://:8794 {
+	bind 127.0.0.1
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8793 {
+			flush_interval -1
+			header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+			header_up X-Forwarded-Host {http.request.header.X-Forwarded-Host}
+			header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+		}
+	}
+	handle /assets/* {
+		root * /var/www/codex-omni
+		file_server
+	}
+	handle {
+		root * /var/www/codex-omni
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+example.com {
+	@app path /app /app/*
+	handle @app {
+		reverse_proxy 127.0.0.1:8792 {
+			flush_interval -1
+			transport http {
+				read_timeout 3600s
+				write_timeout 3600s
+			}
+		}
+	}
+}

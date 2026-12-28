@@ -15,7 +15,6 @@ import { promisify } from "node:util";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
-import fastifyStatic from "@fastify/static";
 import websocket from "@fastify/websocket";
 import { z } from "zod/v3";
 import { Store, setProviderStreamIdleTimeout, type ProviderRow } from "@codex-omni/db";
@@ -112,7 +111,7 @@ import { searchWorkspace } from "./workspace-search.js";
 import { createHostMetricsMonitor } from "./host-info.js";
 import { codexAgentModels, collectCodexRuntimeInfo } from "./codex-runtime-info.js";
 import { UpdateCheckService } from "./update-check.js";
-import { resolveStaticDir } from "./static-dir.js";
+import { registerStaticFiles, resolveStaticDir } from "./static-dir.js";
 import { resolveDatabasePath } from "./database-path.js";
 import {
   discoverGitRepositories,
@@ -3448,17 +3447,7 @@ app.addHook("onClose", async () => {
 });
 const staticDir = resolveStaticDir();
 if (staticDir) {
-  await app.register(fastifyStatic, {
-    root: staticDir,
-    index: ["index.html"],
-    wildcard: false
-  });
-  app.setNotFoundHandler((request, reply) => {
-    if (request.method === "GET" && !request.url.startsWith("/api")) {
-      return reply.sendFile("index.html");
-    }
-    reply.code(404).send({ error: "Not found" });
-  });
+  await registerStaticFiles(app, staticDir);
 }
 
 const host = process.env.CODEX_OMNI_HOST ?? "127.0.0.1";

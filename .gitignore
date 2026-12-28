@@ -27,3 +27,5 @@ agents.md
 # local overrides, not for GitHub
 .env.local
 .env.*.local
+deploy/*.env
+deploy/certs/

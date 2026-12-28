@@ -13,6 +13,7 @@ import {
 import * as React from "react";
 import { useTheme } from "@/context/theme-provider";
 import { api } from "@/lib/api";
+import { appApiUrl } from "@/lib/deployment";
 import { useRealtimeWs } from "@/lib/realtime-ws";
 import {
   registerCustomWebGLShader,
@@ -127,13 +128,8 @@ function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
   return <>{props.__fallback ?? null}</>;
 }
 
-const HOST_MOUNT_PREFIX = "/api".replace(/\/api$/, "");
-
 function resolveHostRelativeUrl(url: string): string {
-  if (!url || /^https?:\/\//i.test(url)) return url;
-  if (!HOST_MOUNT_PREFIX) return url;
-  if (url === HOST_MOUNT_PREFIX || url.startsWith(`${HOST_MOUNT_PREFIX}/`)) return url;
-  return `${HOST_MOUNT_PREFIX}${url.startsWith("/") ? url : `/${url}`}`;
+  return appApiUrl(url);
 }
 
 function registerHostBuiltinRegions(kernel: OmniKernel): void {

@@ -1,164 +1,163 @@
 # 部署与 HTTPS / WSS
 
-生产环境不要把 Fastify 的 `8790`/`8791` 或 Vite 的 `5173` 直接暴露到公网。外网只应看到反向代理的 **HTTPS + WSS**。
+支持 npm 安装、源码构建和 Docker 自行构建。源码部署可以直接运行当前仓库的构建产物，更新时无需重新安装 npm 包。
 
-下面的域名、目录和 Node 路径都是示例。复制到服务器前改成你自己的值，不要把真实域名、机器路径或证书提交回仓库。
+本文的 `example.com`、`/app`、`/opt/codex-omni` 和端口都是示例，请按自己的环境调整。真实域名、证书、上游地址和机器配置只保存在服务器本地，不提交到开源仓库。
 
-## 推荐拓扑
+## 源码部署
+
+需要 Node.js 22.13+、pnpm 10.15.1、rsync 和 systemd。源码服务同时提供前端页面、API 和 WebSocket。
 
 ```text
-浏览器  --HTTPS/WSS-->  Caddy  --HTTP/WS-->  Fastify :8791（生产 API）
-                       Caddy  --静态文件-->  /var/www/codex-omni
-本机 IP :5173          Vite   --/api------>  Fastify :8790（tsx watch）
+独立域名：浏览器 → HTTPS / WSS → Caddy → 静态目录 / 源码 API
+子路径：  浏览器 → HTTPS / WSS → Caddy → 子路径代理 → Caddy 内部入口 → 静态目录 / 源码 API
 ```
 
-- Cookie 登录会话由浏览器带到 `/api` 和 `/api/ws`。
-- WebSocket 必须复用同一套 Origin 和 Cookie，不能换一套域名。
-- 设置 `COOKIE_SECURE=true`，并让代理把 `X-Forwarded-Proto=https` 传给后端。
-
-## 环境变量
-
-| 变量                 | 生产建议                                             |
-| -------------------- | ---------------------------------------------------- |
-| `CODEX_OMNI_HOST`     | 本机 Caddy 用 `127.0.0.1`；对外进程用 `0.0.0.0`        |
-| `CODEX_OMNI_PORT`     | 本机生产 API `8791`；开发默认 `8790`         |
-| `CODEX_OMNI_ORIGIN`   | 站点 Origin 白名单，例如 `https://example.com` |
-| `CODEX_OMNI_INSTANCE` | 同库多进程时的实例名。生产可用 `prod`，`pnpm dev` 用 `dev` |
-| `COOKIE_SECURE`      | `true`                                               |
-| `CODEX_OMNI_DATABASE` | 持久卷路径，例如 `/var/lib/codex-omni/codex-omni.db`            |
-| `CODEX_OMNI_VERSION`  | 可选，覆盖版本号；发布包默认用 `package.json`               |
-| `CODEX_OMNI_GITHUB_REPO` | GitHub Releases 仓库，默认 `kaibush/codex-omni`    |
-
-开发默认 `CODEX_OMNI_ORIGIN` 为空，会回显请求 Origin，方便局域网 IP 访问；生产必须改成明确白名单。生产和 `pnpm dev` 如果共用同一个 SQLite，请设置不同的 `CODEX_OMNI_INSTANCE`。启动时只回收本实例的运行中任务，避免热加载把另一个进程的对话打断。
-
-## Docker Compose
-
-安装和生产发布走 npm，GitHub Actions 不会构建或推送镜像。仓库里仍保留本地 Docker 文件，需要时自行构建：
-
-- [`Dockerfile`](../Dockerfile)：构建协议包、Server 和 Web。
-- [`deploy/docker-compose.yml`](../deploy/docker-compose.yml)
-- [`deploy/nginx.conf`](../deploy/nginx.conf)
+在仓库根目录构建：
 
 ```bash
-pnpm --filter @codex-omni/web build
+pnpm install --frozen-lockfile
+pnpm deploy:web
+pnpm --filter '@codex-omni/server...' build
+```
+
+前端默认发布到 `/var/www/codex-omni`；使用其他目录时设置 `CODEX_OMNI_FRONTEND_ROOT`，并将服务的 `CODEX_OMNI_STATIC` 设置为同一个目录。
+
+### 安装 systemd 服务
+
+复制配置到服务器本地：
+
+```bash
+sudo install -Dm600 deploy/source.env.example /etc/codex-omni/source.env
+sudo install -Dm644 deploy/codex-omni-source.service /etc/systemd/system/codex-omni-source.service
+sudo mkdir -p /var/lib/codex-omni
+sudoedit /etc/codex-omni/source.env /etc/systemd/system/codex-omni-source.service
+```
+
+将单元中的 `WorkingDirectory=/opt/codex-omni/apps/server` 换成实际仓库的 `apps/server` 绝对路径，并确认 `ExecStart` 的 Node 路径。环境文件里的 Origin 填实际站点 Origin，例如 `https://example.com`，不带子路径。
+
+| 配置                  | 含义                                           |
+| --------------------- | ---------------------------------------------- |
+| `CODEX_OMNI_HOST`     | 监听地址；本机反代建议 `127.0.0.1`             |
+| `CODEX_OMNI_PORT`     | API 和前端服务端口，示例为 `8793`              |
+| `CODEX_OMNI_ORIGIN`   | 允许的站点 Origin，支持逗号分隔                |
+| `CODEX_OMNI_INSTANCE` | 服务实例名；共用数据库的不同服务应使用不同名字 |
+| `CODEX_OMNI_DATABASE` | SQLite 持久化路径                              |
+| `CODEX_OMNI_STATIC`   | 发布后的前端目录                               |
+| `COOKIE_SECURE`       | HTTPS 部署设置为 `true`                        |
+
+配置完成后启动：
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now codex-omni-source
+curl -fsS http://127.0.0.1:8793/api/health
+```
+
+### 独立域名
+
+使用 `deploy/Caddyfile.example`，将 `example.com`、发布目录和 API 上游端口换成实际值，合并到服务器的 Caddy 配置。Caddy 直接读取静态目录，API 与 WebSocket 反代源码服务，支持 `https://example.com/` 访问，不需要子路径代理。
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+curl -fsS https://example.com/api/health
+```
+
+示例使用标准 Caddy，登录和初始化限流由 API 提供。合并配置时保留服务器已有的其他应用路由和 TLS 设置。
+
+### 自定义子路径
+
+要挂载到 `https://example.com/app/`，使用 `deploy/Caddyfile.prefix.example` 和子路径代理：
+
+```bash
+sudo install -Dm600 deploy/prefix-proxy.env.example /etc/codex-omni/prefix-proxy.env
+sudo install -Dm644 deploy/codex-omni-prefix-proxy.service.example /etc/systemd/system/codex-omni-prefix-proxy.service
+sudoedit /etc/codex-omni/prefix-proxy.env /etc/systemd/system/codex-omni-prefix-proxy.service
+```
+
+将单元中的代理脚本路径换成实际仓库路径。环境文件配置 `PREFIX=/app`、实际 `PUBLIC_HOST`、上游地址和端口；Caddy 的路径匹配与代理的 `PREFIX` 必须一致。示例上游为 Caddy 的本机内部入口 `127.0.0.1:8794`：该入口动态提供静态资源，并将 API 和 WebSocket 转发至源码服务 `8793`。合并 Caddy 配置后先验证并 reload，再启用代理；发布目录须与 `CODEX_OMNI_FRONTEND_ROOT` 一致。修改前缀无需改变应用的构建前缀，前端继续按 `/` 构建。
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now codex-omni-prefix-proxy
+curl -fsS http://127.0.0.1:8792/app/api/health
+```
+
+代理改写 HTML、静态资源、API、浏览器路由、重定向和 WebSocket，并为登录 Cookie 加上前缀，避免多个实例互相覆盖登录态。配置不同的监听端口与服务实例名，可以挂载多个实例。已有 systemd drop-in 可能覆盖 `ExecStart` 或环境变量，迁移时需一并检查。
+
+可选的地区导航默认关闭。需要时在代理环境文件中设置 `REGION_NAV=us:美国,ca:加拿大`，当前 `PREFIX` 必须在列表中；导航资源位于 `deploy/region-nav/`，可用 `REGION_NAV_ICON_DIR` 指定外部 SVG 图标目录。清空 `REGION_NAV` 可关闭导航。
+
+## 更新源码
+
+在仓库根目录执行：
+
+```bash
+pnpm deploy:web
+pnpm deploy:server
+pnpm deploy
+```
+
+前端发布后刷新网页即可，不重启后端，并保留最近 7 天的哈希资源供已打开的页面加载。后端发布会构建运行时依赖、重启源码服务并检查健康状态；重启会关闭该服务中运行的对话和终端，用服务开发自身时先完成当前任务再发布后端。本机需要热更新时使用 `pnpm dev`，需要保持后端进程稳定时使用 `pnpm dev:stable`。
+
+发布脚本不会覆盖服务器的 systemd、环境文件或 Caddy 配置。后端脚本检查工作目录是否指向当前仓库，避免构建源码后却重启 npm 安装版。Caddy 从磁盘动态读取前端文件；源码服务的静态路由也支持启动后新增的资源，并对缺失的哈希资源返回 404，避免把 SPA 首页作为脚本缓存。
+
+| 发布参数                   | 默认值                             | 用途             |
+| -------------------------- | ---------------------------------- | ---------------- |
+| `CODEX_OMNI_FRONTEND_ROOT` | `/var/www/codex-omni`              | 前端发布目录     |
+| `CODEX_OMNI_API_SERVICE`   | `codex-omni-source`                | 要重启的源码服务 |
+| `CODEX_OMNI_HEALTH_URL`    | `http://127.0.0.1:8793/api/health` | 健康检查地址     |
+
+自定义服务名或端口时，将发布参数与本地 systemd 配置保持一致，例如：
+
+```bash
+CODEX_OMNI_FRONTEND_ROOT=/srv/www/workbench pnpm deploy:web
+CODEX_OMNI_API_SERVICE=my-workbench CODEX_OMNI_HEALTH_URL=http://127.0.0.1:9000/api/health pnpm deploy:server
+```
+
+## 可选的 Studio 与插件市场
+
+应用可以独立运行，默认不连接外部 Studio 或插件市场。需要时在 `apps/web/.env.production.local` 配置自己的地址，或在构建命令的环境中提供：
+
+```dotenv
+VITE_STUDIO_URL=https://studio.example.com
+VITE_PLUGIN_REGISTRY_URL=https://registry.example.com
+```
+
+这两个变量是前端构建参数，修改后执行 `pnpm deploy:web`；仅修改 systemd 环境不会改变已构建的页面。只配置 `VITE_STUDIO_URL` 时，插件市场默认使用同一地址。也可以在插件管理页面填写市场地址，各挂载实例分别保存浏览器设置；未配置时仍可上传本地扩展包。
+
+子路径代理会把实际挂载前缀写入 HTML，前端据此设置浏览器路由、请求和返回首页地址，并隔离存储。无需针对具体域名或前缀重新构建页面；读取前缀不再依赖 React Router 压缩后的函数名称。代理仍兼容旧版前端资源。
+
+开发服务默认只允许本机 Host；需要通过开发域名访问时，设置逗号分隔的 `CODEX_OMNI_WEB_ALLOWED_HOSTS`。长期在线服务继续使用构建后的源码服务和 HTTPS 反代。
+
+## 从 npm 安装版迁移
+
+迁移前备份 systemd 单元、drop-in、原数据库和同级数据目录。运行中的 SQLite 使用在线备份，不能只复制 `.db` 而忽略 WAL。
+
+将源码服务的 `CODEX_OMNI_DATABASE` 指向原数据库，保留原运行客户端目录，账户、工程、会话和供应商配置可以继续使用。并行迁移时为新旧服务设置不同的端口与实例名，等待旧服务的任务结束后再停止旧进程，并让反代切换到源码服务。保持域名与挂载前缀一致，可继续使用原登录 Cookie。
+
+## Docker 与 Nginx
+
+保留 `Dockerfile`、`deploy/docker-compose.yml` 和 `deploy/nginx.conf` 作为可选方案。GitHub Actions 不构建或推送镜像，需要时自行构建：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter '@codex-omni/web...' build
 mkdir -p deploy/certs
-# 放入 fullchain.pem 和 privkey.pem
 cd deploy
-# 把 nginx.conf / compose 里的 example.com 改成实际域名
 docker compose up -d --build
 ```
 
-首次启动后创建管理员：
+启动前通过 `CODEX_OMNI_ORIGIN` 设置 Compose 的公开 Origin，并将 Nginx 的 `example.com` 换成实际域名，在服务器本地的 `deploy/certs/` 放入 `fullchain.pem`、`privkey.pem`。`deploy/*.env` 和 `deploy/certs/` 已由 Git 忽略，示例文件可以正常提交。Docker 构建也排除了本机依赖、数据和私有环境文件；Studio 参数通过构建变量显式传入。首次访问通过页面创建管理员。
+
+Nginx 需保留 WebSocket 的 `Upgrade` / `Connection` 头、足够长的读写超时、静态页面的 `index.html` 回退和安全响应头；加载第三方统计脚本时按实际情况调整 CSP。
+
+## 运行与验证
 
 ```bash
-docker compose exec server node dist/cli/create-user.js --username admin --password 'change-this-password'
+systemctl status codex-omni-source codex-omni-prefix-proxy
+journalctl -u codex-omni-source -f
+node --test deploy/path-prefix-proxy.test.mjs
 ```
 
-如果镜像里没有该 CLI 编译产物，可在构建机执行 `pnpm user:create`，或进入容器用 `pnpm --filter @codex-omni/server user:create`。
-
-## Nginx 要点
-
-- `/api/` 反代到 Fastify，并升级 WebSocket：`Upgrade` + `Connection`。
-- `proxy_read_timeout` 拉长，避免长 turn 被代理掐断。
-- 静态前端用 `try_files` 回退到 `index.html`。
-- 启用 HSTS，并设置 `frame-ancestors 'none'`。
-- 如果前端要加载第三方统计脚本，把那个域名加进 `script-src`。不要把你的统计域名提交进仓库。
-
-## Caddy 示例
-
-把 [`deploy/Caddyfile.example`](../deploy/Caddyfile.example) 复制到 Caddy 配置目录，把 `example.com` 换成实际域名。生产 API 用 [`deploy/codex-omni-api.service`](../deploy/codex-omni-api.service) 做参考：复制到 `/etc/systemd/system/` 后，改工作目录、`node` 路径和 `CODEX_OMNI_ORIGIN`。
-
-```caddy
-example.com {
-  @api path /api /api/*
-  handle @api {
-    reverse_proxy 127.0.0.1:8791 {
-      flush_interval -1
-      transport http {
-        read_timeout 3600s
-        write_timeout 3600s
-      }
-    }
-  }
-
-  @immutable_assets path /assets/*
-  header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
-  @html_shell path / /index.html
-  header @html_shell Cache-Control "no-cache"
-
-  handle {
-    encode zstd gzip
-    root * /var/www/codex-omni
-    try_files {path} /index.html
-    file_server
-  }
-}
-```
-
-```bash
-# 先按上面的示例装好 systemd 单元，再构建并重启已安装的服务。
-# 这两个脚本不会覆盖你机器上的 Caddy 或 systemd 配置。
-bash deploy/publish-frontend.sh
-bash deploy/publish-backend.sh
-```
-
-Caddy 会自动处理 HTTPS 证书。生产进程的 `CODEX_OMNI_ORIGIN` 应设为实际站点，例如 `https://example.com`。不要把 `5173`/`8790` 反代到公网。
-
-
-## 发布方式
-
-通用部署和子路径部署共用 `deploy/publish-frontend.sh` 与 `deploy/publish-backend.sh`。两个脚本都按站点根路径构建，也不会覆盖服务器上已有的 Caddy 或 systemd 配置。
-
-### 通用根路径
-
-适合 `https://example.com/` 直接打开这一套服务。Caddy 按 [`deploy/Caddyfile.example`](../deploy/Caddyfile.example) 把页面和 `/api` 转到本机，然后执行：
-
-```bash
-bash deploy/publish-frontend.sh
-bash deploy/publish-backend.sh
-```
-
-前端脚本会把 `apps/web/dist` 同步到 `/var/www/codex-omni`。后端脚本只构建并重启已经安装好的 `codex-omni-api`。
-
-### 子路径
-
-同一域名要挂多个实例时，不要改应用的构建前缀，也不要把真实域名写进仓库。每套服务仍用上面的命令按 `/` 发布。边缘再用 [`deploy/path-prefix-proxy.mjs`](../deploy/path-prefix-proxy.mjs) 把根路径改写到 `/ca` 或 `/us`，并给 Cookie 加上前缀，避免两个实例互相覆盖登录态。
-
-```bash
-PREFIX=/ca LISTEN_PORT=8792 UPSTREAM_TLS=false PUBLIC_HOST=example.com \
-  node deploy/path-prefix-proxy.mjs
-```
-
-```caddy
-handle /ca /ca/* {
-  reverse_proxy 127.0.0.1:8792
-}
-```
-
-另一台没改过的服务也可以挂到别的前缀：本机代理去掉前缀、改写页面和 Cookie，再转发到对方的根路径。对方继续用通用方式发布。单元示例是 [`deploy/codex-omni-prefix-proxy.service.example`](../deploy/codex-omni-prefix-proxy.service.example)，真实上游地址只放在服务器本地配置里。
-
-当挂载前缀出现在地区配置中时，代理会在 HTML 的 `<body>` 开头注入一个独立的地区切换图标，并在 `<head>` 引入 `deploy/region-nav` 下的静态资源。应用源码和前端构建不需要改动；图标会显示各地区的 SVG，点击进入对应的 `/<地区>/` 根路径。
-
-地区默认配置为 `us:美国,ca:加拿大`，可通过环境变量改成任意数量和名称，前缀必须出现在列表里：
-
-```bash
-REGION_NAV='us:美国,ca:加拿大' \
-REGION_NAV_ICON_DIR=/etc/codex-omni/region-icons \
-PREFIX=/ca LISTEN_PORT=8792 UPSTREAM_TLS=false PUBLIC_HOST=example.com \
-  node deploy/path-prefix-proxy.mjs
-```
-
-图标文件按地区代码命名，例如 `us.svg`、`ca.svg`；默认从仓库的 `deploy/region-nav/icons/` 读取，也可以用 `REGION_NAV_ICON_DIR` 指向外部目录。设置 `REGION_NAV=` 为空可关闭悬浮入口。地区代码只允许小写字母、数字、下划线和连字符。
-
-- 拖动图标或左侧手柄可以移动，位置和收起状态保存在浏览器的 `codex-omni.region-nav.v2` 中。
-- 点击减号收起到侧边，点击标签重新展开；展开状态下的手柄和收起标签也支持方向键移动。
-- 图标会跟随窗口尺寸和移动端可视区域调整，软键盘打开时临时隐藏，避免遮挡输入框。
-- 颜色跟随页面上的 `html.dark` / `html.light`。只有页面没有主题类时，才跟随系统深色模式。
-- 代理只对配置中的地区前缀注入，直接部署在根路径时不会出现地区切换。
-
-## 安全边界
-
-- 本服务以单机自用、高权限为前提：Codex Worker 能按设置读写项目文件并开终端。
-- 反向代理必须是唯一入口；不要把 `5173`/`8790`/`8791` 映射到公网。
-- 只信任最外层代理的 `X-Forwarded-*`。
-- Provider 的 `config.toml` / `auth.json` / API Key 视为密钥，备份 SQLite 时同步保护数据卷。
+公网入口使用 HTTPS / WSS，服务端口仅监听回环地址或受控内网。Provider 凭据、SQLite 数据和客户端运行目录均保存在服务器本地。

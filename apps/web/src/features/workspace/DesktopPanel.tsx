@@ -57,6 +57,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, desktopWsUrl } from "@/lib/api";
+import { appHomeUrl } from "@/lib/deployment";
 import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { formatUptime } from "@/lib/utils";
@@ -183,7 +184,11 @@ export function DesktopPanel({
   });
 
   const [browserBarOpen, setBrowserBarOpen] = useState(false);
-  const [browserUrl, setBrowserUrl] = useState("http://localhost:5173");
+  const workbenchUrl =
+    typeof window === "undefined"
+      ? "about:blank"
+      : new URL(appHomeUrl(), window.location.origin).href;
+  const [browserUrl, setBrowserUrl] = useState(workbenchUrl);
   const [remoteClipboard, setRemoteClipboard] = useState("");
   const [logsOpen, setLogsOpen] = useState(false);
   const [desktopTitle, setDesktopTitle] = useState("");
@@ -963,7 +968,7 @@ export function DesktopPanel({
                 ref={urlInputRef}
                 value={browserUrl}
                 onChange={(event) => setBrowserUrl(event.target.value)}
-                placeholder="输入要打开的 URL，例如 http://localhost:5173"
+                placeholder="输入要打开的 URL，例如 https://example.com"
                 className="h-9 min-w-0 flex-1 border-0 bg-transparent px-2 text-base shadow-none focus-visible:ring-0 sm:h-7 sm:text-xs"
                 enterKeyHint="go"
               />
@@ -972,9 +977,9 @@ export function DesktopPanel({
                 size="sm"
                 variant="ghost"
                 className="h-8 shrink-0 rounded-lg px-2 font-mono text-[11px] text-muted-foreground sm:h-7"
-                onClick={() => setBrowserUrl("http://localhost:5173")}
+                onClick={() => setBrowserUrl(workbenchUrl)}
               >
-                :5173
+                本站
               </Button>
               <Button
                 type="submit"

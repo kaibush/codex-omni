@@ -1,4 +1,5 @@
 import type { Project } from "@/types";
+import { appApiPathname, appApiUrl } from "@/lib/deployment";
 import {
   ATTACHMENT_UPLOAD_DIR,
   safeAttachmentName,
@@ -78,22 +79,23 @@ export function chatFileResource(
 
 export function chatLinkResource(href: string, project?: PreviewProject): ChatResource | null {
   const origin = globalThis.location?.origin ?? "https://localhost";
-  if (/^(?:https?:\/\/|\/\/|\/api\/)/i.test(href)) {
+  if (/^(?:https?:\/\/|\/\/)/i.test(href) || /^\/api\//.test(appApiPathname(href))) {
     let url: URL;
     try {
-      url = new URL(href, origin);
+      url = new URL(appApiUrl(href), origin);
     } catch {
       return null;
     }
     if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null;
     if (url.origin === origin) {
-      const match = url.pathname.match(/^\/api\/projects\/([^/]+)\/files\/download$/);
+      const pathname = appApiPathname(url.pathname);
+      const match = pathname.match(/^\/api\/projects\/([^/]+)\/files\/download$/);
       const path = url.searchParams.get("path");
       if (
         path &&
         (match?.[1]
           ? !isFilesystemAbsolutePath(path)
-          : url.pathname === "/api/filesystem/file/download" && isFilesystemAbsolutePath(path))
+          : /^\/api\/filesystem\/file\/download$/.test(pathname) && isFilesystemAbsolutePath(path))
       ) {
         return localResource(match?.[1] ?? "", path, null);
       }

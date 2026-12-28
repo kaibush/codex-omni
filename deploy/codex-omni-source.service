@@ -1,0 +1,16 @@
+[Unit]
+Description=Codex Omni from source
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/codex-omni/apps/server
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/codex-omni/source.env
+ExecStart=/usr/bin/node dist/cli/codex-omni.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

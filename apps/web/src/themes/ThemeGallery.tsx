@@ -23,6 +23,7 @@ import { useTheme, type Theme } from "@/context/theme-provider";
 import { PluginManagerPanel } from "@/plugins/PluginManagerPanel";
 import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
 import { api, getCsrf } from "@/lib/api";
+import { appApiUrl } from "@/lib/deployment";
 import {
   LOCAL_RENDER_MODE_OPTIONS,
   useLocalRenderMode
@@ -768,7 +769,7 @@ export function ThemeGallery({
       } else {
         const buf = await file.arrayBuffer();
         const csrf = getCsrf();
-        const res = await fetch("/api/plugins/install", {
+        const res = await fetch(appApiUrl("/api/plugins/install"), {
           method: "POST",
           credentials: "same-origin",
           headers: {

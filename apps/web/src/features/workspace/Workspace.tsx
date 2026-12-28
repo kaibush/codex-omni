@@ -50,7 +50,7 @@ import {
   numberedDuplicateTitles,
   type TurnAttachment
 } from "@codex-omni/protocol";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { LoaderCircle, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -272,6 +272,7 @@ const DesktopPanel = lazy(() =>
 export function Workspace() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const routeLocation = useLocation();
   const omniKernel = useOmniKernel();
   const { resolvedTheme, setTheme, uiTheme, resolvedLayout } = useTheme();
   const activeLayoutMode = resolvedLayout.layoutMode;
@@ -381,10 +382,10 @@ export function Workspace() {
     (nextProjectId: string, nextSessionId = "", replace = false, view?: WorkspaceView) => {
       setWorkspaceView(view ?? defaultWorkspaceView(nextSessionId));
       const path = workspacePath(nextProjectId, nextSessionId);
-      if (window.location.pathname === path) return;
+      if (routeLocation.pathname === path) return;
       navigate(path, { replace });
     },
-    [navigate]
+    [navigate, routeLocation.pathname]
   );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [highlightMessageId, setHighlightMessageId] = useState("");
@@ -1768,6 +1769,7 @@ export function Workspace() {
     }
   }, [activeProject, requestOpenFile]);
   const omniBridgeRef = useRef({
+    pathname: routeLocation.pathname,
     projectId,
     sessionId,
     projectList,
@@ -1787,6 +1789,7 @@ export function Workspace() {
     qc
   });
   omniBridgeRef.current = {
+    pathname: routeLocation.pathname,
     projectId,
     sessionId,
     projectList,
@@ -1834,7 +1837,7 @@ export function Workspace() {
 
     const routerService: OmniRouterService = {
       get currentPath() {
-        return typeof window !== "undefined" ? window.location.pathname : "/";
+        return omniBridgeRef.current.pathname;
       },
       get activeProjectId() {
         return omniBridgeRef.current.projectId || null;

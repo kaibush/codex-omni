@@ -224,6 +224,18 @@ pnpm dev:stable
 - 预创建管理员：`pnpm user:create --username admin --password 'change-this-password'`
 - 本地打包发布包：`pnpm pack:release`（详见 [安装与发布](docs/安装与发布.md)）
 
+### 服务器源码运行
+
+服务器可直接运行当前仓库构建出的服务，无需重新安装 npm 包。支持独立域名和自定义子路径；安装步骤见 [部署与 HTTPS](docs/部署与HTTPS.md)。配置好 `codex-omni-source` 后，在仓库根目录执行：
+
+```bash
+pnpm deploy:web     # 修改前端后构建发布，刷新网页即可，无需重启后端
+pnpm deploy:server  # 修改后端或运行时包后构建并重启源码服务
+pnpm deploy         # 同时发布前后端
+```
+
+后端重启会中断该服务中运行的对话与终端；如果正用它修改源码，先完成当前任务再发布后端。迁移时将 `CODEX_OMNI_DATABASE` 指向原数据库，并保留同级数据目录，即可继续使用原账户、工程、会话和供应商配置。
+
 ## 使用 Claude Code 与跨供应商续聊
 
 1. 在「供应商」选择 Claude Code，添加 Anthropic Messages 兼容供应商的 Base URL、API Key 和模型；也可选择「客户端原生配置」复用固定目录登录态。
@@ -253,6 +265,9 @@ Codex Omni 启动后会读取 [`kaibush/codex-omni`](https://github.com/kaibush/
 | `CODEX_OMNI_VERSION` | `package.json` 的 version | 覆盖展示/比较用的版本号 |
 | `CODEX_OMNI_GITHUB_REPO` | `kaibush/codex-omni` | 应用内更新检查读取的 GitHub Releases 仓库 |
 | `CODEX_OMNI_SHELL` | 当前用户登录 shell | 工程终端启动的 shell；systemd 环境下会自动回退到 zsh/bash |
+| `VITE_STUDIO_URL` | 空 | 可选 Studio 地址；前端构建时读取 |
+| `VITE_PLUGIN_REGISTRY_URL` | 空 | 可选插件市场地址；未设置时复用 Studio 地址 |
+| `CODEX_OMNI_WEB_ALLOWED_HOSTS` | 空 | 开发服务允许的额外 Host，逗号分隔 |
 
 ## 本地自检
 

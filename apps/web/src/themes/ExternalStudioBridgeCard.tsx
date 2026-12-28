@@ -1,8 +1,7 @@
 import { ExternalLink, Palette, Puzzle } from "lucide-react";
 import { useNavigate } from "react-router";
 import { settingsPath } from "@/lib/routes";
-
-const STUDIO_URL = "https://space.lvyrix.com/omni-studio/";
+import { studioIntegration } from "@/lib/studio-integration";
 
 /**
  * Slim host-side bridge replacing the legacy in-app 125KB theme authoring editor.
@@ -11,6 +10,7 @@ const STUDIO_URL = "https://space.lvyrix.com/omni-studio/";
  */
 export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();
+  const { studioUrl } = studioIntegration();
 
   return (
     <div className="rounded-xl border border-border/80 bg-card/90 p-4 shadow-2xs">
@@ -21,24 +21,27 @@ export function ExternalStudioBridgeCard({ onNavigate }: { onNavigate?: () => vo
             <span>主题创作与插件开发已独立至 Codex Omni Studio</span>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            在「Studio 广场与插件」直接安装、配置和管理主题与插件。要创作或预览自己的扩展包，请打开 Studio 创作台。
+            在「Studio 广场与插件」直接安装、配置和管理主题与插件。要创作或预览自己的扩展包，请打开
+            Studio 创作台。
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={STUDIO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: "var(--live-accent)",
-              color: "var(--live-accent-fg, #ffffff)"
-            }}
-          >
-            <ExternalLink className="size-3.5" />
-            <span>打开 Studio 创作台</span>
-          </a>
+          {studioUrl ? (
+            <a
+              href={studioUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--live-accent)",
+                color: "var(--live-accent-fg, #ffffff)"
+              }}
+            >
+              <ExternalLink className="size-3.5" />
+              <span>打开 Studio 创作台</span>
+            </a>
+          ) : null}
           <button
             type="button"
             onClick={() => {

@@ -9,9 +9,36 @@ const filesystem = (path: string) =>
 const parse = (html: string) => new DOMParser().parseFromString(html, "text/html");
 const signal = () => new AbortController().signal;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.querySelector('meta[name="codex-omni-base-path"]')?.remove();
+});
 
 describe("isolated HTML dependencies", () => {
+  it.each([
+    ["projects/project/files", "site"],
+    ["filesystem/file", "/tmp/site"]
+  ])("loads %s HTML dependencies within a nested deployment", async (route, directory) => {
+    document.head.innerHTML = '<meta name="codex-omni-base-path" content="/team/tools">';
+    const endpoint = `/team/tools/api/${route}/download`;
+    const fetch = vi.fn(async (url: URL) => {
+      expect(url.pathname).toBe(endpoint);
+      expect(url.searchParams.get("path")).toBe(`${directory}/clip.gif`);
+      return new Response("gif", {
+        headers: { "x-file-path": encodeURIComponent(`${directory}/clip.gif`) }
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const preview = await previewHtml(
+      '<img src="clip.gif">',
+      `${endpoint}?path=${encodeURIComponent(`${directory}/index.html`)}&inline=1`,
+      signal()
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(preview.missing).toEqual([]);
+    expect(parse(preview.render(false)).querySelector("img")?.src).toMatch(/^data:image\/gif/);
+  });
+
   it.each(["/tmp/我的动画", "C:/Users/Me/我的动画"])(
     "keeps the absolute directory of %s and resolves nested styles and modules",
     async (directory) => {

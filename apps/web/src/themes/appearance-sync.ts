@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { appApiUrl, appBasePath } from "@/lib/deployment";
 
 export type AppearanceScopeMode = "per-theme" | "global";
 
@@ -24,17 +25,21 @@ export type ServerAppearancePayload = {
 
 export type ServerAppearancePatch = Partial<ServerAppearancePayload>;
 
-const KNOWN_SPA_ROOT_SEGMENTS = new Set(["projects", "settings", "desktop", "api", "assets"]);
+const KNOWN_SPA_ROOT_SEGMENTS = new Set(["projects", "settings", "desktop", "extensions", "api", "assets"]);
 const APPEARANCE_RESYNC_EVENT = "omni:appearance-resync";
 const APPEARANCE_SCOPE_CHANGE_EVENT = "omni:appearance-scope-change";
 export const APPEARANCE_SCOPE_STORAGE_KEY = "codex-omni-appearance-scope-v1";
 
 /**
  * Computes a sub-path scope key so multiple instances reverse-proxied under
- * the same domain (e.g. `https://codex.lvyrix.com/ca` vs `/us`) never share
+ * the same domain (e.g. `https://example.com/first` vs `/second`) never share
  * browser localStorage caches or bleed themes across nodes.
  */
 export function resolveAppearanceScope(pathname?: string): string {
+  if (pathname === undefined) {
+    const base = appBasePath();
+    if (base) return encodeURIComponent(base.slice(1));
+  }
   const path =
     pathname ?? (typeof window !== "undefined" ? window.location.pathname : "/");
   const firstSegment = path.split("/").filter(Boolean)[0]?.toLowerCase() ?? "";
@@ -125,7 +130,7 @@ export function useAppearanceScope() {
 export async function fetchServerAppearance(): Promise<ServerAppearancePayload | null> {
   if (typeof window === "undefined" || typeof fetch !== "function") return null;
   try {
-    const response = await fetch("/api/appearance", {
+    const response = await fetch(appApiUrl("/api/appearance"), {
       credentials: "same-origin",
       cache: "no-store"
     });

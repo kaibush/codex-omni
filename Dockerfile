@@ -5,12 +5,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
+ARG VITE_STUDIO_URL=""
+ARG VITE_PLUGIN_REGISTRY_URL=""
 RUN corepack enable && pnpm install --frozen-lockfile
-RUN pnpm --filter @codex-omni/protocol build \
-  && pnpm --filter @codex-omni/db build \
-  && pnpm --filter @codex-omni/codex-runtime build \
-  && pnpm --filter @codex-omni/server build \
-  && pnpm --filter @codex-omni/web build
+RUN pnpm --filter '@codex-omni/server...' --filter '@codex-omni/web...' build
 
 FROM node:22-bookworm-slim
 WORKDIR /app

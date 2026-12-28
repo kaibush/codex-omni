@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, Home, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { appHomeUrl, appStorageKey } from "@/lib/deployment";
 
 const CHUNK_ERROR_PATTERNS = [
   /ChunkLoadError/i,
@@ -48,9 +49,10 @@ const CHUNK_RELOAD_COOLDOWN_MS = 30_000;
 function tryAutoReloadForStaleChunk(): boolean {
   if (typeof window === "undefined") return false;
   try {
-    const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? "0");
+    const key = appStorageKey(CHUNK_RELOAD_KEY);
+    const last = Number(window.sessionStorage.getItem(key) ?? "0");
     if (Date.now() - last < CHUNK_RELOAD_COOLDOWN_MS) return false;
-    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    window.sessionStorage.setItem(key, String(Date.now()));
     window.location.reload();
     return true;
   } catch {
@@ -92,7 +94,7 @@ export class RouteErrorBoundary extends Component<
       this.props.onGoHome();
       return;
     }
-    window.location.assign("/");
+    window.location.assign(appHomeUrl());
   };
 
   override render() {

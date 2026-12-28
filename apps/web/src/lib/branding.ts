@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { appApiUrl } from "./deployment";
 
 export const MAX_BRAND_ICON_BYTES = 512 * 1024;
 export const brandingQueryKey = ["branding"] as const;
@@ -53,11 +54,11 @@ export function normalizeBranding(value: unknown): Branding {
 }
 
 function brandIconUrl(updatedAt: number) {
-  return `/api/branding/icon?v=${updatedAt}`;
+  return appApiUrl(`/api/branding/icon?v=${updatedAt}`);
 }
 
 export async function fetchBranding(): Promise<Branding> {
-  const response = await fetch("/api/branding", { credentials: "same-origin" });
+  const response = await fetch(appApiUrl("/api/branding"), { credentials: "same-origin" });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return normalizeBranding(await response.json());
 }
@@ -114,5 +115,5 @@ function isBrandIconPath(value: string) {
     return false;
   }
   const path = value.split("?")[0]?.split("#")[0] ?? "";
-  return /^\/(?:[A-Za-z0-9_-]+\/)?api\/branding\/icon$/.test(path);
+  return /^\/(?:[A-Za-z0-9_-]+\/)*api\/branding\/icon$/.test(path);
 }

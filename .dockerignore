@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/dist
+**/data
+**/coverage
+**/*.tsbuildinfo
+**/.vite
+**/.env
+**/.env.local
+**/.env.*.local
+deploy/certs
+deploy/*.env
+.reference
+release
+playwright-report
+test-results

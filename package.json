@@ -17,6 +17,9 @@
     "format": "prettier --write .",
     "user:create": "pnpm --filter @codex-omni/server user:create",
     "start": "pnpm --filter @codex-omni/server start",
+    "deploy": "pnpm deploy:web && pnpm deploy:server",
+    "deploy:web": "bash deploy/publish-frontend.sh",
+    "deploy:server": "bash deploy/publish-backend.sh",
     "pack:release": "node scripts/pack-release.mjs"
   },
   "devDependencies": {

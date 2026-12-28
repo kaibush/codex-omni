@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/context/theme-provider";
+import { appApiUrl } from "@/lib/deployment";
 import {
   BG_MEDIA_BLUR_PX,
   BG_MEDIA_OPACITY_VALUES,
@@ -144,7 +145,7 @@ export function WorkspaceAmbientBackdrop() {
   const meta = getUiThemeMeta(uiTheme);
 
   const activeScene = resolvedLayout.ambientScene;
-  const activeMedia = resolvedLayout.canvasBgMedia;
+  const activeMedia = appApiUrl(resolvedLayout.canvasBgMedia);
   const hasMedia = Boolean(activeMedia && activeMedia !== "none");
   const illustrated = hasMedia && activeMedia === meta.layoutConfig?.canvasBgMedia &&
     /\/illustrations\/[a-z0-9-]+\.svg(?:\?|$)/.test(activeMedia);

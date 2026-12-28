@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate, useParams } from "react-router";
+import { appHomeUrl } from "@/lib/deployment";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1010,7 +1011,7 @@ export function SystemSettingsPage() {
                     onClick={async () => {
                       await api("/api/auth/logout", { method: "POST" });
                       syncVisoraUser(null);
-                      window.location.assign("/");
+                      window.location.assign(appHomeUrl());
                     }}
                   >
                     <LogOut className="size-4" />

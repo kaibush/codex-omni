@@ -3,10 +3,13 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        VITE_STUDIO_URL: ${VITE_STUDIO_URL:-}
+        VITE_PLUGIN_REGISTRY_URL: ${VITE_PLUGIN_REGISTRY_URL:-}
     environment:
       CODEX_OMNI_HOST: 0.0.0.0
       CODEX_OMNI_PORT: 8790
-      CODEX_OMNI_ORIGIN: https://example.com
+      CODEX_OMNI_ORIGIN: ${CODEX_OMNI_ORIGIN:-https://example.com}
       CODEX_OMNI_DATABASE: /app/data/codex-omni.db
       CODEX_OMNI_VERSION: ${CODEX_OMNI_VERSION:-}
       CODEX_OMNI_GITHUB_REPO: ${CODEX_OMNI_GITHUB_REPO:-kaibush/codex-omni}
