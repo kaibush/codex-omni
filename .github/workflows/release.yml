@@ -59,7 +59,6 @@ jobs:
             gh release create "${GITHUB_REF_NAME}" \
               --verify-tag \
               --notes-from-tag \
-              --generate-notes \
               --title "${GITHUB_REF_NAME}"
 
           shopt -s nullglob
