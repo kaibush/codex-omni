@@ -12,6 +12,7 @@ import {
 } from "@codex-omni/plugin-sdk";
 import * as React from "react";
 import { useTheme } from "@/context/theme-provider";
+import { AppLoading } from "@/components/AppLoading";
 import { api } from "@/lib/api";
 import { appApiUrl } from "@/lib/deployment";
 import { useRealtimeWs } from "@/lib/realtime-ws";
@@ -290,6 +291,7 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
     return instance;
   });
   const [installedPlugins, setInstalledPlugins] = React.useState<InstalledPluginDto[]>([]);
+  const [loading, setLoading] = React.useState(!safeMode);
   const mounted = React.useRef(new Map<string, InstalledPluginDto>());
   const queue = React.useRef(Promise.resolve());
   const alive = React.useRef(true);
@@ -362,7 +364,9 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
   React.useEffect(() => {
     alive.current = true;
     installSharedPluginRuntime();
-    void refreshPlugins();
+    void refreshPlugins().finally(() => {
+      if (alive.current) setLoading(false);
+    });
 
     // Allow `.omni-pkg` Theme Studio packages to apply full layout & header presets atomically
     // Scoped cleanly to that plugin's theme ID (per-theme) so user tweaks on other themes stay intact.
@@ -452,7 +456,11 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
     [userId,kernel, installedPlugins, safeMode, refreshPlugins]
   );
 
-  return <PluginHostContext.Provider value={value}>{children}</PluginHostContext.Provider>;
+  return (
+    <PluginHostContext.Provider value={value}>
+      {loading ? <AppLoading /> : children}
+    </PluginHostContext.Provider>
+  );
 }
 
 /**

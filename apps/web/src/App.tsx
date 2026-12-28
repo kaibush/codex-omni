@@ -16,6 +16,8 @@ import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
 import { ThemeSwitchBanner } from "@/themes/ThemeSwitchBanner";
 import { requestAppearanceResync } from "@/themes/appearance-sync";
 import { PluginHostProvider } from "@/kernel/PluginHostProvider";
+import { useTheme } from "@/context/theme-provider";
+import { AppLoading } from "@/components/AppLoading";
 function isAuthenticationError(error: unknown) {
   return (
     error instanceof Error &&
@@ -25,6 +27,7 @@ function isAuthenticationError(error: unknown) {
 
 export function App() {
   useBrandIcon();
+  const { appearanceReady } = useTheme();
   const [nonce, setNonce] = useState(0);
   const session = useQuery({
     queryKey: ["auth", nonce],
@@ -49,12 +52,7 @@ export function App() {
     },
     retry: (failureCount, error) => !isAuthenticationError(error) && failureCount < 2
   });
-  if (session.isLoading)
-    return (
-      <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">
-        正在加载工作台...
-      </div>
-    );
+  if (session.isLoading || !appearanceReady) return <AppLoading />;
   if (session.isError && isAuthenticationError(session.error))
     return <Login onLogin={() => setNonce((x) => x + 1)} />;
   if (!session.data)

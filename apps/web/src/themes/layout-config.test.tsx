@@ -153,7 +153,7 @@ describe("unified theme layout engine (sidebar / header / workbench / chat)", ()
     expect(loadLayoutPreferencesForTheme("chrono-studio").ambientScene).toBe("theme-auto");
   });
 
-  it("supports plugin-declared layoutConfig and live DOM dataset syncing across scopes", () => {
+  it("supports plugin-declared layoutConfig and live DOM dataset syncing across scopes", async () => {
     const template = exportThemeAsPluginTemplate("studio");
     const installed = registerCustomThemePlugin({
       ...template,
@@ -186,7 +186,7 @@ describe("unified theme layout engine (sidebar / header / workbench / chat)", ()
     document.body.append(host);
     root = createRoot(host);
 
-    act(() => {
+    await act(async () => {
       root!.render(
         <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
           <div />
@@ -226,6 +226,6 @@ describe("unified theme layout engine (sidebar / header / workbench / chat)", ()
     expect(document.documentElement.dataset.uiLayout).toBe("dock");
     expect(document.documentElement.dataset.uiWorkbenchTabs).toBe("segmented");
 
-    removeCustomThemePlugin("custom-cockpit-theme");
+    act(() => removeCustomThemePlugin("custom-cockpit-theme"));
   });
 });

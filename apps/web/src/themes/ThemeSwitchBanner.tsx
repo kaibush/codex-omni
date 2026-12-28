@@ -19,20 +19,27 @@ const LAYOUT_SHORT: Record<UiThemeMeta["layoutMode"], string> = {
  * visual identity, material signature, and layout architecture.
  */
 export function ThemeSwitchBanner() {
-  const { uiTheme } = useTheme();
+  const { uiTheme, uiThemeSwitchVersion } = useTheme();
   const prevTheme = useRef(uiTheme);
+  const prevSwitchVersion = useRef(uiThemeSwitchVersion);
   const [shownMeta, setShownMeta] = useState<UiThemeMeta | null>(null);
 
   useEffect(() => {
-    if (prevTheme.current === uiTheme) return;
+    const userSwitched = prevSwitchVersion.current !== uiThemeSwitchVersion;
+    prevSwitchVersion.current = uiThemeSwitchVersion;
+    const themeChanged = prevTheme.current !== uiTheme;
     prevTheme.current = uiTheme;
+    if (!userSwitched || !themeChanged) {
+      setShownMeta(null);
+      return;
+    }
     const meta = getUiThemeMeta(uiTheme);
     setShownMeta(meta);
     const timer = window.setTimeout(() => {
       setShownMeta((curr) => (curr?.id === meta.id ? null : curr));
     }, 1850);
     return () => window.clearTimeout(timer);
-  }, [uiTheme]);
+  }, [uiTheme, uiThemeSwitchVersion]);
 
   return (
     <div

@@ -18,6 +18,7 @@ vi.mock("@/lib/realtime-ws", () => ({
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
   if (root) {
@@ -59,6 +60,37 @@ describe("PluginHostProvider", () => {
 
     const probe = container.querySelector('[data-testid="probe"]');
     expect(probe?.textContent).toBe("theme-ok|shell.sidebar");
+  });
+
+  it("waits for the initial plugin snapshot before showing the workspace", async () => {
+    const { api } = await import("@/lib/api");
+    let respond!: (data: { plugins: [] }) => void;
+    vi.mocked(api).mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<PluginHostProvider><KernelProbe /></PluginHostProvider>);
+    });
+    expect(container.textContent).toContain("正在加载工作台");
+    expect(container.querySelector('[data-testid="probe"]')).toBeNull();
+    await act(async () => { respond({ plugins: [] }); });
+    expect(container.textContent).toBe("theme-ok|shell.sidebar");
+  });
+
+  it("shows the workspace if the initial plugin request fails", async () => {
+    const { api } = await import("@/lib/api");
+    vi.mocked(api).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<PluginHostProvider><KernelProbe /></PluginHostProvider>);
+    });
+    expect(container.textContent).toBe("theme-ok|shell.sidebar");
+    expect(warning).toHaveBeenCalled();
+    warning.mockRestore();
   });
 });
 

@@ -25,7 +25,7 @@ export type ServerAppearancePayload = {
 
 export type ServerAppearancePatch = Partial<ServerAppearancePayload>;
 
-const KNOWN_SPA_ROOT_SEGMENTS = new Set(["projects", "settings", "desktop", "extensions", "api", "assets"]);
+const KNOWN_SPA_ROOT_SEGMENTS = new Set(["projects", "settings", "desktop", "extensions", "login", "api", "assets"]);
 const APPEARANCE_RESYNC_EVENT = "omni:appearance-resync";
 const APPEARANCE_SCOPE_CHANGE_EVENT = "omni:appearance-scope-change";
 export const APPEARANCE_SCOPE_STORAGE_KEY = "codex-omni-appearance-scope-v1";

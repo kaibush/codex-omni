@@ -2,11 +2,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "@/context/theme-provider";
+import { ThemeProvider, useTheme } from "@/context/theme-provider";
 import { getThemeActivitySnapshot, publishThemeActivity } from "./activity-signal";
 import { ThemeGallery } from "./ThemeGallery";
+import { ThemeSwitchBanner } from "./ThemeSwitchBanner";
 import {
   resolveAppearanceScope,
+  requestAppearanceResync,
   scopedAppearanceStorageKey
 } from "./appearance-sync";
 import {
@@ -35,6 +37,8 @@ import {
 } from "./header-config";
 import {
   DEFAULT_LAYOUT_PREFERENCES,
+  loadLayoutThemeOverrides,
+  saveLayoutThemeOverrides,
   resolveCanvasBgMediaKind,
   resolveEffectiveLayout,
   sanitizeAmbientScene,
@@ -365,14 +369,14 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     removeCustomThemePlugin("sdk-full-surface");
   });
 
-  it("switches uiTheme, categories, and colorMode interactively and syncs documentElement attributes", () => {
+  it("switches uiTheme, categories, and colorMode interactively and syncs documentElement attributes", async () => {
     installTestStudioThemes();
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
 
-    act(() => {
+    await act(async () => {
       root!.render(
         <ThemeProvider defaultTheme="light" defaultUiTheme="studio">
           <ThemeGallery />
@@ -403,7 +407,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(document.documentElement.dataset.uiChat).toBe("terminal");
   });
 
-  it("replaces conflicting media theme-color meta tags cleanly when switching themes", () => {
+  it("replaces conflicting media theme-color meta tags cleanly when switching themes", async () => {
     installTestStudioThemes();
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     const lightMeta = document.createElement("meta");
@@ -420,7 +424,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     document.body.append(host);
     root = createRoot(host);
 
-    act(() => {
+    await act(async () => {
       root!.render(
         <ThemeProvider defaultTheme="light" defaultUiTheme="brutalist">
           <ThemeGallery />
@@ -451,6 +455,7 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     expect(resolveAppearanceScope("/us/settings")).toBe("us");
     expect(resolveAppearanceScope("/")).toBe("root");
     expect(resolveAppearanceScope("/projects/abc")).toBe("root");
+    expect(resolveAppearanceScope("/login")).toBe("root");
     expect(scopedAppearanceStorageKey("codex-omni-ui-theme", "/ca")).not.toBe(
       scopedAppearanceStorageKey("codex-omni-ui-theme", "/us")
     );
@@ -509,6 +514,83 @@ describe("multi-theme registry, plugin SDK & ThemeGallery", () => {
     );
     expect(putCall).toBeTruthy();
     expect(JSON.parse(String(putCall?.[1]?.body))).toEqual({ uiTheme: "matrix-core" });
+  });
+
+  it("hydrates a server JSON theme before validating its saved ID on the first load", async () => {
+    const manifest = {
+      ...exportThemeAsPluginTemplate("studio"),
+      id: "server-theme",
+      name: "服务器主题"
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      themeMode: "dark",
+      uiTheme: manifest.id,
+      customThemePlugins: [manifest]
+    }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<ThemeProvider><ThemeSwitchBanner /></ThemeProvider>);
+    });
+    expect(document.documentElement.dataset.uiTheme).toBe(manifest.id);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(host.textContent).toBe("");
+  });
+
+  it("keeps startup neutral and restores delayed package themes silently while announcing manual switches", async () => {
+    installTestStudioThemes();
+    localStorage.setItem(scopedAppearanceStorageKey("codex-omni-ui-theme"), "matrix-core");
+    document.documentElement.dataset.uiTheme = "studio";
+    let respond!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => { respond = resolve; });
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) =>
+      init?.method === "PUT" ? Response.json({}) : response.then((result) => result.clone())
+    );
+    function Probe() {
+      const { appearanceReady, setUiTheme } = useTheme();
+      return <button onClick={() => setUiTheme("matrix-core")}>{String(appearanceReady)}</button>;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<ThemeProvider><Probe /><ThemeSwitchBanner /></ThemeProvider>);
+    });
+    expect(host.querySelector("button")?.textContent).toBe("false");
+    expect(document.documentElement.dataset.uiTheme).toBe("studio");
+
+    await act(async () => {
+      respond(Response.json({ themeMode: "light", uiTheme: "delayed-theme" }));
+    });
+    expect(host.querySelector("button")?.textContent).toBe("true");
+    expect(document.documentElement.dataset.uiTheme).toBe("studio");
+    await act(async () => {
+      setInstalledPluginThemeInternal({ ...getUiThemeMeta("studio"), id: "delayed-theme", name: "延迟加载主题" });
+    });
+    expect(document.documentElement.dataset.uiTheme).toBe("delayed-theme");
+    expect(host.textContent).not.toContain("延迟加载主题");
+    await act(async () => { requestAppearanceResync(); });
+    expect(document.documentElement.dataset.uiTheme).toBe("delayed-theme");
+    expect(host.textContent).not.toContain("延迟加载主题");
+
+    await act(async () => { host.querySelector("button")!.click(); });
+    expect(document.documentElement.dataset.uiTheme).toBe("matrix-core");
+    expect(host.textContent).toContain(getUiThemeMeta("matrix-core").name);
+  });
+
+  it("clears stale local background overrides when the server has no custom appearance", async () => {
+    saveLayoutThemeOverrides({ studio: { ...DEFAULT_LAYOUT_PREFERENCES, canvasBg: "#00ff00" } }, false);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({
+      themeMode: "light", uiTheme: "studio", layoutThemeOverrides: {}, headerThemeOverrides: {}
+    }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => { root!.render(<ThemeProvider><div /></ThemeProvider>); });
+    expect(loadLayoutThemeOverrides()).toEqual({});
+    expect(document.documentElement.dataset.uiBgCanvas).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue("--omni-bg-canvas")).toBe("");
   });
 
   it("supports per-region background customization (theme-auto, studio-default, custom) and workbench status orb slot", async () => {

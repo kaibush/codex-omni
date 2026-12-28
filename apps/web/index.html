@@ -36,16 +36,16 @@
             ? (base ? encodeURIComponent(base.slice(1)) : "root")
             : (seg && !reserved[seg] ? seg.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32) : "root");
           var modeKey = "codex-omni-theme-mode::" + scope;
-          var uiKey = "codex-omni-ui-theme::" + scope;
           var mode = localStorage.getItem(modeKey) || "system";
-          var uiTheme = localStorage.getItem(uiKey) || "studio";
           var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
           var resolved = mode === "dark" || (mode === "system" && sysDark) ? "dark" : "light";
           var root = document.documentElement;
           root.classList.remove("light", "dark");
           root.classList.add(resolved);
-          root.dataset.uiTheme = uiTheme;
+          // Restore the instance's theme after its settings and plugins load.
+          root.dataset.uiTheme = "studio";
           root.style.colorScheme = resolved;
+          root.style.backgroundColor = resolved === "dark" ? "#161618" : "#ffffff";
         } catch (_e) {}
       })();
     </script>

@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from "react";
 import {
   applyServerAppearanceScope,
   fetchServerAppearance,
@@ -56,6 +65,8 @@ type ThemeProviderProps = {
 };
 
 type ThemeProviderState = {
+  appearanceReady: boolean;
+  uiThemeSwitchVersion: number;
   defaultTheme: Theme;
   resolvedTheme: ResolvedTheme;
   theme: Theme;
@@ -68,6 +79,8 @@ type ThemeProviderState = {
 };
 
 const initialState: ThemeProviderState = {
+  appearanceReady: true,
+  uiThemeSwitchVersion: 0,
   defaultTheme: DEFAULT_THEME,
   resolvedTheme: "light",
   theme: DEFAULT_THEME,
@@ -141,6 +154,8 @@ export function ThemeProvider({
   storageKey = THEME_STORAGE_KEY,
   uiStorageKey = UI_THEME_COOKIE_NAME
 }: ThemeProviderProps) {
+  const [appearanceReady, setAppearanceReady] = useState(false);
+  const [uiThemeSwitchVersion, setUiThemeSwitchVersion] = useState(0);
   const [theme, setThemeState] = useState<Theme>(() =>
     readStoredThemeMode(storageKey, defaultTheme)
   );
@@ -163,45 +178,49 @@ export function ThemeProvider({
   // AND stay synced across devices (desktop + iPhone).
   const syncFromServer = useCallback(async () => {
     const remote = await fetchServerAppearance();
-    if (!remote) return;
+    if (!remote) {
+      setAppearanceReady(true);
+      return;
+    }
     const rawRemoteTheme =
       typeof remote.uiTheme === "string" && remote.uiTheme.trim()
         ? remote.uiTheme.trim()
         : DEFAULT_UI_THEME;
     desiredUiThemeRef.current = rawRemoteTheme;
-    const nextUiTheme = isValidUiTheme(rawRemoteTheme) ? rawRemoteTheme : DEFAULT_UI_THEME;
     applyServerCustomThemePlugins(remote.customThemePlugins);
+    const nextUiTheme = isValidUiTheme(rawRemoteTheme) ? rawRemoteTheme : DEFAULT_UI_THEME;
     if (remote.appearanceScope) {
       applyServerAppearanceScope(remote.appearanceScope);
     }
     applyServerHeaderPreferences(remote.headerConfig);
-    if (remote.headerThemeOverrides && Object.keys(remote.headerThemeOverrides).length > 0) {
-      applyServerHeaderThemeOverrides(remote.headerThemeOverrides);
-    } else if (hasHeaderOverrides(remote.headerConfig)) {
+    applyServerHeaderThemeOverrides(remote.headerThemeOverrides ?? {});
+    if (
+      !Object.keys(remote.headerThemeOverrides ?? {}).length &&
+      hasHeaderOverrides(remote.headerConfig)
+    ) {
       // Seamless legacy migration: carry pre-scope global header tweaks onto the active theme's profile
       saveHeaderPreferencesForTheme(rawRemoteTheme as UiThemeId, remote.headerConfig, {
         scope: "per-theme",
         syncServer: false
       });
     }
-    if (remote.layoutConfig) {
-      const cleanGlobalLayout = applyServerLayoutPreferences(remote.layoutConfig);
-      if (remote.layoutThemeOverrides && Object.keys(remote.layoutThemeOverrides).length > 0) {
-        applyServerLayoutThemeOverrides(remote.layoutThemeOverrides);
-      } else if (hasLayoutOverrides(cleanGlobalLayout)) {
-        // Seamless legacy migration: carry pre-scope global layout tweaks onto the active theme's profile
-        saveLayoutPreferencesForTheme(rawRemoteTheme as UiThemeId, cleanGlobalLayout, {
-          scope: "per-theme",
-          syncServer: false
-        });
-      }
-    } else if (remote.layoutThemeOverrides) {
-      applyServerLayoutThemeOverrides(remote.layoutThemeOverrides);
+    const cleanGlobalLayout = applyServerLayoutPreferences(remote.layoutConfig ?? {});
+    applyServerLayoutThemeOverrides(remote.layoutThemeOverrides ?? {});
+    if (
+      !Object.keys(remote.layoutThemeOverrides ?? {}).length &&
+      hasLayoutOverrides(cleanGlobalLayout)
+    ) {
+      // Seamless legacy migration: carry pre-scope global layout tweaks onto the active theme's profile
+      saveLayoutPreferencesForTheme(rawRemoteTheme as UiThemeId, cleanGlobalLayout, {
+        scope: "per-theme",
+        syncServer: false
+      });
     }
     writeScopedStorage(storageKey, remote.themeMode);
     setThemeState(remote.themeMode);
     writeScopedStorage(uiStorageKey, rawRemoteTheme);
     setUiThemeState(nextUiTheme);
+    setAppearanceReady(true);
   }, [storageKey, uiStorageKey]);
 
   useEffect(() => {
@@ -249,7 +268,9 @@ export function ThemeProvider({
     return resolveEffectiveLayout(uiTheme, layoutPreferences);
   }, [uiTheme, layoutPreferences, registryVersion]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Keep the initial neutral page until this instance's appearance is restored.
+    if (!appearanceReady) return;
     const root = window.document.documentElement;
     root.classList.remove("light", "dark");
     root.classList.add(resolvedTheme);
@@ -305,7 +326,7 @@ export function ThemeProvider({
       syncDocumentThemeColor(themeColor, resolvedTheme);
     }, 560);
     return () => window.clearTimeout(resyncTimer);
-  }, [resolvedTheme, uiTheme, resolvedLayout]);
+  }, [appearanceReady, resolvedTheme, uiTheme, resolvedLayout]);
 
   const setTheme = useCallback(
     (next: Theme, origin?: ThemeTransitionOrigin) => {
@@ -321,7 +342,10 @@ export function ThemeProvider({
       desiredUiThemeRef.current = next;
       writeScopedStorage(uiStorageKey, next);
       void persistServerAppearance({ uiTheme: next });
-      runThemeTransition(() => setUiThemeState(next), origin);
+      runThemeTransition(() => {
+        setUiThemeState(next);
+        setUiThemeSwitchVersion((version) => version + 1);
+      }, origin);
     },
     [uiStorageKey]
   );
@@ -333,11 +357,14 @@ export function ThemeProvider({
     void persistServerAppearance({ themeMode: DEFAULT_THEME, uiTheme: DEFAULT_UI_THEME });
     setThemeState(DEFAULT_THEME);
     setUiThemeState(DEFAULT_UI_THEME);
+    setUiThemeSwitchVersion((version) => version + 1);
   }, [storageKey, uiStorageKey]);
 
   return (
     <ThemeContext
       value={{
+        appearanceReady,
+        uiThemeSwitchVersion,
         defaultTheme,
         resolvedTheme,
         resetTheme,
