@@ -1,4 +1,4 @@
-import { HostRegion, ExtensionMenu, ExtensionViews } from "@/kernel/extensions";
+import { HostRegion, ExtensionMenu, ExtensionViews, HeaderPluginTools } from "@/kernel/extensions";
 import { bindConversation, useExtensionSessions, summarize } from "@/kernel/session-services";
 import { bindFiles } from "@/kernel/client-services";
 import { usePluginHost } from "@/kernel/PluginHostProvider";
@@ -4727,6 +4727,7 @@ export function Workspace() {
                     />
                     <ThemeSceneAction />
                     <ThemeSwitch />
+                    <HeaderPluginTools />
                   </div>
                 </header>
               ) : null}

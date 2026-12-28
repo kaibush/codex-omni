@@ -9,6 +9,7 @@ import {
   PanelRight,
   Settings
 } from "lucide-react";
+import { HeaderPluginTools } from "@/kernel/extensions";
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeSwitch } from "@/components/theme-switch";
 import type { Project } from "@/types";
@@ -199,6 +200,7 @@ export function TopNavShellBar({
         </button>
 
         <ThemeSwitch />
+        {!activeProjectId && <HeaderPluginTools />}
       </div>
     </header>
   );

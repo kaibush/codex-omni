@@ -2,7 +2,16 @@ import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { type OmniMenuContributionSpec, type OmniWorkbenchViewSpec } from "@codex-omni/plugin-sdk";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { MoreHorizontal, Puzzle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import { useOmniKernel } from "./PluginHostProvider";
 import { OmniRegion, RegionFaultBoundary, useRegionRevision } from "./region-slot";
 
@@ -27,11 +36,15 @@ export function HostRegion({
 export function ExtensionMenu({
   id,
   context,
-  dropdown = false
+  dropdown = false,
+  groupLabel,
+  standalone = false
 }: {
   id: string;
   context: Record<string, unknown>;
   dropdown?: boolean;
+  groupLabel?: string;
+  standalone?: boolean;
 }) {
   const kernel = useOmniKernel();
   useRegionRevision(kernel);
@@ -67,8 +80,18 @@ export function ExtensionMenu({
   }
   for (const { item } of kernel.regions.getSlotItems<OmniMenuContributionSpec>("menu:" + id))
     items.set(item.command, item.label);
-  return (
+  if (!items.size) return null;
+  const content = (
     <>
+      {groupLabel && (
+        <>
+          {!standalone && <DropdownMenuSeparator />}
+          <DropdownMenuLabel className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Puzzle className="size-4" />
+            {groupLabel}
+          </DropdownMenuLabel>
+        </>
+      )}
       {[...items].map(([command, label]) => {
         const run = () =>
           void kernel.executeCommand(command, context).catch((e) => toast.error(String(e)));
@@ -89,7 +112,46 @@ export function ExtensionMenu({
       })}
     </>
   );
+  if (!standalone) return content;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="size-8 shrink-0 rounded-full"
+          aria-label="更多操作"
+          title="插件工具"
+        >
+          <MoreHorizontal className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52 rounded-xl">
+        {content}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
+
+export function HeaderPluginTools({
+  projectId = "",
+  sessionId = ""
+}: {
+  projectId?: string;
+  sessionId?: string;
+}) {
+  return (
+    <ExtensionMenu
+      dropdown
+      id="header/more"
+      context={{ projectId, sessionId }}
+      groupLabel="插件工具"
+      standalone={!sessionId}
+    />
+  );
+}
+
 type Container = OmniWorkbenchViewSpec["container"];
 export function ExtensionViews({
   container,

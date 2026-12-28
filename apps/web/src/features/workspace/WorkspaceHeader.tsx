@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
+import { HeaderPluginTools } from "@/kernel/extensions";
 import { ThemeSceneAction } from "@/kernel/PluginHostProvider";
 import { requestOpenThemeStudio, ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
@@ -559,7 +560,8 @@ export function WorkspaceHeader({
               <DropdownMenuItem onSelect={() => requestOpenThemeStudio("header")}>
                 <SlidersHorizontal /> 自定义顶栏与组件
               </DropdownMenuItem>
-              <DropdownMenuSeparator className="sm:hidden" />
+              <HeaderPluginTools projectId={activeProject.id} sessionId={activeSession.id} />
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => beginRenameSession(activeSession)}>
                 <Pencil /> 重命名
               </DropdownMenuItem>
@@ -660,9 +662,12 @@ export function WorkspaceHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <span className="inline-flex sm:hidden">
-            {showThemeStudioWidget ? <ThemeSwitch /> : null}
-          </span>
+          <>
+            <span className="inline-flex sm:hidden">
+              {showThemeStudioWidget ? <ThemeSwitch /> : null}
+            </span>
+            <HeaderPluginTools projectId={activeProject.id} />
+          </>
         )}
       </div>
       </div>
