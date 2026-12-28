@@ -25,6 +25,50 @@ const item = (id: string, createdAt: number, extra: Partial<TimelineItem> = {}):
   ...extra
 });
 
+describe("empty assistant lifecycle events", () => {
+  it.each(["folded", "flat", "expanded"] as const)(
+    "hides whitespace history and live deltas in %s view without hiding real replies",
+    (view) => {
+      const reply = item("reply", 5, { kind: "assistant", text: "  Actual reply  ", streaming: true });
+      const items = [
+        item("started", 1, { kind: "assistant", streaming: true }),
+        item("legacy-delta", 2, {
+          kind: "assistant", text: " ", streaming: true, messageId: "persisted-empty"
+        }),
+        item("completed", 3, { kind: "assistant", text: "\n\t ", streaming: false }),
+        item("empty", 4, { kind: "assistant", text: "" }),
+        reply
+      ];
+      expect(displayTimelineEvents(items, view)).toEqual([reply]);
+      expect(reply.text).toBe("  Actual reply  ");
+    }
+  );
+
+  it("filters legacy streaming placeholders when merging a fetched history page", () => {
+    const reply = item("reply", 3, { kind: "assistant", text: "Done" });
+    expect(mergeSessionTimeline({
+      historical: [
+        item("legacy-delta", 1, {
+          kind: "assistant", text: " ", streaming: true, messageId: "persisted-empty"
+        }),
+        reply
+      ],
+      current: [item("live-placeholder", 4, { kind: "assistant", text: "\t", streaming: true })],
+      historyExpanded: false
+    })).toEqual([reply]);
+  });
+
+  it("keeps adjacent tools in one rail across empty assistant placeholders", () => {
+    const result = compactTimelineEvents([
+      item("tool-1", 1, { kind: "tool", data: { command: "pwd" } }),
+      item("placeholder", 2, { kind: "assistant", text: " ", streaming: true }),
+      item("tool-2", 3, { kind: "tool", data: { command: "ls" } })
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.data?.items.map((entry: TimelineItem) => entry.id)).toEqual(["tool-1", "tool-2"]);
+  });
+});
+
 describe("legacy Claude assistant snapshots", () => {
   const stale = item("assistant-run-msg_weather:1", 10, {
     kind: "assistant",
@@ -154,12 +198,12 @@ describe("mergeSessionTimeline", () => {
       mergeSessionTimeline({
         historical: [
           item("user", 10),
-          item("reply", 40, { kind: "assistant", messageId: "msg-reply" })
+          item("reply", 40, { kind: "assistant", text: "done", messageId: "msg-reply" })
         ],
         current: [
           item("user", 10),
           item("tool", 20, { kind: "tool", messageId: "msg-tool" }),
-          item("reply", 40, { kind: "assistant", messageId: "msg-reply" })
+          item("reply", 40, { kind: "assistant", text: "done", messageId: "msg-reply" })
         ],
         historyExpanded: false,
         settled: true
@@ -278,7 +322,7 @@ describe("mergeSessionTimeline", () => {
         historical: [item("m3", 30)],
         current: [
           item("m3", 30),
-          item("stream", 31, { kind: "assistant", streaming: true }),
+          item("stream", 31, { kind: "assistant", text: "working", streaming: true }),
           item("error", 20, { kind: "error" })
         ],
         historyExpanded: false
@@ -289,7 +333,7 @@ describe("mergeSessionTimeline", () => {
         historical: [item("m3", 30)],
         current: [
           item("m3", 30),
-          item("stream", 31, { kind: "assistant", streaming: true }),
+          item("stream", 31, { kind: "assistant", text: "working", streaming: true }),
           item("error", 32, { kind: "error" })
         ],
         historyExpanded: false

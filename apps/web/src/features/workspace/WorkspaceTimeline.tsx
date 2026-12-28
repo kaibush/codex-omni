@@ -279,8 +279,6 @@ export function WorkspaceTimeline({
   const timelineItems = useMemo(
     () =>
       displayEvents.filter((item) => {
-        // Empty completed assistant lifecycle events have no user-facing content.
-        if (item.kind === "assistant") return item.streaming === true || Boolean(item.text?.trim());
         if (item.kind !== "reasoning") return true;
         return showReasoning && Boolean(item.text?.trim());
       }),
@@ -292,7 +290,7 @@ export function WorkspaceTimeline({
       const entry = events[index]!;
       if (entry.kind === "user") break;
       if (entry.streaming && entry.kind === "reasoning") return "thinking";
-      if (entry.streaming && entry.kind === "assistant") return "responding";
+      if (entry.streaming && entry.kind === "assistant" && entry.text?.trim()) return "responding";
       if (entry.streaming && entry.kind === "tool") return "working";
     }
     return runState.firstResponseAt ? "working" : "waiting";

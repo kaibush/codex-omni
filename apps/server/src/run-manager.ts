@@ -168,7 +168,7 @@ type PendingDeltaMessage = {
   itemId: string;
   content: string;
   payload: Record<string, any>;
-  messageId: string;
+  messageId: string | undefined;
   createdAt: number;
   updatedAt: number;
   dirty: boolean;
@@ -379,7 +379,7 @@ export class RunManager {
       clearTimeout(entry.timer);
       entry.timer = null;
     }
-    if (entry.dirty) {
+    if (entry.dirty && (entry.role !== "assistant" || entry.content.trim())) {
       try {
         const persisted = this.store.upsertEventMessage({
           sessionId: entry.sessionId,
@@ -1190,7 +1190,10 @@ export class RunManager {
         cached.payload = { ...cached.payload, ...payload };
         cached.updatedAt = Date.now();
         cached.dirty = true;
-        if (Date.now() - cached.lastFlushedAt >= DELTA_PERSIST_INTERVAL_MS) {
+        if (
+          (!cached.messageId && cached.content.trim()) ||
+          Date.now() - cached.lastFlushedAt >= DELTA_PERSIST_INTERVAL_MS
+        ) {
           this.flushDeltaEntry(persistentItemId, false);
         } else if (!cached.timer) {
           cached.timer = setTimeout(() => {
@@ -1198,23 +1201,30 @@ export class RunManager {
           }, DELTA_PERSIST_INTERVAL_MS);
           cached.timer.unref();
         }
-        return {
-          id: cached.messageId,
-          createdAt: cached.createdAt,
-          updatedAt: cached.updatedAt
-        };
+        return cached.messageId
+          ? {
+              id: cached.messageId,
+              createdAt: cached.createdAt,
+              updatedAt: cached.updatedAt
+            }
+          : undefined;
       }
       const existing = this.store.getMessageByItemId(sessionId, persistentItemId);
       const content = applyTextPatch(existing?.content ?? "", payload);
-      const persisted = this.store.upsertEventMessage({
-        sessionId,
-        role,
-        content,
-        providerId,
-        eventType: compact.type,
-        itemId: persistentItemId,
-        dataJson: JSON.stringify(payload)
-      });
+      // Keep leading whitespace in the buffer without creating an empty history
+      // row. Persist as soon as the same item receives visible assistant text.
+      const persisted =
+        role === "assistant" && !content.trim()
+          ? undefined
+          : this.store.upsertEventMessage({
+              sessionId,
+              role,
+              content,
+              providerId,
+              eventType: compact.type,
+              itemId: persistentItemId,
+              dataJson: JSON.stringify(payload)
+            });
       this.pendingDeltas.set(persistentItemId, {
         key: persistentItemId,
         sessionId,
@@ -1224,9 +1234,9 @@ export class RunManager {
         itemId: persistentItemId,
         content,
         payload,
-        messageId: persisted.id,
-        createdAt: persisted.createdAt,
-        updatedAt: persisted.updatedAt,
+        messageId: persisted?.id,
+        createdAt: persisted?.createdAt ?? existing?.createdAt ?? Date.now(),
+        updatedAt: persisted?.updatedAt ?? Date.now(),
         dirty: false,
         lastFlushedAt: Date.now(),
         timer: null

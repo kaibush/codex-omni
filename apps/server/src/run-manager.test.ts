@@ -3579,6 +3579,60 @@ describe("RunManager fake runtime", () => {
 });
 
 describe("RunManager stream patches", () => {
+  it("never persists whitespace assistant deltas through initial, cached, tool and terminal flushes", async () => {
+    const { project, provider, session, socket, sent } = fixture();
+    const assistantMessages = () => store!.listMessages(session.id).filter(message => message.role === "assistant");
+    runtimeMocks.run.mockImplementation(async (_request: unknown, onEvent: (event: BridgeEvent) => void) => {
+      const events: Array<Pick<BridgeEvent, "type" | "payload">> = [
+        { type: "assistant.delta", payload: { itemId: "empty", delta: " " } },
+        { type: "assistant.delta", payload: { itemId: "empty", delta: "\n\t" } },
+        { type: "tool.started", payload: { itemId: "command", command: "pwd" } },
+        { type: "assistant.completed", payload: { itemId: "empty", text: " \n\t" } },
+        { type: "assistant.delta", payload: { itemId: "orphan", delta: " " } },
+        { type: "assistant.delta", payload: { itemId: "orphan", delta: " " } }
+      ];
+      events.forEach((event, index) => {
+        onEvent(bridgeEvent({ ...event, seq: index + 1 }));
+        expect(assistantMessages()).toEqual([]);
+      });
+      onEvent(bridgeEvent({ seq: 7, type: "assistant.completed", payload: { itemId: "answer", text: "Done" } }));
+      onEvent(bridgeEvent({ seq: 8, type: "turn.completed", payload: { status: "completed", endedAt: Date.now(), usage: {} } }));
+    });
+    manager = new RunManager(store!, "/tmp/runtime");
+    await manager.handle({
+      type: "turn.start", projectId: project.id, sessionId: session.id,
+      providerId: provider.id, message: "hi"
+    }, socket);
+    expect(assistantMessages().map(message => message.content)).toEqual(["Done"]);
+    const placeholders = sent.filter(event => ["empty", "orphan"].includes(event.payload?.itemId));
+    expect(placeholders).toHaveLength(5);
+    expect(placeholders.every(event => !event.payload.messageId)).toBe(true);
+  });
+
+  it("preserves leading whitespace and publishes a persisted position on the first visible delta", async () => {
+    const { project, provider, session, socket, sent } = fixture();
+    runtimeMocks.run.mockImplementation(async (_request: unknown, onEvent: (event: BridgeEvent) => void) => {
+      onEvent(bridgeEvent({ seq: 1, type: "assistant.delta", payload: { itemId: "answer", delta: "\n    " } }));
+      expect(store!.listMessages(session.id).some(message => message.role === "assistant")).toBe(false);
+      onEvent(bridgeEvent({ seq: 2, type: "assistant.delta", payload: { itemId: "answer", delta: "hello" } }));
+      expect(store!.listMessages(session.id).find(message => message.role === "assistant")?.content).toBe("\n    hello");
+      onEvent(bridgeEvent({ seq: 3, type: "assistant.delta", payload: { itemId: "answer", delta: " " } }));
+      onEvent(bridgeEvent({ seq: 4, type: "assistant.completed", payload: { itemId: "answer", text: "\n    hello " } }));
+      onEvent(bridgeEvent({ seq: 5, type: "turn.completed", payload: { status: "completed", endedAt: Date.now(), usage: {} } }));
+    });
+    manager = new RunManager(store!, "/tmp/runtime");
+    await manager.handle({
+      type: "turn.start", projectId: project.id, sessionId: session.id,
+      providerId: provider.id, message: "hi"
+    }, socket);
+    const assistant = store!.listMessages(session.id).find(message => message.role === "assistant");
+    expect(assistant?.content).toBe("\n    hello ");
+    const deltas = sent.filter(event => event.type === "assistant.delta");
+    expect(deltas[0]?.payload.messageId).toBeUndefined();
+    expect(deltas[1]?.payload.messageId).toBe(assistant?.id);
+    expect(deltas[1]?.payload.createdAt).toBe(assistant?.createdAt);
+  });
+
   it("folds assistant deltas without storing accumulated text on each event", async () => {
     const { project, provider, session, socket, sent } = fixture();
     runtimeMocks.run.mockImplementation(

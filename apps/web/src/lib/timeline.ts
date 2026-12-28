@@ -247,7 +247,12 @@ function cleanTimelineItems(items: TimelineItem[]): TimelineItem[] {
     hideSupersededStreamErrors(
       hideSupersededClaudeStreams(
         items.filter(
-          (item) => !item.data?.agentThreadId && !isRuntimePlaceholder(item.data, item.text)
+          (item) =>
+            !item.data?.agentThreadId &&
+            !isRuntimePlaceholder(item.data, item.text) &&
+            // Legacy whitespace deltas can stay marked streaming after the run
+            // ends. Hide them before grouping so they do not split tool rails.
+            (item.kind !== "assistant" || Boolean(item.text?.trim()))
         )
       )
     )
