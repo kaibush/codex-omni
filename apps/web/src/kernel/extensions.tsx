@@ -1,9 +1,11 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { type OmniMenuContributionSpec, type OmniWorkbenchViewSpec } from "@codex-omni/plugin-sdk";
 import { MoreHorizontal, Puzzle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useActiveNodeId } from "@/lib/node-scope";
+import { nodeHomePath } from "@/lib/routes";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -171,8 +173,12 @@ export function ExtensionViews({
     navigate = useNavigate();
   const views = kernel?.regions.getSlotItems<OmniWorkbenchViewSpec>("views:" + container) ?? [];
   const page = container === "page.route";
-  const pathFor = (item: OmniWorkbenchViewSpec) =>
-    "/extensions/" + (item.routePath ?? item.id).replace(/^\/+/, "");
+  const home = nodeHomePath(useActiveNodeId());
+  const pathFor = useCallback(
+    (item: OmniWorkbenchViewSpec) =>
+      (home === "/" ? "" : home) + "/extensions/" + (item.routePath ?? item.id).replace(/^\/+/, ""),
+    [home]
+  );
   const selected = views.find((v) => pathFor(v.item) === location.pathname);
   useEffect(() => {
     if (!kernel) return;
@@ -191,7 +197,7 @@ export function ExtensionViews({
     };
     window.addEventListener("omni:open-view", open);
     return () => window.removeEventListener("omni:open-view", open);
-  }, [container, kernel, page, navigate]);
+  }, [container, kernel, page, navigate, pathFor]);
   useEffect(() => {
     if (!kernel) return;
     for (const p of kernel.listPlugins())
@@ -203,7 +209,7 @@ export function ExtensionViews({
           )
             void kernel.triggerActivationEvent("onView:" + v.id);
         }
-  }, [kernel, container, location.pathname, page, kernel?.getRevision()]);
+  }, [kernel, container, location.pathname, page, pathFor, kernel?.getRevision()]);
   return (
     <>
       {views.map(({ id, pluginId, item }) => {
@@ -224,7 +230,7 @@ export function ExtensionViews({
               <button
                 type="button"
                 className="mb-3 rounded-md border px-3 py-1"
-                onClick={() => navigate("/")}
+                onClick={() => navigate(home)}
               >
                 返回工作台
               </button>

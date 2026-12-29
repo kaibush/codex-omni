@@ -3,15 +3,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OmniServices } from "@codex-omni/plugin-sdk";
+import { LOCAL_NODE_ID, setActiveNodeId } from "@/lib/node-scope";
 import { PluginHostProvider, useOmniKernel, usePluginHost } from "./PluginHostProvider";
 
 vi.mock("@/lib/api", () => ({
-  api: vi.fn(async () => ({ plugins: [] })),
+  nodeApi: vi.fn(async () => ({ plugins: [] })),
   getCsrf: vi.fn(() => "")
 }));
 
 vi.mock("@/lib/realtime-ws", () => ({
   useRealtimeWs: () => ({
+    addOpenListener: () => () => {},
     addMessageListener: () => () => {}
   })
 }));
@@ -31,6 +33,7 @@ afterEach(() => {
     container.remove();
     container = null;
   }
+  setActiveNodeId(LOCAL_NODE_ID);
 });
 
 function KernelProbe() {
@@ -63,9 +66,9 @@ describe("PluginHostProvider", () => {
   });
 
   it("waits for the initial plugin snapshot before showing the workspace", async () => {
-    const { api } = await import("@/lib/api");
+    const { nodeApi } = await import("@/lib/api");
     let respond!: (data: { plugins: [] }) => void;
-    vi.mocked(api).mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
+    vi.mocked(nodeApi).mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -78,9 +81,50 @@ describe("PluginHostProvider", () => {
     expect(container.textContent).toBe("theme-ok|shell.sidebar");
   });
 
+  it("ignores a late plugin response from the previous node", async () => {
+    const { nodeApi } = await import("@/lib/api");
+    const { OmniPluginManifestSchema } = await import("@codex-omni/plugin-sdk");
+    const { getUiThemeMeta, isValidUiTheme } = await import("@/themes/registry");
+    const manifest = OmniPluginManifestSchema.parse({
+      schemaVersion: 3,
+      id: "test.late",
+      name: "Late theme",
+      version: "1.0.0",
+      kind: "theme",
+      author: "test",
+      description: "Slow node",
+      permissions: ["ui:theme"],
+      contributes: {
+        themes: [{
+          id: "late-theme",
+          name: "Late",
+          preview: getUiThemeMeta("studio").preview,
+          tokens: { light: { "--card": "red" } }
+        }]
+      }
+    });
+    const plugin = { manifest, id: manifest.id, enabled: true, sha256: "v1", settings: {} };
+    let resolveRemote!: (data: { plugins: (typeof plugin)[] }) => void;
+    vi.mocked(nodeApi).mockReturnValueOnce(new Promise((resolve) => {
+      resolveRemote = resolve;
+    }));
+    setActiveNodeId("us");
+    container = document.createElement("div");
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<PluginHostProvider><KernelProbe /></PluginHostProvider>);
+    });
+    expect(nodeApi).toHaveBeenLastCalledWith("us", "/api/plugins");
+    await act(async () => setActiveNodeId(LOCAL_NODE_ID));
+    expect(nodeApi).toHaveBeenLastCalledWith(LOCAL_NODE_ID, "/api/plugins");
+    expect(container.textContent).toBe("theme-ok|shell.sidebar");
+    await act(async () => resolveRemote({ plugins: [plugin] }));
+    expect(isValidUiTheme("late-theme")).toBe(false);
+  });
+
   it("shows the workspace if the initial plugin request fails", async () => {
-    const { api } = await import("@/lib/api");
-    vi.mocked(api).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { nodeApi } = await import("@/lib/api");
+    vi.mocked(nodeApi).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     container = document.createElement("div");
     document.body.append(container);
@@ -95,7 +139,7 @@ describe("PluginHostProvider", () => {
 });
 
 it("keeps unchanged themes mounted, reactivates disabled packages, and removes missing ones", async () => {
-  const { api } = await import("@/lib/api");
+  const { nodeApi } = await import("@/lib/api");
   const { OmniPluginManifestSchema } = await import("@codex-omni/plugin-sdk");
   const { getUiThemeMeta, isValidUiTheme } = await import("@/themes/registry");
   const manifest = OmniPluginManifestSchema.parse({
@@ -105,7 +149,7 @@ it("keeps unchanged themes mounted, reactivates disabled packages, and removes m
       preview: { ...getUiThemeMeta("studio").preview }, tokens: { light: { "--card": "red" } } }] }
   });
   const plugin = { manifest, id: manifest.id, enabled: true, sha256: "v1", settings: {} };
-  const installed = vi.mocked(api);
+  const installed = vi.mocked(nodeApi);
   installed.mockResolvedValue({ plugins: [plugin] });
   let refresh!: () => Promise<void>;
   function Probe() {

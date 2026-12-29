@@ -17,6 +17,7 @@ import {
 } from "./node-scope";
 import { api, hubApi, nodeApi, wsUrl, hubWsUrl, desktopWsUrl } from "./api";
 import { appApiPathname, appStorageKey, nodeApiUrl } from "./deployment";
+import { readScopedStorage, writeScopedStorage } from "@/themes/appearance-sync";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,7 +73,8 @@ describe("node-scope path rewriting", () => {
 
     expect(nodeApiPath("/api/hub/nodes")).toBe("/api/hub/nodes");
     expect(nodeApiPath("/api/auth/session")).toBe("/api/auth/session");
-    expect(nodeApiPath("/api/appearance")).toBe("/api/appearance");
+    expect(nodeApiPath("/api/appearance")).toBe("/api/nodes/gpu-us-1/api/appearance");
+    expect(nodeApiPath("/api/plugins")).toBe("/api/nodes/gpu-us-1/api/plugins");
     expect(nodeApiPath("/api/branding/icon?v=1")).toBe("/api/branding/icon?v=1");
 
     expect(nodeApiPath("/api/projects")).toBe("/api/nodes/gpu-us-1/api/projects");
@@ -111,6 +113,22 @@ describe("node-scope path rewriting", () => {
       "/api/plugins",
       "/api/nodes/node-b/api/settings"
     ]);
+  });
+
+  it("keeps cached appearance separate for the Hub and each node under one base path", () => {
+    document.head.innerHTML = '<meta name="codex-omni-base-path" content="/codex">';
+    const key = "test-ui-theme";
+    writeScopedStorage(key, "hub-theme");
+    setActiveNodeId("node-a");
+    expect(readScopedStorage(key)).toBeNull();
+    writeScopedStorage(key, "node-theme");
+    setActiveNodeId("node-b");
+    expect(readScopedStorage(key)).toBeNull();
+    setActiveNodeId(LOCAL_NODE_ID);
+    expect(readScopedStorage(key)).toBe("hub-theme");
+    setActiveNodeId("node-a");
+    expect(readScopedStorage(key)).toBe("node-theme");
+    localStorage.clear();
   });
 
   it("isolates QueryClient per remote node and transitions active node cleanly without race clobbering", async () => {

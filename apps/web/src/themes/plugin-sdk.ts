@@ -589,19 +589,20 @@ export function hydrateCustomThemePlugins(): ThemePluginManifest[] {
   return stored;
 }
 
-/**
- * Replaces the active custom theme plugins with the authoritative list stored
- * in this instance's SQLite database (does not trigger a PUT loop).
- */
-export function applyServerCustomThemePlugins(items: unknown[]): ThemePluginManifest[] {
-  for (const prev of listStoredCustomThemePlugins()) {
-    removePluginCustomShaders(prev.id);
-    removePluginStyleElement(prev.id);
+/** Release the current node's runtime resources without changing its stored themes. */
+export function unloadCustomThemePlugins(): void {
+  if (typeof document !== "undefined") {
+    document.head.querySelectorAll("style[data-omni-theme-plugin]").forEach((el) => el.remove());
   }
   for (const ownedId of Array.from(pluginOwnedShaderIds.keys())) {
     removePluginCustomShaders(ownedId);
   }
   clearCustomThemePluginsInternal();
+}
+
+/** Replace the active themes with this node's authoritative list without a PUT loop. */
+export function applyServerCustomThemePlugins(items: unknown[]): ThemePluginManifest[] {
+  unloadCustomThemePlugins();
   const valid: ThemePluginManifest[] = [];
   for (const item of items) {
     const check = validateThemePlugin(item);
@@ -666,14 +667,7 @@ export function removeCustomThemePlugin(id: string): void {
 }
 
 export function resetAllCustomThemePlugins(syncServer = false): void {
-  for (const item of listStoredCustomThemePlugins()) {
-    removePluginCustomShaders(item.id);
-    removePluginStyleElement(item.id);
-  }
-  for (const ownedId of Array.from(pluginOwnedShaderIds.keys())) {
-    removePluginCustomShaders(ownedId);
-  }
-  clearCustomThemePluginsInternal();
+  unloadCustomThemePlugins();
   removeScopedStorage(CUSTOM_THEME_PLUGINS_STORAGE_KEY);
   if (syncServer) {
     void persistServerAppearance({ customThemePlugins: [] });

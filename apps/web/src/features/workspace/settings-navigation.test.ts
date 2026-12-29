@@ -13,23 +13,24 @@ describe("settings navigation", () => {
     expect(settingsNavGroups.map((group) => group.title)).toEqual(["主控全局", "客户端节点"]);
     expect(settingsNavGroups[0]?.items.map((item) => item.title)).toEqual([
       "控制平面",
-      "外观与扩展",
+      "模板",
       "账户"
     ]);
     expect(settingsNavGroups[1]?.items.map((item) => item.title)).toEqual([
       "工作台",
+      "外观与扩展",
       "连接",
       "技能"
     ]);
     expect(settingsSections.map((item) => item.id)).toEqual([
       "nodes",
-      "appearance",
-      "plugins",
       "templates",
       "account",
       "system-info",
       "runtime",
       "updates",
+      "appearance",
+      "plugins",
       "providers",
       "skills"
     ]);
@@ -39,6 +40,8 @@ describe("settings navigation", () => {
     expect(findSettingsSection().id).toBe(defaultSettingsSection);
     expect(findSettingsSection("missing").id).toBe("system-info");
     expect(findSettingsSection("nodes").scope).toBe("hub-global");
+    expect(findSettingsSection("appearance").scope).toBe("node-scoped");
+    expect(findSettingsSection("plugins").scope).toBe("node-scoped");
     expect(findSettingsSection("providers").scope).toBe("node-scoped");
     expect(settingsParentOf("runtime").title).toBe("工作台");
     expect(settingsParentOf("providers").title).toBe("连接");

@@ -29,13 +29,15 @@
       (function () {
         try {
           var seg = (window.location.pathname || "/").split("/").filter(Boolean)[0] || "";
-          var reserved = { projects: 1, settings: 1, desktop: 1, extensions: 1, login: 1, api: 1, assets: 1 };
+          var reserved = { hub: 1, nodes: 1, projects: 1, settings: 1, desktop: 1, extensions: 1, login: 1, api: 1, assets: 1 };
           var baseMeta = document.querySelector('meta[name="codex-omni-base-path"]');
           var base = baseMeta ? baseMeta.content.replace(/\/+$/, "") : "";
           var scope = baseMeta
             ? (base ? encodeURIComponent(base.slice(1)) : "root")
             : (seg && !reserved[seg] ? seg.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32) : "root");
           var modeKey = "codex-omni-theme-mode::" + scope;
+          var node = window.location.pathname.slice(base.length).match(/^\/nodes\/([^/]+)/);
+          if (node && node[1] !== "local") modeKey += "::node:" + node[1];
           var mode = localStorage.getItem(modeKey) || "system";
           var sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
           var resolved = mode === "dark" || (mode === "system" && sysDark) ? "dark" : "light";

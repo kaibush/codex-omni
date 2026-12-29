@@ -8,7 +8,7 @@ import {
 } from "@codex-omni/plugin-sdk";
 import { toast } from "sonner";
 import * as apiModule from "@/lib/api";
-import { isRemoteNodeId } from "@/lib/node-scope";
+import { LOCAL_NODE_ID } from "@/lib/node-scope";
 import type { RealtimeMessageListener } from "@/lib/realtime-ws";
 
 function segment(id: string) {
@@ -28,10 +28,7 @@ export function rpcUrl(id: string, path: string) {
 const noopDisposer = () => {};
 
 /**
- * Registers empty-safe default workspace services (`omni.router`, `omni.projects`,
- * `omni.sessions`, `omni.runtime`, `omni.conversation`) so Hub-global plugins like
- * `session-radar` or `recent-sessions-pro` never throw when rendered outside a
- * mounted node `Workspace` (e.g. on `/hub` Control Center or during node switches).
+ * Provide empty workspace services while the node is showing settings or the Hub overview.
  */
 export function registerEmptySafeWorkspaceServices(kernel: OmniKernel) {
   const unavailable = () => Promise.reject(new Error("当前未进入节点工作区"));
@@ -167,39 +164,18 @@ export async function analyzeDocument(kernel: OmniKernel | null, doc: OmniDocume
     : base;
 }
 
-function pluginScopedRequest<T>(
-  origin: string | undefined,
-  url: string,
-  init?: RequestInit
-): Promise<T> {
-  if (origin && origin !== "hub" && isRemoteNodeId(origin)) {
-    try {
-      const fn = apiModule.nodeApi;
-      if (typeof fn === "function") return fn<T>(origin, url, init);
-    } catch {
-      // Partial test mocks of @/lib/api may only export `api`.
-    }
-    return apiModule.api<T>(url, init);
-  }
-  try {
-    const fn = apiModule.hubApi;
-    if (typeof fn === "function") return fn<T>(url, init);
-  } catch {
-    // Partial test mocks of @/lib/api may only export `api`.
-  }
-  return apiModule.api<T>(url, init);
-}
-
 export function bindClientServices(
   kernel: OmniKernel,
   listen: (handler: RealtimeMessageListener) => () => void,
-  resolvePluginOrigin?: (pluginId: string) => string | undefined
+  nodeId = LOCAL_NODE_ID
 ) {
+  const requestNode = <T>(path: string, init?: RequestInit) =>
+    apiModule.nodeApi<T>(nodeId, path, init);
   registerEmptySafeWorkspaceServices(kernel);
 
   kernel.provideScopedService(OmniServices.Rpc, (id, scope) => {
     const request = <T>(path: string, init?: RequestInit) =>
-      pluginScopedRequest<T>(resolvePluginOrigin?.(id), rpcUrl(id, path), {
+      requestNode<T>(rpcUrl(id, path), {
         ...init,
         signal: scope.signal
       });
@@ -209,14 +185,10 @@ export function bindClientServices(
       put: (path, body) => request(path, json(body, "PUT")),
       delete: (path) => request(path, { method: "DELETE" }),
       async send(channel, payload) {
-        await pluginScopedRequest(
-          resolvePluginOrigin?.(id),
-          "/api/plugins/" + segment(id) + "/messages/" + segment(channel),
-          {
-            ...json(payload),
-            signal: scope.signal
-          }
-        );
+        await requestNode("/api/plugins/" + segment(id) + "/messages/" + segment(channel), {
+          ...json(payload),
+          signal: scope.signal
+        });
       },
       subscribeChannel(channel, cb) {
         return listen((e) => {
@@ -230,21 +202,19 @@ export function bindClientServices(
     return {
       async get<T>(key: string) {
         return (
-          await pluginScopedRequest<{ value: T | null }>(
-            resolvePluginOrigin?.(id),
-            path(key) + "?optional=1",
-            { signal: scope.signal }
-          )
+          await requestNode<{ value: T | null }>(path(key) + "?optional=1", {
+            signal: scope.signal
+          })
         ).value;
       },
       async set(key, value) {
-        await pluginScopedRequest(resolvePluginOrigin?.(id), path(key), {
+        await requestNode(path(key), {
           ...json({ value }, "PUT"),
           signal: scope.signal
         });
       },
       async delete(key) {
-        await pluginScopedRequest(resolvePluginOrigin?.(id), path(key), {
+        await requestNode(path(key), {
           method: "DELETE",
           signal: scope.signal
         });
@@ -268,14 +238,14 @@ export function bindClientServices(
     }
   });
   kernel.provideCoreService(OmniServices.Agents, {
-    list: () => apiModule.api("/api/plugins/_runtime/agents"),
+    list: () => requestNode("/api/plugins/_runtime/agents"),
     executeTool: (id, sessionId, args) =>
-      apiModule.api("/api/plugins/_runtime/tools", json({ id, sessionId, args }))
+      requestNode("/api/plugins/_runtime/tools", json({ id, sessionId, args }))
   });
   kernel.provideCoreService(OmniServices.Language, createLanguageService());
   kernel.provideCoreService(OmniServices.Git, {
     async getStatus(id) {
-      const result = await apiModule.api<{
+      const result = await requestNode<{
         branch?: string;
         files: { path: string; indexStatus: string; worktreeStatus: string; untracked: boolean }[];
       }>(project(id) + "/git/status");
@@ -289,21 +259,21 @@ export function bindClientServices(
     },
     async getDiff(id, path) {
       return (
-        await apiModule.api<{ diff: string }>(
+        await requestNode<{ diff: string }>(
           project(id) + "/git/diff" + (path ? "?path=" + encodeURIComponent(path) : "")
         )
       ).diff;
     },
     async stage(id, paths) {
-      await apiModule.api(project(id) + "/git/stage", json({ paths }));
+      await requestNode(project(id) + "/git/stage", json({ paths }));
     },
     async unstage(id, paths) {
-      await apiModule.api(project(id) + "/git/unstage", json({ paths }));
+      await requestNode(project(id) + "/git/unstage", json({ paths }));
     },
     async commit(projectId, message) {
       return kernel.hooks.runAround("git:commit", { projectId, message }, async (data) => ({
         commitHash: (
-          await apiModule.api<{ hash: string }>(
+          await requestNode<{ hash: string }>(
             project(projectId) + "/git/commit",
             json({ message: data.message })
           )
@@ -312,11 +282,11 @@ export function bindClientServices(
     }
   });
   const sendInput = async (id: string, data: string) => {
-    await apiModule.api("/api/terminals/" + segment(id) + "/input", json({ data }));
+    await requestNode("/api/terminals/" + segment(id) + "/input", json({ data }));
   };
   kernel.provideCoreService(OmniServices.Terminal, {
     async listProcesses(id) {
-      const { items } = await apiModule.api<{
+      const { items } = await requestNode<{
         items: {
           id: string;
           projectId: string;
@@ -331,7 +301,7 @@ export function bindClientServices(
         .map(({ id, title, cwd, pid }) => ({ id, title, cwd, pid: pid! }));
     },
     async createTerminal(id, opts) {
-      const result = await apiModule.api<{ id: string }>(
+      const result = await requestNode<{ id: string }>(
         project(id) + "/terminals",
         json({ cwd: opts?.cwd })
       );
@@ -340,7 +310,7 @@ export function bindClientServices(
     },
     sendInput,
     async killTerminal(id) {
-      await apiModule.api("/api/terminals/" + segment(id), { method: "DELETE" });
+      await requestNode("/api/terminals/" + segment(id), { method: "DELETE" });
     }
   });
 }

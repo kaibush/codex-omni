@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { appApiUrl, appBasePath } from "@/lib/deployment";
+import { nodeApiUrl, appBasePath } from "@/lib/deployment";
+import { getActiveNodeId, isRemoteNodeId } from "@/lib/node-scope";
 
 export type AppearanceScopeMode = "per-theme" | "global";
 
@@ -25,7 +26,7 @@ export type ServerAppearancePayload = {
 
 export type ServerAppearancePatch = Partial<ServerAppearancePayload>;
 
-const KNOWN_SPA_ROOT_SEGMENTS = new Set(["projects", "settings", "desktop", "extensions", "login", "api", "assets"]);
+const KNOWN_SPA_ROOT_SEGMENTS = new Set(["nodes", "hub", "projects", "settings", "desktop", "extensions", "login", "api", "assets"]);
 const APPEARANCE_RESYNC_EVENT = "omni:appearance-resync";
 const APPEARANCE_SCOPE_CHANGE_EVENT = "omni:appearance-scope-change";
 export const APPEARANCE_SCOPE_STORAGE_KEY = "codex-omni-appearance-scope-v1";
@@ -50,7 +51,9 @@ export function resolveAppearanceScope(pathname?: string): string {
 }
 
 export function scopedAppearanceStorageKey(baseKey: string, pathname?: string): string {
-  return `${baseKey}::${resolveAppearanceScope(pathname)}`;
+  const key = `${baseKey}::${resolveAppearanceScope(pathname)}`;
+  const nodeId = getActiveNodeId();
+  return isRemoteNodeId(nodeId) ? `${key}::node:${encodeURIComponent(nodeId)}` : key;
 }
 
 export function readScopedStorage(baseKey: string): string | null {
@@ -130,7 +133,7 @@ export function useAppearanceScope() {
 export async function fetchServerAppearance(): Promise<ServerAppearancePayload | null> {
   if (typeof window === "undefined" || typeof fetch !== "function") return null;
   try {
-    const response = await fetch(appApiUrl("/api/appearance"), {
+    const response = await fetch(nodeApiUrl("/api/appearance"), {
       credentials: "same-origin",
       cache: "no-store"
     });

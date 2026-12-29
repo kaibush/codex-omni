@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 
 export const LOCAL_NODE_ID = "local";
 
-const HUB_GLOBAL_API_RE = /^\/api\/(?:hub|auth|appearance|branding)(?:[/?#]|$)/;
+const HUB_GLOBAL_API_RE = /^\/api\/(?:hub|auth|branding)(?:[/?#]|$)/;
 const NODE_SCOPED_PREFIX_RE = /^\/api\/nodes\/[^/]+(\/api(?:[/?#]|$).*)$/;
 const ALREADY_NODE_SCOPED_RE = /^\/api\/nodes(?:[/?#]|$)/;
 

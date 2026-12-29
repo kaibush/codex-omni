@@ -1,15 +1,14 @@
 import { getActiveNodeId, isRemoteNodeId } from "./node-scope";
 
-const HUB_GLOBAL_SETTINGS_SECTIONS = new Set([
-  "nodes",
-  "appearance",
-  "plugins",
-  "templates",
-  "account"
-]);
+const HUB_GLOBAL_SETTINGS_SECTIONS = new Set(["nodes", "templates", "account"]);
 
 export function isHubGlobalSettingsSection(section?: string | null): boolean {
   return Boolean(section && HUB_GLOBAL_SETTINGS_SECTIONS.has(section));
+}
+
+// The Hub still owns its UI even when it doesn't run a local workspace.
+export function isAppearanceOrPluginSection(section?: string): boolean {
+  return section === "appearance" || section === "plugins";
 }
 
 export function hubPath(): string {

@@ -37,7 +37,8 @@ describe("workspacePath", () => {
     expect(workspacePath("proj", "sess")).toBe("/nodes/gpu-1/projects/proj/sessions/sess");
     expect(settingsPath("providers")).toBe("/nodes/gpu-1/settings/providers");
     expect(settingsPath("nodes")).toBe("/settings/nodes");
-    expect(settingsPath("appearance")).toBe("/settings/appearance");
+    expect(settingsPath("appearance")).toBe("/nodes/gpu-1/settings/appearance");
+    expect(settingsPath("plugins")).toBe("/nodes/gpu-1/settings/plugins");
     expect(settingsPath("account")).toBe("/settings/account");
   });
 

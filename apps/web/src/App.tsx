@@ -1,13 +1,19 @@
 import { HostRegion } from "@/kernel/extensions";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, LayoutGrid } from "lucide-react";
-import { Navigate, Route, Routes, useNavigate, useParams } from "react-router";
+import { Navigate, Route, Routes, useMatch, useNavigate } from "react-router";
 import { hubApi, setCsrf } from "@/lib/api";
 import { useBrandIcon } from "@/lib/branding";
-import { LOCAL_NODE_ID, NodeScopeProvider, isRemoteNodeId, normalizeNodeId } from "@/lib/node-scope";
+import {
+  LOCAL_NODE_ID,
+  NodeScopeProvider,
+  isRemoteNodeId,
+  normalizeNodeId,
+  useActiveNodeId
+} from "@/lib/node-scope";
 import { RealtimeWsProvider } from "@/lib/realtime-ws";
-import { hubPath } from "@/lib/routes";
+import { hubPath, isAppearanceOrPluginSection, isHubGlobalSettingsSection } from "@/lib/routes";
 import { syncVisoraUser } from "@/lib/visora";
 import { Login } from "@/features/auth/Login";
 import { HubControlCenter } from "@/features/hub/HubControlCenter";
@@ -22,7 +28,8 @@ import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
 import { ThemeSwitchBanner } from "@/themes/ThemeSwitchBanner";
 import { requestAppearanceResync } from "@/themes/appearance-sync";
 import { PluginHostProvider } from "@/kernel/PluginHostProvider";
-import { useTheme } from "@/context/theme-provider";
+import { ThemeProvider, useTheme } from "@/context/theme-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { AppLoading } from "@/components/AppLoading";
 
 function isAuthenticationError(error: unknown) {
@@ -64,40 +71,15 @@ function OfflineNodeBanner({ nodeId }: { nodeId: string }) {
   );
 }
 
-function NodeWorkspaceRoute({
-  forcedNodeId,
-  children
-}: {
-  forcedNodeId?: string;
-  children: ReactNode;
-}) {
-  const { nodeId: paramNodeId } = useParams<{ nodeId?: string }>();
-  const nodeId = normalizeNodeId(forcedNodeId ?? paramNodeId ?? LOCAL_NODE_ID);
-  const isRemote = isRemoteNodeId(nodeId);
-  const hub = useHub();
-  const node = hub.getNode(nodeId);
-  const isOffline = Boolean(isRemote && node && (!node.online || !node.enabled));
-  const wsEnabled = !isRemote || !isOffline;
-
-  const content = isOffline ? (
+function NodeWorkspaceRoute({ children }: { children: ReactNode }) {
+  const nodeId = useActiveNodeId();
+  const node = useHub().getNode(nodeId);
+  if (!isRemoteNodeId(nodeId) || !node || (node.online && node.enabled)) return children;
+  return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <OfflineNodeBanner nodeId={nodeId} />
       <div className="min-h-0 flex-1">{children}</div>
     </div>
-  ) : (
-    children
-  );
-
-  return (
-    <NodeScopeProvider nodeId={nodeId} key={nodeId}>
-      {isRemote ? (
-        <RealtimeWsProvider key={nodeId} nodeId={nodeId} enabled={wsEnabled}>
-          {content}
-        </RealtimeWsProvider>
-      ) : (
-        content
-      )}
-    </NodeScopeProvider>
   );
 }
 
@@ -107,7 +89,7 @@ function HomeEntryRoute() {
     return <HubControlCenter />;
   }
   return (
-    <NodeWorkspaceRoute forcedNodeId={LOCAL_NODE_ID}>
+    <NodeWorkspaceRoute>
       <Workspace />
     </NodeWorkspaceRoute>
   );
@@ -125,7 +107,6 @@ function HubGlobalOverlays() {
 
 export function App() {
   useBrandIcon();
-  const { appearanceReady } = useTheme();
   const [nonce, setNonce] = useState(0);
   const session = useQuery({
     queryKey: ["auth", nonce],
@@ -150,9 +131,14 @@ export function App() {
     },
     retry: (failureCount, error) => !isAuthenticationError(error) && failureCount < 2
   });
-  if (session.isLoading || !appearanceReady) return <AppLoading />;
+  if (session.isLoading) return <AppLoading />;
   if (session.isError && isAuthenticationError(session.error))
-    return <Login onLogin={() => setNonce((x) => x + 1)} />;
+    return (
+      <ThemeProvider>
+        <Login onLogin={() => setNonce((x) => x + 1)} />
+        <Toaster />
+      </ThemeProvider>
+    );
   if (!session.data)
     return (
       <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">
@@ -167,122 +153,186 @@ export function App() {
   return (
     <HubProvider>
       <RealtimeWsProvider nodeId={LOCAL_NODE_ID}>
-        <PluginHostProvider key={session.data.user?.id} userId={session.data.user?.id}>
-          <HostRegion name="app.shell">
-            <HostRegion name="shell.backdrop">
-              <WorkspaceAmbientBackdrop />
-            </HostRegion>
-            <ThemeSwitchBanner />
-            <RouteErrorBoundary>
-              <Routes>
-                <Route path="/" element={<HomeEntryRoute />} />
-                <Route path="/hub" element={<HubControlCenter />} />
-
-                {/* Node-scoped routes */}
-                <Route
-                  path="/nodes/:nodeId"
-                  element={
-                    <NodeWorkspaceRoute>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/nodes/:nodeId/extensions/*"
-                  element={
-                    <NodeWorkspaceRoute>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/nodes/:nodeId/desktop"
-                  element={
-                    <NodeWorkspaceRoute>
-                      <DesktopPage />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/nodes/:nodeId/projects/:projectId"
-                  element={
-                    <NodeWorkspaceRoute>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/nodes/:nodeId/projects/:projectId/sessions/:sessionId"
-                  element={
-                    <NodeWorkspaceRoute>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/nodes/:nodeId/settings"
-                  element={<Navigate to="system-info" replace />}
-                />
-                <Route
-                  path="/nodes/:nodeId/settings/:section"
-                  element={
-                    <HostRegion name="settings.page">
-                      <SystemSettingsPage />
-                    </HostRegion>
-                  }
-                />
-
-                {/* Legacy local routes */}
-                <Route
-                  path="/extensions/*"
-                  element={
-                    <NodeWorkspaceRoute forcedNodeId={LOCAL_NODE_ID}>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/desktop"
-                  element={
-                    <NodeWorkspaceRoute forcedNodeId={LOCAL_NODE_ID}>
-                      <DesktopPage />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/projects/:projectId"
-                  element={
-                    <NodeWorkspaceRoute forcedNodeId={LOCAL_NODE_ID}>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route
-                  path="/projects/:projectId/sessions/:sessionId"
-                  element={
-                    <NodeWorkspaceRoute forcedNodeId={LOCAL_NODE_ID}>
-                      <Workspace />
-                    </NodeWorkspaceRoute>
-                  }
-                />
-                <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
-                <Route
-                  path="/settings/:section"
-                  element={
-                    <HostRegion name="settings.page">
-                      <SystemSettingsPage />
-                    </HostRegion>
-                  }
-                />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </RouteErrorBoundary>
-            <HostRegion name="shell.overlays">
-              <HubGlobalOverlays />
-            </HostRegion>
-          </HostRegion>
-        </PluginHostProvider>
+        <NodeApplication key={session.data.user?.id} userId={session.data.user?.id} />
       </RealtimeWsProvider>
     </HubProvider>
+  );
+}
+
+function NodeApplication({ userId }: { userId?: string | undefined }) {
+  const hub = useHub();
+  const routeNodeId = useMatch("/nodes/:nodeId/*")?.params.nodeId;
+  const localSettings = useMatch("/settings/:section");
+  const remoteSettings = useMatch("/nodes/:nodeId/settings/:section");
+  const section = (remoteSettings ?? localSettings)?.params.section;
+  const globalSettings = isHubGlobalSettingsSection(section);
+  const [lastNodeId, setLastNodeId] = useState(LOCAL_NODE_ID);
+  const activeNodeId = useActiveNodeId();
+
+  // Resolve the target before loading any settings, appearance or plugin code.
+  const defaultNodeId =
+    isAppearanceOrPluginSection(section) || hub.getNode(LOCAL_NODE_ID)
+      ? LOCAL_NODE_ID
+      : (hub.nodes.find((node) => node.online && node.enabled)?.id ??
+        hub.nodes[0]?.id ??
+        LOCAL_NODE_ID);
+  const selectedNodeId = routeNodeId
+    ? normalizeNodeId(routeNodeId)
+    : globalSettings && hub.getNode(lastNodeId)
+      ? lastNodeId
+      : defaultNodeId;
+  const nodeId = globalSettings
+    ? LOCAL_NODE_ID
+    : section
+      ? selectedNodeId
+      : normalizeNodeId(routeNodeId);
+  useEffect(() => {
+    if (section && !globalSettings) setLastNodeId(selectedNodeId);
+  }, [section, globalSettings, selectedNodeId]);
+
+  const node = hub.getNode(nodeId);
+  const content = (
+    <ThemeProvider>
+      <NodeShell selectedNodeId={selectedNodeId} userId={userId} />
+      <Toaster />
+    </ThemeProvider>
+  );
+  return (
+    <NodeScopeProvider nodeId={nodeId} key={nodeId}>
+      {activeNodeId !== nodeId ? (
+        <AppLoading />
+      ) : isRemoteNodeId(nodeId) ? (
+        <RealtimeWsProvider nodeId={nodeId} enabled={!node || (node.online && node.enabled)}>
+          {content}
+        </RealtimeWsProvider>
+      ) : (
+        content
+      )}
+    </NodeScopeProvider>
+  );
+}
+
+function NodeShell({
+  selectedNodeId,
+  userId
+}: {
+  selectedNodeId: string;
+  userId?: string | undefined;
+}) {
+  const { appearanceReady } = useTheme();
+  if (!appearanceReady) return <AppLoading />;
+  return (
+    <PluginHostProvider userId={userId}>
+      <HostRegion name="app.shell">
+        <HostRegion name="shell.backdrop">
+          <WorkspaceAmbientBackdrop />
+        </HostRegion>
+        <ThemeSwitchBanner />
+        <RouteErrorBoundary>
+          <Routes>
+            <Route path="/" element={<HomeEntryRoute />} />
+            <Route path="/hub" element={<HubControlCenter />} />
+
+            {/* Node-scoped routes */}
+            <Route
+              path="/nodes/:nodeId"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/nodes/:nodeId/extensions/*"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/nodes/:nodeId/desktop"
+              element={
+                <NodeWorkspaceRoute>
+                  <DesktopPage />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/nodes/:nodeId/projects/:projectId"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/nodes/:nodeId/projects/:projectId/sessions/:sessionId"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route path="/nodes/:nodeId/settings" element={<Navigate to="system-info" replace />} />
+            <Route
+              path="/nodes/:nodeId/settings/:section"
+              element={
+                <HostRegion name="settings.page">
+                  <SystemSettingsPage selectedNodeId={selectedNodeId} />
+                </HostRegion>
+              }
+            />
+
+            {/* Legacy local routes */}
+            <Route
+              path="/extensions/*"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/desktop"
+              element={
+                <NodeWorkspaceRoute>
+                  <DesktopPage />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/projects/:projectId"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route
+              path="/projects/:projectId/sessions/:sessionId"
+              element={
+                <NodeWorkspaceRoute>
+                  <Workspace />
+                </NodeWorkspaceRoute>
+              }
+            />
+            <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
+            <Route
+              path="/settings/:section"
+              element={
+                <HostRegion name="settings.page">
+                  <SystemSettingsPage selectedNodeId={selectedNodeId} />
+                </HostRegion>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </RouteErrorBoundary>
+        <HostRegion name="shell.overlays">
+          <HubGlobalOverlays />
+        </HostRegion>
+      </HostRegion>
+    </PluginHostProvider>
   );
 }

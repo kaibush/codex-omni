@@ -53,9 +53,9 @@ export async function apiJson<T>(
   return body;
 }
 
-export async function createChatSession(page: Page) {
+export async function createChatSession(page: Page, nodePrefix = "") {
   const csrf = (await apiJson<{ csrfToken: string }>(page.request, "/api/auth/session")).csrfToken;
-  const provider = await apiJson<{ id: string }>(page.request, "/api/providers", {
+  const provider = await apiJson<{ id: string }>(page.request, nodePrefix + "/api/providers", {
     method: "POST",
     csrf,
     data: {
@@ -65,7 +65,7 @@ export async function createChatSession(page: Page) {
     }
   });
   const directory = await mkdtemp(path.join(os.tmpdir(), "codex-omni-e2e-project-"));
-  const project = await apiJson<{ id: string; name: string }>(page.request, "/api/projects", {
+  const project = await apiJson<{ id: string; name: string }>(page.request, nodePrefix + "/api/projects", {
     method: "POST",
     csrf,
     data: {
@@ -76,7 +76,7 @@ export async function createChatSession(page: Page) {
   });
   const session = await apiJson<{ id: string }>(
     page.request,
-    `/api/projects/${project.id}/sessions`,
+    `${nodePrefix}/api/projects/${project.id}/sessions`,
     {
       method: "POST",
       csrf,

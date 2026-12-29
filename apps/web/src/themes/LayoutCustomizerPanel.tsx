@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/context/theme-provider";
 import { api, apiUpload } from "@/lib/api";
+import { getActiveNodeId } from "@/lib/node-scope";
 import {
   AMBIENT_SCENE_CATEGORIES,
   getAllAmbientScenes,
@@ -494,11 +495,13 @@ export function LayoutCustomizerPanel({
       return;
     }
     setMediaUploading(true);
+    const nodeId = getActiveNodeId();
     try {
       const res = await apiUpload<{
         url: string | null;
         mediaKind: "image" | "video" | null;
       }>("/api/appearance/wallpaper", file);
+      if (nodeId !== getActiveNodeId()) return;
       if (res.url) {
         const nextKind: CanvasBgMediaKind = res.mediaKind === "video" ? "video" : "image";
         setMediaUrlDraft(res.url);

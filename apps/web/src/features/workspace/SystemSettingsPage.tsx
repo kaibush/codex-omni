@@ -43,16 +43,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
 import { api, hubApi } from "@/lib/api";
-import {
-  LOCAL_NODE_ID,
-  NodeScopeProvider,
-  isRemoteNodeId,
-  normalizeNodeId
-} from "@/lib/node-scope";
+import { LOCAL_NODE_ID, isRemoteNodeId, normalizeNodeId } from "@/lib/node-scope";
 import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { syncVisoraUser } from "@/lib/visora";
 import { joinDocumentTitle, useDocumentTitle } from "@/lib/document-title";
-import { desktopPath, hubPath, settingsPath, workspacePath } from "@/lib/routes";
+import {
+  desktopPath,
+  hubPath,
+  isAppearanceOrPluginSection,
+  settingsPath,
+  workspacePath
+} from "@/lib/routes";
 import {
   readSessionListSort,
   writeSessionListSort,
@@ -121,50 +122,16 @@ const homeModeLabel: Record<ProviderHomeMode, string> = {
   managed: "运行配置"
 };
 
-export function SystemSettingsPage() {
-  const { section, nodeId: routeNodeId } = useParams<{ section?: string; nodeId?: string }>();
+export function SystemSettingsPage({ selectedNodeId }: { selectedNodeId: string }) {
+  const { section } = useParams<{ section?: string }>();
   const active = findSettingsSection(section);
   const navigate = useNavigate();
-  const hub = useHub();
-
-  const defaultNodeId = useMemo(() => {
-    if (routeNodeId) return normalizeNodeId(routeNodeId);
-    if (hub.nodes.some((n) => n.id === LOCAL_NODE_ID)) return LOCAL_NODE_ID;
-    const firstOnline = hub.nodes.find((n) => n.online && n.enabled);
-    return firstOnline?.id ?? hub.nodes[0]?.id ?? LOCAL_NODE_ID;
-  }, [routeNodeId, hub.nodes]);
-
-  const [selectedNodeId, setSelectedNodeId] = useState<string>(defaultNodeId);
-
-  useEffect(() => {
-    if (routeNodeId) {
-      setSelectedNodeId(normalizeNodeId(routeNodeId));
-    } else if (
-      hub.nodes.length > 0 &&
-      !hub.nodes.some((n) => n.id === selectedNodeId)
-    ) {
-      setSelectedNodeId(defaultNodeId);
-    }
-  }, [routeNodeId, hub.nodes, selectedNodeId, defaultNodeId]);
-
-  const handleSelectNode = (nextNodeId: string) => {
-    const normalized = normalizeNodeId(nextNodeId);
-    setSelectedNodeId(normalized);
-    if (active.scope === "node-scoped") {
-      navigate(settingsPath(active.id, normalized));
-    }
-  };
-
-  const scopeNodeId = active.scope === "node-scoped" ? selectedNodeId : LOCAL_NODE_ID;
-
   return (
-    <NodeScopeProvider nodeId={scopeNodeId} key={scopeNodeId}>
-      <SystemSettingsContent
-        active={active}
-        selectedNodeId={selectedNodeId}
-        onSelectNode={handleSelectNode}
-      />
-    </NodeScopeProvider>
+    <SystemSettingsContent
+      active={active}
+      selectedNodeId={selectedNodeId}
+      onSelectNode={(id) => navigate(settingsPath(active.id, normalizeNodeId(id)))}
+    />
   );
 }
 
@@ -197,8 +164,11 @@ function SystemSettingsContent({
 
   const isNodeScoped = active.scope === "node-scoped";
   const selectedNode = hub.getNode(selectedNodeId);
+  const targetNodes = isAppearanceOrPluginSection(active.id) && !hub.getNode(LOCAL_NODE_ID)
+    ? [{ id: LOCAL_NODE_ID, name: "主控", online: true, enabled: true }, ...hub.nodes]
+    : hub.nodes;
   const showTargetNodeBar =
-    isNodeScoped && (hub.nodes.length > 1 || isRemoteNodeId(selectedNodeId));
+    isNodeScoped && (targetNodes.length > 1 || isRemoteNodeId(selectedNodeId));
   const selectedNodeOffline = Boolean(
     isNodeScoped && selectedNode && !selectedNode.isLocal && !selectedNode.online
   );
@@ -449,7 +419,7 @@ function SystemSettingsContent({
                   <SelectValue placeholder="选择客户端节点" />
                 </SelectTrigger>
                 <SelectContent>
-                  {hub.nodes.map((node) => (
+                  {targetNodes.map((node) => (
                     <SelectItem key={node.id} value={node.id}>
                       <span className="inline-flex items-center gap-1.5">
                         <span

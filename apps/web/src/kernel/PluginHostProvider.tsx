@@ -13,9 +13,9 @@ import {
 import * as React from "react";
 import { useTheme } from "@/context/theme-provider";
 import { AppLoading } from "@/components/AppLoading";
-import * as apiModule from "@/lib/api";
-import { appApiUrl, nodeApiUrl } from "@/lib/deployment";
-import { isRemoteNodeId, useActiveNodeId } from "@/lib/node-scope";
+import { nodeApi } from "@/lib/api";
+import { nodeApiUrl } from "@/lib/deployment";
+import { useActiveNodeId } from "@/lib/node-scope";
 import { useRealtimeWs } from "@/lib/realtime-ws";
 import { registerCustomWebGLShader } from "@/themes/ambient-scenes-catalog";
 import {
@@ -30,6 +30,7 @@ import {
   type ThemeLayoutPreferences
 } from "@/themes/layout-config";
 import {
+  getUiThemeMeta,
   isValidUiTheme,
   removeInstalledPluginThemeInternal,
   setInstalledPluginThemeInternal,
@@ -84,9 +85,9 @@ function removeInstalledPluginThemeStyle(themeId: string): void {
 function registerContributedThemeInHost(
   theme: OmniThemeContribution,
   sourcePluginId?: string
-): string | null {
+): () => void {
   const safeId = normalizeHostThemeId(theme.id);
-  if (safeId === "studio") return null;
+  if (safeId === "studio") return () => {};
   injectInstalledPluginThemeStyle(safeId, theme);
   setInstalledPluginThemeInternal({
     id: safeId,
@@ -122,38 +123,17 @@ function registerContributedThemeInHost(
       isDarkBias: theme.preview?.isDarkBias ?? false
     }
   });
-  return safeId;
+  // An old kernel may finish disposal after another node registered the same ID.
+  const registered = getUiThemeMeta(safeId);
+  return () => {
+    if (getUiThemeMeta(safeId) !== registered) return;
+    removeInstalledPluginThemeStyle(safeId);
+    removeInstalledPluginThemeInternal(safeId);
+  };
 }
 
 function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
   return <>{props.__fallback ?? null}</>;
-}
-
-function resolvePluginUrl(url: string, origin: string): string {
-  if (origin !== "hub" && isRemoteNodeId(origin)) {
-    return nodeApiUrl(url, origin);
-  }
-  return appApiUrl(url);
-}
-
-function fetchHubJson<T>(url: string, init?: RequestInit): Promise<T> {
-  try {
-    const fn = apiModule.hubApi;
-    if (typeof fn === "function") return fn<T>(url, init);
-  } catch {
-    // Partial test mocks of @/lib/api may only export `api`.
-  }
-  return apiModule.api<T>(url, init);
-}
-
-function fetchNodeJson<T>(nodeId: string, url: string, init?: RequestInit): Promise<T> {
-  try {
-    const fn = apiModule.nodeApi;
-    if (typeof fn === "function") return fn<T>(nodeId, url, init);
-  } catch {
-    // Partial test mocks of @/lib/api may only export `api`.
-  }
-  return apiModule.api<T>(url, init);
 }
 
 function registerHostBuiltinRegions(kernel: OmniKernel): void {
@@ -228,11 +208,6 @@ export interface InstalledPluginDto {
   updatedAt: number;
 }
 
-interface MountedPluginEntry {
-  dto: InstalledPluginDto;
-  origin: string; // "hub" or remote nodeId
-}
-
 interface PluginHostContextValue {
   userId: string;
   kernel: OmniKernel;
@@ -251,39 +226,30 @@ export function usePluginHost(): PluginHostContextValue | null {
   return React.useContext(PluginHostContext);
 }
 
-/**
- * Dual-Domain Microkernel Host Provider (`PluginHostProvider`).
- *
- * - Hub-global plugins (`GET /api/plugins` via Hub API) stay mounted continuously across
- *   all node switches so themes & shell UI extensions never flash or unload.
- * - When entering a remote client node (`activeNodeId !== "local"`), fetches that node's
- *   plugins via `nodeApi(activeNodeId, "/api/plugins")` and mounts any plugin not already
- *   mounted by Hub with node-scoped `entryUrl`, `assetBaseUrl`, RPC, and storage — cleanly
- *   disposing them when leaving that node.
- */
-export function PluginHostProvider({
+// Keep one kernel per node. Even identical packages own separate settings, UI and RPC.
+export function PluginHostProvider(props: { children: React.ReactNode; userId?: string | undefined }) {
+  const nodeId = useActiveNodeId();
+  return <NodePluginHost key={nodeId} nodeId={nodeId} {...props} />;
+}
+
+function NodePluginHost({
   children,
+  nodeId,
   userId = "local"
 }: {
   children: React.ReactNode;
+  nodeId: string;
   userId?: string | undefined;
 }) {
   const safeMode = isSafeMode();
   const realtime = useRealtimeWs();
-  const activeNodeId = useActiveNodeId();
   const { resolvedTheme, uiTheme, setUiTheme } = useTheme();
   const themeStateRef = React.useRef({ resolvedTheme, uiTheme, setUiTheme });
   themeStateRef.current = { resolvedTheme, uiTheme, setUiTheme };
 
-  const pluginOriginsRef = React.useRef(new Map<string, string>());
-
   const [kernel] = React.useState(() => {
     const instance = new OmniKernel({ target: "client" });
-    bindClientServices(
-      instance,
-      realtime.addMessageListener,
-      (pluginId) => pluginOriginsRef.current.get(pluginId) ?? "hub"
-    );
+    bindClientServices(instance, realtime.addMessageListener, nodeId);
     registerHostBuiltinRegions(instance);
     const themeService: OmniThemeService = {
       get resolvedPolarity() {
@@ -301,12 +267,7 @@ export function PluginHostProvider({
         }
       },
       registerTheme(theme) {
-        const registeredId = registerContributedThemeInHost(theme);
-        if (!registeredId) return () => {};
-        return () => {
-          removeInstalledPluginThemeStyle(registeredId);
-          removeInstalledPluginThemeInternal(registeredId);
-        };
+        return registerContributedThemeInHost(theme);
       },
       registerShader(shader) {
         if (!shader.fragmentShader?.trim()) {
@@ -344,12 +305,7 @@ export function PluginHostProvider({
       setActiveTheme: themeService.setActiveTheme,
       registerTheme(theme) {
         if (scope.isDisposed) return () => {};
-        const id = registerContributedThemeInHost(theme, pluginId);
-        if (!id) return () => {};
-        return scope.onDispose(() => {
-          removeInstalledPluginThemeStyle(id);
-          removeInstalledPluginThemeInternal(id);
-        });
+        return scope.onDispose(registerContributedThemeInHost(theme, pluginId));
       },
       registerShader: (shader) => scope.onDispose(themeService.registerShader(shader)),
       injectCss: (css) => scope.onDispose(themeService.injectCss(css))
@@ -359,15 +315,7 @@ export function PluginHostProvider({
 
   const [installedPlugins, setInstalledPlugins] = React.useState<InstalledPluginDto[]>([]);
   const [loading, setLoading] = React.useState(!safeMode);
-  const mounted = React.useRef(new Map<string, MountedPluginEntry>());
-  const hubPluginsRef = React.useRef<InstalledPluginDto[]>([]);
-  const nodePluginsRef = React.useRef<{ nodeId: string; plugins: InstalledPluginDto[] }>({
-    nodeId: "local",
-    plugins: []
-  });
-  const activeNodeRef = React.useRef(activeNodeId);
-  activeNodeRef.current = activeNodeId;
-
+  const mounted = React.useRef(new Map<string, InstalledPluginDto>());
   const queue = React.useRef(Promise.resolve());
   const alive = React.useRef(true);
   const enqueue = React.useCallback(
@@ -383,38 +331,30 @@ export function PluginHostProvider({
   );
 
   const applyEntries = React.useCallback(
-    async (entries: MountedPluginEntry[]) => {
-      const incoming = new Map(entries.map((entry) => [entry.dto.id, entry]));
+    async (entries: InstalledPluginDto[]) => {
+      const incoming = new Map(entries.map((entry) => [entry.id, entry]));
       for (const id of mounted.current.keys()) {
         if (!incoming.has(id)) {
           await kernel.uninstallPlugin(id);
           mounted.current.delete(id);
-          pluginOriginsRef.current.delete(id);
         }
       }
-      for (const entry of entries) {
+      for (const dto of entries) {
         if (!alive.current) return;
-        const { dto, origin } = entry;
-        pluginOriginsRef.current.set(dto.id, origin);
         const prev = mounted.current.get(dto.id);
-        if (
-          prev &&
-          prev.origin === origin &&
-          prev.dto.sha256 === dto.sha256 &&
-          prev.dto.enabled === dto.enabled
-        ) {
-          if (JSON.stringify(prev.dto.settings) !== JSON.stringify(dto.settings)) {
+        if (prev && prev.sha256 === dto.sha256 && prev.enabled === dto.enabled) {
+          if (JSON.stringify(prev.settings) !== JSON.stringify(dto.settings)) {
             kernel.updatePluginSettings(dto.id, dto.settings);
           }
         } else if (!dto.enabled) {
           await kernel.setPluginEnabled(dto.id, false);
         } else {
-          const assetBaseUrl = resolvePluginUrl(dto.assetBaseUrl, origin);
+          const assetBaseUrl = nodeApiUrl(dto.assetBaseUrl, nodeId);
           await kernel.hotReloadPlugin(
             dto.manifest,
             async () => {
               const clientEntry = dto.entryUrl
-                ? await loadRemoteClientPlugin(resolvePluginUrl(dto.entryUrl, origin))
+                ? await loadRemoteClientPlugin(nodeApiUrl(dto.entryUrl, nodeId))
                 : null;
               const style = dto.manifest.entrypoints?.style;
               const css = style
@@ -426,6 +366,7 @@ export function PluginHostProvider({
                 : "";
               return {
                 async activate(ctx) {
+                  if (!alive.current) return;
                   const theme = ctx.get(OmniServices.Theme);
                   for (const shader of dto.manifest.contributes.shaders) {
                     const asset = (name: string) => `${ctx.assetUrl(name)}?v=${dto.sha256}`;
@@ -462,90 +403,22 @@ export function PluginHostProvider({
             }
           );
         }
-        mounted.current.set(dto.id, entry);
+        mounted.current.set(dto.id, dto);
       }
-      if (alive.current) {
-        setInstalledPlugins(entries.map((e) => e.dto));
-      }
+      if (alive.current) setInstalledPlugins(entries);
     },
-    [kernel]
+    [kernel, nodeId]
   );
-
-  const buildMergedEntries = React.useCallback((): MountedPluginEntry[] => {
-    const hubList = hubPluginsRef.current;
-    const hubIds = new Set(hubList.map((p) => p.id));
-    const entries: MountedPluginEntry[] = hubList.map((dto) => ({ dto, origin: "hub" }));
-    const remote = nodePluginsRef.current;
-    if (isRemoteNodeId(remote.nodeId)) {
-      for (const dto of remote.plugins) {
-        if (!hubIds.has(dto.id)) {
-          entries.push({ dto, origin: remote.nodeId });
-        }
-      }
-    }
-    return entries;
-  }, []);
 
   const refreshPlugins = React.useCallback(
     () =>
       enqueue(async () => {
         await kernel.start();
-        const hubData = await fetchHubJson<{ plugins: InstalledPluginDto[] }>("/api/plugins");
-        if (!alive.current) return;
-        if (Array.isArray(hubData?.plugins)) {
-          hubPluginsRef.current = hubData.plugins;
-        }
-        const currentNode = activeNodeRef.current;
-        if (isRemoteNodeId(currentNode)) {
-          try {
-            const nodeData = await fetchNodeJson<{ plugins: InstalledPluginDto[] }>(
-              currentNode,
-              "/api/plugins"
-            );
-            nodePluginsRef.current = {
-              nodeId: currentNode,
-              plugins: Array.isArray(nodeData?.plugins) ? nodeData.plugins : []
-            };
-          } catch {
-            nodePluginsRef.current = { nodeId: currentNode, plugins: [] };
-          }
-        } else {
-          nodePluginsRef.current = { nodeId: "local", plugins: [] };
-        }
-        await applyEntries(buildMergedEntries());
+        const data = await nodeApi<{ plugins: InstalledPluginDto[] }>(nodeId, "/api/plugins");
+        if (alive.current && Array.isArray(data?.plugins)) await applyEntries(data.plugins);
       }),
-    [kernel, enqueue, applyEntries, buildMergedEntries]
+    [kernel, nodeId, enqueue, applyEntries]
   );
-
-  // Sync remote node-specific plugins whenever activeNodeId changes without unmounting Hub plugins.
-  const initialMountRef = React.useRef(true);
-  React.useEffect(() => {
-    if (initialMountRef.current) {
-      initialMountRef.current = false;
-      return;
-    }
-    if (safeMode) return;
-    void enqueue(async () => {
-      if (isRemoteNodeId(activeNodeId)) {
-        try {
-          const nodeData = await fetchNodeJson<{ plugins: InstalledPluginDto[] }>(
-            activeNodeId,
-            "/api/plugins"
-          );
-          if (!alive.current || activeNodeRef.current !== activeNodeId) return;
-          nodePluginsRef.current = {
-            nodeId: activeNodeId,
-            plugins: Array.isArray(nodeData?.plugins) ? nodeData.plugins : []
-          };
-        } catch {
-          nodePluginsRef.current = { nodeId: activeNodeId, plugins: [] };
-        }
-      } else {
-        nodePluginsRef.current = { nodeId: "local", plugins: [] };
-      }
-      await applyEntries(buildMergedEntries());
-    });
-  }, [activeNodeId, safeMode, enqueue, applyEntries, buildMergedEntries]);
 
   React.useEffect(() => {
     alive.current = true;
@@ -595,6 +468,12 @@ export function PluginHostProvider({
     };
   }, [kernel, refreshPlugins]);
 
+  // A suspended tab can miss an uninstall while its socket is closed.
+  React.useEffect(() => {
+    if (safeMode || loading) return;
+    return realtime.addOpenListener(() => void refreshPlugins());
+  }, [loading, realtime.addOpenListener, refreshPlugins, safeMode]);
+
   React.useEffect(() => {
     if (safeMode) return;
     return realtime.addMessageListener((event) => {
@@ -619,16 +498,15 @@ export function PluginHostProvider({
         return;
       }
       void enqueue(async () => {
-        const nextHub = new Map(hubPluginsRef.current.map((p) => [p.id, p]));
-        const prev = nextHub.get(id);
-        if (type === "plugin:removed") nextHub.delete(id);
-        else if (dto) nextHub.set(id, dto);
-        else if (prev && settings) nextHub.set(id, { ...prev, settings });
-        hubPluginsRef.current = [...nextHub.values()];
-        await applyEntries(buildMergedEntries());
+        const next = new Map(mounted.current);
+        const prev = next.get(id);
+        if (type === "plugin:removed") next.delete(id);
+        else if (dto) next.set(id, dto);
+        else if (prev && settings) next.set(id, { ...prev, settings });
+        await applyEntries([...next.values()]);
       });
     });
-  }, [applyEntries, buildMergedEntries, enqueue, kernel, realtime, refreshPlugins, safeMode]);
+  }, [applyEntries, enqueue, kernel, realtime, refreshPlugins, safeMode]);
 
   React.useEffect(() => {
     if (safeMode) return;

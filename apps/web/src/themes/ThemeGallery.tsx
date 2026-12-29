@@ -22,8 +22,9 @@ import { motion } from "motion/react";
 import { useTheme, type Theme } from "@/context/theme-provider";
 import { PluginManagerPanel } from "@/plugins/PluginManagerPanel";
 import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
-import { api, getCsrf } from "@/lib/api";
-import { appApiUrl } from "@/lib/deployment";
+import { nodeApi, getCsrf } from "@/lib/api";
+import { nodeApiUrl } from "@/lib/deployment";
+import { getActiveNodeId, useActiveNodeId } from "@/lib/node-scope";
 import {
   LOCAL_RENDER_MODE_OPTIONS,
   useLocalRenderMode
@@ -744,6 +745,7 @@ export function ThemeGallery({
 }) {
   const { theme, setTheme, uiTheme, setUiTheme, allUiThemes } = useTheme();
   const pluginHost = usePluginHost();
+  const nodeId = useActiveNodeId();
   const { mode: localRenderMode, setMode: setLocalRenderMode, isSoftwareGpu } =
     useLocalRenderMode();
   const [category, setCategory] = useState<UiThemeCategory>("all");
@@ -762,6 +764,7 @@ export function ThemeGallery({
     try {
       if (file.name.toLowerCase().endsWith(".json")) {
         const text = await file.text();
+        if (nodeId !== getActiveNodeId()) return;
         const res = registerCustomThemePlugin(JSON.parse(text));
         if (!res.ok) throw new Error(res.error);
         setUiTheme(res.manifest.id);
@@ -769,7 +772,7 @@ export function ThemeGallery({
       } else {
         const buf = await file.arrayBuffer();
         const csrf = getCsrf();
-        const res = await fetch(appApiUrl("/api/plugins/install"), {
+        const res = await fetch(nodeApiUrl("/api/plugins/install", nodeId), {
           method: "POST",
           credentials: "same-origin",
           headers: {
@@ -806,7 +809,7 @@ export function ThemeGallery({
     setStatusMsg(null);
     try {
       if (meta.sourcePluginId) {
-        await api(`/api/plugins/${encodeURIComponent(meta.sourcePluginId)}`, {
+        await nodeApi(nodeId, `/api/plugins/${encodeURIComponent(meta.sourcePluginId)}`, {
           method: "DELETE"
         });
         await pluginHost?.refreshPlugins();

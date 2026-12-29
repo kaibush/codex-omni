@@ -35,7 +35,8 @@ import {
 } from "@/themes/layout-config";
 import {
   applyServerCustomThemePlugins,
-  hydrateCustomThemePlugins
+  hydrateCustomThemePlugins,
+  unloadCustomThemePlugins
 } from "@/themes/plugin-sdk";
 import {
   DEFAULT_UI_THEME,
@@ -155,6 +156,8 @@ export function ThemeProvider({
   uiStorageKey = UI_THEME_COOKIE_NAME
 }: ThemeProviderProps) {
   const [appearanceReady, setAppearanceReady] = useState(false);
+  const mounted = useRef(true);
+  const syncVersion = useRef(0);
   const [uiThemeSwitchVersion, setUiThemeSwitchVersion] = useState(0);
   const [theme, setThemeState] = useState<Theme>(() =>
     readStoredThemeMode(storageKey, defaultTheme)
@@ -177,7 +180,9 @@ export function ThemeProvider({
   // so multi-node deployments under the same domain (/ca vs /us) stay 100% isolated
   // AND stay synced across devices (desktop + iPhone).
   const syncFromServer = useCallback(async () => {
+    const version = ++syncVersion.current;
     const remote = await fetchServerAppearance();
+    if (!mounted.current || version !== syncVersion.current) return;
     if (!remote) {
       setAppearanceReady(true);
       return;
@@ -224,6 +229,7 @@ export function ThemeProvider({
   }, [storageKey, uiStorageKey]);
 
   useEffect(() => {
+    mounted.current = true;
     hydrateCustomThemePlugins();
     void syncFromServer();
     const unsubRegistry = subscribeThemeRegistry(() => {
@@ -240,8 +246,10 @@ export function ThemeProvider({
       void syncFromServer();
     });
     return () => {
+      mounted.current = false;
       unsubRegistry();
       unsubResync();
+      unloadCustomThemePlugins();
     };
   }, [syncFromServer]);
 
@@ -330,6 +338,7 @@ export function ThemeProvider({
 
   const setTheme = useCallback(
     (next: Theme, origin?: ThemeTransitionOrigin) => {
+      if (!mounted.current) return;
       writeScopedStorage(storageKey, next);
       void persistServerAppearance({ themeMode: next });
       runThemeTransition(() => setThemeState(next), origin);
@@ -339,6 +348,7 @@ export function ThemeProvider({
 
   const setUiTheme = useCallback(
     (next: UiThemeId, origin?: ThemeTransitionOrigin) => {
+      if (!mounted.current) return;
       desiredUiThemeRef.current = next;
       writeScopedStorage(uiStorageKey, next);
       void persistServerAppearance({ uiTheme: next });
@@ -351,6 +361,7 @@ export function ThemeProvider({
   );
 
   const resetTheme = useCallback(() => {
+    if (!mounted.current) return;
     desiredUiThemeRef.current = DEFAULT_UI_THEME;
     removeScopedStorage(storageKey);
     removeScopedStorage(uiStorageKey);

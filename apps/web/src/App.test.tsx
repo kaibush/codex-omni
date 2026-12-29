@@ -5,17 +5,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { OmniPluginManifestSchema } from "@codex-omni/plugin-sdk";
-import { ThemeProvider } from "@/context/theme-provider";
 import { clearInstalledPluginThemesInternal, getUiThemeMeta } from "@/themes/registry";
 import { App } from "./App";
 
+vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }));
 vi.mock("@/lib/branding", () => ({ useBrandIcon: () => {} }));
 vi.mock("@/lib/visora", () => ({ syncVisoraUser: vi.fn() }));
 vi.mock("@/features/auth/Login", () => ({ Login: () => <div>登录表单</div> }));
 vi.mock("@/features/workspace/Workspace", () => ({ Workspace: () => <div>已进入工作台</div> }));
 vi.mock("@/lib/realtime-ws", () => ({
   RealtimeWsProvider: ({ children }: { children: ReactNode }) => children,
-  useRealtimeWs: () => ({ addMessageListener: () => () => {} })
+  useRealtimeWs: () => ({ addMessageListener: () => () => {}, addOpenListener: () => () => {} })
 }));
 vi.mock("@/features/workspace/SystemSettingsPage", () => ({ SystemSettingsPage: () => null }));
 vi.mock("@/features/workspace/SystemUpdateDialog", () => ({ SystemUpdateDialog: () => null }));
@@ -63,7 +63,7 @@ it.each([undefined, 503])(
 it("shows login without retries for an expired session", async () => {
   await renderFailure(401);
   await vi.waitFor(() => expect(container.textContent).toContain("登录表单"));
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/auth/session")).toHaveLength(1);
 });
 
 it("shows the workspace with its saved theme only after appearance and plugin startup finish", async () => {
@@ -86,7 +86,7 @@ it("shows the workspace with its saved theme only after appearance and plugin st
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <ThemeProvider><BrowserRouter><App /></BrowserRouter></ThemeProvider>
+        <BrowserRouter><App /></BrowserRouter>
       </QueryClientProvider>
     );
   });

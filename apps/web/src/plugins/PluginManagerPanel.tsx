@@ -31,8 +31,9 @@ import { useTheme } from "@/context/theme-provider";
 import { useHub } from "@/features/hub/HubProvider";
 import type { PluginDistributeResult } from "@/features/hub/types";
 import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
-import { getCsrf, hubApi } from "@/lib/api";
-import { appApiUrl, appStorageKey } from "@/lib/deployment";
+import { getCsrf, hubApi, nodeApi } from "@/lib/api";
+import { appStorageKey, nodeApiUrl } from "@/lib/deployment";
+import { isRemoteNodeId, useActiveNodeId } from "@/lib/node-scope";
 import { resolveStudioIntegration, studioIntegration } from "@/lib/studio-integration";
 import { PackagePreviewArt } from "./PackagePreviewArt";
 
@@ -105,7 +106,7 @@ function resolveRegistryDownloadUrl(baseUrl: string, downloadPath: string): stri
 
 function readInitialRegistryUrl(): string {
   try {
-    return localStorage.getItem(appStorageKey(REGISTRY_STORAGE_KEY)) ?? DEFAULT_REGISTRY_URL;
+    return localStorage.getItem(appStorageKey(REGISTRY_STORAGE_KEY, "node")) ?? DEFAULT_REGISTRY_URL;
   } catch {
     return DEFAULT_REGISTRY_URL;
   }
@@ -130,6 +131,11 @@ export function PluginManagerPanel({
 } = {}): React.ReactElement {
   const [view, setView] = React.useState<"market" | "installed">("market");
   const pluginHost = usePluginHost();
+  const nodeId = useActiveNodeId();
+  const pluginApi = React.useCallback(
+    <T,>(path: string, init?: RequestInit) => nodeApi<T>(nodeId, path, init),
+    [nodeId]
+  );
   const hub = useHub();
   const { uiTheme, setUiTheme } = useTheme();
   const [plugins, setPlugins] = React.useState<InstalledPluginView[]>([]);
@@ -188,20 +194,20 @@ export function PluginManagerPanel({
     setLoading(true);
     setError(null);
     try {
-      const data = await hubApi<{ plugins?: InstalledPluginView[] }>("/api/plugins");
+      const data = await pluginApi<{ plugins?: InstalledPluginView[] }>("/api/plugins");
       setPlugins(Array.isArray(data.plugins) ? data.plugins : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pluginApi]);
 
   const fetchDiagnostics = React.useCallback(async () => {
     setDiagnosticsBusy(true);
     try {
       setRuntimeDiagnostics(
-        await hubApi<
+        await pluginApi<
           Array<{
             id: string;
             state: string;
@@ -218,7 +224,7 @@ export function PluginManagerPanel({
     } finally {
       setDiagnosticsBusy(false);
     }
-  }, []);
+  }, [pluginApi]);
 
   const browseRegistry = React.useCallback(
     async (options?: { silent?: boolean; urlOverride?: string }) => {
@@ -277,7 +283,7 @@ export function PluginManagerPanel({
   const persistRegistryUrl = (nextUrl: string) => {
     setRegistryUrl(nextUrl);
     try {
-      localStorage.setItem(appStorageKey(REGISTRY_STORAGE_KEY), nextUrl);
+      localStorage.setItem(appStorageKey(REGISTRY_STORAGE_KEY, "node"), nextUrl);
     } catch {
       // Ignore storage errors
     }
@@ -291,7 +297,7 @@ export function PluginManagerPanel({
       // The address field may have changed since these cards were loaded.
       const base = catalogSource;
       const resolvedDownloadUrl = resolveRegistryDownloadUrl(base, pkg.downloadUrl);
-      await hubApi<{ plugin?: InstalledPluginView }>("/api/plugins/install-from-registry", {
+      await pluginApi<{ plugin?: InstalledPluginView }>("/api/plugins/install-from-registry", {
         method: "POST",
         body: JSON.stringify({
           url: resolvedDownloadUrl,
@@ -327,7 +333,7 @@ export function PluginManagerPanel({
       const csrf = getCsrf();
       if (csrf) headers.set("x-csrf-token", csrf);
       headers.set("content-type", isJson ? "application/json" : "application/octet-stream");
-      const res = await fetch(appApiUrl("/api/plugins/install"), {
+      const res = await fetch(nodeApiUrl("/api/plugins/install", nodeId), {
         method: "POST",
         credentials: "include",
         headers,
@@ -354,7 +360,7 @@ export function PluginManagerPanel({
     setBusyPluginId(plugin.id);
     setError(null);
     try {
-      await hubApi(`/api/plugins/${encodeURIComponent(plugin.id)}/state`, {
+      await pluginApi(`/api/plugins/${encodeURIComponent(plugin.id)}/state`, {
         method: "PUT",
         body: JSON.stringify({ enabled: !plugin.enabled })
       });
@@ -372,7 +378,7 @@ export function PluginManagerPanel({
     setError(null);
     setNotice(null);
     try {
-      await hubApi(`/api/plugins/${encodeURIComponent(pluginId)}`, {
+      await pluginApi(`/api/plugins/${encodeURIComponent(pluginId)}`, {
         method: "DELETE"
       });
       if (editingSettingsId === pluginId) setEditingSettingsId(null);
@@ -403,7 +409,7 @@ export function PluginManagerPanel({
     setError(null);
     setNotice(null);
     try {
-      await hubApi(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, {
+      await pluginApi(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, {
         method: "PUT",
         body: JSON.stringify({ settings: draftSettings })
       });
@@ -426,7 +432,7 @@ export function PluginManagerPanel({
     archiveBase64?: string;
   }) => {
     setDistributeTarget(target);
-    setDistributeNodeIds(distributableNodes.map((n) => n.id));
+    setDistributeNodeIds([]);
     setDistributeResults(null);
   };
 
@@ -646,7 +652,7 @@ export function PluginManagerPanel({
                     type="button"
                     className="rounded border px-2 py-0.5"
                     onClick={() =>
-                      void hubApi(`/api/plugins/${encodeURIComponent(d.id)}/restart`, {
+                      void pluginApi(`/api/plugins/${encodeURIComponent(d.id)}/restart`, {
                         method: "POST"
                       }).then(fetchDiagnostics)
                     }
@@ -1121,6 +1127,11 @@ export function PluginManagerPanel({
         onChange={(e) => void handleFileUpload(e)}
       />
 
+      {hub.isMultiNode || isRemoteNodeId(nodeId) ? (
+        <p className="truncate text-xs text-muted-foreground">
+          当前节点 · {hub.getNode(nodeId)?.name ?? (isRemoteNodeId(nodeId) ? nodeId : "主控")}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="插件管理" className="flex gap-1 rounded-xl bg-muted/70 p-1">
           {(["market", "installed"] as const).map((id) => (

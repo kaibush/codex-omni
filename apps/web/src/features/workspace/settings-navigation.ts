@@ -63,23 +63,9 @@ export const settingsNavGroups: readonly SettingsNavGroup[] = [
         ]
       },
       {
-        title: "外观与扩展",
-        icon: Palette,
+        title: "模板",
+        icon: Sparkles,
         items: [
-          {
-            id: "appearance",
-            href: "/settings/appearance",
-            scope: "hub-global",
-            title: "界面与对话",
-            description: "主题、字号、消息和工具显示"
-          },
-          {
-            id: "plugins",
-            href: "/settings/plugins",
-            scope: "hub-global",
-            title: "Studio 广场与插件",
-            description: "安装和管理主题、界面增强、工作台与全栈插件"
-          },
           {
             id: "templates",
             href: "/settings/templates",
@@ -132,6 +118,26 @@ export const settingsNavGroups: readonly SettingsNavGroup[] = [
             scope: "node-scoped",
             title: "版本更新",
             description: "当前版本、GitHub Release 与更新说明"
+          }
+        ]
+      },
+      {
+        title: "外观与扩展",
+        icon: Palette,
+        items: [
+          {
+            id: "appearance",
+            href: "/settings/appearance",
+            scope: "node-scoped",
+            title: "界面与对话",
+            description: "主题、字号、消息和工具显示"
+          },
+          {
+            id: "plugins",
+            href: "/settings/plugins",
+            scope: "node-scoped",
+            title: "Studio 广场与插件",
+            description: "安装和管理主题、界面增强、工作台与全栈插件"
           }
         ]
       },
