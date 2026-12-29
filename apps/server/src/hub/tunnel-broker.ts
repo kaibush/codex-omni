@@ -397,8 +397,11 @@ export class TunnelBroker {
       }
     }
     const totalNodes = remoteNodes + (this.localNodeEnabled ? 1 : 0);
+    // Explicit hub deployments should expose onboarding before the first enrollment.
     const mode: "standalone" | "hub" =
-      remoteNodes > 0 || !this.localNodeEnabled ? "hub" : "standalone";
+      process.env.CODEX_OMNI_HUB === "true" || remoteNodes > 0 || !this.localNodeEnabled
+        ? "hub"
+        : "standalone";
     return {
       hubEnabled: true,
       localNodeEnabled: this.localNodeEnabled,

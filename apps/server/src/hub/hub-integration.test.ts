@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createLocalWsHandler,
   type TunnelWsIncoming
@@ -256,6 +256,18 @@ describe("Hub + Multi-Node Agent Integration", () => {
       await rm(tmpRoot, { recursive: true, force: true }).catch(() => undefined);
     }
   }, 30_000);
+
+  it("shows the Hub with the local node before the first enrollment when explicitly enabled", async () => {
+    vi.stubEnv("CODEX_OMNI_HUB", "true");
+    try {
+      const res = await hubFetch("/api/hub/status");
+      expect(await res.json()).toMatchObject({
+        mode: "hub", localNodeEnabled: true, onlineNodes: 1, remoteNodes: 0
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("1. enrolls Agent A and Agent B over real tunnels and reports live telemetry", async () => {
     // Initially standalone mode (0 remote nodes)
