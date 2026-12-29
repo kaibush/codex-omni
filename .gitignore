@@ -6,6 +6,7 @@ __pycache__/
 .DS_Store
 data/*.db*
 data/runtime
+node-credentials.json
 data/branding/
 apps/web/.vite
 playwright-report

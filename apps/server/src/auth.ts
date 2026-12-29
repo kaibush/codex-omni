@@ -1,7 +1,21 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
 import type { SqliteDatabase } from "@codex-omni/db";
 import type { FastifyReply, FastifyRequest } from "fastify";
+
+export const TUNNEL_AUTH_HEADER = "x-omni-tunnel-auth";
+export const TUNNEL_ACTOR_HEADER = "x-omni-actor";
+
+export type AuthenticateOptions = {
+  tunnelAuthSecret?: string;
+};
+
+function safeSecretEqual(actual: string, expected: string): boolean {
+  const actualBuf = Buffer.from(actual, "utf8");
+  const expectedBuf = Buffer.from(expected, "utf8");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(actualBuf, expectedBuf);
+}
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -72,8 +86,29 @@ export async function login(db: SqliteDatabase, username: string, password: stri
   ).run(id, user.id, digest(token), csrf, Date.now() + LOGIN_SESSION_MAX_AGE * 1000, Date.now());
   return { token, csrf, user: { id: user.id, username: user.username, role: user.role } };
 }
-export function authenticate(db: SqliteDatabase) {
+export function authenticate(db: SqliteDatabase, options?: AuthenticateOptions) {
+  const tunnelAuthSecret =
+    typeof options?.tunnelAuthSecret === "string" && options.tunnelAuthSecret.length > 0
+      ? options.tunnelAuthSecret
+      : undefined;
   return async (request: FastifyRequest, reply: FastifyReply) => {
+    const rawTunnelAuth = request.headers[TUNNEL_AUTH_HEADER];
+    if (tunnelAuthSecret && rawTunnelAuth !== undefined) {
+      const provided = typeof rawTunnelAuth === "string" ? rawTunnelAuth : "";
+      if (!provided || !safeSecretEqual(provided, tunnelAuthSecret)) {
+        reply.code(401).send({ error: "Invalid tunnel credentials" });
+        return;
+      }
+      const rawActor = request.headers[TUNNEL_ACTOR_HEADER];
+      const actor = typeof rawActor === "string" ? rawActor.trim() : "";
+      request.user = {
+        id: "hub",
+        username: actor ? actor.slice(0, 64) : "hub-admin",
+        role: "admin"
+      };
+      request.authSessionId = "tunnel";
+      return;
+    }
     const token = request.cookies.codex_web_session;
     if (!token) {
       reply.code(401).send({ error: "Authentication required" });
