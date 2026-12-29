@@ -38,7 +38,8 @@ Codex Omni 把 Codex 和 Claude Code 跑在远程服务器上，用电脑或手�
 
 - **零编译安装**：数据库使用 Node 内置 `node:sqlite`，内置终端使用全平台预编译 `@lydell/node-pty`，Linux / macOS / Windows 安装无需 `python3`、`make`、`g++`。
 - **前后端一体**：全局安装包内置编译好的前端页面（`public/`）与 Fastify 后端、WebSocket、Codex SDK 与 Claude Agent SDK，启动单个 `codex-omni` 进程即可同时提供网页和 API。
-- **单机自用定位**：Worker 按你的权限设置读写工程文件并启动终端，**切勿直接把裸 HTTP 端口暴露到公网**，公网访问请搭配 HTTPS 反向代理。
+- 单机仍可直接启动 `codex-omni`。从 v0.2.0 起，还可以在同一个主控台管理多台服务器。登录主控后，在「设置 → 客户端节点」生成接入命令，由远程 Agent 主动连接主控。详见[多节点接入、升级与回滚](docs/多节点部署.md)。
+- Worker 可以读写工程文件并启动终端。只接入可信主控和节点，**切勿直接把裸 HTTP 端口暴露到公网**。跨网络访问请配置 HTTPS 和 WebSocket 反向代理。
 
 ## 核心功能
 
@@ -197,7 +198,7 @@ codex.example.com {
 
 ### 第 5 步：日常升级
 
-重新覆盖安装最新版并重启服务即可，**数据库、会话历史与供应商配置全部自动保留**：
+升级前先等任务结束，停服并备份数据库所在目录及外置客户端目录。用原来的安装账号更新，保持服务用户、工作目录和数据库路径不变。多节点部署请[先升级主控，再逐台升级节点](docs/多节点部署.md)。
 
 ```bash
 npm i -g https://github.com/kaibush/codex-omni/releases/latest/download/codex-omni.tgz
@@ -255,6 +256,10 @@ Codex Omni 启动后会读取 [`kaibush/codex-omni`](https://github.com/kaibush/
 | `CODEX_OMNI_HOST` | `127.0.0.1` | 监听地址；仅局域网直连时可改为 `0.0.0.0` |
 | `CODEX_OMNI_PORT` | `8790` | 服务端口 |
 | `CODEX_OMNI_DATABASE` | `./data/codex-omni.db` | SQLite 数据库路径（同目录下会自动创建 `runtime/`） |
+| `CODEX_OMNI_HUB` | `true` | 设为 `false` 可关闭主控功能，等同于 `start --no-hub` |
+| `CODEX_OMNI_LOCAL_NODE` | `true` | 设为 `false` 时主控不列出本机节点，并停用本机定时任务、桌面自启及主机指标 |
+| `CODEX_OMNI_HUB_URL` | 空 | 为 `start` 指定上级主控地址，保留本站 Web 服务并接入上级主控 |
+| `CODEX_OMNI_HUB_TOKEN` | 空 | 节点首次接入时临时提供注册令牌，成功后移除，后续启动读取数据库同目录的凭据 |
 | `CODEX_OMNI_CODEX_HOME` | 数据库目录下的 `runtime/clients/codex` | Codex 固定配置、登录与会话目录 |
 | `CODEX_OMNI_CLAUDE_HOME` | 数据库目录下的 `runtime/clients/claude-code` | Claude Code 固定配置、登录与会话目录 |
 | `CODEX_OMNI_INSTANCE` | 空（随机 id） | 同库多进程时的实例名；生产建议设为 `prod` |
@@ -286,6 +291,7 @@ pnpm ci:check
 - `packages/codex-runtime`：Codex SDK Bridge Worker（`@codex-omni/codex-runtime`）
 - `packages/claude-runtime`：Claude Agent SDK Bridge Worker（`@codex-omni/claude-runtime`）
 - `packages/agent-runtime`：客户端共用的进程桥接与生命周期管理（`@codex-omni/agent-runtime`）
+- `packages/node-tunnel` 负责主控与节点之间的 HTTP 和 WebSocket 多路复用、心跳与重连。
 
 ## 许可
 
