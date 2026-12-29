@@ -237,9 +237,9 @@ export function WorkspaceHeader({
 
   return (
     <header className="workspace-header @container relative flex shrink-0 flex-col">
-      <div className="relative flex items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:gap-3 sm:px-5 sm:py-0">
+      <div className="workspace-header-main relative flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-5 sm:py-0">
         {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
-        <div className="order-1 flex min-w-0 flex-1 items-center gap-2 lg:max-w-[36%]">
+        <div className="workspace-header-context order-1 flex min-w-0 basis-full items-center gap-2 sm:basis-auto sm:flex-1 lg:max-w-[36%]">
         {(!sidebar || isMobile) && (
           <>
             <Button
@@ -251,7 +251,7 @@ export function WorkspaceHeader({
             >
               <Menu className="size-4" />
             </Button>
-            <NodeSwitcher compact />
+            <NodeSwitcher compact className="workspace-header-node shrink-0" />
           </>
         )}
 
@@ -362,7 +362,7 @@ export function WorkspaceHeader({
 
       {/* Mobile Compact View Switcher Dropdown (< 640px, shown only when mode === "dropdown") */}
       {showViewSwitcher && headerConfig.mobileViewMode === "dropdown" ? (
-        <div className="order-2 flex shrink-0 items-center sm:hidden">
+        <div className="workspace-header-mobile-view order-2 flex min-w-0 shrink-0 items-center sm:hidden">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -481,7 +481,7 @@ export function WorkspaceHeader({
             />
             <Activity className="hidden size-3 sm:inline" />
             <span className="tabular-nums">
-              {liveTotalCount > 0 ? `${liveTotalCount} 运行` : "0"}
+              {liveTotalCount}<span className="hidden sm:inline">{liveTotalCount > 0 ? " 运行" : ""}</span>
             </span>
           </button>
         ) : null}

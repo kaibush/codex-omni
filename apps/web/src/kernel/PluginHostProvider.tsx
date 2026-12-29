@@ -588,7 +588,7 @@ export function PluginStatusBar(): React.ReactElement | null {
   return (
     <footer
       data-omni-region="shell.statusbar"
-      className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-background/85 px-3 font-mono text-[11px] text-muted-foreground backdrop-blur-md"
+      className="hidden h-7 shrink-0 items-center justify-between gap-2 border-t border-border/70 bg-background/85 px-3 font-mono text-[11px] text-muted-foreground backdrop-blur-md sm:flex"
     >
       <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
         {leftItems.map((entry) => {

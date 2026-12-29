@@ -1,4 +1,5 @@
 import { HostRegion, ExtensionMenu, ExtensionViews, HeaderPluginTools } from "@/kernel/extensions";
+import { MobilePluginTools } from "@/kernel/MobilePluginTools";
 import { bindConversation, useExtensionSessions, summarize } from "@/kernel/session-services";
 import { bindFiles, registerEmptySafeWorkspaceServices } from "@/kernel/client-services";
 import { usePluginHost } from "@/kernel/PluginHostProvider";
@@ -4793,6 +4794,7 @@ export function Workspace() {
           <HostRegion name="shell.statusbar">
             <PluginStatusBar />
           </HostRegion>
+          <MobilePluginTools projectId={projectId || null} sessionId={sessionId || null} />
         </main>
       </HostRegion>
       {activeLayoutMode === "dock" ? (
