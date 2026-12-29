@@ -179,6 +179,8 @@ export type ManagedSkillRow = {
   origin: string;
   sourcePath: string | null;
   repoUrl: string | null;
+  gitBranch: string | null;
+  gitCommit: string | null;
   clientCompat: "all" | "codex" | "claude-code";
   enabledGlobal: number;
   createdAt: number;
@@ -888,6 +890,14 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS idx_plugin_kv_plugin ON plugin_kv_storage(plugin_id);
     `);
+    const skillColumns = this.db.prepare("PRAGMA table_info(managed_skills)").all() as Array<{
+      name: string;
+    }>;
+    for (const column of ["git_branch", "git_commit"]) {
+      if (!skillColumns.some((item) => item.name === column)) {
+        this.db.exec(`ALTER TABLE managed_skills ADD COLUMN ${column} TEXT`);
+      }
+    }
     this.seedDefaultTerminalProfiles();
     this.ensureMessageSearch();
   }
@@ -2909,7 +2919,7 @@ export class Store {
   listManagedSkills(): ManagedSkillRow[] {
     return this.db
       .prepare(
-        `SELECT slug,origin,source_path as sourcePath,repo_url as repoUrl,client_compat as clientCompat,enabled_global as enabledGlobal,created_at as createdAt,updated_at as updatedAt
+        `SELECT slug,origin,source_path as sourcePath,repo_url as repoUrl,git_branch as gitBranch,git_commit as gitCommit,client_compat as clientCompat,enabled_global as enabledGlobal,created_at as createdAt,updated_at as updatedAt
          FROM managed_skills ORDER BY slug ASC`
       )
       .all() as ManagedSkillRow[];
@@ -2917,7 +2927,7 @@ export class Store {
   getManagedSkill(slug: string): ManagedSkillRow | undefined {
     return this.db
       .prepare(
-        `SELECT slug,origin,source_path as sourcePath,repo_url as repoUrl,client_compat as clientCompat,enabled_global as enabledGlobal,created_at as createdAt,updated_at as updatedAt
+        `SELECT slug,origin,source_path as sourcePath,repo_url as repoUrl,git_branch as gitBranch,git_commit as gitCommit,client_compat as clientCompat,enabled_global as enabledGlobal,created_at as createdAt,updated_at as updatedAt
          FROM managed_skills WHERE slug=?`
       )
       .get(slug) as ManagedSkillRow | undefined;
@@ -2927,28 +2937,43 @@ export class Store {
     origin?: string;
     sourcePath?: string | null;
     repoUrl?: string | null;
+    gitBranch?: string | null;
+    gitCommit?: string | null;
     clientCompat?: "all" | "codex" | "claude-code";
     enabledGlobal?: boolean;
   }): ManagedSkillRow {
     const existing = this.getManagedSkill(input.slug);
+    const origin = input.origin ?? existing?.origin ?? "managed";
     const now = Date.now();
     this.db
       .prepare(
-        `INSERT INTO managed_skills(slug,origin,source_path,repo_url,client_compat,enabled_global,created_at,updated_at)
-         VALUES(?,?,?,?,?,?,?,?)
+        `INSERT INTO managed_skills(slug,origin,source_path,repo_url,git_branch,git_commit,client_compat,enabled_global,created_at,updated_at)
+         VALUES(?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(slug) DO UPDATE SET
            origin=excluded.origin,
            source_path=excluded.source_path,
            repo_url=excluded.repo_url,
+           git_branch=excluded.git_branch,
+           git_commit=excluded.git_commit,
            client_compat=excluded.client_compat,
            enabled_global=excluded.enabled_global,
            updated_at=excluded.updated_at`
       )
       .run(
         input.slug,
-        input.origin ?? existing?.origin ?? "managed",
+        origin,
         input.sourcePath === undefined ? (existing?.sourcePath ?? null) : input.sourcePath,
-        input.repoUrl === undefined ? (existing?.repoUrl ?? null) : input.repoUrl,
+        origin === "git" ? (input.repoUrl ?? existing?.repoUrl ?? null) : null,
+        origin === "git"
+          ? input.gitBranch === undefined
+            ? existing?.gitBranch
+            : input.gitBranch
+          : null,
+        origin === "git"
+          ? input.gitCommit === undefined
+            ? existing?.gitCommit
+            : input.gitCommit
+          : null,
         input.clientCompat ?? existing?.clientCompat ?? "all",
         input.enabledGlobal === undefined
           ? (existing?.enabledGlobal ?? 1)
@@ -2957,6 +2982,28 @@ export class Store {
         now
       );
     return this.getManagedSkill(input.slug)!;
+  }
+  migrateGitSkill(slugs: string[], slug: string, branch: string | null, commit: string | null) {
+    // Newest import first. Keep its global switch and inherit any missing scoped settings.
+    const migrate = this.db.transaction(() => {
+      const winner = slugs[0]!;
+      const moveBindings = this.db.prepare(
+        `INSERT OR IGNORE INTO skill_bindings(scope_type,scope_id,skill_slug,mode,updated_at)
+         SELECT scope_type,scope_id,?,mode,updated_at FROM skill_bindings
+         WHERE skill_slug=? AND (scope_type!='global' OR skill_slug=?)`
+      );
+      for (const old of slugs) {
+        moveBindings.run(slug, old, winner);
+        this.db.prepare("DELETE FROM skill_bindings WHERE skill_slug=?").run(old);
+        if (old !== winner) this.db.prepare("DELETE FROM managed_skills WHERE slug=?").run(old);
+      }
+      this.db
+        .prepare(
+          "UPDATE managed_skills SET slug=?, source_path='.', git_branch=?, git_commit=? WHERE slug=?"
+        )
+        .run(slug, branch, commit, winner);
+    });
+    migrate();
   }
   deleteManagedSkill(slug: string) {
     const tx = this.db.transaction(() => {

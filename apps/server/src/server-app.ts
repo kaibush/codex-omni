@@ -2715,6 +2715,9 @@ app.post("/api/skills/import/git", { preHandler: auth }, async (req) => {
     .parse(req.body ?? {});
   return skillsService.importGitSkills(body);
 });
+app.post("/api/skills/:slug/update-git", { preHandler: auth }, async (req) => {
+  return skillsService.updateGitSkill(routeParam(req, "slug"));
+});
 app.put("/api/skills/:slug", { preHandler: auth }, async (req) => {
   const slug = routeParam(req, "slug");
   const body = updateSkillInputSchema.parse(req.body ?? {});

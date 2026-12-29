@@ -273,7 +273,7 @@ export function SkillsManagerPanel({
 
   const importGitMutation = useMutation({
     mutationFn: () =>
-      api<{ imported: string[]; skipped: string[]; totalFound: number }>(
+      api<{ imported: string[]; skipped: string[]; conflicts?: string[]; totalFound: number }>(
         "/api/skills/import/git",
         {
           method: "POST",
@@ -290,6 +290,12 @@ export function SkillsManagerPanel({
       setImportOpen(false);
       setGitRepoUrl("");
       setGitBranch("");
+      if (res.conflicts?.length) {
+        toast.warning(
+          `已导入 ${res.imported.length} 个技能。以下标识已被其他来源占用，已跳过：${res.conflicts.join("、")}`
+        );
+        return;
+      }
       toast.success(
         `从 Git 仓库发现 ${res.totalFound} 个技能，已导入 ${res.imported.length} 个${
           res.skipped.length ? `，跳过已存在 ${res.skipped.length} 个` : ""
@@ -297,6 +303,27 @@ export function SkillsManagerPanel({
       );
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Git 导入失败")
+  });
+
+  const updateGitMutation = useMutation({
+    mutationFn: (slug: string) =>
+      api<{ imported: string[]; commit: string }>(
+        `/api/skills/${encodeURIComponent(slug)}/update-git`,
+        {
+          method: "POST"
+        }
+      ),
+    onSuccess: async (res, slug) => {
+      await invalidateSkills();
+      await qc.invalidateQueries({ queryKey: ["skill-detail", slug] });
+      const version = res.commit.slice(0, 7);
+      toast.success(
+        res.imported.length
+          ? `${slug} 已更新至 ${version}`
+          : `${slug} 的导入版本已是最新提交 ${version}`
+      );
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Git 更新失败")
   });
 
   const catalog = catalogQuery.data;
@@ -653,6 +680,37 @@ export function SkillsManagerPanel({
                   <p className="truncate font-mono text-[10px] text-muted-foreground/80" title={skill.path}>
                     {skill.sourceDetail} · {skill.relativePath}
                   </p>
+                  {skill.git ? (
+                    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                      <GitBranch className="size-3 shrink-0" />
+                      <span className="truncate" title={skill.git.commit}>
+                        导入版本 {skill.git.branch ?? "HEAD"} ·{" "}
+                        <code>{skill.git.commit.slice(0, 7)}</code>
+                      </span>
+                      {skill.git.branch ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 shrink-0 px-2 text-xs"
+                          disabled={updateGitMutation.isPending || importGitMutation.isPending}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `检查 ${skill.slug} 的 ${skill.git?.branch} 分支。发现新提交时将覆盖此技能的本地文件和编辑，保留启用设置。继续吗？`
+                              )
+                            ) {
+                              updateGitMutation.mutate(skill.slug);
+                            }
+                          }}
+                        >
+                          {updateGitMutation.isPending && updateGitMutation.variables === skill.slug
+                            ? "正在检查…"
+                            : "检查并更新"}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
@@ -897,7 +955,11 @@ export function SkillsManagerPanel({
               </Select>
             </label>
             <label className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-xs">
-              <span>覆盖同名受管 Skill</span>
+              <span>
+                {importTab === "git"
+                  ? "覆盖同一仓库同一路径的技能，保留启用设置"
+                  : "覆盖同名受管 Skill"}
+              </span>
               <Switch checked={importOverwrite} onCheckedChange={setImportOverwrite} />
             </label>
           </div>

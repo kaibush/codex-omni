@@ -32,12 +32,27 @@ import {
   type UpdateSkillInput
 } from "@codex-omni/protocol";
 import { clientRuntimeHome, ensureClientHome } from "./client-home.js";
+import {
+  gitRevision,
+  gitRootSlug,
+  installGitSkill,
+  migrateLegacyGitSkills,
+  repositoryKey,
+  sanitizeSlug
+} from "./git-skills.js";
 import { parseSkillFrontmatter, readSkillMetadata } from "./skills-mcp.js";
 
 const execFileAsync = promisify(execFile);
 
 const MANAGED_MANIFEST_FILE = ".omni-managed.json";
 const PROJECT_PLUGIN_NAME = "omni-project";
+
+type GitImportInput = {
+  repoUrl: string;
+  branch?: string | undefined;
+  overwrite?: boolean | undefined;
+  clientCompat?: SkillClientCompat | undefined;
+};
 
 type DiscoveredSkill = {
   slug: string;
@@ -85,17 +100,6 @@ export type SkillDetailResponse = {
   content: string;
   files: string[];
 };
-
-function sanitizeSlug(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
-    .slice(0, 80);
-  if (cleaned && skillSlugSchema.safeParse(cleaned).success) return cleaned;
-  return `skill-${createHash("sha1").update(raw).digest("hex").slice(0, 8)}`;
-}
 
 function defaultHostRoots(hostHome: string) {
   return [
@@ -216,15 +220,20 @@ async function scanSkillsDirectory(
   return found.sort((left, right) => left.slug.localeCompare(right.slug));
 }
 
-async function findSkillDirsRecursive(root: string, maxDepth = 4): Promise<Array<{ slug: string; dirPath: string }>> {
+async function findSkillDirsRecursive(root: string, maxDepth = 4, repoUrl?: string) {
   const results: Array<{ slug: string; dirPath: string }> = [];
   const seen = new Set<string>();
   const walk = async (current: string, depth: number) => {
     if (depth > maxDepth || results.length >= 200) return;
     const skillFile = path.join(current, "SKILL.md");
-    if (await pathExists(skillFile)) {
-      const slug = sanitizeSlug(path.basename(current));
-      if (!seen.has(slug)) {
+    if (
+      repoUrl ? (await lstat(skillFile).catch(() => null))?.isFile() : await pathExists(skillFile)
+    ) {
+      const slug =
+        repoUrl && depth === 0
+          ? gitRootSlug(repoUrl, (await readSkillMetadata(skillFile)).frontmatter.name)
+          : sanitizeSlug(path.basename(current));
+      if (repoUrl || !seen.has(slug)) {
         seen.add(slug);
         results.push({ slug, dirPath: current });
       }
@@ -232,8 +241,14 @@ async function findSkillDirsRecursive(root: string, maxDepth = 4): Promise<Array
     }
     const entries = await readdir(current, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
-      if (entry.name === ".git" || entry.name === "node_modules" || entry.name === ".system") continue;
-      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      if (
+        entry.name === ".git" ||
+        entry.name === "node_modules" ||
+        entry.name === ".system" ||
+        entry.name.startsWith(".omni-")
+      )
+        continue;
+      if (!entry.isDirectory() && (repoUrl || !entry.isSymbolicLink())) continue;
       const target = path.join(current, entry.name);
       const info = await stat(target).catch(() => null);
       if (!info?.isDirectory()) continue;
@@ -293,6 +308,18 @@ export class SkillsService {
   readonly managedRoot: string;
   readonly pluginCacheRoot: string;
   private readonly hostHome: string;
+  private migration: Promise<void> | undefined;
+  private pendingGitImport = Promise.resolve();
+  private pendingProjection = Promise.resolve();
+
+  private ensureGitMigration() {
+    return (this.migration ??= migrateLegacyGitSkills(this.store, this.managedRoot).catch(
+      (error) => {
+        this.migration = undefined;
+        throw error;
+      }
+    ));
+  }
 
   constructor(
     private readonly store: Store,
@@ -395,6 +422,7 @@ export class SkillsService {
   }
 
   private async discoverManagedSkills() {
+    await this.ensureGitMigration();
     await mkdir(this.managedRoot, { recursive: true, mode: 0o700 }).catch(() => {});
     const rows = this.store.listManagedSkills();
     const managedBySlug = new Map(rows.map((row) => [row.slug, row]));
@@ -464,7 +492,13 @@ export class SkillsService {
     return enabled;
   }
 
-  async syncClientProjections() {
+  syncClientProjections() {
+    const result = this.pendingProjection.then(() => this.projectClients());
+    this.pendingProjection = result.catch(() => {});
+    return result;
+  }
+
+  private async projectClients() {
     const settings = this.getSettings();
     const [{ scanned: managedSkills }, { hostSkills }] = await Promise.all([
       this.discoverManagedSkills(),
@@ -661,6 +695,9 @@ export class SkillsService {
         source: winner.source,
         sourceDetail: winner.sourceDetail,
         origin: winner.origin,
+        ...(winner.source === "managed" && managedRow?.origin === "git" && managedRow.gitCommit
+          ? { git: { branch: managedRow.gitBranch, commit: managedRow.gitCommit } }
+          : {}),
         clientCompat: compat,
         path: winner.path,
         dirPath: winner.dirPath,
@@ -731,10 +768,16 @@ export class SkillsService {
 
     const enabledEntries = catalog.skills.filter((entry) => entry.effectiveEnabled);
     const disabledEntries = catalog.skills.filter((entry) => !entry.effectiveEnabled);
-    const invoked = enabledEntries
-      .filter((entry) => requestedSlugs.has(entry.slug) || requestedSlugs.has(entry.name))
-      .slice(0, 16)
-      .map((entry) => ({ name: entry.slug, path: entry.path }));
+    // An explicit slug always wins (even if disabled). Only resolve an alias
+    // when it identifies a single enabled skill, never submit multiple versions.
+    const selected = new Set<SkillCatalogEntry>();
+    for (const requested of requestedSlugs) {
+      const exact = catalog.skills.find((entry) => entry.slug === requested);
+      const matches = exact ? [exact] : enabledEntries.filter((entry) => entry.name === requested);
+      if (matches.length === 1 && matches[0]?.effectiveEnabled) selected.add(matches[0]);
+      if (selected.size === 16) break;
+    }
+    const invoked = [...selected].map((entry) => ({ name: entry.slug, path: entry.path }));
 
     if (options.clientType === "claude-code") {
       let pluginDirs: string[] = [];
@@ -808,6 +851,7 @@ export class SkillsService {
   }
 
   async createManagedSkill(input: CreateSkillInput): Promise<SkillDetailResponse> {
+    await this.ensureGitMigration();
     const slug = skillSlugSchema.parse(input.slug);
     await mkdir(this.managedRoot, { recursive: true, mode: 0o700 });
     const skillDir = path.join(this.managedRoot, slug);
@@ -836,6 +880,7 @@ export class SkillsService {
   }
 
   async updateManagedSkill(slug: string, input: UpdateSkillInput): Promise<SkillDetailResponse> {
+    await this.ensureGitMigration();
     const safeSlug = skillSlugSchema.parse(slug);
     const skillDir = path.join(this.managedRoot, safeSlug);
     const skillFile = path.join(skillDir, "SKILL.md");
@@ -867,6 +912,7 @@ export class SkillsService {
   }
 
   async deleteManagedSkill(slug: string) {
+    await this.ensureGitMigration();
     const safeSlug = skillSlugSchema.parse(slug);
     const skillDir = path.join(this.managedRoot, safeSlug);
     const info = await lstat(skillDir).catch(() => null);
@@ -884,6 +930,7 @@ export class SkillsService {
     skillSlug: string;
     mode: SkillBindingMode;
   }) {
+    await this.ensureGitMigration();
     const slug = skillSlugSchema.parse(input.skillSlug);
     if (input.scopeType === "global") {
       const enabled = input.mode !== "disable";
@@ -904,6 +951,7 @@ export class SkillsService {
     overwrite?: boolean | undefined;
     clientCompat?: SkillClientCompat | undefined;
   }) {
+    await this.ensureGitMigration();
     const rawPath = input.sourcePath.trim();
     if (!rawPath) throw Object.assign(new Error("请输入本地路径"), { statusCode: 400 });
     const resolved = path.resolve(rawPath.replace(/^~(?=\/|$)/, this.hostHome));
@@ -949,12 +997,35 @@ export class SkillsService {
     return { imported, skipped, totalFound: candidates.length };
   }
 
-  async importGitSkills(input: {
-    repoUrl: string;
-    branch?: string | undefined;
-    overwrite?: boolean | undefined;
-    clientCompat?: SkillClientCompat | undefined;
-  }) {
+  importGitSkills(input: GitImportInput) {
+    return this.queueGitImport(input);
+  }
+
+  async updateGitSkill(slug: string) {
+    await this.ensureGitMigration();
+    const row = this.store.getManagedSkill(skillSlugSchema.parse(slug));
+    if (row?.origin !== "git" || !row.repoUrl || !row.sourcePath || !row.gitBranch) {
+      throw Object.assign(new Error("未记录 Git 分支，请使用仓库地址重新导入"), {
+        statusCode: 400
+      });
+    }
+    return this.queueGitImport(
+      { repoUrl: row.repoUrl, branch: row.gitBranch, overwrite: true },
+      row
+    );
+  }
+
+  private queueGitImport(input: GitImportInput, update?: ManagedSkillRow) {
+    const result = this.pendingGitImport.then(() => this.runGitImport(input, update));
+    this.pendingGitImport = result.then(
+      () => {},
+      () => {}
+    );
+    return result;
+  }
+
+  private async runGitImport(input: GitImportInput, update?: ManagedSkillRow) {
+    await this.ensureGitMigration();
     const repoUrl = input.repoUrl.trim();
     if (!/^(https?:\/\/|git@|ssh:\/\/)/i.test(repoUrl)) {
       throw Object.assign(new Error("请输入有效的 Git 仓库地址（https:// 或 git@）"), { statusCode: 400 });
@@ -967,37 +1038,75 @@ export class SkillsService {
       await execFileAsync("git", cloneArgs, {
         timeout: 90_000,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }
+      }).catch(() => {
+        // The raw git error can contain the saved repository credentials.
+        throw new Error("克隆失败，请检查仓库地址、分支和访问权限");
       });
-      const candidates = await findSkillDirsRecursive(tempDir, 4);
+      const { commit, branch } = await gitRevision(tempDir);
+      const key = repositoryKey(repoUrl);
+      const candidates = await findSkillDirsRecursive(tempDir, 4, repoUrl);
       if (!candidates.length) {
         throw Object.assign(new Error("仓库中未找到包含 SKILL.md 的技能目录"), { statusCode: 400 });
       }
       await mkdir(this.managedRoot, { recursive: true, mode: 0o700 });
       const imported: string[] = [];
       const skipped: string[] = [];
+      const conflicts: string[] = [];
+      const sameRepo = this.store
+        .listManagedSkills()
+        .filter((row) => row.origin === "git" && row.repoUrl && repositoryKey(row.repoUrl) === key);
       for (const candidate of candidates) {
-        const target = path.join(this.managedRoot, candidate.slug);
-        const exists = await lstat(target).catch(() => null);
-        if (exists) {
-          if (!input.overwrite) {
-            skipped.push(candidate.slug);
-            continue;
-          }
-          await rm(target, { recursive: true, force: true });
+        const sourcePath =
+          path.relative(tempDir, candidate.dirPath).split(path.sep).join("/") || ".";
+        if (update && update.sourcePath !== sourcePath) continue;
+        // Before v0.2.3, nested skills only recorded their directory basename.
+        const legacy = this.store.getManagedSkill(candidate.slug);
+        const existing =
+          sameRepo.find((row) => row.sourcePath === sourcePath) ??
+          (legacy?.origin === "git" &&
+          legacy.repoUrl &&
+          repositoryKey(legacy.repoUrl) === key &&
+          !legacy.sourcePath &&
+          sourcePath !== "."
+            ? legacy
+            : undefined);
+        if (update && (existing?.slug !== update.slug || existing.gitBranch !== update.gitBranch)) {
+          throw Object.assign(new Error("Git 技能来源已变更，请刷新后重试"), { statusCode: 409 });
         }
-        await cp(candidate.dirPath, target, { recursive: true, dereference: true });
-        const meta = await readSkillMetadata(path.join(target, "SKILL.md"));
-        this.store.upsertManagedSkill({
-          slug: candidate.slug,
-          origin: "git",
-          repoUrl,
-          clientCompat: input.clientCompat ?? meta.frontmatter.clientCompat ?? "all",
-          enabledGlobal: true
+        const slug = existing?.slug ?? candidate.slug;
+        const target = path.join(this.managedRoot, slug);
+        const exists = Boolean(await lstat(target).catch(() => null));
+        if (!existing && (exists || legacy)) {
+          conflicts.push(slug);
+          skipped.push(slug);
+          continue;
+        }
+        if (exists && (!input.overwrite || (update && existing?.gitCommit === commit))) {
+          skipped.push(slug);
+          continue;
+        }
+        const meta = await readSkillMetadata(path.join(candidate.dirPath, "SKILL.md"));
+        await installGitSkill(candidate.dirPath, target, exists, () => {
+          this.store.upsertManagedSkill({
+            slug,
+            origin: "git",
+            repoUrl,
+            sourcePath,
+            gitCommit: commit,
+            gitBranch: input.branch?.trim() || branch,
+            clientCompat:
+              existing?.clientCompat ?? input.clientCompat ?? meta.frontmatter.clientCompat ?? "all"
+          });
         });
-        imported.push(candidate.slug);
+        imported.push(slug);
+      }
+      if (update && !imported.length && !skipped.length) {
+        throw Object.assign(new Error("原技能目录已从仓库移除，请检查仓库结构"), {
+          statusCode: 409
+        });
       }
       await this.syncClientProjections();
-      return { imported, skipped, totalFound: candidates.length };
+      return { imported, skipped, conflicts, commit, totalFound: update ? 1 : candidates.length };
     } catch (error) {
       if ((error as { statusCode?: number })?.statusCode) throw error;
       const msg = error instanceof Error ? error.message : String(error);

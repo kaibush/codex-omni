@@ -49,9 +49,66 @@ afterEach(() => {
   }
   document.body.innerHTML = "";
   apiMock.mockReset();
+  vi.restoreAllMocks();
 });
 
 describe("SkillsManagerPanel project & scope dropdown switching", () => {
+  it("shows the imported revision and updates only the selected Git skill after confirmation", async () => {
+    const git = { branch: "main", commit: "5cf2b7f123456789" };
+    const slug = "creative-web-craft";
+    const catalog = {
+      skills: [
+        {
+          id: `managed:${slug}`,
+          slug,
+          name: slug,
+          description: "Design",
+          source: "managed",
+          git,
+          overrides: [],
+          supportedClients: ["codex"],
+          globalEnabled: true,
+          effectiveEnabled: true
+        }
+      ],
+      hostRoots: [],
+      settings: { hostSyncEnabled: true, crossClientProjectSkills: true, customRoots: [] },
+      summary: { total: 1, enabled: 1, managed: 1, host: 0, project: 0 }
+    };
+    apiMock.mockImplementation(async (_url, init) => {
+      if (init?.method === "POST") {
+        git.commit = "abcde23123456789";
+        return { imported: [slug], commit: git.commit };
+      }
+      return structuredClone(catalog);
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => {
+      root!.render(
+        <QueryClientProvider client={qc}>
+          <SkillsManagerPanel projects={[]} providers={[]} />
+        </QueryClientProvider>
+      );
+    });
+    await vi.waitFor(() => expect(host.textContent).toContain("main · 5cf2b7f"));
+    const update = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "检查并更新"
+    )!;
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    await act(async () => update.click());
+    expect(apiMock).not.toHaveBeenCalledWith(expect.anything(), { method: "POST" });
+    await act(async () => update.click());
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(apiMock).toHaveBeenCalledWith(`/api/skills/${slug}/update-git`, { method: "POST" });
+    await vi.waitFor(() => expect(host.textContent).toContain("main · abcde23"));
+  });
+
   it("allows switching project filter and clearing to __none__ even when initialProjectId is set", async () => {
     apiMock.mockResolvedValue({
       skills: [],

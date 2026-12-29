@@ -76,6 +76,7 @@ export const skillCatalogEntrySchema = z.object({
   source: skillSourceSchema,
   sourceDetail: z.string(),
   origin: z.string(),
+  git: z.object({ branch: z.string().nullable(), commit: z.string() }).optional(),
   clientCompat: skillClientCompatSchema,
   path: z.string(),
   dirPath: z.string(),
