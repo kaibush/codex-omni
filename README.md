@@ -64,7 +64,7 @@ Codex Omni 把 Codex 和 Claude Code 跑在远程服务器上，用电脑或手�
 - [数据目录与备份](#数据目录与备份)
 - [环境变量](#环境变量) · [常见问题](#常见问题) · [本地自检](#本地自检)
 
-本文按当前仓库 **v0.2.2** 的 CLI 编写；旧版本（例如 v0.1.25）升级流程见下文。示例中的域名、账号、安装路径和数据库路径都要按实际环境替换。单机、Hub 与 Agent 使用同一个安装包；安装包已包含前端、后端及双客户端 SDK，无需额外部署 Vite 或数据库服务。
+本文按当前仓库 **v0.2.3** 的 CLI 编写；旧版本（例如 v0.1.25）升级流程见下文。示例中的域名、账号、安装路径和数据库路径都要按实际环境替换。单机、Hub 与 Agent 使用同一个安装包；安装包已包含前端、后端及双客户端 SDK，无需额外部署 Vite 或数据库服务。
 
 ## 选择部署形态
 
@@ -134,10 +134,10 @@ codex-omni --help
 生产环境可以固定 Release 版本，例如：
 
 ```bash
-npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.2/codex-omni.tgz
+npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.3/codex-omni.tgz
 ```
 
-如目标版本已发布到 npm Registry，也可用 `npm install -g @kaibush/codex-omni`。已有离线包时用 `npm install -g /path/to/codex-omni-0.2.2.tgz`；安装时仍需可用的依赖或 npm 缓存。
+如目标版本已发布到 npm Registry，也可用 `npm install -g @kaibush/codex-omni`。已有离线包时用 `npm install -g /path/to/codex-omni-0.2.3.tgz`；安装时仍需可用的依赖或 npm 缓存。
 
 ### 4. 固定数据目录并前台试运行
 
@@ -390,7 +390,7 @@ sudo journalctl -u codex-omni-agent -f
 
 ## 从旧版本升级
 
-先选择升级后的角色，再操作对应分支。以 v0.1.25 升到 v0.2.2 为例，已有单机可以直接成为主控；需要执行任务的旧服务器可以成为子 Agent，也可以保留站点同时接入。
+先选择升级后的角色，再操作对应分支。以 v0.1.25 升到 v0.2.3 为例，已有单机可以直接成为主控；需要执行任务的旧服务器可以成为子 Agent，也可以保留站点同时接入。
 
 ### 1. 所有旧实例先做：确认路径、停服、备份、升级程序
 
@@ -430,7 +430,7 @@ sudo tar -tzf "$omni_backup_dir/data.tar.gz" >/dev/null
 **3）用原安装账号更新 CLI：**
 
 ```bash
-npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.2/codex-omni.tgz
+npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.3/codex-omni.tgz
 codex-omni --version
 ```
 
@@ -582,7 +582,7 @@ sudo install -d -m 755 -o "$(id -un)" -g "$(id -gn)" /opt/codex-omni
 git clone https://github.com/kaibush/codex-omni.git /opt/codex-omni
 cd /opt/codex-omni
 # 生产环境可固定到目标 Release；开发则使用需要的分支
-git checkout v0.2.2
+git checkout v0.2.3
 pnpm install --frozen-lockfile
 pnpm build
 ```
@@ -626,7 +626,7 @@ curl -fsS http://127.0.0.1:8793/api/health
 cd /opt/codex-omni
 git status --short
 git fetch --tags origin
-git checkout v0.2.2  # 按实际目标版本替换
+git checkout v0.2.3  # 按实际目标版本替换
 pnpm install --frozen-lockfile
 ```
 
@@ -722,6 +722,14 @@ docker compose --env-file deploy/docker.env -f deploy/docker-compose.yml run --r
 | 运行环境                                   | 原服务文件、drop-in、环境文件、反代和证书配置；源码实例另记录 Git 版本与本地修改                   |
 
 备份包含登录态、API Key 和节点密钥，应限制读取权限。还原后沿用原账号和原绝对路径；只迁移数据库、不保留 `runtime/` 或外置 HOME，可能失去原生会话续聊能力。节点凭据与主控地址绑定，更换主控需要在新主控重新注册，不能给多台节点复用同一份凭据。
+
+## Git 技能的导入与更新
+
+在「系统设置 → Skills → 导入技能 → Git 仓库」填写仓库地址和可选分支。仓库根目录直接包含 `SKILL.md` 时，标识优先取自文件中的 `name`，缺少可用名称时使用仓库名。重复导入同一仓库的同一路径默认跳过。需要切换分支或重新安装时，开启覆盖后再导入。其他来源已经占用的标识会跳过并提示冲突。
+
+技能列表显示导入时的分支和提交号。点击「检查并更新」可检查这一项，远端提交变化时会覆盖此技能的本地文件，保留启用设置。请先备份本地修改。已加载旧指令的会话可新开会话使用新版本。
+
+从 v0.2.2 或更早版本升级后，首次投影会将同一仓库的旧版随机根目录副本归并为最后导入的一份，其他副本保存在 `skills/.omni-git-backups/`。识别条件、旧版子目录技能和备份说明见 [v0.2.3 发布说明](docs/releases/v0.2.3.md)。
 
 ## 使用 Claude Code 与跨供应商续聊
 
