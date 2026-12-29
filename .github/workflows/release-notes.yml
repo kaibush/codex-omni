@@ -1,0 +1,28 @@
+name: Sync release notes
+
+on:
+  push:
+    branches: [master]
+    paths: ["docs/releases/v*.md"]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Update the latest published release when its notes change
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          notes="docs/releases/$tag.md"
+          if [[ -s "$notes" ]] && ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- "$notes"; then
+            gh release edit "$tag" --notes-file "$notes"
+          fi

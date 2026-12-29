@@ -37,6 +37,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10.15.1
@@ -55,11 +57,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || \
-            gh release create "${GITHUB_REF_NAME}" \
-              --verify-tag \
-              --notes-from-tag \
-              --title "${GITHUB_REF_NAME}"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            notes="docs/releases/$GITHUB_REF_NAME.md"
+            if [[ ! -s "$notes" ]]; then
+              # A shallow checkout can leave gh --notes-from-tag using the commit subject.
+              notes="$RUNNER_TEMP/release-notes.md"
+              git for-each-ref --format='%(contents)' "$GITHUB_REF" > "$notes"
+            fi
+            gh release create "$GITHUB_REF_NAME" --verify-tag \
+              --notes-file "$notes" --title "$GITHUB_REF_NAME"
+          fi
 
           shopt -s nullglob
           assets=(release/codex-omni-*.tgz)
