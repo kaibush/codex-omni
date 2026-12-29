@@ -52,7 +52,12 @@ export function appApiUrl(path: string): string {
 }
 
 export function nodeApiUrl(path: string, nodeId?: string | null): string {
-  return appApiUrl(nodeApiPath(path, nodeId));
+  // The prefix proxy can already have mounted API literals in the JS bundle.
+  // Apply the node scope to the unmounted API path, then mount it exactly once.
+  const base = appBasePath();
+  const unmounted = base && path.startsWith(`${base}/`) ? path.slice(base.length) : path;
+  if (!/^\/api(?:[/?#]|$)/.test(unmounted)) return appApiUrl(path);
+  return appApiUrl(nodeApiPath(unmounted, nodeId));
 }
 
 export function appApiPathname(pathname: string): string {

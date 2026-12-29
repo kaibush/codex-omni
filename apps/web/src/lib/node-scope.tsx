@@ -1,7 +1,7 @@
 import {
   createContext,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
@@ -153,7 +153,8 @@ export function NodeScopeProvider({
   }
   const ownerId = ownerIdRef.current;
 
-  useEffect(() => {
+  // Child queries start in passive effects, including on a direct node link.
+  useLayoutEffect(() => {
     pushOrUpdateScope(ownerId, normalized);
     return () => {
       removeScope(ownerId);

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +38,33 @@ afterEach(() => {
 });
 
 describe("node-scope path rewriting", () => {
+  it("scopes the first project request even when a proxy has mounted the API literal", () => {
+    document.head.innerHTML = '<meta name="codex-omni-base-path" content="/codex">';
+    const requests: string[] = [];
+    function Projects() {
+      useEffect(() => {
+        requests.push(nodeApiUrl("/codex/api/projects?limit=5"));
+      }, []);
+      return null;
+    }
+    container = document.createElement("div");
+    root = createRoot(container);
+    act(() => root!.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NodeScopeProvider nodeId="node-a">
+          <Projects />
+        </NodeScopeProvider>
+      </QueryClientProvider>
+    ));
+    expect(requests).toEqual(["/codex/api/nodes/node-a/api/projects?limit=5"]);
+    expect(nodeApiUrl("/api/projects")).toBe("/codex/api/nodes/node-a/api/projects");
+    expect(nodeApiUrl("/codex/api/hub/status")).toBe("/codex/api/hub/status");
+    expect(nodeApiUrl("/codex/api/nodes/node-b/api/ws")).toBe("/codex/api/nodes/node-b/api/ws");
+    expect(nodeApiUrl("/codex/api/projects", "local")).toBe("/codex/api/projects");
+    expect(nodeApiUrl("/codex/projects/p")).toBe("/codex/projects/p");
+    expect(nodeApiUrl("/other/api/projects")).toBe("/other/api/projects");
+  });
+
   it("keeps Hub-global APIs on Hub even when a remote node is active", () => {
     setActiveNodeId("gpu-us-1");
     expect(isRemoteNodeId("gpu-us-1")).toBe(true);
