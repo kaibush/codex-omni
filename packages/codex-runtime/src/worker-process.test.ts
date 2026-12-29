@@ -1,7 +1,9 @@
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Codex, type ThreadEvent } from "@openai/codex-sdk";
 import type { BridgeEvent, BridgeRequest } from "@codex-omni/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -155,6 +157,39 @@ process.stdin.on("end", () => {
 });
 
 describe("bridge subprocess transport", () => {
+  it.each(["truncated", "invalid schema", "empty"])(
+    "rejects bad startup input (%s) without printing user text or credentials",
+    (kind) => {
+      const data = {
+        ...request("private-message"),
+        attachments: [{ name: "outside.png", path: "../outside.png", kind: "image" }],
+        apiKey: "private-key"
+      };
+      const input =
+        kind === "empty"
+          ? ""
+          : kind === "truncated"
+            ? JSON.stringify(data).slice(0, -2)
+            : JSON.stringify({ ...data, sandbox: "private-setting" }) + "\n" + JSON.stringify(data);
+      const entry = fileURLToPath(new URL("./worker-entry.ts", import.meta.url));
+      const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+      const result = spawnSync(process.execPath, ["--import", tsx, entry], {
+        cwd: dir,
+        env: { ...process.env, CODEX_OMNI_RUN_ID: "test-run" },
+        input,
+        encoding: "utf8",
+        timeout: 5_000
+      });
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(
+        kind === "empty" ? "Bridge request missing" : "Invalid bridge request"
+      );
+      expect(result.stderr).toContain("test-run");
+      expect(result.stderr).not.toMatch(/private-|SyntaxError|anonymous_script|ZodError/);
+    }
+  );
+
   it("rejects an outside attachment through the actual worker entry without starting an API turn", async () => {
     const worker = new BridgeWorkerAdapter();
     workers.push(worker);

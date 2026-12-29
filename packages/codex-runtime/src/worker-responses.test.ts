@@ -1,8 +1,11 @@
+import { execFile } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { DatabaseSync as Database } from "node:sqlite";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { BridgeEvent, BridgeRequest } from "@codex-omni/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { BridgeWorkerAdapter, withNativeFork } from "./index.js";
@@ -275,6 +278,38 @@ describe.skipIf(process.platform === "win32")(
       };
       return { request, requests };
     }
+
+    it("accepts raw Unicode in a startup request and a command in the same write", async () => {
+      const { request, requests } = await fixture();
+      const message = "English prompt\u2028中文🌍\u2029段落\u0085换行\n原样\\u2028";
+      const command = { type: "task.stop", taskId: "missing", commandId: message };
+      // Bypass the parent's encodeJsonLine to exercise the actual worker reader.
+      const wire = JSON.stringify({ ...request, message }) + "\r\n" + JSON.stringify(command);
+      const output = await new Promise<string>((resolve, reject) => {
+        const entry = fileURLToPath(new URL("./worker-entry.ts", import.meta.url));
+        const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+        const child = execFile(
+          process.execPath,
+          ["--import", tsx, entry],
+          { cwd: request.cwd, timeout: 15_000 },
+          (error, stdout) => (error ? reject(error) : resolve(stdout))
+        );
+        child.stdin!.end(wire);
+      });
+      const events = output
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(events.at(-1)?.type).toBe("turn.completed");
+      expect(events.filter((event) => event.type === "command.response")).toMatchObject([
+        { commandId: message, accepted: false }
+      ]);
+      expect(requests).toHaveLength(1);
+      const input = requests[0]!.body.input as Array<{ content?: Array<{ text?: string }> }>;
+      expect(input.flatMap((item) => item.content?.map((part) => part.text) ?? [])).toContain(
+        message
+      );
+    }, 20_000);
 
     it("keeps Unicode separators intact across a real CLI turn, native fork and continuation", async () => {
       const { request, requests } = await fixture();

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import readline from "node:readline";
+import { onJsonRecord } from "@codex-omni/agent-runtime";
 import {
   encodeJsonLine,
   parseReconnectNotice,
@@ -996,17 +996,8 @@ export async function runCodexAppServerSession(
     }
   };
 
-  const stdoutLines = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
-  stdoutLines.on("line", (line) => {
-    if (!line.trim()) return;
-    let message: RecordValue;
-    try {
-      const parsed = JSON.parse(line);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
-      message = parsed as RecordValue;
-    } catch {
-      return;
-    }
+  const stopReading = onJsonRecord(child.stdout, request.requestId, (message) => {
+    if (!message) return;
 
     // Response to our RPC request
     if (message.id !== undefined && typeof message.method !== "string") {
@@ -1197,7 +1188,7 @@ export async function runCodexAppServerSession(
     clearInterval(agentTimer);
     clearInterval(collabTimer);
     flushCollab();
-    stdoutLines.close();
+    stopReading();
     closed = true;
     for (const entry of pendingRpc.values()) {
       clearTimeout(entry.timer);

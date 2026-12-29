@@ -1,22 +1,12 @@
-import readline from "node:readline";
+import { runBridgeWorker } from "@codex-omni/agent-runtime";
 import {
   approvalResponseSchema,
-  bridgeRequestSchema,
   encodeJsonLine,
   type ApprovalResponse,
   type TurnAttachment
 } from "@codex-omni/protocol";
-import {
-  runCodexAppServerSession,
-  type ApprovalPromptRequest
-} from "./app-server-session.js";
+import { runCodexAppServerSession, type ApprovalPromptRequest } from "./app-server-session.js";
 
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-const line = await new Promise<string>((resolve, reject) => {
-  rl.once("line", resolve);
-  rl.once("close", () => reject(new Error("Bridge request missing")));
-});
-const request = bridgeRequestSchema.parse(JSON.parse(line));
 const send = (event: unknown) => process.stdout.write(encodeJsonLine(event));
 
 const approvalResponses = new Map<string, (response: ApprovalResponse) => void>();
@@ -25,45 +15,40 @@ const steerListeners = new Set<() => void>();
 const approveForSession = new Set<string>();
 let stopTask: ((id: string) => Promise<void>) | undefined;
 
-rl.on("line", (input) => {
-  try {
-    const response = JSON.parse(input);
-    if (response.type === "task.stop") {
-      const reply = { type: "command.response", commandId: response.commandId };
-      if (!stopTask) return send({ ...reply, accepted: false });
-      void stopTask(response.taskId).then(
-        () => send({ ...reply, accepted: true }),
-        (error) => send({ ...reply, accepted: false, error: String(error) })
-      );
-      return;
-    }
-    if (response.type === "approval.respond") {
-      const parsed = approvalResponseSchema.safeParse(response);
-      const decision: ApprovalResponse = parsed.success
-        ? parsed.data
-        : { decision: response.decision === "accept" ? "accept" : "decline" };
-      approvalResponses.get(response.requestId)?.(decision);
-      return;
-    }
-    if (
-      response.type === "turn.steer" &&
-      typeof response.message === "string" &&
-      response.message.trim()
-    ) {
-      steerInputs.push({
-        message: response.message,
-        ...(Array.isArray(response.attachments) && response.attachments.length
-          ? { attachments: response.attachments }
-          : {})
-      });
-      for (const listener of steerListeners) {
-        listener();
-      }
-    }
-  } catch {
-    // Ignore malformed response lines; the active approval remains pending.
+function onCommand(response: Record<string, unknown>) {
+  if (response.type === "task.stop" && typeof response.taskId === "string") {
+    const reply = { type: "command.response", commandId: response.commandId };
+    if (!stopTask) return send({ ...reply, accepted: false });
+    void stopTask(response.taskId).then(
+      () => send({ ...reply, accepted: true }),
+      (error) => send({ ...reply, accepted: false, error: String(error) })
+    );
+    return;
   }
-});
+  if (response.type === "approval.respond" && typeof response.requestId === "string") {
+    const parsed = approvalResponseSchema.safeParse(response);
+    const decision: ApprovalResponse = parsed.success
+      ? parsed.data
+      : { decision: response.decision === "accept" ? "accept" : "decline" };
+    approvalResponses.get(response.requestId)?.(decision);
+    return;
+  }
+  if (
+    response.type === "turn.steer" &&
+    typeof response.message === "string" &&
+    response.message.trim()
+  ) {
+    steerInputs.push({
+      message: response.message,
+      ...(Array.isArray(response.attachments) && response.attachments.length
+        ? { attachments: response.attachments }
+        : {})
+    });
+    for (const listener of steerListeners) {
+      listener();
+    }
+  }
+}
 
 const requestApproval = (prompt: ApprovalPromptRequest): Promise<ApprovalResponse> => {
   if (prompt.kind !== "question" && approveForSession.has(prompt.tool)) {
@@ -89,7 +74,7 @@ const requestApproval = (prompt: ApprovalPromptRequest): Promise<ApprovalRespons
   });
 };
 
-try {
+runBridgeWorker(async (request) => {
   const result = await runCodexAppServerSession(request, {
     send,
     onStopTask: (handler) => {
@@ -106,7 +91,4 @@ try {
     }
   });
   if (result.exitCode !== 0) process.exitCode = result.exitCode;
-} finally {
-  rl.close();
-  process.stdin.destroy();
-}
+}, onCommand);

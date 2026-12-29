@@ -1,7 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
-import readline from "node:readline";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -12,7 +11,11 @@ import {
   type BridgeRequest,
   type ClientType
 } from "@codex-omni/protocol";
+import { onJsonRecord } from "./json-lines.js";
 import { isTerminalBridgeEvent, workerExitError } from "./worker-stream.js";
+
+export { onJsonRecord, readJsonRecords } from "./json-lines.js";
+export { runBridgeWorker } from "./worker-input.js";
 
 export type WorkerRuntimeInfo = {
   requestId: string;
@@ -192,10 +195,10 @@ export class AgentBridgeWorkerAdapter {
         stderr += String(chunk);
         if (stderr.length > 16000) stderr = stderr.slice(-16000);
       });
-      readline.createInterface({ input: child.stdout! }).on("line", (line) => {
+      onJsonRecord(child.stdout!, request.requestId, (value) => {
         if (settled) return;
         try {
-          const value = JSON.parse(line);
+          if (!value) throw new Error("Invalid JSON record");
           if (value.type === "command.response") {
             active.pendingCommands.get(String(value.commandId))?.({
               accepted: value.accepted === true,

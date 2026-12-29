@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
-import readline from "node:readline";
+import { onJsonRecord, readJsonRecords } from "@codex-omni/agent-runtime";
 import { encodeJsonLine, type BridgeRequest } from "@codex-omni/protocol";
 import { bundledCodexCliPath } from "./codex-versions.js";
 import { codexLaunchOptions } from "./configuration.js";
@@ -25,24 +25,17 @@ export type NativeTurn = { id: string; status: string; items: NativeItem[] };
 // rollout. thread/read returns empty item lists for those turns. Read the
 // native item events only for locating the boundary; thread/fork still copies
 // the original Responses history, including tools and compaction records.
-async function hydrateLegacyTurns(file: string, turns: NativeTurn[]) {
+async function hydrateLegacyTurns(file: string, turns: NativeTurn[], requestId: string) {
   const missing = new Map(
     turns.filter((turn) => !turn.items.length).map((turn) => [turn.id, turn])
   );
   if (!missing.size) return;
   const rawItems = new Map<string, NativeItem[]>();
   let currentTurnId = "";
-  const input = createReadStream(file, { encoding: "utf8" });
-  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  const input = createReadStream(file);
   try {
-    for await (const line of lines) {
-      if (!line.trim()) continue;
-      let record;
-      try {
-        record = JSON.parse(line);
-      } catch {
-        throw new Error("旧版原生历史格式不完整，对话未回退");
-      }
+    for await (const record of readJsonRecords(input, requestId)) {
+      if (!record) throw new Error("旧版原生历史格式不完整，对话未回退");
       const payload = record.payload;
       if (
         record.type === "turn_context" ||
@@ -110,7 +103,6 @@ async function hydrateLegacyTurns(file: string, turns: NativeTurn[]) {
       if (items.some((item) => item.type === "userMessage")) missing.get(id)!.items = items;
     }
   } finally {
-    lines.close();
     input.destroy();
   }
 }
@@ -241,7 +233,6 @@ async function withHistoryRpc<T>(
     detached: process.platform !== "win32",
     stdio: ["pipe", "pipe", "ignore"]
   });
-  const lines = readline.createInterface({ input: child.stdout });
   let sequence = 0;
   let closed = false;
   const pending = new Map<
@@ -258,13 +249,8 @@ async function withHistoryRpc<T>(
   // The final history RPC response can still be buffered when `exit` fires.
   child.on("close", rejectAll);
   child.stdin.on("error", rejectAll);
-  lines.on("line", (line) => {
-    let data;
-    try {
-      data = JSON.parse(line);
-    } catch {
-      return;
-    }
+  const stopReading = onJsonRecord(child.stdout, request.requestId, (data) => {
+    if (typeof data?.id !== "number") return;
     const entry = pending.get(data.id);
     if (!entry) return;
     pending.delete(data.id);
@@ -302,7 +288,7 @@ async function withHistoryRpc<T>(
     child.stdin.write(encodeJsonLine({ method: "initialized" }));
     return await run(call);
   } finally {
-    lines.close();
+    stopReading();
     try {
       if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
       else child.kill();
@@ -376,7 +362,8 @@ export async function withNativeRewind<T>(
       } else {
         const history = await call("thread/read", { threadId: sourceId, includeTurns: true });
         turns.push(...history.thread.turns);
-        if (history.thread.path) await hydrateLegacyTurns(history.thread.path, turns);
+        if (history.thread.path)
+          await hydrateLegacyTurns(history.thread.path, turns, request.requestId);
       }
       const keep = nativeRewindBoundary(turns, messages, messageId);
       if (!keep) {
