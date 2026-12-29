@@ -464,7 +464,7 @@ export function WorkspaceComposer({
                 ref={completionListRef}
                 role="listbox"
                 aria-label="命令与引用补全"
-                className="no-scrollbar mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm"
+                className="mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm"
               >
                 {completionItems.map((entry, index) => {
                   const selected = index === activeCompletionIndex;

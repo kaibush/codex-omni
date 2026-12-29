@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { TimelineItem } from "@/types";
+import { LiveStepOutput } from "./LiveStepOutput";
 import { LiveWorkbenchDesktopPanel, MobileLiveIsland } from "./LiveWorkbench";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -154,6 +155,43 @@ describe("LiveWorkbench", () => {
       agentsTab?.click();
     });
     expect(onTabChange).toHaveBeenCalledWith("agents");
+  });
+
+  it("holds the reading position during streaming and can resume following new output", () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const step = {
+      id: "t-1",
+      kind: "tool" as const,
+      title: "test",
+      request: "pnpm test",
+      output: "running",
+      command: true,
+      running: true,
+      failed: false,
+      files: []
+    };
+    const renderOutput = (text: string) => {
+      act(() => root!.render(<LiveStepOutput step={step} text={text} />));
+    };
+    renderOutput("Line one");
+    const viewport = host.querySelector<HTMLElement>('[role="region"]')!;
+    let height = 800;
+    Object.defineProperty(viewport, "clientHeight", { value: 200 });
+    Object.defineProperty(viewport, "scrollHeight", { get: () => height });
+    renderOutput("Line two");
+    expect(viewport.scrollTop).toBe(height);
+    viewport.scrollTop = 140;
+    act(() => { viewport.dispatchEvent(new Event("scroll")); });
+    height += 100;
+    renderOutput("Line three");
+    expect(viewport.scrollTop).toBe(140);
+    const follow = host.querySelector<HTMLButtonElement>('button[aria-label="跟随最新输出"]')!;
+    act(() => follow.click());
+    expect(viewport.scrollTop).toBe(height);
+    expect(document.activeElement).toBe(viewport);
+    expect(host.contains(follow)).toBe(false);
   });
 
   it("renders inline thinking & command preview in MobileLiveIsland, supports tab switch, collapse, and drawer open", async () => {

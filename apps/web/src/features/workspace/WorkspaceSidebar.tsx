@@ -1048,7 +1048,7 @@ export function WorkspaceSidebar({
               </div>
 
               {/* Workspaces & Conversations Tree */}
-              <div ref={projectListRef} className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+              <div ref={projectListRef} className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
                 <ExtensionViews container="sidebar.primary" projectId={projectId} sessionId={sessionId}/>
                 <div className="mb-2 flex items-center gap-1 px-0.5">
                   <SlidingSegmentedControl<SidebarProjectViewMode>

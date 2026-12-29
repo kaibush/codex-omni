@@ -164,7 +164,7 @@ test("agent workbench and composer route commands to one running child", async (
     "true"
   );
   const scroller = drawer.locator(".subtle-scrollbar.overflow-y-auto").first();
-  expect(await scroller.evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe("thin");
+  expect(await scroller.evaluate((node) => node.offsetWidth - node.clientWidth)).toBe(12);
   await page.screenshot({ path: test.info().outputPath("agent-input-mobile.png") });
   await drawer.getByRole("button", { name: "滚动到底部", exact: true }).click();
   await expect

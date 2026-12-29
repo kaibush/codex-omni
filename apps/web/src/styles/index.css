@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./theme.css";
+@import "./scrollbars.css";
 @import "../themes/themes.css";
 @import "../themes/layout-engine.css";
 
@@ -10,8 +11,6 @@
   * {
     @apply border-border outline-ring/50;
     box-sizing: border-box;
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
   }
   html {
     --app-viewport-height: 100svh;
@@ -65,39 +64,7 @@
 }
 
 @utility subtle-scrollbar {
-  scrollbar-width: thin;
   scrollbar-gutter: stable;
-  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 28%, transparent) transparent;
-
-  &:hover,
-  &:focus-within {
-    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent) transparent;
-  }
-
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  &::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
-    background-clip: padding-box;
-  }
-
-  &:hover::-webkit-scrollbar-thumb,
-  &:focus-within::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
-  }
-
-  @media (forced-colors: active) {
-    scrollbar-color: auto;
-  }
 }
 
 .field-label {
@@ -844,7 +811,6 @@ button.composer-chip:hover,
   align-items: center;
   gap: 0.15rem;
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 .file-tab {
   display: inline-flex;
@@ -3100,7 +3066,6 @@ button.user-attachment-path {
   margin-left: 1.1rem;
   padding: 0.2rem 0.5rem 0.25rem 0.85rem;
   border-left: 1.5px solid var(--border);
-  scrollbar-width: thin;
 }
 .reasoning-card.is-streaming .reasoning-body {
   border-left-color: color-mix(in oklab, var(--foreground) 38%, var(--border));
@@ -3473,7 +3438,6 @@ button.user-attachment-path {
 .tool-shell-live {
   max-height: 11.5rem;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .omni-magnetic {

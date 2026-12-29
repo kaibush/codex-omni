@@ -443,7 +443,7 @@ export function ProviderDialog({
             </button>
           ) : null}
         </div>
-        <div className="no-scrollbar min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain">
+        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain">
           {visibleProviders.map((provider) => {
             const mode = homeModeLabel[provider.homeMode ?? "managed"];
             const envCount = Object.keys(provider.messageEnvVars ?? {}).length;
@@ -634,7 +634,7 @@ export function ProviderDialog({
             </DialogClose>
           </div>
           <form
-            className="provider-form no-scrollbar min-h-0 min-w-0 max-w-full flex-1 space-y-3 overflow-y-auto overscroll-contain sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0"
+            className="provider-form min-h-0 min-w-0 max-w-full flex-1 space-y-3 overflow-y-auto overscroll-contain sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();

@@ -65,7 +65,7 @@ export function QueuedTurnsPanel({
         </header>
       ) : null}
 
-      <div className="no-scrollbar max-h-40 divide-y divide-border/50 overflow-y-auto overscroll-contain">
+      <div className="max-h-40 divide-y divide-border/50 overflow-y-auto overscroll-contain">
         {items.map((item, index) => {
           const attachments = queuedAttachmentMeta(item.options);
           const isEditing = editingId === item.id;

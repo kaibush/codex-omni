@@ -88,6 +88,7 @@ import type { Project, SessionOutlineItem, TimelineItem } from "@/types";
 import { AgentTeamPanel, type AgentTeamSharedProps } from "./AgentTeam";
 import { isAgentAlive } from "./agent-team";
 import { GitDiffView } from "./GitDiffView";
+import { LiveStepOutput } from "./LiveStepOutput";
 import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {
   clampLiveWorkbenchWidth,
@@ -581,7 +582,6 @@ function LiveExecutionTab({
   const [logFilterOpen, setLogFilterOpen] = useState(false);
   const [logQuery, setLogQuery] = useState("");
   const [logErrorsOnly, setLogErrorsOnly] = useState(false);
-  const outputBoxRef = useRef<HTMLPreElement | null>(null);
 
   const selectedStep: LiveWorkbenchStep | null = useMemo(() => {
     if (selectedStepId) {
@@ -611,12 +611,6 @@ function LiveExecutionTab({
     setLogQuery("");
     setLogErrorsOnly(false);
   }, [selectedStep?.id]);
-
-  useEffect(() => {
-    if (!selectedStep?.running) return;
-    const node = outputBoxRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [selectedStep?.output, selectedStep?.running]);
 
   const elapsed = runState?.startedAt
     ? formatDuration(
@@ -906,12 +900,6 @@ function LiveExecutionTab({
 
           {!outputCollapsed ? (
             <>
-              {selectedStep.request ? (
-                <div className="subtle-scrollbar max-h-20 overflow-y-auto overscroll-contain border-b border-border/60 bg-muted/30 px-3 py-1.5 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {selectedStep.command ? `$ ${selectedStep.request}` : selectedStep.request}
-                </div>
-              ) : null}
-
               {selectedStep.kind !== "file" &&
               selectedStep.output &&
               (logFilterOpen || logQuery || logErrorsOnly) ? (
@@ -955,7 +943,7 @@ function LiveExecutionTab({
               ) : null}
 
               {selectedStep.kind === "file" && selectedStep.files.length > 0 ? (
-                <div className="subtle-scrollbar max-h-60 space-y-2 overflow-y-auto overscroll-contain p-2.5">
+                <div className="max-h-[clamp(10rem,38dvh,28rem)] space-y-2 overflow-y-auto p-2.5">
                   {selectedStep.files.map((entry) => (
                     <div key={entry.path} className="space-y-1">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -976,23 +964,8 @@ function LiveExecutionTab({
                     </div>
                   ))}
                 </div>
-              ) : selectedStep.output ? (
-                filteredOutput.text ? (
-                  <pre
-                    ref={outputBoxRef}
-                    className="subtle-scrollbar max-h-56 overflow-y-auto overscroll-contain bg-muted/40 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-foreground/90 whitespace-pre-wrap [overflow-wrap:anywhere]"
-                  >
-                    {filteredOutput.text}
-                  </pre>
-                ) : (
-                  <div className="bg-muted/30 px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
-                    没有匹配当前筛选条件的日志行
-                  </div>
-                )
               ) : (
-                <div className="bg-muted/30 px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
-                  {selectedStep.running ? "正在等待输出…" : "无输出内容"}
-                </div>
+                <LiveStepOutput key={selectedStep.id} step={selectedStep} text={filteredOutput.text} />
               )}
             </>
           ) : null}

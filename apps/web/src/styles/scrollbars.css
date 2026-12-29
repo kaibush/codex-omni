@@ -1,0 +1,58 @@
+/* Keep the browser's drag targets and keyboard controls. Touchscreens and
+   forced-colour mode use the platform's own indicators. */
+@layer base {
+  @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+    :root {
+      --scroll-thumb: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+      --scroll-thumb-active: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+      --scroll-thumb-grab: color-mix(in oklab, var(--foreground) 68%, transparent);
+    }
+
+    /* Non-auto standard properties override the rounded thumb in Chromium. */
+    @supports not selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+      }
+      [data-omni-scrollbar] {
+        scrollbar-color: var(--scroll-thumb) transparent;
+      }
+      [data-omni-scrollbar="scrolling"] {
+        scrollbar-color: var(--scroll-thumb-active) transparent;
+      }
+    }
+
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+    /* Keep the gutter fixed as the thumb appears, widens and disappears. */
+    ::-webkit-scrollbar-thumb {
+      min-width: 36px;
+      min-height: 36px;
+      border: 4px solid transparent;
+      border-radius: 999px;
+      background-color: transparent;
+      background-clip: padding-box;
+    }
+    [data-omni-scrollbar]::-webkit-scrollbar-thumb {
+      background-color: var(--scroll-thumb);
+    }
+    [data-omni-scrollbar="scrolling"]::-webkit-scrollbar-thumb {
+      border-width: 3px;
+      background-color: var(--scroll-thumb-active);
+    }
+    [data-omni-scrollbar]::-webkit-scrollbar-thumb:hover,
+    [data-omni-scrollbar]::-webkit-scrollbar-thumb:active {
+      border-width: 2px;
+      background-color: var(--scroll-thumb-grab);
+    }
+  }
+}

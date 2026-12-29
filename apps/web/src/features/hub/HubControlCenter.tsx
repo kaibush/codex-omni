@@ -187,9 +187,14 @@ export function HubControlCenter() {
   };
 
   return (
-    <div className="relative z-[1] flex min-h-svh flex-col bg-background text-foreground">
+    <div
+      role="region"
+      aria-label="主控总览台"
+      tabIndex={0}
+      className="relative z-[1] h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-background pb-[env(safe-area-inset-bottom)] text-foreground"
+    >
       {/* Top Header */}
-      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-background/85 px-4 py-3 backdrop-blur-md sm:px-6">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-background px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <BrandMark className="size-8 shrink-0 rounded-xl" />
           <div className="min-w-0">
@@ -237,7 +242,7 @@ export function HubControlCenter() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-5 sm:px-6 sm:py-6">
         {/* KPI Strip */}
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-2xs">

@@ -6,6 +6,7 @@ import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { appBasePath } from "@/lib/deployment";
 import { bindAppViewport } from "@/lib/viewport";
+import { bindScrollActivity } from "@/lib/scroll-activity";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -19,6 +20,7 @@ import "@fontsource/space-grotesk/700.css";
 import "@/styles/index.css";
 
 bindAppViewport();
+bindScrollActivity();
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
