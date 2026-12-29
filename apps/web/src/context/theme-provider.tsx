@@ -284,6 +284,7 @@ export function ThemeProvider({
     root.classList.add(resolvedTheme);
     root.dataset.uiTheme = uiTheme;
     root.dataset.uiLayout = resolvedLayout.layoutMode;
+    root.dataset.uiStatusbar = resolvedLayout.statusbarMode;
     root.dataset.uiHome = resolvedLayout.homeStyle;
     root.dataset.uiLogin = resolvedLayout.loginStyle;
     root.dataset.uiEmptyStage = resolvedLayout.emptyStageStyle;

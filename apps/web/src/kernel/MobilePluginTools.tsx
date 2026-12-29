@@ -28,7 +28,7 @@ export function MobilePluginTools({
   const [open, setOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   useEffect(() => {
-    const media = window.matchMedia("(min-width: 640px)");
+    const media = window.matchMedia("(min-width: 768px)");
     const closeOnDesktop = () => {
       if (media.matches) setOpen(false);
     };
@@ -57,7 +57,7 @@ export function MobilePluginTools({
       <SheetTrigger asChild>
         <button
           type="button"
-          className="mobile-plugin-launcher sm:hidden"
+          className="mobile-plugin-launcher md:hidden"
           aria-label="打开插件工具"
         >
           <Shapes className="size-5" />

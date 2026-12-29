@@ -55,6 +55,7 @@ import {
   type SettingsSurfaceMode,
   type SidebarDensityMode,
   type SidebarSurfaceMode,
+  type StatusbarDisplayMode,
   type ThemeLayoutPreferences,
   type WorkbenchDensityMode,
   type WorkbenchSurfaceMode,
@@ -86,6 +87,12 @@ const SIDEBAR_SURFACE_OPTIONS: ReadonlyArray<ChoiceOption<SidebarSurfaceMode>> =
   { id: "contrast-dark", label: "深色高对比拼栏" },
   { id: "glass", label: "磨砂玻璃" },
   { id: "minimal", label: "极简隐线" }
+];
+
+const STATUSBAR_OPTIONS: ReadonlyArray<ChoiceOption<StatusbarDisplayMode>> = [
+  { id: "auto", label: "自动", hint: "窄屏隐藏，桌面按主题和插件显示" },
+  { id: "show", label: "显示", hint: "所有屏幕显示当前主题和插件提供的底栏" },
+  { id: "hide", label: "隐藏", hint: "隐藏底栏，保留插件面板与其他入口" }
 ];
 
 const SIDEBAR_DENSITY_OPTIONS: ReadonlyArray<ChoiceOption<SidebarDensityMode>> = [
@@ -364,7 +371,7 @@ function PillGroup<T extends string>({
               data-layout-option={dataAttr ? `${dataAttr}:${opt.id}` : undefined}
               onClick={() => onChange(opt.id)}
               title={opt.hint}
-              className={`inline-flex h-7 items-center rounded-lg border px-2.5 text-[11px] font-medium transition-colors ${
+              className={`inline-flex min-h-11 items-center rounded-lg border px-2.5 text-[11px] font-medium transition-colors sm:min-h-7 ${
                 active
                   ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
                   : "border-border/80 bg-background text-muted-foreground hover:border-foreground/25 hover:text-foreground"
@@ -750,6 +757,16 @@ export function LayoutCustomizerPanel({
           dataAttr="layoutMode"
           onChange={(layoutMode) => patch({ layoutMode })}
         />
+        <PillGroup
+          label="底部状态栏"
+          value={preferences.statusbarMode}
+          options={STATUSBAR_OPTIONS}
+          dataAttr="statusbarMode"
+          onChange={(statusbarMode) => patch({ statusbarMode })}
+        />
+        <p className="text-[11px] text-muted-foreground">
+          同时控制主题指令栏与插件状态栏。自动模式在手机和窄屏窗口下隐藏，插件可通过“插件”面板打开。
+        </p>
       </section>
 
       {/* Section 1.5: Full-Frontend Page Surface Switcher (Theme Engine SDK v2) */}

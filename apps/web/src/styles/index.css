@@ -3774,6 +3774,23 @@ button.user-attachment-path {
     min-height: 44px;
     touch-action: manipulation;
   }
+}
+
+@media (max-width: 767px) {
+  .workspace-statusbar footer {
+    height: auto;
+    min-height: 44px;
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
+  }
+  .workspace-statusbar footer:last-child {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .workspace-statusbar footer button {
+    min-width: 44px;
+    min-height: 44px;
+    touch-action: manipulation;
+  }
   .mobile-plugin-launcher {
     position: fixed;
     z-index: 40;

@@ -85,9 +85,11 @@ export type CanvasBgMediaBlur = "none" | "soft" | "deep";
 export type HomeSurfaceMode = "theme-auto" | UiHomeStyle;
 export type LoginSurfaceMode = "theme-auto" | UiLoginStyle;
 export type EmptyStageSurfaceMode = "theme-auto" | UiEmptyStageStyle;
+export type StatusbarDisplayMode = "auto" | "show" | "hide";
 
 export type ThemeLayoutPreferences = {
   layoutMode: "theme-auto" | UiLayoutMode;
+  statusbarMode: StatusbarDisplayMode;
   homeStyle: HomeSurfaceMode;
   loginStyle: LoginSurfaceMode;
   emptyStageStyle: EmptyStageSurfaceMode;
@@ -146,6 +148,7 @@ export type ThemePluginLayoutDefaults = {
 
 export type ResolvedLayoutState = {
   layoutMode: UiLayoutMode;
+  statusbarMode: StatusbarDisplayMode;
   homeStyle: UiHomeStyle;
   loginStyle: UiLoginStyle;
   emptyStageStyle: UiEmptyStageStyle;
@@ -181,6 +184,7 @@ const LAYOUT_CONFIG_CHANGE_EVENT = "omni:layout-config-change";
 
 export const DEFAULT_LAYOUT_PREFERENCES: ThemeLayoutPreferences = {
   layoutMode: "theme-auto",
+  statusbarMode: "auto",
   homeStyle: "theme-auto",
   loginStyle: "theme-auto",
   emptyStageStyle: "theme-auto",
@@ -479,6 +483,9 @@ export function sanitizeLayoutPreferences(raw: unknown): ThemeLayoutPreferences 
     layoutMode: VALID_LAYOUT_MODES.has(obj.layoutMode as ThemeLayoutPreferences["layoutMode"])
       ? (obj.layoutMode as ThemeLayoutPreferences["layoutMode"])
       : DEFAULT_LAYOUT_PREFERENCES.layoutMode,
+    statusbarMode: obj.statusbarMode === "show" || obj.statusbarMode === "hide"
+      ? obj.statusbarMode
+      : "auto",
     homeStyle: sanitizeSurfaceId(obj.homeStyle, DEFAULT_LAYOUT_PREFERENCES.homeStyle),
     loginStyle: sanitizeSurfaceId(obj.loginStyle, DEFAULT_LAYOUT_PREFERENCES.loginStyle),
     emptyStageStyle: sanitizeSurfaceId(
@@ -708,6 +715,7 @@ export function resolveThemeDefaultLayout(uiTheme: UiThemeId): ResolvedLayoutSta
 
   return {
     layoutMode: meta.layoutMode,
+    statusbarMode: "auto",
     homeStyle: meta.homeStyle,
     loginStyle: meta.loginStyle ?? "studio",
     emptyStageStyle: meta.emptyStageStyle ?? "studio",
@@ -800,6 +808,7 @@ export function resolveEffectiveLayout(
       : prefs.ambientScene;
   return {
     layoutMode: prefs.layoutMode === "theme-auto" ? base.layoutMode : prefs.layoutMode,
+    statusbarMode: prefs.statusbarMode,
     homeStyle: prefs.homeStyle === "theme-auto" ? base.homeStyle : prefs.homeStyle,
     loginStyle: prefs.loginStyle === "theme-auto" ? base.loginStyle : prefs.loginStyle,
     emptyStageStyle:
@@ -854,6 +863,7 @@ export function resolveEffectiveLayout(
 export function hasLayoutOverrides(preferences: ThemeLayoutPreferences): boolean {
   return (
     preferences.layoutMode !== "theme-auto" ||
+    preferences.statusbarMode !== "auto" ||
     preferences.homeStyle !== "theme-auto" ||
     preferences.loginStyle !== "theme-auto" ||
     preferences.emptyStageStyle !== "theme-auto" ||

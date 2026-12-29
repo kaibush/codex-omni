@@ -4779,21 +4779,28 @@ export function Workspace() {
               )}
             </>
           )}
-          {activeLayoutMode === "command-split" ? (
-            <CommandStatusBar
-              host={runtime.data?.host}
-              activeRunsCount={activeRuns.data?.length ?? 0}
-              projectName={activeProject?.name}
-              onOpenPalette={() => setPaletteOpen(true)}
-              onOpenRunningCenter={() => setRunningCenterOpen(true)}
-              onOpenDesktop={() => navigate(desktopPath())}
-              onNewProject={() => setNewProject(true)}
-              onOpenSettings={() => navigate(settingsPath())}
-            />
+          {resolvedLayout.statusbarMode !== "hide" ? (
+            <div
+              className={`workspace-statusbar shrink-0 ${resolvedLayout.statusbarMode === "auto" ? "hidden md:block" : "block"}`}
+              data-statusbar-mode={resolvedLayout.statusbarMode}
+            >
+              <HostRegion name="shell.statusbar">
+                {activeLayoutMode === "command-split" ? (
+                  <CommandStatusBar
+                    host={runtime.data?.host}
+                    activeRunsCount={activeRuns.data?.length ?? 0}
+                    projectName={activeProject?.name}
+                    onOpenPalette={() => setPaletteOpen(true)}
+                    onOpenRunningCenter={() => setRunningCenterOpen(true)}
+                    onOpenDesktop={() => navigate(desktopPath())}
+                    onNewProject={() => setNewProject(true)}
+                    onOpenSettings={() => navigate(settingsPath())}
+                  />
+                ) : null}
+                <PluginStatusBar />
+              </HostRegion>
+            </div>
           ) : null}
-          <HostRegion name="shell.statusbar">
-            <PluginStatusBar />
-          </HostRegion>
           <MobilePluginTools projectId={projectId || null} sessionId={sessionId || null} />
         </main>
       </HostRegion>
