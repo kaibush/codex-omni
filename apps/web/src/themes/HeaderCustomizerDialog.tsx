@@ -4,21 +4,20 @@ import {
   BotMessageSquare,
   Check,
   ChevronDown,
-  Cpu,
   Files,
   GitCompare,
   History,
   Menu,
   MessageSquareText,
   Monitor,
+  Moon,
   MoreHorizontal,
   Palette,
-  PanelRight,
   Puzzle,
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
-  TerminalSquare
+  Sun
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +29,9 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { useTheme } from "@/context/theme-provider";
+import { HostResourceIndicators } from "@/features/workspace/HostResourceStatus";
+import { LiveWorkbenchTrigger } from "@/features/workspace/LiveWorkbench";
+import { TerminalProcessesButton } from "@/features/workspace/TerminalProcessesDialog";
 import { AppearanceScopeBar } from "./AppearanceScopeBar";
 import {
   BUILTIN_HEADER_WIDGETS,
@@ -58,7 +60,7 @@ const LIVE_PULSE_MODES: ReadonlyArray<{ id: LivePulseDisplayMode; label: string 
  * (and also usable inside HeaderCustomizerDialog).
  */
 export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | undefined }) {
-  const { uiTheme } = useTheme();
+  const { uiTheme, resolvedTheme } = useTheme();
   const [previewDevice, setPreviewDevice] = useState<"mobile" | "desktop">("mobile");
   const [simulateRunning, setSimulateRunning] = useState(true);
   const {
@@ -83,11 +85,21 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
   const previewShowAgent = isWidgetVisible("agent-team");
   const previewShowHost = isWidgetVisible("host-metrics");
   const previewShowTheme = isWidgetVisible("theme-studio");
+  const previewTerminalSummary = {
+    total: simulateRunning ? 1 : 0,
+    running: simulateRunning ? 1 : 0,
+    idleRunning: 0,
+    inactive: 0,
+    totalRssBytes: 0,
+    totalCpuPercent: 0
+  };
 
   const selectPreset = (preset: HeaderPresetId) => {
     updatePrefs((curr) => ({
       ...curr,
       preset,
+      mobileViewMode: "auto",
+      livePulseMode: "auto",
       widgets: {}
     }));
   };
@@ -195,6 +207,12 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
                       {simulateRunning ? "2 运行" : "0"}
                     </span>
                   ) : null}
+                  {previewShowTerminal ? (
+                    <TerminalProcessesButton
+                      summary={previewTerminalSummary}
+                      onClick={() => undefined}
+                    />
+                  ) : null}
                   {previewShowRecent ? (
                     <span className="grid size-6 place-items-center rounded-full text-muted-foreground">
                       <History className="size-3.5" />
@@ -238,16 +256,14 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
               {previewShowHost ? (
                 <div className="flex h-5 items-center justify-between border-t border-border/45 bg-muted/30 px-2.5 font-mono text-[9px] text-muted-foreground">
                   <span className="inline-flex items-center gap-2">
-                    <span>CPU 34%</span>
-                    <span>MEM 62%</span>
-                    <span>DISK 78%</span>
+                    <HostResourceIndicators usage={{ cpu: 34, memory: 62, storage: 78 }} showLabels />
                   </span>
                   <span>{simulateRunning ? "01:18" : "2.4k tok"}</span>
                 </div>
               ) : null}
             </div>
           ) : (
-            <div className="flex h-12 w-full items-center justify-between gap-2 overflow-hidden rounded-xl border border-border/90 bg-background px-3 shadow-md">
+            <div className="no-scrollbar flex h-12 w-full items-center justify-between gap-2 overflow-x-auto rounded-xl border border-border/90 bg-background px-3 shadow-md">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                   codex-omni
@@ -277,31 +293,45 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
                         : "border-border/75 bg-muted/45 text-muted-foreground"
                     }`}
                   >
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        simulateRunning ? "bg-emerald-500" : "bg-muted-foreground/50"
+                      }`}
+                    />
                     <Activity className="size-3" />
                     {simulateRunning ? "2 运行" : "0"}
                   </span>
                 ) : null}
                 {previewShowAgent ? (
-                  <span className="grid size-6 place-items-center rounded-full border border-border/70 bg-muted/40 text-muted-foreground">
-                    <PanelRight className="size-3" />
-                  </span>
+                  <LiveWorkbenchTrigger
+                    open={false}
+                    onToggle={() => undefined}
+                    running={simulateRunning}
+                    runningAgentsCount={simulateRunning ? 1 : 0}
+                    totalAgentsCount={simulateRunning ? 1 : 0}
+                    stale={false}
+                  />
                 ) : null}
                 {previewShowHost ? (
-                  <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 font-mono text-[9.5px] text-muted-foreground">
-                    <Cpu className="size-3" />
-                    34% · 62%
+                  <span className="inline-flex h-7 items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-2 font-mono text-[9.5px] text-muted-foreground">
+                    <HostResourceIndicators usage={{ cpu: 34, memory: 62, storage: 78 }} />
                   </span>
                 ) : null}
                 {previewShowTerminal ? (
-                  <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-1.5 font-mono text-[9.5px] text-muted-foreground">
-                    <TerminalSquare className="size-3" />1
-                  </span>
+                  <TerminalProcessesButton
+                    summary={previewTerminalSummary}
+                    onClick={() => undefined}
+                  />
                 ) : null}
                 {previewShowRecent ? (
                   <History className="size-3.5 text-muted-foreground" />
                 ) : null}
                 {previewShowTheme ? (
-                  <Palette className="size-3.5" style={{ color: "var(--live-accent)" }} />
+                  uiTheme === "studio" ? (
+                    resolvedTheme === "dark" ? <Moon className="size-3.5" /> : <Sun className="size-3.5" />
+                  ) : (
+                    <Palette className="size-3.5" style={{ color: "var(--live-accent)" }} />
+                  )
                 ) : null}
                 <MoreHorizontal className="size-3.5 text-muted-foreground" />
               </div>

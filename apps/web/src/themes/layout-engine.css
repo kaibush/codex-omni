@@ -619,8 +619,8 @@ html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card {
     0 8px 20px -16px rgba(15, 23, 42, 0.22),
     inset 0 1px 0 rgba(255, 255, 255, 0.68);
 }
-html[data-ui-exec-rail="glass-pill"] .event-card.exec-rail-card:has(.exec-rail-list),
-html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card:has(.reasoning-body) {
+html[data-ui-exec-rail="glass-pill"] .event-card.exec-rail-card:has(> .event-title + *),
+html[data-ui-exec-rail="glass-pill"] .event-card.reasoning-card:has(> .event-title + *) {
   border-radius: 1.15rem !important;
 }
 html[data-ui-exec-rail="glass-pill"] .exec-rail-card > .event-title:hover,

@@ -13,6 +13,44 @@ function usageTone(usage: number): string {
   return "";
 }
 
+const RESOURCE_INDICATORS = [
+  { id: "cpu", label: "CPU", shortLabel: "CPU", icon: Cpu },
+  { id: "memory", label: "内存", shortLabel: "MEM", icon: MemoryStick },
+  { id: "storage", label: "硬盘", shortLabel: "DISK", icon: HardDrive }
+] as const;
+
+type ResourceId = (typeof RESOURCE_INDICATORS)[number]["id"];
+
+export function HostResourceIndicators({
+  usage,
+  details,
+  showLabels = false
+}: {
+  usage: Record<ResourceId, number>;
+  details?: Partial<Record<ResourceId, string>>;
+  showLabels?: boolean;
+}) {
+  return (
+    <>
+      {RESOURCE_INDICATORS.map(({ id, label, shortLabel, icon: Icon }) => {
+        const description = `${label} ${usage[id]}%${details?.[id] ? ` · ${details[id]}` : ""}`;
+        return (
+          <span
+            key={id}
+            className={cn("inline-flex shrink-0 items-center gap-1", usageTone(usage[id]))}
+            title={description}
+            aria-label={description}
+          >
+            <Icon className="size-3 shrink-0 opacity-75" aria-hidden="true" />
+            {showLabels ? <span className="opacity-70">{shortLabel}</span> : null}
+            <span>{usage[id]}%</span>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 function summarizeSeries(values: number[], fallback: number) {
   const series = values.length ? values : [fallback];
   let max = series[0] ?? fallback;
@@ -90,30 +128,6 @@ export function HostResourceStatus({
   const cpuStats = summarizeSeries(cpuSeries, host.cpu.usage);
   const memStats = summarizeSeries(memSeries, host.memory.usage);
 
-  const resources = [
-    {
-      label: "CPU",
-      shortLabel: "CPU",
-      icon: Cpu,
-      usage: host.cpu.usage,
-      detail: `${host.cpu.cores} 核 · 实时推送 · ${host.cpu.model}`
-    },
-    {
-      label: "内存",
-      shortLabel: "MEM",
-      icon: MemoryStick,
-      usage: host.memory.usage,
-      detail: `${formatDataSize(host.memory.used, true)} / ${formatDataSize(host.memory.total, true)}`
-    },
-    {
-      label: "硬盘",
-      shortLabel: "DISK",
-      icon: HardDrive,
-      usage: host.storage.usage,
-      detail: `${formatDataSize(host.storage.used, true)} / ${formatDataSize(host.storage.total, true)}`
-    }
-  ];
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -126,18 +140,15 @@ export function HostResourceStatus({
           aria-label="主机资源实时状态，点击查看波动曲线"
           title="点击查看实时波动曲线"
         >
-          {resources.map(({ label, shortLabel, icon: Icon, usage, detail }) => (
-            <span
-              key={label}
-              className={cn("inline-flex shrink-0 items-center gap-1", usageTone(usage))}
-              title={`${label} ${usage}% · ${detail}`}
-              aria-label={`${label} ${usage}% · ${detail}`}
-            >
-              <Icon className="size-3 shrink-0 opacity-75" aria-hidden="true" />
-              {showLabels ? <span className="opacity-70">{shortLabel}</span> : null}
-              <span>{usage}%</span>
-            </span>
-          ))}
+          <HostResourceIndicators
+            usage={{ cpu: host.cpu.usage, memory: host.memory.usage, storage: host.storage.usage }}
+            details={{
+              cpu: `${host.cpu.cores} 核 · 实时推送 · ${host.cpu.model}`,
+              memory: `${formatDataSize(host.memory.used, true)} / ${formatDataSize(host.memory.total, true)}`,
+              storage: `${formatDataSize(host.storage.used, true)} / ${formatDataSize(host.storage.total, true)}`
+            }}
+            showLabels={showLabels}
+          />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 rounded-2xl p-3.5 shadow-lg">

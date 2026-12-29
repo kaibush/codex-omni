@@ -60,7 +60,7 @@ export const HEADER_PRESETS: readonly HeaderPresetMeta[] = [
     id: "strip",
     name: "高效直达",
     badge: "推荐",
-    description: "移动端直接平铺视图胶囊（对话/终端/文件/Git/桌面一步切换）+ 运行态常驻"
+    description: "平铺快捷视图切换与常驻运行态，隐藏硬件指标、终端进程和子代理按钮"
   },
   {
     id: "adaptive",
@@ -138,9 +138,9 @@ const PRESET_DEFAULTS: Record<ConcreteHeaderPresetId, PresetDefaults> = {
       "view-switcher": true,
       "live-pulse": true,
       "recent-sessions": true,
-      "terminal-processes": true,
-      "agent-team": true,
-      "host-metrics": true,
+      "terminal-processes": false,
+      "agent-team": false,
+      "host-metrics": false,
       "theme-studio": true
     }
   },

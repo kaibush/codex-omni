@@ -1568,13 +1568,14 @@ function EventCardComponent({
     );
   }
   const isTool = item.kind === "tool";
+  const execRailClass = `event-card event-card-bot timeline-stream-row exec-rail-card compact${isLiveTool ? " is-streaming" : ""}${highlightClass}`;
   if (notice) {
     const failed = notice.level === "error";
     const Icon = failed ? CircleAlert : Info;
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot timeline-stream-row compact notice-card${failed ? " is-error" : ""}${highlightClass}`}
+        className={`${execRailClass} notice-card${failed ? " is-error" : ""}`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1597,7 +1598,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot compact${highlightClass}`}
+        className={execRailClass}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1618,7 +1619,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
+        className={execRailClass}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1652,7 +1653,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
+        className={execRailClass}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1687,7 +1688,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot timeline-stream-row compact notice-card${highlightClass}`}
+        className={`${execRailClass} notice-card`}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1710,7 +1711,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
+        className={execRailClass}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1742,7 +1743,7 @@ function EventCardComponent({
     return (
       <article
         data-message-id={item.id}
-        className={`event-card event-card-bot timeline-stream-row compact${highlightClass}`}
+        className={execRailClass}
       >
         <button className="event-title w-full min-w-0" onClick={() => setOpen((value) => !value)}>
           <CollapseIcon open={open} />
@@ -1821,7 +1822,7 @@ function EventCardComponent({
     <article
       data-message-id={item.id}
       data-streaming={isLiveTool ? "1" : "0"}
-      className={`event-card event-card-bot timeline-stream-row exec-rail-card compact${isLiveTool ? " is-streaming" : ""} ${item.kind === "error" ? "is-error-row" : ""}${highlightClass}`}
+      className={`${execRailClass}${item.kind === "error" ? " is-error-row" : ""}`}
     >
       <button type="button" className="event-title w-full min-w-0" onClick={toggleOpen}>
         <CollapseIcon open={open} />
