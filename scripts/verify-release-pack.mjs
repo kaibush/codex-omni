@@ -1,9 +1,12 @@
 import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,6 +40,67 @@ function getFreePort() {
 const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "codex-omni-verify-global-"));
 const prefix = path.join(tmpRoot, "prefix");
 const dataDir = path.join(tmpRoot, "data");
+
+// Keep the smoke test independent of the operator's live Hub and client homes.
+const cliEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("CODEX_OMNI_"))
+);
+
+async function stopProcess(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  const exited = once(proc, "exit");
+  proc.kill("SIGTERM");
+  const timer = setTimeout(() => proc.kill("SIGKILL"), 5000);
+  try {
+    await exited;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function verifyRemoteNode(binPath, hubUrl) {
+  const headers = { "content-type": "application/json" };
+  const post = (route, payload) =>
+    fetch(hubUrl + route, { method: "POST", headers, body: JSON.stringify(payload) });
+  const setup = await post("/api/auth/setup", { username: "admin", password: randomUUID() });
+  if (!setup.ok) throw new Error(`Hub setup failed: HTTP ${setup.status}`);
+  headers.cookie = setup.headers.get("set-cookie").split(";")[0];
+  headers["x-csrf-token"] = (await setup.json()).csrfToken;
+  const enrollment = await post("/api/hub/enrollment-tokens", {
+    nodeId: "pack-test",
+    name: "Release verification",
+    maxUses: 1
+  });
+  if (!enrollment.ok) throw new Error(`Hub enrollment failed: HTTP ${enrollment.status}`);
+  const { token } = await enrollment.json();
+  const args = ["agent", "--hub", hubUrl, "--data", path.join(tmpRoot, "agent", "agent.db")];
+  const projectsUrl = `${hubUrl}/api/nodes/pack-test/api/projects`;
+  for (const initial of [true, false]) {
+    const agent = spawn(binPath, args, {
+      cwd: tmpRoot,
+      env: initial ? { ...cliEnv, CODEX_OMNI_HUB_TOKEN: token } : cliEnv,
+      stdio: "ignore"
+    });
+    try {
+      let connected = false;
+      for (let i = 0; i < 60; i += 1) {
+        if (agent.exitCode !== null || agent.signalCode !== null) {
+          throw new Error(`Agent exited early on ${initial ? "enrollment" : "restart"}`);
+        }
+        const response = await fetch(projectsUrl, { headers });
+        if (response.ok && Array.isArray(await response.json())) {
+          connected = true;
+          break;
+        }
+        await delay(250);
+      }
+      if (!connected) throw new Error("Agent did not serve projects via Hub");
+    } finally {
+      await stopProcess(agent);
+    }
+  }
+  console.log("Verified Hub enrollment, remote projects and Agent restart without a token.");
+}
 
 let child;
 try {
@@ -82,6 +146,7 @@ try {
   const dbPath = path.join(dataDir, "codex-omni.db");
   child = spawn(binPath, ["start", "--host", "127.0.0.1", "--port", String(port), "--data", dbPath], {
     cwd: tmpRoot,
+    env: cliEnv,
     stdio: ["ignore", "pipe", "pipe"]
   });
   let logs = "";
@@ -125,11 +190,8 @@ try {
   console.log(
     `Verified global npm install: ${Object.keys(packedManifest.dependencies ?? {}).length} deps present, /api/health ok, / serves frontend HTML.`
   );
+  await verifyRemoteNode(binPath, new URL(healthUrl).origin);
 } finally {
-  if (child && child.exitCode === null) {
-    child.kill("SIGTERM");
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    if (child.exitCode === null) child.kill("SIGKILL");
-  }
+  await stopProcess(child);
   await rm(tmpRoot, { recursive: true, force: true });
 }
