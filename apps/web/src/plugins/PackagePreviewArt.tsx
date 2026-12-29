@@ -1,5 +1,6 @@
 import type { OmniMarketplacePackageSummary } from "@codex-omni/plugin-sdk";
 import { Activity, Database, PanelLeft, Sparkles } from "lucide-react";
+import { useState } from "react";
 
 const LAYOUT_LABELS: Record<string, string> = {
   "left-rail": "左栏",
@@ -9,6 +10,28 @@ const LAYOUT_LABELS: Record<string, string> = {
   "zen-focus": "无框聚焦",
   "command-split": "指令双栏"
 };
+
+const IMAGE_ASSET =
+  /^asset:\/\/([a-z0-9_-]+(?:\/[a-z0-9_-][a-z0-9._-]*)*\.(?:svg|webp|png|jpe?g|gif|avif))$/i;
+
+function previewImageSources(registryUrl: string | undefined, pkg: OmniMarketplacePackageSummary) {
+  const media = pkg.manifest?.contributes?.themes?.[0]?.layoutConfig?.canvasBgMedia;
+  if (!registryUrl || typeof media !== "string") return [];
+  const file = IMAGE_ASSET.exec(media)?.[1];
+  if (!file || file.includes("..")) return [];
+
+  const base = registryUrl.replace(/\/+$/, "");
+  const sources: string[] = [];
+  if (pkg.id && pkg.version) {
+    const id = encodeURIComponent(pkg.id);
+    const version = encodeURIComponent(pkg.version);
+    const hash = pkg.sha256 ? `?h=${encodeURIComponent(pkg.sha256.slice(0, 8))}` : "";
+    sources.push(`${base}/api/registry/packages/${id}/${version}/assets/${file}${hash}`);
+  }
+  // Older Studio deployments only served bundled illustrations as static files.
+  if (/^illustrations\/[a-z0-9-]+\.svg$/.test(file)) sources.push(`${base}/${file}`);
+  return sources;
+}
 
 export function PackagePreviewArt({
   pkg,
@@ -20,12 +43,21 @@ export function PackagePreviewArt({
   className?: string;
 }) {
   const theme = pkg.manifest?.contributes?.themes?.[0];
-
-  const media = theme?.layoutConfig?.canvasBgMedia;
-  if (registryUrl && typeof media === "string" && /^asset:\/\/illustrations\/[a-z0-9-]+\.svg$/.test(media)) {
-    const base = registryUrl.replace(/\/+$/, "");
-    return <img loading="lazy" src={`${base}/${media.slice(8)}`} alt=""
-      className={`w-full rounded-xl object-cover ${className}`} />;
+  // Each catalog sync supplies fresh package objects, so failed previews can retry.
+  const [retry, setRetry] = useState<{ pkg: OmniMarketplacePackageSummary; index: number }>();
+  const index = retry?.pkg === pkg ? retry.index : 0;
+  const src = previewImageSources(registryUrl, pkg)[index];
+  if (src) {
+    return (
+      <img
+        key={src}
+        loading="lazy"
+        src={src}
+        alt=""
+        onError={() => setRetry({ pkg, index: index + 1 })}
+        className={`w-full rounded-xl object-cover ${className}`}
+      />
+    );
   }
 
   // Real mini-shell preview for Theme packages

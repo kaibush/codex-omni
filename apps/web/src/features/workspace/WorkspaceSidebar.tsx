@@ -709,14 +709,7 @@ export function WorkspaceSidebar({
                   else setSidebarCollapsed((value) => !value);
                 }}
               >
-                {/* Node Switcher (multi-node / remote only) */}
-          {!isCollapsedRail ? (
-            <div className="px-3 pb-1.5 empty:hidden">
-              <NodeSwitcher />
-            </div>
-          ) : null}
-
-          {isCollapsedRail ? (
+                {isCollapsedRail ? (
                   <PanelLeftOpen className="size-4 shrink-0" />
                 ) : (
                   <PanelLeftClose className="size-4 shrink-0" />
