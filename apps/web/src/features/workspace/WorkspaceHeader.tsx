@@ -237,9 +237,12 @@ export function WorkspaceHeader({
 
   return (
     <header className="workspace-header @container relative flex shrink-0 flex-col">
-      <div className="workspace-header-main relative flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-5 sm:py-0">
+      <div
+        className="workspace-header-main relative items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-5"
+        data-mobile-view-mode={showViewSwitcher ? headerConfig.mobileViewMode : "hidden"}
+      >
         {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
-        <div className="workspace-header-context order-1 flex min-w-0 basis-full items-center gap-2 sm:basis-auto sm:flex-1 lg:max-w-[36%]">
+        <div className="workspace-header-context flex min-w-0 items-center gap-2">
         {(!sidebar || isMobile) && (
           <>
             <Button
@@ -255,7 +258,7 @@ export function WorkspaceHeader({
           </>
         )}
 
-        <div className="min-w-0 flex-1">
+        <div className="workspace-header-title min-w-0 flex-1">
           {/* Mobile micro-eyebrow showing project context + live dot */}
           <div className="flex items-center gap-1.5 sm:hidden">
             <span className="truncate font-mono text-[10.5px] font-medium text-muted-foreground">
@@ -271,7 +274,7 @@ export function WorkspaceHeader({
 
           <div className="flex min-w-0 items-center gap-1.5">
             {/* Desktop breadcrumb project prefix */}
-            <span className="hidden shrink-0 items-center gap-1.5 sm:inline-flex">
+            <span className="workspace-header-breadcrumb hidden min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 sm:inline-flex">
               <span
                 className="max-w-[9rem] truncate rounded-md bg-muted/65 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
                 title={activeProject.displayPath}
@@ -285,7 +288,7 @@ export function WorkspaceHeader({
               ) : null}
             </span>
 
-            <h1 className="studio-display flex min-w-0 items-center gap-1.5 text-[14px] font-semibold tracking-tight sm:text-[14.5px]">
+            <h1 className="studio-display flex min-w-0 flex-1 items-center gap-1.5 text-[14px] font-semibold tracking-tight sm:text-[14.5px]">
               {activeSession ? (
                 <>
                   <span className="hidden shrink-0 sm:inline-flex">
@@ -362,7 +365,7 @@ export function WorkspaceHeader({
 
       {/* Mobile Compact View Switcher Dropdown (< 640px, shown only when mode === "dropdown") */}
       {showViewSwitcher && headerConfig.mobileViewMode === "dropdown" ? (
-        <div className="workspace-header-mobile-view order-2 flex min-w-0 shrink-0 items-center sm:hidden">
+        <div className="workspace-header-mobile-view flex min-w-0 items-center sm:hidden">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -370,9 +373,9 @@ export function WorkspaceHeader({
                 aria-label="切换工作区视图"
                 className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
               >
-                <CurrentViewIcon className="size-3.5" />
+                <CurrentViewIcon className="size-3.5 shrink-0" />
                 <span>{currentViewLabel}</span>
-                <ChevronDown className="size-3 opacity-55" />
+                <ChevronDown className="size-3 shrink-0 opacity-55" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44 rounded-xl">
@@ -401,7 +404,7 @@ export function WorkspaceHeader({
 
       {/* Desktop Centered Floating Glass Capsule View Switcher (>= 640px) */}
       {showViewSwitcher ? (
-      <div className="workspace-header-views order-2 hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex @min-[84rem]:absolute @min-[84rem]:left-1/2 @min-[84rem]:-translate-x-1/2">
+      <div className="workspace-header-views hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex">
         <SlidingSegmentedControl
           ariaLabel="工作区视图"
           size="sm"
@@ -459,7 +462,12 @@ export function WorkspaceHeader({
       ) : null}
 
       {/* Right Utility Actions (Pluggable Slot System) */}
-      <div className="workspace-header-actions order-3 flex shrink-0 items-center gap-1 sm:order-3">
+      <div className="workspace-header-actions flex min-w-0 items-center gap-1 sm:order-3">
+        <div
+          className="workspace-header-actions-scroll no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+          role="group"
+          aria-label="顶栏快捷操作"
+        >
         {/* Live Activity Running Pulse Pill (Always-visible across Desktop & iOS when enabled) */}
         {showLivePulse && onOpenRunningCenter ? (
           <button
@@ -517,6 +525,7 @@ export function WorkspaceHeader({
         <span className={showThemeStudioWidget ? "hidden sm:inline-flex" : "hidden"}>
           <ThemeSwitch />
         </span>
+        </div>
         {activeSession ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -680,7 +689,7 @@ export function WorkspaceHeader({
       {showViewSwitcher && headerConfig.mobileViewMode === "strip" ? (
         <nav
           aria-label="快捷工作区视图切换"
-          className="no-scrollbar flex w-full max-w-full items-center gap-1 overflow-x-auto border-t border-border/45 bg-muted/20 px-2.5 py-1 sm:hidden"
+          className="no-scrollbar flex min-w-0 w-full max-w-full items-center gap-1 overflow-x-auto border-t border-border/45 bg-muted/20 px-2.5 py-1 sm:hidden"
         >
           {(
             [
@@ -726,7 +735,7 @@ export function WorkspaceHeader({
 
       {/* Live Host Telemetry Micro-Strip (< 768px — optional via host-metrics widget toggle) */}
       {showHostMetricsWidget && host ? (
-        <div className="flex h-6 items-center justify-between gap-2 border-t border-border/45 bg-muted/25 px-3 font-mono text-[10px] text-muted-foreground tabular-nums md:hidden">
+        <div className="no-scrollbar flex h-6 min-w-0 items-center justify-between gap-2 overflow-x-auto border-t border-border/45 bg-muted/25 px-3 font-mono text-[10px] text-muted-foreground tabular-nums md:hidden">
           <HostResourceStatus
             host={host}
             showLabels
