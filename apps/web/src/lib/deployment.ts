@@ -1,3 +1,5 @@
+import { getActiveNodeId, isRemoteNodeId, nodeApiPath, stripNodeApiPrefix } from "./node-scope";
+
 function normalizeBasePath(value: string): string {
   const path = value.trim().replace(/\/+$/, "");
   if (!path) return "";
@@ -49,14 +51,26 @@ export function appApiUrl(path: string): string {
   return path;
 }
 
+export function nodeApiUrl(path: string, nodeId?: string | null): string {
+  return appApiUrl(nodeApiPath(path, nodeId));
+}
+
 export function appApiPathname(pathname: string): string {
   const base = appBasePath();
   const unmounted =
     base && pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : pathname;
-  return /^\/api(?:[/?#]|$)/.test(unmounted) ? unmounted : pathname;
+  const stripped = stripNodeApiPrefix(unmounted);
+  return /^\/api(?:[/?#]|$)/.test(stripped) ? stripped : pathname;
 }
 
-export function appStorageKey(key: string): string {
+export function appStorageKey(key: string, scope: "global" | "node" = "global"): string {
   const base = appBasePath();
-  return base ? `${key}::${encodeURIComponent(base)}` : key;
+  const baseScoped = base ? `${key}::${encodeURIComponent(base)}` : key;
+  if (scope === "node") {
+    const activeNode = getActiveNodeId();
+    if (isRemoteNodeId(activeNode)) {
+      return `${baseScoped}::node:${encodeURIComponent(activeNode)}`;
+    }
+  }
+  return baseScoped;
 }

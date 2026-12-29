@@ -56,6 +56,7 @@ import {
 import { toast } from "sonner";
 import { BrandMark } from "@/components/BrandMark";
 import { ClientIcon } from "@/components/ClientIcon";
+import { NodeSwitcher } from "@/features/hub/NodeSwitcher";
 import { SessionIcon } from "@/components/SessionIcon";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -708,7 +709,14 @@ export function WorkspaceSidebar({
                   else setSidebarCollapsed((value) => !value);
                 }}
               >
-                {isCollapsedRail ? (
+                {/* Node Switcher (multi-node / remote only) */}
+          {!isCollapsedRail ? (
+            <div className="px-3 pb-1.5 empty:hidden">
+              <NodeSwitcher />
+            </div>
+          ) : null}
+
+          {isCollapsedRail ? (
                   <PanelLeftOpen className="size-4 shrink-0" />
                 ) : (
                   <PanelLeftClose className="size-4 shrink-0" />
@@ -716,6 +724,13 @@ export function WorkspaceSidebar({
               </Button>
             </div>
           </div>
+
+          {/* Node Switcher (multi-node / remote only) */}
+          {!isCollapsedRail ? (
+            <div className="px-3 pb-1.5 empty:hidden">
+              <NodeSwitcher />
+            </div>
+          ) : null}
 
           {isCollapsedRail ? (
             /* Collapsed Tactile Studio Rail (Watermelon Dock feel) */

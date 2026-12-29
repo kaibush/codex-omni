@@ -8,27 +8,40 @@ import {
 } from "./settings-navigation";
 
 describe("settings navigation", () => {
-  it("nests leaf pages under collapsible parents", () => {
-    const group = settingsNavGroups[0];
-    expect(group?.title).toBe("系统管理");
-    expect(group?.items.map((item) => item.title)).toEqual(["工作台", "连接", "内容", "账户"]);
+  it("organizes sections into hub-global and node-scoped groups", () => {
+    expect(settingsNavGroups.map((group) => group.id)).toEqual(["hub-global", "node-scoped"]);
+    expect(settingsNavGroups.map((group) => group.title)).toEqual(["主控全局", "客户端节点"]);
+    expect(settingsNavGroups[0]?.items.map((item) => item.title)).toEqual([
+      "控制平面",
+      "外观与扩展",
+      "账户"
+    ]);
+    expect(settingsNavGroups[1]?.items.map((item) => item.title)).toEqual([
+      "工作台",
+      "连接",
+      "技能"
+    ]);
     expect(settingsSections.map((item) => item.id)).toEqual([
-      "system-info",
-      "runtime",
+      "nodes",
       "appearance",
-      "updates",
-      "providers",
-      "skills",
       "plugins",
       "templates",
-      "account"
+      "account",
+      "system-info",
+      "runtime",
+      "updates",
+      "providers",
+      "skills"
     ]);
   });
 
   it("falls back to system information", () => {
     expect(findSettingsSection().id).toBe(defaultSettingsSection);
     expect(findSettingsSection("missing").id).toBe("system-info");
+    expect(findSettingsSection("nodes").scope).toBe("hub-global");
+    expect(findSettingsSection("providers").scope).toBe("node-scoped");
     expect(settingsParentOf("runtime").title).toBe("工作台");
     expect(settingsParentOf("providers").title).toBe("连接");
+    expect(settingsParentOf("nodes").title).toBe("控制平面");
   });
 });

@@ -1,5 +1,5 @@
-import {bindClientServices} from "./client-services";
-import {toast} from "sonner";
+import { bindClientServices } from "./client-services";
+import { toast } from "sonner";
 import {
   OmniKernel,
   OmniPluginManifestSchema,
@@ -13,12 +13,11 @@ import {
 import * as React from "react";
 import { useTheme } from "@/context/theme-provider";
 import { AppLoading } from "@/components/AppLoading";
-import { api } from "@/lib/api";
-import { appApiUrl } from "@/lib/deployment";
+import * as apiModule from "@/lib/api";
+import { appApiUrl, nodeApiUrl } from "@/lib/deployment";
+import { isRemoteNodeId, useActiveNodeId } from "@/lib/node-scope";
 import { useRealtimeWs } from "@/lib/realtime-ws";
-import {
-  registerCustomWebGLShader,
-} from "@/themes/ambient-scenes-catalog";
+import { registerCustomWebGLShader } from "@/themes/ambient-scenes-catalog";
 import {
   loadHeaderPreferencesForTheme,
   saveHeaderPreferencesForTheme,
@@ -105,7 +104,8 @@ function registerContributedThemeInHost(
     headerConfig: theme.headerConfig,
     layoutConfig: sanitizeThemePluginLayoutDefaults(theme.layoutConfig),
     description: theme.description ?? `${theme.name}（来自 Omni Studio 插件包）`,
-    layoutHint: theme.layoutHint ?? `${theme.layoutMode ?? "left-rail"} · ${theme.chatStyle ?? "editorial"}`,
+    layoutHint:
+      theme.layoutHint ?? `${theme.layoutMode ?? "left-rail"} · ${theme.chatStyle ?? "editorial"}`,
     liveFxLabel: theme.liveFxLabel,
     isCustom: true,
     sourcePluginId,
@@ -129,13 +129,57 @@ function BuiltinRegionPassThrough(props: { __fallback?: React.ReactNode }) {
   return <>{props.__fallback ?? null}</>;
 }
 
-function resolveHostRelativeUrl(url: string): string {
+function resolvePluginUrl(url: string, origin: string): string {
+  if (origin !== "hub" && isRemoteNodeId(origin)) {
+    return nodeApiUrl(url, origin);
+  }
   return appApiUrl(url);
+}
+
+function fetchHubJson<T>(url: string, init?: RequestInit): Promise<T> {
+  try {
+    const fn = apiModule.hubApi;
+    if (typeof fn === "function") return fn<T>(url, init);
+  } catch {
+    // Partial test mocks of @/lib/api may only export `api`.
+  }
+  return apiModule.api<T>(url, init);
+}
+
+function fetchNodeJson<T>(nodeId: string, url: string, init?: RequestInit): Promise<T> {
+  try {
+    const fn = apiModule.nodeApi;
+    if (typeof fn === "function") return fn<T>(nodeId, url, init);
+  } catch {
+    // Partial test mocks of @/lib/api may only export `api`.
+  }
+  return apiModule.api<T>(url, init);
 }
 
 function registerHostBuiltinRegions(kernel: OmniKernel): void {
   const builtins: Array<{ id: string; name: string; region: StandardRegionId }> = [
-    ...["app.shell","shell.activitybar","shell.header","shell.stage","stage.home","stage.emptyProject","stage.emptySession","chat.timeline","chat.eventCard","chat.execRail","chat.codeBlock","shell.mobileComposer","shell.workbench","shell.backdrop","shell.overlays","settings.page"].map(region=>({region,name:region,id:"@omni-builtin/"+region.replaceAll(".","-").toLowerCase()})),
+    ...[
+      "app.shell",
+      "shell.activitybar",
+      "shell.header",
+      "shell.stage",
+      "stage.home",
+      "stage.emptyProject",
+      "stage.emptySession",
+      "chat.timeline",
+      "chat.eventCard",
+      "chat.execRail",
+      "chat.codeBlock",
+      "shell.mobileComposer",
+      "shell.workbench",
+      "shell.backdrop",
+      "shell.overlays",
+      "settings.page"
+    ].map((region) => ({
+      region: region as StandardRegionId,
+      name: region,
+      id: "@omni-builtin/" + region.replaceAll(".", "-").toLowerCase()
+    })),
     { id: "@omni-builtin/sidebar", name: "Built-in Sidebar", region: "shell.sidebar" },
     { id: "@omni-builtin/composer", name: "Built-in Composer", region: "shell.composer" },
     { id: "@omni-builtin/statusbar", name: "Built-in Statusbar", region: "shell.statusbar" }
@@ -184,8 +228,13 @@ export interface InstalledPluginDto {
   updatedAt: number;
 }
 
+interface MountedPluginEntry {
+  dto: InstalledPluginDto;
+  origin: string; // "hub" or remote nodeId
+}
+
 interface PluginHostContextValue {
-  userId:string;
+  userId: string;
   kernel: OmniKernel;
   installedPlugins: InstalledPluginDto[];
   safeMode: boolean;
@@ -203,25 +252,38 @@ export function usePluginHost(): PluginHostContextValue | null {
 }
 
 /**
- * Global Microkernel Host Provider (`PluginHostProvider`).
+ * Dual-Domain Microkernel Host Provider (`PluginHostProvider`).
  *
- * - Hydrates all installed & enabled `.omni-pkg` plugins from `GET /api/plugins`
- * - Injects `dist/client.css`, registers `contributes.shaders` into WebGL engine,
- *   and hot-loads `dist/client.mjs` into the singleton `OmniKernel`
- * - Subscribes to `RealtimeWsProvider` for `plugin:installed`, `plugin:state-changed`,
- *   `plugin:settings-changed`, `plugin:removed`, and `plugin:hot-reload` events so
- *   changes from PluginManagerPanel or Studio Dev-Link apply in <50ms with zero page reload.
+ * - Hub-global plugins (`GET /api/plugins` via Hub API) stay mounted continuously across
+ *   all node switches so themes & shell UI extensions never flash or unload.
+ * - When entering a remote client node (`activeNodeId !== "local"`), fetches that node's
+ *   plugins via `nodeApi(activeNodeId, "/api/plugins")` and mounts any plugin not already
+ *   mounted by Hub with node-scoped `entryUrl`, `assetBaseUrl`, RPC, and storage — cleanly
+ *   disposing them when leaving that node.
  */
-export function PluginHostProvider({ children,userId="local" }: { children: React.ReactNode;userId?:string|undefined }) {
+export function PluginHostProvider({
+  children,
+  userId = "local"
+}: {
+  children: React.ReactNode;
+  userId?: string | undefined;
+}) {
   const safeMode = isSafeMode();
   const realtime = useRealtimeWs();
+  const activeNodeId = useActiveNodeId();
   const { resolvedTheme, uiTheme, setUiTheme } = useTheme();
   const themeStateRef = React.useRef({ resolvedTheme, uiTheme, setUiTheme });
   themeStateRef.current = { resolvedTheme, uiTheme, setUiTheme };
 
+  const pluginOriginsRef = React.useRef(new Map<string, string>());
+
   const [kernel] = React.useState(() => {
-    const instance = new OmniKernel({target:"client"});
-    bindClientServices(instance,realtime.addMessageListener);
+    const instance = new OmniKernel({ target: "client" });
+    bindClientServices(
+      instance,
+      realtime.addMessageListener,
+      (pluginId) => pluginOriginsRef.current.get(pluginId) ?? "hub"
+    );
     registerHostBuiltinRegions(instance);
     const themeService: OmniThemeService = {
       get resolvedPolarity() {
@@ -273,8 +335,12 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
     };
     instance.provideCoreService(OmniServices.Theme, themeService);
     instance.provideScopedService(OmniServices.Theme, (pluginId, scope) => ({
-      get resolvedPolarity() { return themeService.resolvedPolarity; },
-      get activeThemeId() { return themeService.activeThemeId; },
+      get resolvedPolarity() {
+        return themeService.resolvedPolarity;
+      },
+      get activeThemeId() {
+        return themeService.activeThemeId;
+      },
       setActiveTheme: themeService.setActiveTheme,
       registerTheme(theme) {
         if (scope.isDisposed) return () => {};
@@ -285,81 +351,201 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
           removeInstalledPluginThemeInternal(id);
         });
       },
-      registerShader: shader => scope.onDispose(themeService.registerShader(shader)),
-      injectCss: css => scope.onDispose(themeService.injectCss(css))
+      registerShader: (shader) => scope.onDispose(themeService.registerShader(shader)),
+      injectCss: (css) => scope.onDispose(themeService.injectCss(css))
     }));
     return instance;
   });
+
   const [installedPlugins, setInstalledPlugins] = React.useState<InstalledPluginDto[]>([]);
   const [loading, setLoading] = React.useState(!safeMode);
-  const mounted = React.useRef(new Map<string, InstalledPluginDto>());
+  const mounted = React.useRef(new Map<string, MountedPluginEntry>());
+  const hubPluginsRef = React.useRef<InstalledPluginDto[]>([]);
+  const nodePluginsRef = React.useRef<{ nodeId: string; plugins: InstalledPluginDto[] }>({
+    nodeId: "local",
+    plugins: []
+  });
+  const activeNodeRef = React.useRef(activeNodeId);
+  activeNodeRef.current = activeNodeId;
+
   const queue = React.useRef(Promise.resolve());
   const alive = React.useRef(true);
-  const enqueue = React.useCallback((task: () => Promise<void>) => {
-    queue.current = queue.current.then(async () => {
-      if (alive.current && !safeMode) await task();
-    }).catch(error => console.warn("Plugin host sync failed", error));
-    return queue.current;
-  }, [safeMode]);
+  const enqueue = React.useCallback(
+    (task: () => Promise<void>) => {
+      queue.current = queue.current
+        .then(async () => {
+          if (alive.current && !safeMode) await task();
+        })
+        .catch((error) => console.warn("Plugin host sync failed", error));
+      return queue.current;
+    },
+    [safeMode]
+  );
 
-  const applySnapshot = React.useCallback(async (list: InstalledPluginDto[]) => {
-    const incoming = new Map(list.map(dto => [dto.id, dto]));
-    for (const id of mounted.current.keys()) {
-      if (!incoming.has(id)) {
-        await kernel.uninstallPlugin(id);
-        mounted.current.delete(id);
-      }
-    }
-    for (const dto of list) {
-      if (!alive.current) return;
-      const prev = mounted.current.get(dto.id);
-      if (prev && prev.sha256 === dto.sha256 && prev.enabled === dto.enabled) {
-        if (JSON.stringify(prev.settings) !== JSON.stringify(dto.settings)) {
-          kernel.updatePluginSettings(dto.id, dto.settings);
+  const applyEntries = React.useCallback(
+    async (entries: MountedPluginEntry[]) => {
+      const incoming = new Map(entries.map((entry) => [entry.dto.id, entry]));
+      for (const id of mounted.current.keys()) {
+        if (!incoming.has(id)) {
+          await kernel.uninstallPlugin(id);
+          mounted.current.delete(id);
+          pluginOriginsRef.current.delete(id);
         }
-      } else if (!dto.enabled) {
-        await kernel.setPluginEnabled(dto.id, false);
-      } else {
-        const assetBaseUrl = resolveHostRelativeUrl(dto.assetBaseUrl);
-        await kernel.hotReloadPlugin(dto.manifest, async () => {
-          const entry = dto.entryUrl ? await loadRemoteClientPlugin(resolveHostRelativeUrl(dto.entryUrl)) : null;
-          const style = dto.manifest.entrypoints?.style;
-          const css = style ? await fetch(`${assetBaseUrl}/${style.replace(/^\/+/, "")}?v=${dto.sha256}`, {
-            credentials: "include"
-          }).then(res => res.ok ? res.text() : "").catch(() => "") : "";
-          return {
-            async activate(ctx) {
-              const theme = ctx.get(OmniServices.Theme);
-              for (const shader of dto.manifest.contributes.shaders) {
-                const asset = (name: string) => `${ctx.assetUrl(name)}?v=${dto.sha256}`;
-                theme.registerShader({ ...shader, posters: shader.posters && {
-                  light: asset(shader.posters.light), dark: asset(shader.posters.dark)
-                } });
-              }
-              for (const item of dto.manifest.contributes.themes) {
-                const media = item.layoutConfig?.canvasBgMedia;
-                if (typeof media === "string" && media.startsWith("asset://")) {
-                  theme.registerTheme({ ...item, layoutConfig: {
-                    ...item.layoutConfig, canvasBgMedia: `${ctx.assetUrl(media)}?v=${dto.sha256}`
-                  } });
-                } else theme.registerTheme(item);
-              }
-              if (css) theme.injectCss(css);
-              await entry?.activate(ctx);
-            }
-          };
-        }, { enabled: true, grantedPermissions:dto.manifest.permissions,settings: dto.settings, assetBaseUrl });
       }
-      mounted.current.set(dto.id, dto);
-    }
-    if (alive.current) setInstalledPlugins(list);
-  }, [kernel]);
+      for (const entry of entries) {
+        if (!alive.current) return;
+        const { dto, origin } = entry;
+        pluginOriginsRef.current.set(dto.id, origin);
+        const prev = mounted.current.get(dto.id);
+        if (
+          prev &&
+          prev.origin === origin &&
+          prev.dto.sha256 === dto.sha256 &&
+          prev.dto.enabled === dto.enabled
+        ) {
+          if (JSON.stringify(prev.dto.settings) !== JSON.stringify(dto.settings)) {
+            kernel.updatePluginSettings(dto.id, dto.settings);
+          }
+        } else if (!dto.enabled) {
+          await kernel.setPluginEnabled(dto.id, false);
+        } else {
+          const assetBaseUrl = resolvePluginUrl(dto.assetBaseUrl, origin);
+          await kernel.hotReloadPlugin(
+            dto.manifest,
+            async () => {
+              const clientEntry = dto.entryUrl
+                ? await loadRemoteClientPlugin(resolvePluginUrl(dto.entryUrl, origin))
+                : null;
+              const style = dto.manifest.entrypoints?.style;
+              const css = style
+                ? await fetch(`${assetBaseUrl}/${style.replace(/^\/+/, "")}?v=${dto.sha256}`, {
+                    credentials: "include"
+                  })
+                    .then((res) => (res.ok ? res.text() : ""))
+                    .catch(() => "")
+                : "";
+              return {
+                async activate(ctx) {
+                  const theme = ctx.get(OmniServices.Theme);
+                  for (const shader of dto.manifest.contributes.shaders) {
+                    const asset = (name: string) => `${ctx.assetUrl(name)}?v=${dto.sha256}`;
+                    theme.registerShader({
+                      ...shader,
+                      posters: shader.posters && {
+                        light: asset(shader.posters.light),
+                        dark: asset(shader.posters.dark)
+                      }
+                    });
+                  }
+                  for (const item of dto.manifest.contributes.themes) {
+                    const media = item.layoutConfig?.canvasBgMedia;
+                    if (typeof media === "string" && media.startsWith("asset://")) {
+                      theme.registerTheme({
+                        ...item,
+                        layoutConfig: {
+                          ...item.layoutConfig,
+                          canvasBgMedia: `${ctx.assetUrl(media)}?v=${dto.sha256}`
+                        }
+                      });
+                    } else theme.registerTheme(item);
+                  }
+                  if (css) theme.injectCss(css);
+                  await clientEntry?.activate(ctx);
+                }
+              };
+            },
+            {
+              enabled: true,
+              grantedPermissions: dto.manifest.permissions,
+              settings: dto.settings,
+              assetBaseUrl
+            }
+          );
+        }
+        mounted.current.set(dto.id, entry);
+      }
+      if (alive.current) {
+        setInstalledPlugins(entries.map((e) => e.dto));
+      }
+    },
+    [kernel]
+  );
 
-  const refreshPlugins = React.useCallback(() => enqueue(async () => {
-    await kernel.start();
-    const data = await api<{ plugins: InstalledPluginDto[] }>("/api/plugins");
-    if (alive.current && Array.isArray(data.plugins)) await applySnapshot(data.plugins);
-  }), [kernel, enqueue, applySnapshot]);
+  const buildMergedEntries = React.useCallback((): MountedPluginEntry[] => {
+    const hubList = hubPluginsRef.current;
+    const hubIds = new Set(hubList.map((p) => p.id));
+    const entries: MountedPluginEntry[] = hubList.map((dto) => ({ dto, origin: "hub" }));
+    const remote = nodePluginsRef.current;
+    if (isRemoteNodeId(remote.nodeId)) {
+      for (const dto of remote.plugins) {
+        if (!hubIds.has(dto.id)) {
+          entries.push({ dto, origin: remote.nodeId });
+        }
+      }
+    }
+    return entries;
+  }, []);
+
+  const refreshPlugins = React.useCallback(
+    () =>
+      enqueue(async () => {
+        await kernel.start();
+        const hubData = await fetchHubJson<{ plugins: InstalledPluginDto[] }>("/api/plugins");
+        if (!alive.current) return;
+        if (Array.isArray(hubData?.plugins)) {
+          hubPluginsRef.current = hubData.plugins;
+        }
+        const currentNode = activeNodeRef.current;
+        if (isRemoteNodeId(currentNode)) {
+          try {
+            const nodeData = await fetchNodeJson<{ plugins: InstalledPluginDto[] }>(
+              currentNode,
+              "/api/plugins"
+            );
+            nodePluginsRef.current = {
+              nodeId: currentNode,
+              plugins: Array.isArray(nodeData?.plugins) ? nodeData.plugins : []
+            };
+          } catch {
+            nodePluginsRef.current = { nodeId: currentNode, plugins: [] };
+          }
+        } else {
+          nodePluginsRef.current = { nodeId: "local", plugins: [] };
+        }
+        await applyEntries(buildMergedEntries());
+      }),
+    [kernel, enqueue, applyEntries, buildMergedEntries]
+  );
+
+  // Sync remote node-specific plugins whenever activeNodeId changes without unmounting Hub plugins.
+  const initialMountRef = React.useRef(true);
+  React.useEffect(() => {
+    if (initialMountRef.current) {
+      initialMountRef.current = false;
+      return;
+    }
+    if (safeMode) return;
+    void enqueue(async () => {
+      if (isRemoteNodeId(activeNodeId)) {
+        try {
+          const nodeData = await fetchNodeJson<{ plugins: InstalledPluginDto[] }>(
+            activeNodeId,
+            "/api/plugins"
+          );
+          if (!alive.current || activeNodeRef.current !== activeNodeId) return;
+          nodePluginsRef.current = {
+            nodeId: activeNodeId,
+            plugins: Array.isArray(nodeData?.plugins) ? nodeData.plugins : []
+          };
+        } catch {
+          nodePluginsRef.current = { nodeId: activeNodeId, plugins: [] };
+        }
+      } else {
+        nodePluginsRef.current = { nodeId: "local", plugins: [] };
+      }
+      await applyEntries(buildMergedEntries());
+    });
+  }, [activeNodeId, safeMode, enqueue, applyEntries, buildMergedEntries]);
 
   React.useEffect(() => {
     alive.current = true;
@@ -368,8 +554,6 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
       if (alive.current) setLoading(false);
     });
 
-    // Allow `.omni-pkg` Theme Studio packages to apply full layout & header presets atomically
-    // Scoped cleanly to that plugin's theme ID (per-theme) so user tweaks on other themes stay intact.
     const onPluginApplyAppearance = (event: Event) => {
       const detail = (
         event as CustomEvent<{
@@ -379,8 +563,7 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
           header?: Partial<HeaderPreferences>;
         }>
       ).detail;
-      // Older Studio bundles supplied only pluginId, often before React had applied data-ui-theme.
-      const owner = kernel.listPlugins().find(p => p.id === detail?.pluginId);
+      const owner = kernel.listPlugins().find((p) => p.id === detail?.pluginId);
       const id = detail?.themeId ?? owner?.manifest.contributes.themes[0]?.id;
       if (!id) return;
       const targetTheme = normalizeHostThemeId(id) as UiThemeId;
@@ -406,17 +589,28 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
     return () => {
       window.removeEventListener("omni:plugin-apply-appearance", onPluginApplyAppearance);
       alive.current = false;
-      // StrictMode immediately replays effects on the same kernel during development.
-      queueMicrotask(() => { if (!alive.current) void kernel.dispose(); });
+      queueMicrotask(() => {
+        if (!alive.current) void kernel.dispose();
+      });
     };
   }, [kernel, refreshPlugins]);
 
   React.useEffect(() => {
     if (safeMode) return;
-    return realtime.addMessageListener(event => {
+    return realtime.addMessageListener((event) => {
       const type = String(event?.type ?? "");
-      if (/^(run|approval|tool|turn|assistant|reasoning|files|git|session|project)\./.test(type)) void kernel.hooks.emit(type.replaceAll(".",":"),event);
-      if (!["plugin:installed", "plugin:hot-reload", "plugin:state-changed", "plugin:settings-changed", "plugin:removed"].includes(type)) return;
+      if (/^(run|approval|tool|turn|assistant|reasoning|files|git|session|project)\./.test(type))
+        void kernel.hooks.emit(type.replaceAll(".", ":"), event);
+      if (
+        ![
+          "plugin:installed",
+          "plugin:hot-reload",
+          "plugin:state-changed",
+          "plugin:settings-changed",
+          "plugin:removed"
+        ].includes(type)
+      )
+        return;
       const dto = event.payload?.plugin as InstalledPluginDto | undefined;
       const id = dto?.id ?? String(event.payload?.pluginId ?? "");
       const settings = event.payload?.settings as Record<string, unknown> | undefined;
@@ -425,35 +619,63 @@ export function PluginHostProvider({ children,userId="local" }: { children: Reac
         return;
       }
       void enqueue(async () => {
-        const next = new Map(mounted.current);
-        const prev = next.get(id);
-        if (type === "plugin:removed") next.delete(id);
-        else if (dto) next.set(id, dto);
-        else if (prev && settings) next.set(id, { ...prev, settings });
-        await applySnapshot([...next.values()]);
+        const nextHub = new Map(hubPluginsRef.current.map((p) => [p.id, p]));
+        const prev = nextHub.get(id);
+        if (type === "plugin:removed") nextHub.delete(id);
+        else if (dto) nextHub.set(id, dto);
+        else if (prev && settings) nextHub.set(id, { ...prev, settings });
+        hubPluginsRef.current = [...nextHub.values()];
+        await applyEntries(buildMergedEntries());
       });
     });
-  }, [applySnapshot, enqueue, realtime, refreshPlugins, safeMode]);
+  }, [applyEntries, buildMergedEntries, enqueue, kernel, realtime, refreshPlugins, safeMode]);
 
-  React.useEffect(()=>{
-    if(safeMode)return;
-    const onKey=(e:KeyboardEvent)=>{
-      if(e.defaultPrevented||e.isComposing||e.repeat||!(e.altKey||e.ctrlKey||e.metaKey)|| (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]")))return;
-      const key=e.key.toLowerCase();
-      if((e.ctrlKey||e.metaKey)&&["r","t","l","w","n","q","p","k","s","f","a","c","v","x","z"].includes(key))return;
-      const item=kernel.commandCatalog().find(c=>{
-        const keys=c.keybinding?.toLowerCase().split("+").map(k=>k.trim());
-        if(!keys||keys.pop()!==key)return false;
-        const mod=keys.includes("mod")||keys.includes("cmdorctrl");
-        return keys.includes("alt")===e.altKey && keys.includes("shift")===e.shiftKey && (mod ? e.ctrlKey!==e.metaKey : keys.includes("ctrl")===e.ctrlKey && (keys.includes("cmd")||keys.includes("meta"))===e.metaKey);
+  React.useEffect(() => {
+    if (safeMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.repeat ||
+        !(e.altKey || e.ctrlKey || e.metaKey) ||
+        (e.target instanceof Element &&
+          e.target.closest("input,textarea,select,[contenteditable=true]"))
+      )
+        return;
+      const key = e.key.toLowerCase();
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        ["r", "t", "l", "w", "n", "q", "p", "k", "s", "f", "a", "c", "v", "x", "z"].includes(key)
+      )
+        return;
+      const item = kernel.commandCatalog().find((c) => {
+        const keys = c.keybinding
+          ?.toLowerCase()
+          .split("+")
+          .map((k) => k.trim());
+        if (!keys || keys.pop() !== key) return false;
+        const mod = keys.includes("mod") || keys.includes("cmdorctrl");
+        return (
+          keys.includes("alt") === e.altKey &&
+          keys.includes("shift") === e.shiftKey &&
+          (mod
+            ? e.ctrlKey !== e.metaKey
+            : keys.includes("ctrl") === e.ctrlKey &&
+              (keys.includes("cmd") || keys.includes("meta")) === e.metaKey)
+        );
       });
-      if(item){e.preventDefault();void kernel.executeCommand(item.id).catch(err=>toast.error(String(err)))}
+      if (item) {
+        e.preventDefault();
+        void kernel.executeCommand(item.id).catch((err) => toast.error(String(err)));
+      }
     };
-    window.addEventListener("keydown",onKey); return ()=>window.removeEventListener("keydown",onKey);
-  },[kernel,safeMode]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [kernel, safeMode]);
+
   const value = React.useMemo<PluginHostContextValue>(
-    () => ({ userId,kernel, installedPlugins, safeMode, refreshPlugins }),
-    [userId,kernel, installedPlugins, safeMode, refreshPlugins]
+    () => ({ userId, kernel, installedPlugins, safeMode, refreshPlugins }),
+    [userId, kernel, installedPlugins, safeMode, refreshPlugins]
   );
 
   return (
@@ -501,7 +723,19 @@ export function PluginStatusBar(): React.ReactElement | null {
               fallback={null}
               onFault={(pid, rid, err) => void kernel.reportPluginRenderFault(pid, rid, err)}
             >
-              {entry.item.command ? <button type="button" title={entry.item.tooltip} onClick={()=>void kernel.executeCommand(entry.item.command!).catch(e=>toast.error(String(e)))}><Comp isDark={isDark} /></button> : <Comp isDark={isDark} />}
+              {entry.item.command ? (
+                <button
+                  type="button"
+                  title={entry.item.tooltip}
+                  onClick={() =>
+                    void kernel.executeCommand(entry.item.command!).catch((e) => toast.error(String(e)))
+                  }
+                >
+                  <Comp isDark={isDark} />
+                </button>
+              ) : (
+                <Comp isDark={isDark} />
+              )}
             </RegionFaultBoundary>
           );
         })}
@@ -517,7 +751,19 @@ export function PluginStatusBar(): React.ReactElement | null {
               fallback={null}
               onFault={(pid, rid, err) => void kernel.reportPluginRenderFault(pid, rid, err)}
             >
-              {entry.item.command ? <button type="button" title={entry.item.tooltip} onClick={()=>void kernel.executeCommand(entry.item.command!).catch(e=>toast.error(String(e)))}><Comp isDark={isDark} /></button> : <Comp isDark={isDark} />}
+              {entry.item.command ? (
+                <button
+                  type="button"
+                  title={entry.item.tooltip}
+                  onClick={() =>
+                    void kernel.executeCommand(entry.item.command!).catch((e) => toast.error(String(e)))
+                  }
+                >
+                  <Comp isDark={isDark} />
+                </button>
+              ) : (
+                <Comp isDark={isDark} />
+              )}
             </RegionFaultBoundary>
           );
         })}
@@ -532,7 +778,16 @@ export function ThemeSceneAction() {
   const { uiTheme, resolvedTheme } = useTheme();
   const { mode, isSoftwareGpu } = useLocalRenderMode();
   const reducedMotion = useReducedMotion();
-  return <OmniRegion kernel={kernel} regionId={`theme.explore:${uiTheme}`} fallback={null}
-    componentProps={{ isDark: resolvedTheme === "dark", lowPower: mode === "eco" || isSoftwareGpu,
-      reducedMotion: reducedMotion || mode === "static" }} />;
+  return (
+    <OmniRegion
+      kernel={kernel}
+      regionId={`theme.explore:${uiTheme}`}
+      fallback={null}
+      componentProps={{
+        isDark: resolvedTheme === "dark",
+        lowPower: mode === "eco" || isSoftwareGpu,
+        reducedMotion: reducedMotion || mode === "static"
+      }}
+    />
+  );
 }

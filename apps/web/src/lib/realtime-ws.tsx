@@ -84,9 +84,13 @@ type ProjectSubEntry = {
 
 export function RealtimeWsProvider({
   enabled = true,
+  nodeId,
+  wsUrlOverride,
   children
 }: {
   enabled?: boolean;
+  nodeId?: string | undefined;
+  wsUrlOverride?: string | undefined;
   children: ReactNode;
 }) {
   const qc = useQueryClient();
@@ -413,6 +417,13 @@ export function RealtimeWsProvider({
         return;
       }
 
+      if (type === "hub.nodes.changed" && Array.isArray(event.payload?.nodes)) {
+        window.dispatchEvent(
+          new CustomEvent("omni:hub-nodes-changed", { detail: event.payload.nodes })
+        );
+        return;
+      }
+
       if (type === "projects.changed") {
         scheduleInvalidate("projects", ["projects"], 150);
         scheduleInvalidate("project-groups", ["project-groups"], 150);
@@ -431,7 +442,7 @@ export function RealtimeWsProvider({
     let reconnectTimer: number | undefined;
     setConnection(reconnectAttempts.current ? "reconnecting" : "connecting");
 
-    const ws = new WebSocket(wsUrl());
+    const ws = new WebSocket(wsUrlOverride ?? wsUrl(nodeId));
     socketRef.current = ws;
 
     ws.onopen = () => {
@@ -510,6 +521,8 @@ export function RealtimeWsProvider({
     enabled,
     pageVisible,
     reconnectNonce,
+    nodeId,
+    wsUrlOverride,
     handleGlobalEvent,
     scheduleInvalidate,
     sendProjectSubscribe,

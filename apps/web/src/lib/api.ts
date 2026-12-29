@@ -1,16 +1,17 @@
-import { appApiUrl } from "./deployment";
+import { appApiUrl, nodeApiUrl } from "./deployment";
 
 let csrf = "";
 export const setCsrf = (value: string) => {
   csrf = value;
 };
 export const getCsrf = () => csrf;
-export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
+
+async function requestJson<T>(resolvedUrl: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (csrf) headers.set("x-csrf-token", csrf);
   if (init.body != null && !headers.has("content-type"))
     headers.set("content-type", "application/json");
-  const response = await fetch(appApiUrl(url), {
+  const response = await fetch(resolvedUrl, {
     ...init,
     credentials: "include",
     headers
@@ -19,22 +20,46 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) throw new Error(data.message ?? data.error ?? `HTTP ${response.status}`);
   return data as T;
 }
-function websocketUrl(path: string) {
-  const url = new URL(appApiUrl(["", "api", path].join("/")), location.href);
+
+export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
+  return requestJson<T>(nodeApiUrl(url), init);
+}
+
+export async function hubApi<T>(url: string, init: RequestInit = {}): Promise<T> {
+  return requestJson<T>(appApiUrl(url), init);
+}
+
+export async function nodeApi<T>(
+  nodeId: string,
+  url: string,
+  init: RequestInit = {}
+): Promise<T> {
+  return requestJson<T>(nodeApiUrl(url, nodeId), init);
+}
+
+function websocketUrl(path: string, nodeId?: string | null) {
+  const url = new URL(nodeApiUrl(["", "api", path].join("/"), nodeId), location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
 }
 
-export const wsUrl = () => websocketUrl("ws");
-export const terminalWsUrl = () => websocketUrl("terminal/ws");
-export const terminalChatWsUrl = () => websocketUrl("terminal-chat/ws");
-export const desktopWsUrl = () => websocketUrl("desktop/ws");
+export const hubWsUrl = () => {
+  const url = new URL(appApiUrl("/api/ws"), location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  return url.toString();
+};
+
+export const wsUrl = (nodeId?: string | null) => websocketUrl("ws", nodeId);
+export const terminalWsUrl = (nodeId?: string | null) => websocketUrl("terminal/ws", nodeId);
+export const terminalChatWsUrl = (nodeId?: string | null) =>
+  websocketUrl("terminal-chat/ws", nodeId);
+export const desktopWsUrl = (nodeId?: string | null) => websocketUrl("desktop/ws", nodeId);
 
 export async function apiUpload<T>(url: string, body: BodyInit): Promise<T> {
   const headers = new Headers();
   if (csrf) headers.set("x-csrf-token", csrf);
   headers.set("content-type", "application/octet-stream");
-  const response = await fetch(appApiUrl(url), {
+  const response = await fetch(nodeApiUrl(url), {
     method: "PUT",
     credentials: "include",
     headers,
@@ -53,7 +78,7 @@ export async function apiUpload<T>(url: string, body: BodyInit): Promise<T> {
 export async function apiText(url: string) {
   const headers = new Headers();
   if (csrf) headers.set("x-csrf-token", csrf);
-  const response = await fetch(appApiUrl(url), { credentials: "include", headers });
+  const response = await fetch(nodeApiUrl(url), { credentials: "include", headers });
   const text = await response.text();
   if (!response.ok) {
     let message = text || `HTTP ${response.status}`;
@@ -71,7 +96,7 @@ export async function apiText(url: string) {
 export async function apiDownload(url: string, filename: string) {
   const headers = new Headers();
   if (csrf) headers.set("x-csrf-token", csrf);
-  const response = await fetch(appApiUrl(url), { credentials: "include", headers });
+  const response = await fetch(nodeApiUrl(url), { credentials: "include", headers });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new Error(

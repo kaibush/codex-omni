@@ -1,5 +1,5 @@
 import type { AssetKind } from "./preview-html-code";
-import { appApiPathname, appApiUrl } from "@/lib/deployment";
+import { appApiPathname, nodeApiUrl } from "@/lib/deployment";
 
 export type HtmlCompanions = ReadonlyMap<string, Uint8Array | string>;
 
@@ -54,7 +54,7 @@ export function previewAssets(
   signal: AbortSignal,
   files?: HtmlCompanions
 ) {
-  const endpoint = media ? new URL(appApiUrl(media), location.origin) : null;
+  const endpoint = media ? new URL(nodeApiUrl(media), location.origin) : null;
   const pathname = endpoint ? appApiPathname(endpoint.pathname) : "";
   const filesystem = /^\/api\/filesystem\/file\/download$/.test(pathname);
   const allowed =

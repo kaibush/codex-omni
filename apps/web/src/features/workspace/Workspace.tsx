@@ -1,6 +1,6 @@
 import { HostRegion, ExtensionMenu, ExtensionViews, HeaderPluginTools } from "@/kernel/extensions";
 import { bindConversation, useExtensionSessions, summarize } from "@/kernel/session-services";
-import { bindFiles } from "@/kernel/client-services";
+import { bindFiles, registerEmptySafeWorkspaceServices } from "@/kernel/client-services";
 import { usePluginHost } from "@/kernel/PluginHostProvider";
 import {
   clientType,
@@ -381,7 +381,10 @@ export function Workspace() {
   const openWorkspace = useCallback(
     (nextProjectId: string, nextSessionId = "", replace = false, view?: WorkspaceView) => {
       setWorkspaceView(view ?? defaultWorkspaceView(nextSessionId));
-      const path = workspacePath(nextProjectId, nextSessionId);
+      const path =
+        !nextProjectId && routeLocation.pathname.startsWith("/nodes/local")
+          ? "/nodes/local"
+          : workspacePath(nextProjectId, nextSessionId);
       if (routeLocation.pathname === path) return;
       navigate(path, { replace });
     },
@@ -1849,7 +1852,11 @@ export function Workspace() {
         omniBridgeRef.current.navigate(path);
       },
       openHome() {
-        omniBridgeRef.current.navigate(workspacePath());
+        omniBridgeRef.current.navigate(
+          omniBridgeRef.current.pathname.startsWith("/nodes/local")
+            ? "/nodes/local"
+            : workspacePath()
+        );
         if (omniBridgeRef.current.isMobile || omniBridgeRef.current.drawerMode) {
           omniBridgeRef.current.setSidebar(false);
         }
@@ -2010,6 +2017,7 @@ export function Workspace() {
     void omniKernel.reconcileGraph();
     return () => {
       for (const remove of release) remove();
+      registerEmptySafeWorkspaceServices(omniKernel);
       void omniKernel.reconcileGraph();
     };
   }, [omniKernel, requestOpenFile]);

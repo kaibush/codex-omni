@@ -17,6 +17,7 @@ import {
   PanelLeft,
   RefreshCw,
   Search,
+  Send,
   Shield,
   Sliders,
   Store,
@@ -27,8 +28,10 @@ import {
 import * as React from "react";
 import { Switch } from "@/components/ui/switch";
 import { useTheme } from "@/context/theme-provider";
+import { useHub } from "@/features/hub/HubProvider";
+import type { PluginDistributeResult } from "@/features/hub/types";
 import { normalizeHostThemeId, usePluginHost } from "@/kernel/PluginHostProvider";
-import { api, getCsrf } from "@/lib/api";
+import { getCsrf, hubApi } from "@/lib/api";
 import { appApiUrl, appStorageKey } from "@/lib/deployment";
 import { resolveStudioIntegration, studioIntegration } from "@/lib/studio-integration";
 import { PackagePreviewArt } from "./PackagePreviewArt";
@@ -127,11 +130,29 @@ export function PluginManagerPanel({
 } = {}): React.ReactElement {
   const [view, setView] = React.useState<"market" | "installed">("market");
   const pluginHost = usePluginHost();
+  const hub = useHub();
   const { uiTheme, setUiTheme } = useTheme();
   const [plugins, setPlugins] = React.useState<InstalledPluginView[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [distributeTarget, setDistributeTarget] = React.useState<{
+    title: string;
+    registryUrl?: string;
+    packageId?: string;
+    version?: string;
+    archiveBase64?: string;
+  } | null>(null);
+  const [distributeNodeIds, setDistributeNodeIds] = React.useState<string[]>([]);
+  const [distributeBusy, setDistributeBusy] = React.useState(false);
+  const [distributeResults, setDistributeResults] = React.useState<PluginDistributeResult[] | null>(
+    null
+  );
+  const distributableNodes = React.useMemo(
+    () => hub.nodes.filter((n) => n.online && n.enabled),
+    [hub.nodes]
+  );
+  const hasMultiNodeDistribution = hub.nodes.length > 1 && distributableNodes.length > 0;
   const [runtimeDiagnostics, setRuntimeDiagnostics] = React.useState<
     Array<{
       id: string;
@@ -167,7 +188,7 @@ export function PluginManagerPanel({
     setLoading(true);
     setError(null);
     try {
-      const data = await api<{ plugins?: InstalledPluginView[] }>("/api/plugins");
+      const data = await hubApi<{ plugins?: InstalledPluginView[] }>("/api/plugins");
       setPlugins(Array.isArray(data.plugins) ? data.plugins : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -180,7 +201,7 @@ export function PluginManagerPanel({
     setDiagnosticsBusy(true);
     try {
       setRuntimeDiagnostics(
-        await api<
+        await hubApi<
           Array<{
             id: string;
             state: string;
@@ -270,7 +291,7 @@ export function PluginManagerPanel({
       // The address field may have changed since these cards were loaded.
       const base = catalogSource;
       const resolvedDownloadUrl = resolveRegistryDownloadUrl(base, pkg.downloadUrl);
-      await api<{ plugin?: InstalledPluginView }>("/api/plugins/install-from-registry", {
+      await hubApi<{ plugin?: InstalledPluginView }>("/api/plugins/install-from-registry", {
         method: "POST",
         body: JSON.stringify({
           url: resolvedDownloadUrl,
@@ -333,7 +354,7 @@ export function PluginManagerPanel({
     setBusyPluginId(plugin.id);
     setError(null);
     try {
-      await api(`/api/plugins/${encodeURIComponent(plugin.id)}/state`, {
+      await hubApi(`/api/plugins/${encodeURIComponent(plugin.id)}/state`, {
         method: "PUT",
         body: JSON.stringify({ enabled: !plugin.enabled })
       });
@@ -351,7 +372,7 @@ export function PluginManagerPanel({
     setError(null);
     setNotice(null);
     try {
-      await api(`/api/plugins/${encodeURIComponent(pluginId)}`, {
+      await hubApi(`/api/plugins/${encodeURIComponent(pluginId)}`, {
         method: "DELETE"
       });
       if (editingSettingsId === pluginId) setEditingSettingsId(null);
@@ -382,7 +403,7 @@ export function PluginManagerPanel({
     setError(null);
     setNotice(null);
     try {
-      await api(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, {
+      await hubApi(`/api/plugins/${encodeURIComponent(plugin.id)}/settings`, {
         method: "PUT",
         body: JSON.stringify({ settings: draftSettings })
       });
@@ -394,6 +415,48 @@ export function PluginManagerPanel({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyPluginId(null);
+    }
+  };
+
+  const openDistribute = (target: {
+    title: string;
+    registryUrl?: string;
+    packageId?: string;
+    version?: string;
+    archiveBase64?: string;
+  }) => {
+    setDistributeTarget(target);
+    setDistributeNodeIds(distributableNodes.map((n) => n.id));
+    setDistributeResults(null);
+  };
+
+  const runDistribute = async () => {
+    if (!distributeTarget || distributeNodeIds.length === 0) return;
+    setDistributeBusy(true);
+    setError(null);
+    try {
+      const data = await hubApi<{ results: PluginDistributeResult[] }>(
+        "/api/hub/plugins/distribute",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            targetNodeIds: distributeNodeIds,
+            registryUrl: distributeTarget.registryUrl,
+            packageId: distributeTarget.packageId,
+            version: distributeTarget.version,
+            archiveBase64: distributeTarget.archiveBase64
+          })
+        }
+      );
+      const list = Array.isArray(data.results) ? data.results : [];
+      setDistributeResults(list);
+      const okCount = list.filter((r) => r.ok).length;
+      setNotice(`插件「${distributeTarget.title}」已分发：${okCount}/${list.length} 个节点成功`);
+      await pluginHost?.refreshPlugins();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDistributeBusy(false);
     }
   };
 
@@ -583,7 +646,7 @@ export function PluginManagerPanel({
                     type="button"
                     className="rounded border px-2 py-0.5"
                     onClick={() =>
-                      void api(`/api/plugins/${encodeURIComponent(d.id)}/restart`, {
+                      void hubApi(`/api/plugins/${encodeURIComponent(d.id)}/restart`, {
                         method: "POST"
                       }).then(fetchDiagnostics)
                     }
@@ -1020,6 +1083,24 @@ export function PluginManagerPanel({
                         <span>{isBusy ? "安装中" : "安装"}</span>
                       </button>
                     )}
+                    {hasMultiNodeDistribution ? (
+                      <button
+                        type="button"
+                        title="分发安装到客户端节点"
+                        onClick={() =>
+                          openDistribute({
+                            title,
+                            registryUrl: catalogSource,
+                            packageId: pkg.id,
+                            version: pkg.version
+                          })
+                        }
+                        className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                      >
+                        <Send className="size-3" />
+                        <span>分发</span>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </article>
@@ -1136,6 +1217,84 @@ export function PluginManagerPanel({
             <X className="size-3.5" />
           </button>
         </div>
+      ) : null}
+
+      {distributeTarget ? (
+        <section className="space-y-3 rounded-2xl border border-primary/35 bg-card p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <Send className="size-3.5 text-primary" />
+              <span>分发插件「{distributeTarget.title}」到客户端节点</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDistributeTarget(null)}
+              aria-label="关闭插件分发面板"
+              className="rounded-full p-1 text-muted-foreground hover:bg-muted"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {distributableNodes.map((node) => {
+              const checked = distributeNodeIds.includes(node.id);
+              return (
+                <label
+                  key={node.id}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+                    checked
+                      ? "border-primary bg-primary/10 font-medium text-primary"
+                      : "border-border bg-background text-muted-foreground"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setDistributeNodeIds((prev) =>
+                        prev.includes(node.id)
+                          ? prev.filter((id) => id !== node.id)
+                          : [...prev, node.id]
+                      )
+                    }
+                    className="size-3 accent-primary"
+                  />
+                  <span>{node.name}</span>
+                </label>
+              );
+            })}
+          </div>
+          {distributeResults ? (
+            <div className="space-y-1 rounded-xl border border-border/75 bg-muted/25 p-2.5 text-xs">
+              {distributeResults.map((row) => (
+                <div key={row.nodeId} className="flex items-center justify-between gap-2">
+                  <span>{hub.getNode(row.nodeId)?.name ?? row.nodeId}</span>
+                  <span className={row.ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}>
+                    {row.ok ? "安装成功" : row.error || "分发失败"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDistributeTarget(null)}
+              className="h-8 rounded-full border border-border px-3 text-xs font-medium hover:bg-muted/60"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={distributeBusy || distributeNodeIds.length === 0}
+              onClick={() => void runDistribute()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--live-accent)] bg-[var(--live-accent-soft)] px-4 text-xs font-semibold text-[var(--live-accent)] hover:opacity-85 disabled:opacity-50"
+            >
+              {distributeBusy ? <Loader2 className="size-3 animate-spin" /> : <Send className="size-3" />}
+              <span>确认分发 ({distributeNodeIds.length})</span>
+            </button>
+          </div>
+        </section>
       ) : null}
 
       {view === "installed" ? renderInstalled() : renderMarketplace()}

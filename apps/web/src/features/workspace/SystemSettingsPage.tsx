@@ -1,4 +1,4 @@
-import {ExtensionViews} from "@/kernel/extensions";
+import { ExtensionViews } from "@/kernel/extensions";
 import { useEffect, useMemo, useState } from "react";
 import { clientName, clientType, type ClientType } from "@codex-omni/protocol";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -8,8 +8,10 @@ import {
   Blocks,
   BookOpen,
   Clock3,
+  Database,
   Folder,
   KeyRound,
+  LayoutGrid,
   ListChecks,
   LogOut,
   Menu,
@@ -18,6 +20,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Send,
   ShieldQuestion,
   Trash2
 } from "lucide-react";
@@ -39,11 +42,17 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { useTheme } from "@/context/theme-provider";
-import { api } from "@/lib/api";
+import { api, hubApi } from "@/lib/api";
+import {
+  LOCAL_NODE_ID,
+  NodeScopeProvider,
+  isRemoteNodeId,
+  normalizeNodeId
+} from "@/lib/node-scope";
 import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { syncVisoraUser } from "@/lib/visora";
 import { joinDocumentTitle, useDocumentTitle } from "@/lib/document-title";
-import { desktopPath, workspacePath } from "@/lib/routes";
+import { desktopPath, hubPath, settingsPath, workspacePath } from "@/lib/routes";
 import {
   readSessionListSort,
   writeSessionListSort,
@@ -58,6 +67,9 @@ import type {
   ProviderHomeMode,
   RuntimeInfo
 } from "@/types";
+import { useHub } from "@/features/hub/HubProvider";
+import { NodesSettingsSection } from "@/features/hub/NodesSettingsSection";
+import { ProviderDistributeDialog } from "@/features/hub/ProviderDistributeDialog";
 import { DESKTOP_RESOLUTION_OPTIONS } from "./desktop-panel";
 import { ExternalStudioBridgeCard } from "@/themes/ExternalStudioBridgeCard";
 import { LayoutCustomizerPanel } from "@/themes/LayoutCustomizerPanel";
@@ -71,7 +83,7 @@ import { ScheduleDialog } from "./ScheduleDialog";
 import { RuntimeSettingsTabs } from "./RuntimeSettingsTabs";
 import { defaultWorkspaceSettings, type WorkspaceSettings } from "./SettingsDialog";
 import { normalizeTemplateCommand } from "./prompt-templates";
-import { findSettingsSection } from "./settings-navigation";
+import { findSettingsSection, type SettingsLeaf } from "./settings-navigation";
 import { BrandIconSettings } from "./settings/BrandIconSettings";
 import { SettingsUpdatesSection } from "./SettingsUpdatesSection";
 import { SettingsMobileNav, SettingsSidebar } from "./settings/settings-sidebar";
@@ -110,14 +122,69 @@ const homeModeLabel: Record<ProviderHomeMode, string> = {
 };
 
 export function SystemSettingsPage() {
-  const { section } = useParams();
+  const { section, nodeId: routeNodeId } = useParams<{ section?: string; nodeId?: string }>();
   const active = findSettingsSection(section);
   const navigate = useNavigate();
+  const hub = useHub();
+
+  const defaultNodeId = useMemo(() => {
+    if (routeNodeId) return normalizeNodeId(routeNodeId);
+    if (hub.nodes.some((n) => n.id === LOCAL_NODE_ID)) return LOCAL_NODE_ID;
+    const firstOnline = hub.nodes.find((n) => n.online && n.enabled);
+    return firstOnline?.id ?? hub.nodes[0]?.id ?? LOCAL_NODE_ID;
+  }, [routeNodeId, hub.nodes]);
+
+  const [selectedNodeId, setSelectedNodeId] = useState<string>(defaultNodeId);
+
+  useEffect(() => {
+    if (routeNodeId) {
+      setSelectedNodeId(normalizeNodeId(routeNodeId));
+    } else if (
+      hub.nodes.length > 0 &&
+      !hub.nodes.some((n) => n.id === selectedNodeId)
+    ) {
+      setSelectedNodeId(defaultNodeId);
+    }
+  }, [routeNodeId, hub.nodes, selectedNodeId, defaultNodeId]);
+
+  const handleSelectNode = (nextNodeId: string) => {
+    const normalized = normalizeNodeId(nextNodeId);
+    setSelectedNodeId(normalized);
+    if (active.scope === "node-scoped") {
+      navigate(settingsPath(active.id, normalized));
+    }
+  };
+
+  const scopeNodeId = active.scope === "node-scoped" ? selectedNodeId : LOCAL_NODE_ID;
+
+  return (
+    <NodeScopeProvider nodeId={scopeNodeId} key={scopeNodeId}>
+      <SystemSettingsContent
+        active={active}
+        selectedNodeId={selectedNodeId}
+        onSelectNode={handleSelectNode}
+      />
+    </NodeScopeProvider>
+  );
+}
+
+function SystemSettingsContent({
+  active,
+  selectedNodeId,
+  onSelectNode
+}: {
+  active: SettingsLeaf;
+  selectedNodeId: string;
+  onSelectNode: (nodeId: string) => void;
+}) {
+  const navigate = useNavigate();
+  const hub = useHub();
   useDocumentTitle(joinDocumentTitle([active.title]));
   const queryClient = useQueryClient();
   const { theme, uiTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const [providerOpen, setProviderOpen] = useState(false);
+  const [distributeOpen, setDistributeOpen] = useState(false);
   const [runtimeClient, setRuntimeClient] = useState<ClientType>("codex");
   const [settingsProjectId, setSettingsProjectId] = useState("");
   const [taskBoardOpen, setTaskBoardOpen] = useState(false);
@@ -127,9 +194,22 @@ export function SystemSettingsPage() {
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [sessionSort, setSessionSortState] = useState<SessionListSort>(() => readSessionListSort());
+
+  const isNodeScoped = active.scope === "node-scoped";
+  const selectedNode = hub.getNode(selectedNodeId);
+  const showTargetNodeBar =
+    isNodeScoped && (hub.nodes.length > 1 || isRemoteNodeId(selectedNodeId));
+  const selectedNodeOffline = Boolean(
+    isNodeScoped && selectedNode && !selectedNode.isLocal && !selectedNode.online
+  );
+
   const settingsQuery = useQuery({
     queryKey: ["settings"],
-    queryFn: () => api<WorkspaceSettings>("/api/settings")
+    enabled: !selectedNodeOffline,
+    queryFn: () =>
+      isNodeScoped
+        ? api<WorkspaceSettings>("/api/settings")
+        : hubApi<WorkspaceSettings>("/api/settings")
   });
   useEffect(() => {
     const serverSort = settingsQuery.data?.sidebarSessionSort;
@@ -154,30 +234,35 @@ export function SystemSettingsPage() {
   };
   const providersQuery = useQuery({
     queryKey: ["providers"],
+    enabled: isNodeScoped && !selectedNodeOffline,
     queryFn: () => api<Provider[]>("/api/providers")
   });
   const templatesQuery = useQuery({
     queryKey: ["templates"],
-    queryFn: () => api<PromptTemplate[]>("/api/templates")
+    enabled: active.id === "templates",
+    queryFn: () => hubApi<PromptTemplate[]>("/api/templates")
   });
   const wsConnected = useRealtimeWsConnected();
   const runtimeQuery = useQuery({
     queryKey: ["runtime"],
+    enabled: active.id === "system-info" && !selectedNodeOffline,
     queryFn: () => api<RuntimeInfo>("/api/runtime"),
     refetchInterval: wsConnected ? false : 30_000
   });
   const desktopQuery = useQuery({
     queryKey: ["desktop-status"],
+    enabled: active.id === "system-info" && !selectedNodeOffline,
     queryFn: () => api<DesktopStatus>("/api/desktop/status"),
     refetchInterval: wsConnected ? false : 15_000
   });
   const projectsQuery = useQuery({
     queryKey: ["projects"],
+    enabled: isNodeScoped && !selectedNodeOffline,
     queryFn: () => api<Project[]>("/api/projects")
   });
   const sessionQuery = useQuery({
     queryKey: ["auth", "settings"],
-    queryFn: () => api<{ user?: { username: string; role: string } }>("/api/auth/session")
+    queryFn: () => hubApi<{ user?: { username: string; role: string } }>("/api/auth/session")
   });
   const [draft, setDraft] = useState<WorkspaceSettings>(defaultWorkspaceSettings);
   const [templateName, setTemplateName] = useState("");
@@ -195,7 +280,11 @@ export function SystemSettingsPage() {
   }, [settings]);
   const projects = projectsQuery.data ?? [];
   useEffect(() => {
-    if (settingsProjectId || !projects.length) return;
+    if (settingsProjectId && projects.some((p) => p.id === settingsProjectId)) return;
+    if (!projects.length) {
+      if (settingsProjectId) setSettingsProjectId("");
+      return;
+    }
     const latest = [...projects].sort(
       (left, right) =>
         (right.lastOpenedAt ?? right.updatedAt) - (left.lastOpenedAt ?? left.updatedAt)
@@ -211,7 +300,10 @@ export function SystemSettingsPage() {
   }, [dirty]);
 
   const save = useMutation({
-    mutationFn: () => api("/api/settings", { method: "PUT", body: JSON.stringify(draft) }),
+    mutationFn: () =>
+      isNodeScoped
+        ? api("/api/settings", { method: "PUT", body: JSON.stringify(draft) })
+        : hubApi("/api/settings", { method: "PUT", body: JSON.stringify(draft) }),
     onSuccess: () => {
       queryClient.setQueryData(["settings"], draft);
       if (draft.diffViewMode) writeDiffViewPreference(draft.diffViewMode);
@@ -233,11 +325,11 @@ export function SystemSettingsPage() {
         content: templateContent.trim()
       };
       return editingTemplateId
-        ? api(`/api/templates/${editingTemplateId}`, {
+        ? hubApi(`/api/templates/${editingTemplateId}`, {
             method: "PUT",
             body: JSON.stringify(payload)
           })
-        : api("/api/templates", { method: "POST", body: JSON.stringify(payload) });
+        : hubApi("/api/templates", { method: "POST", body: JSON.stringify(payload) });
     },
     onSuccess: async () => {
       const wasEdit = Boolean(editingTemplateId);
@@ -248,7 +340,7 @@ export function SystemSettingsPage() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "保存模板失败")
   });
   const deleteTemplate = useMutation({
-    mutationFn: (id: string) => api(`/api/templates/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => hubApi(`/api/templates/${id}`, { method: "DELETE" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["templates"] })
   });
   const updateProviderModel = async (provider: Provider, model: string) => {
@@ -267,12 +359,16 @@ export function SystemSettingsPage() {
   return (
     <div className="settings-surface-scope relative z-[1] flex min-h-svh bg-background text-foreground">
       <aside className="hidden w-60 shrink-0 border-r lg:block">
-        <SettingsSidebar activeId={active.id} />
+        <SettingsSidebar activeId={active.id} selectedNodeId={selectedNodeId} />
       </aside>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="w-72 gap-0 p-0">
           <SheetTitle className="sr-only">系统设置菜单</SheetTitle>
-          <SettingsSidebar activeId={active.id} onNavigate={() => setMenuOpen(false)} />
+          <SettingsSidebar
+            activeId={active.id}
+            selectedNodeId={selectedNodeId}
+            onNavigate={() => setMenuOpen(false)}
+          />
         </SheetContent>
       </Sheet>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -291,6 +387,14 @@ export function SystemSettingsPage() {
             <h1 className="min-w-0 flex-1 truncate text-base font-bold tracking-tight sm:text-lg">
               {active.title}
             </h1>
+            {hub.isMultiNode ? (
+              <Badge
+                variant={isNodeScoped ? "secondary" : "outline"}
+                className="hidden shrink-0 text-[10.5px] sm:inline-flex"
+              >
+                {isNodeScoped ? "客户端节点配置" : "主控全局"}
+              </Badge>
+            ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <RecentSessionsToggle
@@ -318,7 +422,9 @@ export function SystemSettingsPage() {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={!dirty || save.isPending || settingsQuery.isPending}
+                    disabled={
+                      !dirty || save.isPending || settingsQuery.isPending || selectedNodeOffline
+                    }
                     onClick={() => save.mutate()}
                   >
                     <Save className="size-4" />
@@ -329,6 +435,56 @@ export function SystemSettingsPage() {
             </div>
           ) : null}
         </header>
+
+        {/* Target Node Selector Bar for Node-Scoped Settings */}
+        {showTargetNodeBar ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/35 px-3 py-2 sm:px-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Database className="size-3.5 shrink-0 text-primary" />
+                目标客户端数据库:
+              </span>
+              <Select value={selectedNodeId} onValueChange={onSelectNode}>
+                <SelectTrigger className="h-8 w-56 bg-background text-xs">
+                  <SelectValue placeholder="选择客户端节点" />
+                </SelectTrigger>
+                <SelectContent>
+                  {hub.nodes.map((node) => (
+                    <SelectItem key={node.id} value={node.id}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className={`size-2 rounded-full ${
+                            node.online && node.enabled
+                              ? "bg-emerald-500"
+                              : "bg-muted-foreground/45"
+                          }`}
+                        />
+                        <span>{node.name}</span>
+                        <span className="text-muted-foreground">
+                          ({!node.enabled ? "已禁用" : node.online ? "在线" : "离线"})
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Badge variant={isRemoteNodeId(selectedNodeId) ? "info" : "secondary"}>
+                {isRemoteNodeId(selectedNodeId) ? "远程客户端 SQLite" : "本地 SQLite"}
+              </Badge>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => navigate(hubPath())}
+            >
+              <LayoutGrid className="size-3.5" />
+              主控总览台
+            </Button>
+          </div>
+        ) : null}
+
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RecentSessionsOverlay
             open={recentOpen}
@@ -337,15 +493,31 @@ export function SystemSettingsPage() {
             onClose={() => setRecentOpen(false)}
             onOpen={(nextProjectId, nextSessionId) => {
               setRecentOpen(false);
-              navigate(workspacePath(nextProjectId, nextSessionId));
+              navigate(workspacePath(nextProjectId, nextSessionId, selectedNodeId));
             }}
           />
-          <SettingsMobileNav activeId={active.id} />
+          <SettingsMobileNav activeId={active.id} selectedNodeId={selectedNodeId} />
           <div className="min-h-0 flex-1 overflow-auto px-3 py-4 sm:px-4 sm:py-5">
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-              {active.id === "system-info" ? (
+              {selectedNodeOffline ? (
+                <div className="flex items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="size-5 shrink-0 text-amber-500" />
+                  <div>
+                    <p className="font-semibold">
+                      客户端节点「{selectedNode?.name ?? selectedNodeId}」当前离线
+                    </p>
+                    <p className="mt-0.5 text-xs opacity-85">
+                      无法读取或修改离线客户端的本地 SQLite 数据库。请在上方切换其他在线节点，或等待该客户端重新上线。
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              {active.id === "nodes" ? <NodesSettingsSection /> : null}
+
+              {active.id === "system-info" && !selectedNodeOffline ? (
                 <>
-                  <BrandIconSettings />
+                  {!isRemoteNodeId(selectedNodeId) ? <BrandIconSettings /> : null}
                   <SettingsCard title="当前版本" description="后续检查更新时会对照这个版本号。">
                     <SettingsFormGrid>
                       <SettingsInfoRow label="应用" value="Codex Omni" />
@@ -422,7 +594,7 @@ export function SystemSettingsPage() {
                   </SettingsCard>
                   <SettingsCard
                     title="主机资源"
-                    description="当前这台电脑的 CPU、内存和存储，每 30 秒自动刷新。"
+                    description="当前节点的 CPU、内存和存储，每 30 秒自动刷新。"
                   >
                     <SettingsFormGrid>
                       <SettingsUsageBar
@@ -519,7 +691,7 @@ export function SystemSettingsPage() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => navigate(desktopPath())}
+                        onClick={() => navigate(desktopPath(selectedNodeId))}
                       >
                         <Monitor className="size-4" />
                         打开虚拟桌面
@@ -613,7 +785,7 @@ export function SystemSettingsPage() {
                 </>
               ) : null}
 
-              {active.id === "runtime" ? (
+              {active.id === "runtime" && !selectedNodeOffline ? (
                 <>
                   <SettingsCard
                     title="运行与权限"
@@ -688,107 +860,126 @@ export function SystemSettingsPage() {
                     <ExternalStudioBridgeCard />
                   </SettingsCard>
                   <SettingsCard title="界面与对话" description="只影响当前浏览器中的工作台显示。">
-                  <SettingsFormGrid>
-                    <SettingsSelect
-                      label="工作区字号"
-                      hint="应用到侧栏、时间线和输入区。"
-                      value={String(draft.uiFontSize) as `${WorkspaceSettings["uiFontSize"]}`}
-                      onValueChange={(value) =>
-                        setDraft({
-                          ...draft,
-                          uiFontSize: Number(value) as WorkspaceSettings["uiFontSize"]
-                        })
-                      }
-                      options={[
-                        { value: "13", label: "13 · 紧凑" },
-                        { value: "14", label: "14 · 默认" },
-                        { value: "15", label: "15 · 稍大" },
-                        { value: "16", label: "16 · 大" },
-                        { value: "18", label: "18 · 更大" }
-                      ]}
-                    />
-                    <SettingsInfoRow
-                      label="当前主题"
-                      value={`${getUiThemeMeta(uiTheme).name} · ${theme === "system" ? "跟随系统" : theme === "dark" ? "深色" : "浅色"}`}
-                    />
-                    <SettingsSelect
-                      label="时间线"
-                      hint="折叠合并思考和执行；平铺列出全部原始事件；展开则同时打开卡片。"
-                      value={draft.timelineView}
-                      onValueChange={(value) => setDraft({ ...draft, timelineView: value })}
-                      options={[
-                        { value: "folded", label: "折叠 · 合并思考和连续执行" },
-                        { value: "flat", label: "平铺 · 列出全部原始 Think 和工具" },
-                        { value: "expanded", label: "展开 · 列出并打开全部原始事件" }
-                      ]}
-                    />
-                    <SettingsSelect
-                      label="Git Diff 默认视角"
-                      hint="可在 Diff 工具栏随时点击「左右 / 统一」实时切换并自动记住，也可在此设为自动。"
-                      value={draft.diffViewMode ?? "auto"}
-                      onValueChange={(value) => {
-                        setDraft({ ...draft, diffViewMode: value });
-                        writeDiffViewPreference(value);
-                      }}
-                      options={[
-                        { value: "auto", label: "自动 · 宽屏左右对比，窄屏统一视图" },
-                        { value: "split", label: "始终左右对比（Split）" },
-                        { value: "unified", label: "始终统一视图（Unified）" }
-                      ]}
-                    />
-                    <SettingsSwitchField
-                      label="显示模型思考过程"
-                      description="流式实时显示模型思考（若模型未输出思考则自动隐藏）。"
-                      checked={draft.showReasoning}
-                      onCheckedChange={(checked) => setDraft({ ...draft, showReasoning: checked })}
-                    />
-                    <SettingsSwitchField
-                      label="思考完成后自动折叠"
-                      description="正在思考时自动展开查看，开始回复或回合结束后自动收起为一行。"
-                      checked={draft.autoCollapseReasoning !== false}
-                      onCheckedChange={(checked) =>
-                        setDraft({ ...draft, autoCollapseReasoning: checked })
-                      }
-                    />
-                    <SettingsSwitchField
-                      label="默认展开工具调用"
-                      description="平铺模式下，新的工具卡片默认展开详细输出；折叠模式始终默认收起。"
-                      checked={draft.expandToolCalls}
-                      onCheckedChange={(checked) =>
-                        setDraft({ ...draft, expandToolCalls: checked })
-                      }
-                    />
-                    <SettingsSwitchField
-                      label="显示 Provider 标签"
-                      description="在消息上标注当前供应商。"
-                      checked={draft.showProviderLabels}
-                      onCheckedChange={(checked) =>
-                        setDraft({ ...draft, showProviderLabels: checked })
-                      }
-                    />
-                    <SettingsSwitchField
-                      label="Enter 发送消息"
-                      description="关闭后使用 Ctrl/Cmd + Enter 发送。"
-                      checked={draft.sendWithEnter}
-                      onCheckedChange={(checked) => setDraft({ ...draft, sendWithEnter: checked })}
-                    />
-                  </SettingsFormGrid>
-                </SettingsCard>
+                    <SettingsFormGrid>
+                      <SettingsSelect
+                        label="工作区字号"
+                        hint="应用到侧栏、时间线和输入区。"
+                        value={String(draft.uiFontSize) as `${WorkspaceSettings["uiFontSize"]}`}
+                        onValueChange={(value) =>
+                          setDraft({
+                            ...draft,
+                            uiFontSize: Number(value) as WorkspaceSettings["uiFontSize"]
+                          })
+                        }
+                        options={[
+                          { value: "13", label: "13 · 紧凑" },
+                          { value: "14", label: "14 · 默认" },
+                          { value: "15", label: "15 · 稍大" },
+                          { value: "16", label: "16 · 大" },
+                          { value: "18", label: "18 · 更大" }
+                        ]}
+                      />
+                      <SettingsInfoRow
+                        label="当前主题"
+                        value={`${getUiThemeMeta(uiTheme).name} · ${theme === "system" ? "跟随系统" : theme === "dark" ? "深色" : "浅色"}`}
+                      />
+                      <SettingsSelect
+                        label="时间线"
+                        hint="折叠合并思考和执行；平铺列出全部原始事件；展开则同时打开卡片。"
+                        value={draft.timelineView}
+                        onValueChange={(value) => setDraft({ ...draft, timelineView: value })}
+                        options={[
+                          { value: "folded", label: "折叠 · 合并思考和连续执行" },
+                          { value: "flat", label: "平铺 · 列出全部原始 Think 和工具" },
+                          { value: "expanded", label: "展开 · 列出并打开全部原始事件" }
+                        ]}
+                      />
+                      <SettingsSelect
+                        label="Git Diff 默认视角"
+                        hint="可在 Diff 工具栏随时点击「左右 / 统一」实时切换并自动记住，也可在此设为自动。"
+                        value={draft.diffViewMode ?? "auto"}
+                        onValueChange={(value) => {
+                          setDraft({ ...draft, diffViewMode: value });
+                          writeDiffViewPreference(value);
+                        }}
+                        options={[
+                          { value: "auto", label: "自动 · 宽屏左右对比，窄屏统一视图" },
+                          { value: "split", label: "始终左右对比（Split）" },
+                          { value: "unified", label: "始终统一视图（Unified）" }
+                        ]}
+                      />
+                      <SettingsSwitchField
+                        label="显示模型思考过程"
+                        description="流式实时显示模型思考（若模型未输出思考则自动隐藏）。"
+                        checked={draft.showReasoning}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, showReasoning: checked })
+                        }
+                      />
+                      <SettingsSwitchField
+                        label="思考完成后自动折叠"
+                        description="正在思考时自动展开查看，开始回复或回合结束后自动收起为一行。"
+                        checked={draft.autoCollapseReasoning !== false}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, autoCollapseReasoning: checked })
+                        }
+                      />
+                      <SettingsSwitchField
+                        label="默认展开工具调用"
+                        description="平铺模式下，新的工具卡片默认展开详细输出；折叠模式始终默认收起。"
+                        checked={draft.expandToolCalls}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, expandToolCalls: checked })
+                        }
+                      />
+                      <SettingsSwitchField
+                        label="显示 Provider 标签"
+                        description="在消息上标注当前供应商。"
+                        checked={draft.showProviderLabels}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, showProviderLabels: checked })
+                        }
+                      />
+                      <SettingsSwitchField
+                        label="Enter 发送消息"
+                        description="关闭后使用 Ctrl/Cmd + Enter 发送。"
+                        checked={draft.sendWithEnter}
+                        onCheckedChange={(checked) =>
+                          setDraft({ ...draft, sendWithEnter: checked })
+                        }
+                      />
+                    </SettingsFormGrid>
+                  </SettingsCard>
                 </>
               ) : null}
 
-              {active.id === "updates" ? <SettingsUpdatesSection /> : null}
+              {active.id === "updates" && !selectedNodeOffline ? (
+                <SettingsUpdatesSection />
+              ) : null}
 
-              {active.id === "providers" ? (
+              {active.id === "providers" && !selectedNodeOffline ? (
                 <>
                   <SettingsCard
                     title="供应商与模型"
                     description="在此选择默认模型，或打开供应商管理进行新增、编辑和测试连接。"
                     actions={
-                      <Button type="button" size="sm" onClick={() => setProviderOpen(true)}>
-                        <KeyRound className="size-4" />
-                        管理供应商
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {hub.nodes.length > 1 && providers.length > 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDistributeOpen(true)}
+                          >
+                            <Send className="size-3.5" />
+                            分发到其他节点
+                          </Button>
+                        ) : null}
+                        <Button type="button" size="sm" onClick={() => setProviderOpen(true)}>
+                          <KeyRound className="size-4" />
+                          管理供应商
+                        </Button>
+                      </div>
                     }
                   >
                     {providers.length ? (
@@ -876,7 +1067,7 @@ export function SystemSettingsPage() {
                 </>
               ) : null}
 
-              {active.id === "skills" ? (
+              {active.id === "skills" && !selectedNodeOffline ? (
                 <SkillsManagerPanel
                   projects={projects}
                   providers={providers}
@@ -884,7 +1075,12 @@ export function SystemSettingsPage() {
                 />
               ) : null}
 
-              {active.id === "plugins" ? <><ExtensionViews container="settings.drilldown"/><PluginManagerPanel /></> : null}
+              {active.id === "plugins" ? (
+                <>
+                  <ExtensionViews container="settings.drilldown" />
+                  <PluginManagerPanel />
+                </>
+              ) : null}
 
               {active.id === "templates" ? (
                 <>
@@ -1009,7 +1205,7 @@ export function SystemSettingsPage() {
                     variant="destructive"
                     className="mt-6"
                     onClick={async () => {
-                      await api("/api/auth/logout", { method: "POST" });
+                      await hubApi("/api/auth/logout", { method: "POST" });
                       syncVisoraUser(null);
                       window.location.assign(appHomeUrl());
                     }}
@@ -1027,14 +1223,14 @@ export function SystemSettingsPage() {
         open={taskBoardOpen}
         onOpenChange={setTaskBoardOpen}
         projectId={settingsProjectId}
-        onOpenSession={(id) => navigate(workspacePath(settingsProjectId, id))}
+        onOpenSession={(id) => navigate(workspacePath(settingsProjectId, id, selectedNodeId))}
       />
       <ApprovalAuditDialog
         open={approvalOpen}
         onOpenChange={setApprovalOpen}
         projectId={settingsProjectId || undefined}
         onOpenSession={(nextProjectId, nextSessionId) => {
-          navigate(workspacePath(nextProjectId, nextSessionId));
+          navigate(workspacePath(nextProjectId, nextSessionId, selectedNodeId));
         }}
       />
       <ProjectKnowledgeDialog
@@ -1077,6 +1273,12 @@ export function SystemSettingsPage() {
         onRefresh={async () => {
           await queryClient.invalidateQueries({ queryKey: ["providers"] });
         }}
+      />
+      <ProviderDistributeDialog
+        open={distributeOpen}
+        onOpenChange={setDistributeOpen}
+        sourceNodeId={selectedNodeId}
+        providers={providers}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import type { Project } from "@/types";
-import { appApiPathname, appApiUrl } from "@/lib/deployment";
+import { appApiPathname, nodeApiUrl } from "@/lib/deployment";
 import {
   ATTACHMENT_UPLOAD_DIR,
   safeAttachmentName,
@@ -82,7 +82,7 @@ export function chatLinkResource(href: string, project?: PreviewProject): ChatRe
   if (/^(?:https?:\/\/|\/\/)/i.test(href) || /^\/api\//.test(appApiPathname(href))) {
     let url: URL;
     try {
-      url = new URL(appApiUrl(href), origin);
+      url = new URL(nodeApiUrl(href), origin);
     } catch {
       return null;
     }

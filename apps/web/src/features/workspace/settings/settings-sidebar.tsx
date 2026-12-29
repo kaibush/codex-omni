@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react";
 import { useNavigate } from "react-router";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { hubPath, settingsPath } from "@/lib/routes";
+import { nodeEntryPath, useHub } from "@/features/hub/HubProvider";
 import {
   findSettingsSection,
   settingsNavGroups,
@@ -12,14 +14,26 @@ import {
 
 export function SettingsSidebar({
   activeId,
+  selectedNodeId = "local",
   onNavigate
 }: {
   activeId: SettingsSectionId;
+  selectedNodeId?: string;
   onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
+  const hub = useHub();
   const parent = settingsParentOf(activeId);
-  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({ [parent.title]: true });
+  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const group of settingsNavGroups) {
+      for (const item of group.items) {
+        initial[item.title] = true;
+      }
+    }
+    initial[parent.title] = true;
+    return initial;
+  });
 
   useEffect(() => {
     setOpenMenus((current) => ({ ...current, [parent.title]: true }));
@@ -27,16 +41,27 @@ export function SettingsSidebar({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b px-2 py-2">
+      <div className="space-y-1 border-b px-2 py-2">
         <Button
           type="button"
           variant="ghost"
           className="h-8 w-full justify-start gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-          onClick={() => navigate("/")}
+          onClick={() => navigate(nodeEntryPath(selectedNodeId, hub.isMultiNode))}
         >
           <ChevronLeft className="size-4 shrink-0" />
           返回工作区
         </Button>
+        {hub.hubEnabled ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-8 w-full justify-start gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+            onClick={() => navigate(hubPath())}
+          >
+            <LayoutGrid className="size-4 shrink-0" />
+            主控总览台
+          </Button>
+        ) : null}
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto px-2 py-2" aria-label="系统设置菜单">
         {settingsNavGroups.map((group) => (
@@ -81,7 +106,12 @@ export function SettingsSidebar({
                                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                               )}
                               onClick={() => {
-                                navigate(leaf.href);
+                                navigate(
+                                  settingsPath(
+                                    leaf.id,
+                                    leaf.scope === "node-scoped" ? selectedNodeId : undefined
+                                  )
+                                );
                                 onNavigate?.();
                               }}
                             >
@@ -104,7 +134,13 @@ export function SettingsSidebar({
   );
 }
 
-export function SettingsMobileNav({ activeId }: { activeId: SettingsSectionId }) {
+export function SettingsMobileNav({
+  activeId,
+  selectedNodeId = "local"
+}: {
+  activeId: SettingsSectionId;
+  selectedNodeId?: string;
+}) {
   const navigate = useNavigate();
   const active = findSettingsSection(activeId);
   return (
@@ -121,7 +157,11 @@ export function SettingsMobileNav({ activeId }: { activeId: SettingsSectionId })
                 ? "bg-primary/10 font-medium text-primary"
                 : "bg-muted text-muted-foreground"
             )}
-            onClick={() => navigate(leaf.href)}
+            onClick={() =>
+              navigate(
+                settingsPath(leaf.id, leaf.scope === "node-scoped" ? selectedNodeId : undefined)
+              )
+            }
           >
             {leaf.title}
           </button>

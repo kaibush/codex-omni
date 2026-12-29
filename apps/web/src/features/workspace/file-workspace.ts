@@ -1,5 +1,5 @@
 import { formatDataSize, formatDateTime } from "@/lib/utils";
-import { appApiUrl } from "@/lib/deployment";
+import { nodeApiUrl } from "@/lib/deployment";
 
 export type FileEntry = {
   name: string;
@@ -249,7 +249,7 @@ function fileEndpoint(projectId: string, path: string, action: "text" | "meta" |
   const external = isFilesystemAbsolutePath(path);
   const base = external ? "/api/filesystem" : `/api/projects/${encodeURIComponent(projectId)}`;
   const route = action === "download" && !external ? "files" : "file";
-  return appApiUrl(
+  return nodeApiUrl(
     `${base}/${route}${action === "text" ? "" : `/${action}`}?path=${encodeURIComponent(path)}`
   );
 }

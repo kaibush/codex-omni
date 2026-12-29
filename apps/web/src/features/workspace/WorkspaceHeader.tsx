@@ -49,6 +49,7 @@ import { useTheme } from "@/context/theme-provider";
 import { getUiThemeMeta } from "@/themes/registry";
 import { useResolvedHeaderConfig } from "@/themes/header-config";
 import { HostResourceStatus } from "./HostResourceStatus";
+import { NodeSwitcher } from "@/features/hub/NodeSwitcher";
 import { RecentSessionsToggle } from "./RecentSessionsSwitcher";
 import { TerminalProcessesButton } from "./TerminalProcessesDialog";
 import { api } from "@/lib/api";
@@ -240,15 +241,18 @@ export function WorkspaceHeader({
         {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
         <div className="order-1 flex min-w-0 flex-1 items-center gap-2 lg:max-w-[36%]">
         {(!sidebar || isMobile) && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-8 shrink-0 rounded-full text-foreground/85 hover:bg-muted"
-            aria-label="打开项目侧栏"
-            onClick={() => setSidebar(true)}
-          >
-            <Menu className="size-4" />
-          </Button>
+          <>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-8 shrink-0 rounded-full text-foreground/85 hover:bg-muted"
+              aria-label="打开项目侧栏"
+              onClick={() => setSidebar(true)}
+            >
+              <Menu className="size-4" />
+            </Button>
+            <NodeSwitcher compact />
+          </>
         )}
 
         <div className="min-w-0 flex-1">

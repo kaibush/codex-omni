@@ -1,15 +1,59 @@
-export function workspacePath(projectId?: string | null, sessionId?: string | null) {
-  if (!projectId) return "/";
-  const project = `/projects/${encodeURIComponent(projectId)}`;
+import { getActiveNodeId, isRemoteNodeId } from "./node-scope";
+
+const HUB_GLOBAL_SETTINGS_SECTIONS = new Set([
+  "nodes",
+  "appearance",
+  "plugins",
+  "templates",
+  "account"
+]);
+
+export function isHubGlobalSettingsSection(section?: string | null): boolean {
+  return Boolean(section && HUB_GLOBAL_SETTINGS_SECTIONS.has(section));
+}
+
+export function hubPath(): string {
+  return "/hub";
+}
+
+export function nodeHomePath(nodeId?: string | null): string {
+  const target = nodeId !== undefined ? nodeId : getActiveNodeId();
+  if (isRemoteNodeId(target)) {
+    return `/nodes/${encodeURIComponent(target!.trim())}`;
+  }
+  return "/";
+}
+
+export function workspacePath(
+  projectId?: string | null,
+  sessionId?: string | null,
+  nodeId?: string | null
+): string {
+  const target = nodeId !== undefined ? nodeId : getActiveNodeId();
+  const prefix = isRemoteNodeId(target) ? `/nodes/${encodeURIComponent(target!.trim())}` : "";
+  if (!projectId) return prefix || "/";
+  const project = `${prefix}/projects/${encodeURIComponent(projectId)}`;
   if (!sessionId) return project;
   return `${project}/sessions/${encodeURIComponent(sessionId)}`;
 }
 
-export function settingsPath(section = "system-info") {
-  return `/settings/${encodeURIComponent(section)}`;
+export function settingsPath(section = "system-info", nodeId?: string | null): string {
+  const encodedSection = encodeURIComponent(section);
+  if (isHubGlobalSettingsSection(section)) {
+    return `/settings/${encodedSection}`;
+  }
+  const target = nodeId !== undefined ? nodeId : getActiveNodeId();
+  if (isRemoteNodeId(target)) {
+    return `/nodes/${encodeURIComponent(target!.trim())}/settings/${encodedSection}`;
+  }
+  return `/settings/${encodedSection}`;
 }
 
-export function desktopPath() {
+export function desktopPath(nodeId?: string | null): string {
+  const target = nodeId !== undefined ? nodeId : getActiveNodeId();
+  if (isRemoteNodeId(target)) {
+    return `/nodes/${encodeURIComponent(target!.trim())}/desktop`;
+  }
   return "/desktop";
 }
 
