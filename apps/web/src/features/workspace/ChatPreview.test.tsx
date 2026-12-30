@@ -23,6 +23,16 @@ function render(children?: ReactNode) {
   );
 }
 
+function selectView(name: "预览" | "源码") {
+  const tab = [...document.querySelectorAll('[role="dialog"] [role="tab"]')].find(
+    (element) => element.textContent === name
+  )!;
+  act(() => {
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+  });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+}
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
@@ -87,11 +97,57 @@ describe("chat previews", () => {
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.srcdoc).toContain(content);
     expect(frame.srcdoc).toContain("Content-Security-Policy");
-    const toggle = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === "查看源码"
-    )!;
-    act(() => toggle.click());
+    selectView("源码");
     expect(document.querySelector('[role="dialog"] pre')?.textContent).toBe(content);
+  });
+
+  it("renders the Markdown file and copies its full source from either view after one load", async () => {
+    const content = "# 推进清单\n\n| 事项 | 状态 |\n| --- | --- |\n| **预览** | 已完成 |\n";
+    const fetch = vi.fn().mockResolvedValue(Response.json({ content }));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(
+      <EventCard
+        item={{ id: "markdown", kind: "assistant", text: "[文档](docs/ui-component-roadmap.md)" }}
+      />
+    );
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".file-ref-link")!.click();
+    });
+    await act(() => vi.dynamicImportSettled());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector("h1")?.textContent).toBe("推进清单");
+    expect(dialog.querySelector("table td strong")?.textContent).toBe("预览");
+    const copy = dialog.querySelector<HTMLButtonElement>('[aria-label="复制全部内容"]')!;
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(content);
+    selectView("源码");
+    expect(dialog.querySelector("pre")?.textContent).toBe(content);
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenNthCalledWith(2, content);
+    selectView("预览");
+    expect(dialog.querySelector("table")).not.toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(dialog.querySelector("a[download]")?.getAttribute("download")).toBe(
+      "ui-component-roadmap.md"
+    );
+  });
+
+  it("opens relative links from the document directory with a fresh source view", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ content: "[示例](../src/demo.ts#L2)" }))
+      .mockResolvedValueOnce(Response.json({ content: "first\nsecond" }));
+    vi.stubGlobal("fetch", fetch);
+    render(<EventCard item={{ id: "doc", kind: "assistant", text: "[文档](docs/guide.md)" }} />);
+    await act(async () => container.querySelector<HTMLButtonElement>(".file-ref-link")!.click());
+    await act(() => vi.dynamicImportSettled());
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[role="dialog"] .file-ref-link')!.click();
+    });
+    expect(fetch.mock.calls[1]?.[0]).toBe("/api/projects/project/file?path=src%2Fdemo.ts");
+    expect(document.querySelector('[role="dialog"] mark')?.textContent).toBe("second");
   });
 
   it("uses the original GIF rather than a still thumbnail for both markdown and sent attachments", async () => {
@@ -143,6 +199,9 @@ describe("chat previews", () => {
       links[1]!.click();
     });
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("文件不存在");
+    expect(document.querySelector<HTMLButtonElement>('[aria-label="复制全部内容"]')?.disabled).toBe(
+      true
+    );
     expect(document.querySelector("a[download]")?.getAttribute("download")).toBe("archive.zip");
   });
 

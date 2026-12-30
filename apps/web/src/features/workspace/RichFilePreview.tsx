@@ -36,6 +36,7 @@ import {
 import { ImagePreviewDialog } from "./ImagePreviewDialog";
 import type { HtmlPreview } from "./preview-html";
 
+type PreviewTab = Pick<EditorTab, "path" | "draft" | "previewKind" | "size">;
 type BackdropStyle = "checker" | "light" | "dark";
 type HtmlViewport = "full" | "tablet" | "mobile";
 
@@ -96,7 +97,7 @@ export function parseDelimitedTable(text: string, delimiter: "," | "\t", maxRows
   return { rows, colCount, truncated };
 }
 
-function HtmlWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: string }) {
+function HtmlWorkspacePreview({ tab, projectId }: { tab: PreviewTab; projectId: string }) {
   const [html, setHtml] = useState<HtmlPreview | null>(null);
   const [approved, setApproved] = useState<HtmlPreview | null>(null);
   const [runNonce, setRunNonce] = useState(0);
@@ -289,7 +290,7 @@ function ImageOrSvgPreview({
   projectId,
   svgSource
 }: {
-  tab: EditorTab;
+  tab: PreviewTab;
   projectId: string;
   svgSource?: string;
 }) {
@@ -445,7 +446,7 @@ function ImageOrSvgPreview({
   );
 }
 
-function PdfWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: string }) {
+function PdfWorkspacePreview({ tab, projectId }: { tab: PreviewTab; projectId: string }) {
   const [blobUrl, setBlobUrl] = useState("");
   const [error, setError] = useState("");
   const rawUrl = mediaUrl(projectId, tab.path);
@@ -513,7 +514,7 @@ function PdfWorkspacePreview({ tab, projectId }: { tab: EditorTab; projectId: st
   );
 }
 
-function CsvWorkspacePreview({ tab }: { tab: EditorTab }) {
+function CsvWorkspacePreview({ tab }: { tab: PreviewTab }) {
   const [query, setQuery] = useState("");
   const delimiter: "," | "\t" = /\.tsv$/i.test(tab.path) ? "\t" : ",";
   const parsed = useMemo(() => parseDelimitedTable(tab.draft, delimiter, 1000), [tab.draft, delimiter]);
@@ -669,7 +670,7 @@ function JsonNode({
   );
 }
 
-function JsonWorkspacePreview({ tab, theme }: { tab: EditorTab; theme: "light" | "dark" }) {
+function JsonWorkspacePreview({ tab, theme }: { tab: PreviewTab; theme: "light" | "dark" }) {
   const [expandDepth, setExpandDepth] = useState(2);
   const parsed = useMemo(() => {
     const trimmed = tab.draft.trim();
@@ -752,7 +753,7 @@ function JsonWorkspacePreview({ tab, theme }: { tab: EditorTab; theme: "light" |
   );
 }
 
-function CodeSyntaxPreview({ tab, theme }: { tab: EditorTab; theme: "light" | "dark" }) {
+function CodeSyntaxPreview({ tab, theme }: { tab: PreviewTab; theme: "light" | "dark" }) {
   return (
     <Highlight
       theme={theme === "dark" ? themes.oneDark : themes.oneLight}
@@ -782,13 +783,19 @@ function CodeSyntaxPreview({ tab, theme }: { tab: EditorTab; theme: "light" | "d
   );
 }
 
+function markdownResourceHref(base: URL, href?: string) {
+  if (!href || /^(?:[/\\?#]|[a-z][\w+.-]*:)/i.test(href)) return href;
+  const url = new URL(href, base);
+  return url.pathname.slice(1) + url.search + url.hash;
+}
+
 export function RichFilePreview({
   tab,
   theme,
   projectId,
   binaryFallback
 }: {
-  tab: EditorTab;
+  tab: PreviewTab;
   theme: "light" | "dark";
   projectId: string;
   binaryFallback: React.ReactNode;
@@ -849,13 +856,20 @@ export function RichFilePreview({
     return <JsonWorkspacePreview tab={tab} theme={theme} />;
   }
   if (isMarkdownFile(tab.path) || tab.previewKind === "markdown") {
+    // A virtual base lets the browser resolve relative paths without using the chat page URL.
+    const path = tab.path.split("/").map(encodeURIComponent).join("/");
+    const base = new URL(`https://preview.invalid/${path}`);
     return (
-      <div className="markdown mx-auto max-w-5xl px-5 py-6 sm:px-8 sm:py-8">
+      <div className="markdown mx-auto w-full max-w-5xl px-5 py-6 sm:px-8 sm:py-8 [&_th]:whitespace-nowrap [&_td]:align-top">
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           components={{
-            a: ({ href, children }) => <ChatPreviewLink href={href}>{children}</ChatPreviewLink>,
-            img: ({ src, alt }) => <ChatPreviewImage src={src} alt={alt} />
+            a: ({ href, children }) => (
+              <ChatPreviewLink href={markdownResourceHref(base, href)}>{children}</ChatPreviewLink>
+            ),
+            img: ({ src, alt }) => (
+              <ChatPreviewImage src={markdownResourceHref(base, src)} alt={alt} />
+            )
           }}
         >
           {tab.draft}

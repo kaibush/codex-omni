@@ -78,6 +78,7 @@ import {
 import { useTheme } from "@/context/theme-provider";
 import { GitDiffView } from "./LazyGitDiffView";
 import { GitPanel } from "./GitPanel";
+import { copyFileContent } from "./file-clipboard";
 import {
   blameMatchesDocument,
   readBlameEnabled,
@@ -1139,16 +1140,6 @@ function FilesWorkspace({
     }
   };
 
-  const copyTextContent = async (text: string) => {
-    if (!text) {
-      toast.message("文件为空");
-      return;
-    }
-    const copied = await copyTextToClipboard(text);
-    if (copied) toast.success("已复制全部内容");
-    else toast.error("复制失败");
-  };
-
   const copyAbsolutePath = async (path: string) => {
     try {
       const meta = await api<FileMeta>(fileMetaUrl(project.id, path));
@@ -1172,7 +1163,7 @@ function FilesWorkspace({
         toast.error("该文件不是文本，无法复制内容");
         return;
       }
-      await copyTextContent(openTab.draft);
+      await copyFileContent(openTab.draft);
       return;
     }
     try {
@@ -1182,7 +1173,7 @@ function FilesWorkspace({
         return;
       }
       const preview = await api<FilePreview>(fileTextUrl(project.id, path));
-      await copyTextContent(preview.content);
+      await copyFileContent(preview.content);
     } catch (reason) {
       toast.error("复制失败", {
         description: reason instanceof Error ? reason.message : String(reason)
@@ -1970,7 +1961,7 @@ function FilesWorkspace({
                   className="size-7"
                   title="复制全部内容"
                   aria-label="复制全部内容"
-                  onClick={() => void copyTextContent(activeTab.draft)}
+                  onClick={() => void copyFileContent(activeTab.draft)}
                 >
                   <Copy className="size-3.5" />
                 </Button>

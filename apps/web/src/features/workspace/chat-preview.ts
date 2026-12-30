@@ -12,15 +12,17 @@ import {
   fileName,
   fileTextUrl,
   isFilesystemAbsolutePath,
+  isRichTextPreview,
   mediaUrl,
   previewKindFor,
-  resolveOpenableFilePath
+  resolveOpenableFilePath,
+  type PreviewKind
 } from "./file-workspace";
 import { parseProjectFileHref } from "./markdown-refs";
 
 export type PreviewProject = Pick<Project, "id" | "realPath" | "displayPath">;
 export type ChatResource = {
-  kind: "image" | "html" | "web" | "text" | "audio" | "video" | "pdf" | "binary";
+  kind: PreviewKind | "web";
   title: string;
   src?: string;
   textUrl?: string;
@@ -32,15 +34,8 @@ export type ChatResource = {
 };
 
 function localResource(projectId: string, path: string, line: number | null): ChatResource {
-  const kind = /\.html?$/i.test(path) ? "html" : previewKindFor(path, true);
-  const mapped: ChatResource["kind"] =
-    kind === "svg"
-      ? "image"
-      : kind === "markdown" || kind === "csv" || kind === "json"
-        ? "text"
-        : kind;
   return {
-    kind: mapped,
+    kind: previewKindFor(path, true),
     title: path,
     line,
     src: mediaUrl(projectId, path),
@@ -126,30 +121,24 @@ export function draftResource(
     return { kind: "image", title: item.name, src: item.previewUrl };
   }
   if (item.text !== undefined) {
-    const html = /\.html?$/i.test(item.name) || item.mime.split(";")[0] === "text/html";
-    const files = html
-      ? new Map(
-          siblings
-            .filter((file) => file.id !== item.id && !file.existingPath)
-            .map((file) => [file.name, file.bytes])
-        )
-      : null;
+    const kind = item.mime.split(";")[0] === "text/html" ? "html" : previewKindFor(item.name, true);
+    const files =
+      kind === "html"
+        ? new Map(
+            siblings
+              .filter((file) => file.id !== item.id && !file.existingPath)
+              .map((file) => [file.name, file.bytes])
+          )
+        : null;
     return {
-      kind: html ? "html" : "text",
+      kind: isRichTextPreview(kind) ? kind : "text",
       title: item.name,
       content: item.text,
       ...(files?.size ? { files } : {})
     };
   }
-  const kind = previewKindFor(item.name);
-  const mapped: ChatResource["kind"] =
-    kind === "markdown" || kind === "csv" || kind === "json"
-      ? "binary"
-      : kind === "svg"
-        ? "image"
-        : kind;
   return {
-    kind: mapped,
+    kind: previewKindFor(item.name),
     title: item.name,
     blob: new Blob([new Uint8Array(item.bytes)], { type: item.mime })
   };
