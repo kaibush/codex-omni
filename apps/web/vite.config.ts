@@ -1,13 +1,51 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath, type Rollup } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
+// The plugin runtime imports all of Lucide dynamically. Group only icons named
+// by the host so each combination of lazy routes doesn't get a separate file.
+function hostIconChunk(): Rollup.GetManualChunk {
+  let icons: Set<string> | undefined;
+  return (id, { getModuleIds, getModuleInfo }) => {
+    if (!icons) {
+      icons = new Set();
+      const entry = Array.from(getModuleIds()).find((file) =>
+        file.endsWith("/lucide-react/dist/esm/lucide-react.mjs")
+      );
+      const lucide = entry && getModuleInfo(entry);
+      if (!lucide) return;
+      const names = new Set<string>();
+      for (const importer of lucide.importers) {
+        for (const node of getModuleInfo(importer)?.ast?.body ?? []) {
+          if (node.type !== "ImportDeclaration" || node.source.value !== "lucide-react") continue;
+          for (const spec of node.specifiers) {
+            if (spec.type === "ImportSpecifier" && spec.imported.type === "Identifier") {
+              names.add(spec.imported.name);
+            }
+          }
+        }
+      }
+      for (const [source, aliases] of Object.entries(lucide.exportedBindings ?? {})) {
+        if (source.startsWith("./icons/") && aliases.some((name) => names.has(name))) {
+          icons.add(normalizePath(path.resolve(path.dirname(lucide.id), source)));
+        }
+      }
+    }
+    if (icons.has(id)) return "host-icons";
+  };
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: { manualChunks: hostIconChunk(), experimentalMinChunkSize: 8 * 1024 }
+    }
+  },
   resolve: {
     alias: {
       "@": path.resolve(rootDir, "src")

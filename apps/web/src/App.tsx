@@ -1,8 +1,8 @@
 import { HostRegion } from "@/kernel/extensions";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, LayoutGrid } from "lucide-react";
-import { Navigate, Route, Routes, useMatch, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useMatch, useNavigate, useParams } from "react-router";
 import { hubApi, setCsrf } from "@/lib/api";
 import { useBrandIcon } from "@/lib/branding";
 import {
@@ -20,6 +20,8 @@ import { HubControlCenter } from "@/features/hub/HubControlCenter";
 import { HubProvider, useHub } from "@/features/hub/HubProvider";
 import { NodeOnboardingDialog } from "@/features/hub/NodeOnboardingDialog";
 import { DesktopPage } from "@/features/workspace/DesktopPage";
+import { projectSessionsQuery } from "@/features/workspace/project-sessions";
+import { projectsQuery, providersQuery, settingsQuery } from "@/features/workspace/workspace-queries";
 import { SystemUpdateDialog } from "@/features/workspace/SystemUpdateDialog";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
@@ -30,9 +32,30 @@ import { ThemeProvider, useTheme } from "@/context/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppLoading } from "@/components/AppLoading";
 
-const Workspace = lazy(() =>
-  import("@/features/workspace/Workspace").then((module) => ({ default: module.Workspace }))
-);
+function Workspace() {
+  const { projectId, sessionId } = useParams();
+  const client = useQueryClient();
+  // Render as soon as the module resolves, without waiting for a Suspense retry.
+  const { data: page } = useQuery({
+    queryKey: ["workspace-module"],
+    queryFn: () => import("@/features/workspace/Workspace"),
+    staleTime: "static",
+    gcTime: Infinity,
+    networkMode: "always",
+    retry: false,
+    throwOnError: true
+  });
+  useEffect(() => {
+    if (page || !projectId || !sessionId) return;
+    // Warm only the current node's metadata. History belongs with the live subscription.
+    void client.prefetchQuery(projectSessionsQuery(projectId));
+    void client.prefetchQuery(projectsQuery);
+    void client.prefetchQuery(providersQuery);
+    void client.prefetchQuery(settingsQuery);
+  }, [client, page, projectId, sessionId]);
+  return page ? <page.Workspace /> : <AppLoading />;
+}
+
 const SystemSettingsPage = lazy(() =>
   import("@/features/workspace/SystemSettingsPage").then((module) => ({
     default: module.SystemSettingsPage

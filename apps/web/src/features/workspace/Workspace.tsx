@@ -227,6 +227,7 @@ import { WorkspaceHeader } from "@/features/workspace/WorkspaceHeader";
 import { WorkspaceHome } from "@/features/workspace/WorkspaceHome";
 import { WorkspaceSidebar } from "@/features/workspace/WorkspaceSidebar";
 import { projectSessionsQuery } from "@/features/workspace/project-sessions";
+import { projectsQuery, providersQuery, settingsQuery } from "@/features/workspace/workspace-queries";
 import { WorkspaceTimeline } from "@/features/workspace/WorkspaceTimeline";
 import { ChatPreviewProvider } from "@/features/workspace/ChatPreview";
 import { terminalKeepaliveClassName } from "@/features/workspace/terminal-chrome";
@@ -569,18 +570,16 @@ export function Workspace() {
   const handleTimelineLockHandled = useCallback(() => {
     setTimelineLockId((current) => (current ? undefined : current));
   }, []);
-  const projects = useQuery({
-    queryKey: ["projects"],
-    queryFn: () => api<Project[]>("/api/projects")
+  const detail = useQuery({
+    queryKey: ["session", sessionId],
+    queryFn: ({ signal }) =>
+      api<SessionDetailPage>(`/api/sessions/${sessionId}?limit=${SESSION_PAGE_SIZE}`, { signal }),
+    enabled: Boolean(sessionId),
+    refetchOnWindowFocus: false
   });
-  const providers = useQuery({
-    queryKey: ["providers"],
-    queryFn: () => api<Provider[]>("/api/providers")
-  });
-  const settings = useQuery({
-    queryKey: ["settings"],
-    queryFn: () => api<WorkspaceSettings>("/api/settings")
-  });
+  const projects = useQuery(projectsQuery);
+  const providers = useQuery(providersQuery);
+  const settings = useQuery(settingsQuery);
   const templates = useQuery({
     queryKey: ["templates"],
     queryFn: () => api<PromptTemplate[]>("/api/templates")
@@ -732,13 +731,6 @@ export function Workspace() {
     });
     return list;
   }, [projectSort, projects.data]);
-  const detail = useQuery({
-    queryKey: ["session", sessionId],
-    queryFn: ({ signal }) =>
-      api<SessionDetailPage>(`/api/sessions/${sessionId}?limit=${SESSION_PAGE_SIZE}`, { signal }),
-    enabled: Boolean(sessionId),
-    refetchOnWindowFocus: false
-  });
   const {
     providerId,
     model,
@@ -2454,7 +2446,7 @@ export function Workspace() {
       if (providerId) params.set("providerId", providerId);
       return api<SkillsCatalogResponse>(`/api/skills?${params.toString()}`);
     },
-    enabled: Boolean(projectId),
+    enabled: Boolean(projectId) && (!sessionId || composerReady),
     staleTime: 30_000
   });
   const extraSlashCommands = useMemo<SlashCommand[]>(() => {
