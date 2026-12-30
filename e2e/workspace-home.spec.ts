@@ -3,6 +3,15 @@ import type { RecentRun, Session } from "../apps/web/src/types";
 import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 
 async function homeFixture(page: Page) {
+  // Previously expanded sidebar projects legitimately fetch their session lists on load.
+  await page.route("**/api/settings", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), sidebarExpandedProjectIds: [] }
+    });
+  });
   await ensureWorkspace(page);
   const codex = await createChatSession(page);
   const claude = await createChatSession(page);
@@ -107,7 +116,7 @@ for (const mobile of [false, true]) {
     const list = page.getByRole("list", { name: "最近对话列表" });
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.locator(".project-row.active")).toHaveCount(0);
+    await expect(page.locator(".project-row.is-current-project")).toHaveCount(0);
     await expect(page.locator(".composer-shell")).toHaveCount(0);
     expect(opened).toEqual([]);
     await expect(list.getByRole("img", { name: "Claude Code", exact: true })).toHaveCount(1);
@@ -130,8 +139,9 @@ for (const mobile of [false, true]) {
     await expect(page).toHaveURL(
       new RegExp(`/projects/${fixture.claude.project.id}/sessions/${fixture.claude.session.id}$`)
     );
-    await expect(page.getByRole("combobox", { name: "客户端", exact: true })).toContainText(
-      "Claude Code"
+    await expect(page.getByRole("button", { name: "选择模型与供应商" })).toHaveAttribute(
+      "title",
+      /^Claude Code · /
     );
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/sessions/${fixture.claude.session.id}$`));
@@ -142,6 +152,7 @@ for (const mobile of [false, true]) {
 
     await list.getByRole("button", { name: /检查首页布局/ }).click();
     await expect(page).toHaveURL(new RegExp(`/sessions/${fixture.codex.session.id}$`));
+    await expect(page.getByPlaceholder(/询问 Codex/)).toBeVisible();
     if (mobile) await page.getByRole("button", { name: "打开项目侧栏", exact: true }).click();
     else await page.getByRole("button", { name: "折叠项目侧栏", exact: true }).click();
     await page.getByRole("button", { name: "最近对话首页", exact: true }).click();
@@ -161,11 +172,15 @@ test("keeps project selection manual when there are no recent conversations", as
   const created = await createChatSession(page);
   await page.route("**/api/runs/recent-sessions*", (route) => route.fulfill({ json: [] }));
   await page.goto("/");
-  const home = page.getByRole("region", { name: "最近对话", exact: true });
+  const home = page
+    .getByRole("region")
+    .filter({ has: page.getByRole("searchbox", { name: "搜索最近对话" }) });
   await expect(home.getByText("暂无最近对话")).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await home.getByRole("button", { name: new RegExp(created.directory) }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${created.project.id}$`));
-  await expect(page.getByRole("heading", { name: "选择对话", exact: true })).toBeVisible();
-  await expect(page.locator(".project-row.active")).toHaveCount(1);
+  await expect(
+    page.getByRole("heading", { level: 2 }).filter({ hasText: "选择对话继续工作" })
+  ).toBeVisible();
+  await expect(page.locator(".project-row.is-current-project")).toHaveCount(1);
 });

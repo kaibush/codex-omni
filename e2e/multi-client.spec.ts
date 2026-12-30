@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 
+function providerPicker(page: Page) {
+  return page.getByRole("button", { name: "选择模型与供应商", exact: true });
+}
+
 async function fixture(page: Page) {
   await ensureWorkspace(page);
   const created = await createChatSession(page);
@@ -51,7 +55,7 @@ async function fixture(page: Page) {
     }
   });
   await page.goto(`/projects/${created.project.id}/sessions/${created.session.id}`);
-  await expect(page.getByRole("combobox", { name: "客户端", exact: true })).toBeVisible();
+  await expect(providerPicker(page)).toBeVisible();
   return { ...created, codex, claude, another, codexPeer };
 }
 
@@ -117,25 +121,28 @@ for (const kind of ["codex", "claude-code"] as const) {
     const target = kind === "codex" ? created.codexPeer : created.another;
     const foreign = kind === "codex" ? created.claude : created.codexPeer;
     await page.goto(`/projects/${created.project.id}/sessions/${source.id}`);
-    const client = page.getByRole("combobox", { name: "客户端", exact: true });
-    const provider = page.getByRole("combobox", { name: "供应商", exact: true });
-    await expect(client).toHaveText(label);
-    await expect(client).toBeDisabled();
+    const provider = providerPicker(page);
+    const sheet = page.getByRole("dialog", { name: "模型与供应商", exact: true });
+    const option = (name: string) => sheet.getByRole("button", { name, exact: true });
+    await expect(provider).toHaveAttribute("title", new RegExp("^" + label + " · "));
     // A blank conversation may use the last composer preference. Explicitly
     // select A so that the later action really switches to another provider.
     const sourceName = kind === "codex" ? created.codex.name : created.claude.name;
     await provider.click();
-    await page.getByRole("option", { name: sourceName, exact: true }).click();
-    await expect(provider).toHaveText(sourceName);
-    const originalProvider = await provider.textContent();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText("客户端引擎")).toHaveCount(0);
+    await option(sourceName).click();
+    await sheet.getByRole("button", { name: "关闭抽屉" }).click();
+    await expect(provider).toContainText(sourceName);
     await page.getByPlaceholder(new RegExp("询问 " + label)).fill("ORIGINAL_REQUEST");
     await page.getByRole("button", { name: "发送消息", exact: true }).click();
     await page.getByRole("button", { name: "使用该模型发送" }).click();
     await expect(page.getByText("已收到：ORIGINAL_REQUEST", { exact: true })).toBeVisible();
     await expect(provider).toBeEnabled();
     await provider.click();
-    await expect(page.getByRole("option", { name: foreign.name, exact: true })).not.toBeVisible();
-    await page.getByRole("option", { name: target.name, exact: true }).click();
+    await expect(option(target.name)).toBeEnabled();
+    await expect(option(foreign.name)).toHaveCount(0);
+    await option(target.name).click();
     const dialog = page.getByRole("dialog", { name: "切换供应商", exact: true });
     await expect(dialog.getByRole("radio", { name: /在当前对话继续/ })).toHaveAttribute(
       "aria-checked",
@@ -144,7 +151,7 @@ for (const kind of ["codex", "claude-code"] as const) {
     await dialog.getByRole("button", { name: "在当前对话继续", exact: true }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page).toHaveURL(new RegExp("/sessions/" + source.id + "$"));
-    await expect(client).toHaveText(label);
+    await expect(provider).toHaveAttribute("title", new RegExp("^" + label + " · " + target.name));
     await page.getByPlaceholder(new RegExp("询问 " + label)).fill("CONTINUED_WITH_PROVIDER_B");
     await page.getByRole("button", { name: "发送消息", exact: true }).click();
     await expect(
@@ -160,7 +167,7 @@ for (const kind of ["codex", "claude-code"] as const) {
     expect(detail.messages.some((message) => message.content === "CONTINUED_WITH_PROVIDER_B")).toBe(
       true
     );
-    // The API enforces the same client boundary as the disabled picker.
+    // The API enforces the same client boundary as the provider sheet.
     const rejected = await page.request.put(`/api/sessions/${source.id}/provider`, {
       headers: { "x-csrf-token": created.csrf },
       data: { providerId: foreign.id }
@@ -168,12 +175,12 @@ for (const kind of ["codex", "claude-code"] as const) {
     expect(rejected.status()).toBe(400);
     await page.getByPlaceholder(new RegExp("询问 " + label)).fill("DRAFT_TO_KEEP");
     await provider.click();
-    await page.getByRole("option", { name: originalProvider!, exact: true }).click();
-    await dialog.getByRole("radio", { name: /新建续接对话/ }).click();
-    await dialog.getByRole("button", { name: "创建续接对话", exact: true }).click();
+    await option(sourceName).click();
+    await dialog.getByRole("radio", { name: /新建分叉对话/ }).click();
+    await dialog.getByRole("button", { name: "创建分叉对话", exact: true }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page).not.toHaveURL(new RegExp("/sessions/" + source.id + "$"));
-    await expect(client).toHaveText(label);
+    await expect(provider).toHaveAttribute("title", new RegExp("^" + label + " · " + sourceName));
     await expect(page.getByPlaceholder(new RegExp("询问 " + label))).toHaveValue("DRAFT_TO_KEEP");
     const newId = new URL(page.url()).pathname.split("/").at(-1)!;
     const continued = await apiJson<{ session: { parentSessionId: string; clientType: string } }>(
@@ -202,11 +209,9 @@ test("creates a Claude conversation with its own providers and native runtime co
   await expect(sourceHistory).not.toBeVisible();
   await dialog.getByRole("button", { name: "开始全新对话" }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole("combobox", { name: "客户端", exact: true })).toHaveText(
-    "Claude Code"
-  );
-  await expect(page.getByRole("combobox", { name: "供应商", exact: true })).toHaveText(
-    created.claude.name
+  await expect(providerPicker(page)).toHaveAttribute(
+    "title",
+    new RegExp("^Claude Code · " + created.claude.name)
   );
   await expect(page.getByPlaceholder(/询问 Claude Code/)).toBeVisible();
   const createdId = new URL(page.url()).pathname.split("/").at(-1)!;
@@ -215,20 +220,32 @@ test("creates a Claude conversation with its own providers and native runtime co
     `/api/sessions/${createdId}`
   );
   expect(detail.session).toMatchObject({ parentSessionId: null, clientType: "claude-code" });
-  await page.getByRole("button", { name: /运行设置/ }).click();
-  const runtime = page.getByRole("dialog", { name: "运行设置", exact: true });
+  await page.getByRole("button", { name: "运行权限与更多工具" }).click();
+  const runtime = page.getByRole("dialog", { name: "运行权限与工具", exact: true });
   await expect(runtime.getByRole("combobox", { name: "工具权限", exact: true })).toBeVisible();
-  await runtime.getByRole("button", { name: "计划", exact: true }).click();
-  await expect(runtime.getByRole("button", { name: "计划", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
-  await page.screenshot({ path: "/tmp/codex-omni-claude-workspace.png", fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(runtime).toBeVisible();
-  const bounds = await runtime.boundingBox();
-  expect(bounds!.x).toBeGreaterThanOrEqual(0);
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: "/tmp/codex-omni-claude-mobile.png", fullPage: true });
-  await runtime.getByRole("button", { name: "关闭", exact: true }).click();
+  const settings = await apiJson(page.request, "/api/settings");
+  try {
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/settings") && response.request().method() === "PUT"
+    );
+    const plan = runtime.getByRole("button", { name: "计划", exact: true });
+    await plan.click();
+    expect((await saved).ok()).toBe(true);
+    await expect(plan).toHaveAttribute("aria-pressed", "true");
+    await page.screenshot({ path: "/tmp/codex-omni-claude-workspace.png", fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(runtime).toBeVisible();
+    const bounds = await runtime.boundingBox();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+    await page.screenshot({ path: "/tmp/codex-omni-claude-mobile.png", fullPage: true });
+    await runtime.getByRole("button", { name: "关闭抽屉", exact: true }).click();
+  } finally {
+    await apiJson(page.request, "/api/settings", {
+      method: "PUT",
+      csrf: created.csrf,
+      data: settings
+    });
+  }
 });

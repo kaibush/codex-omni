@@ -1,6 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 
+function workspaceView(page: Page, name: string) {
+  return page
+    .getByRole("group", { name: "工作区视图", exact: true })
+    .getByRole("button", { name, exact: true });
+}
+
+function emptyChatHeading(page: Page) {
+  return page.getByRole("heading", { level: 2 }).filter({ hasText: "选择对话继续工作" });
+}
+
 async function fixture(page: Page) {
   await ensureWorkspace(page);
   const current = await createChatSession(page);
@@ -55,8 +65,8 @@ for (const mobile of [false, true]) {
     await expect(otherProject.getByTitle("另一个工程的对话", { exact: true })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`${currentPath}$`));
     await expect(composer).toHaveValue("尚未发送的内容要保留");
-    await expect(currentProject.locator(".project-row")).toHaveClass(/active/);
-    await expect(otherProject.locator(".project-row")).not.toHaveClass(/active/);
+    await expect(currentProject.locator(".project-row")).toHaveClass(/is-current-project/);
+    await expect(otherProject.locator(".project-row")).not.toHaveClass(/is-current-project/);
     expect(sessionReads).toEqual([]);
 
     await otherProject
@@ -79,11 +89,11 @@ for (const mobile of [false, true]) {
       await sidebar.getByRole("button", { name: "折叠项目侧栏", exact: true }).click();
       const icon = sidebar.getByRole("button", { name: other.project.name, exact: true });
       const bounds = await icon.boundingBox();
-      expect(bounds?.width).toBe(32);
+      expect(bounds?.width).toBe(36);
       await icon.click();
       await expect(otherProject.getByTitle("另一个工程的对话", { exact: true })).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/projects/${other.project.id}$`));
-      await expect(page.getByRole("heading", { name: "选择对话", exact: true })).toBeVisible();
+      await expect(emptyChatHeading(page)).toBeVisible();
       await currentProject.getByTitle("保留当前对话", { exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${currentPath}$`));
       await expect(composer).toHaveValue("尚未发送的内容要保留");
@@ -98,12 +108,18 @@ for (const mobile of [false, true]) {
     await expect(page).toHaveURL(
       new RegExp(`/projects/${other.project.id}/sessions/${other.session.id}$`)
     );
-    await expect(page.getByRole("tab", { name: "对话", exact: true })).toHaveAttribute(
-      "data-state",
-      "active"
-    );
-    if (mobile) await expect(sidebar).toHaveCount(0);
-    else await expect(currentProject.getByTitle("保留当前对话", { exact: true })).toBeVisible();
+    await expect(composer).toBeVisible();
+    if (mobile) {
+      const views = page.getByRole("navigation", { name: "快捷工作区视图切换" });
+      await expect(views.getByRole("button", { name: "对话", exact: true })).toHaveAttribute(
+        "aria-current",
+        "page"
+      );
+      await expect(sidebar).toHaveCount(0);
+    } else {
+      await expect(workspaceView(page, "对话")).toHaveAttribute("aria-pressed", "true");
+      await expect(currentProject.getByTitle("保留当前对话", { exact: true })).toBeVisible();
+    }
   });
 }
 
@@ -131,7 +147,7 @@ test("renames, archives and bulk deletes sessions in another project without nav
   await otherProject.getByRole("button", { name: "浏览时重命名 的更多操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "归档", exact: true }).click();
   await expect(otherProject.getByText("已归档 · 1", { exact: true })).toBeVisible();
-  await expect(sidebar.getByTitle("已展开项目中的归档会话", { exact: true })).toHaveText("1");
+  await expect(sidebar.getByRole("button", { name: "隐藏归档", exact: true })).toHaveText("1");
   await expect(currentProject.getByTitle("保留当前对话", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`${currentPath}$`));
   await otherProject.getByRole("button", { name: "浏览时重命名 的更多操作", exact: true }).click();
@@ -206,7 +222,7 @@ test("loads and retries an inactive project independently and can explicitly ope
   await expect(otherProject.getByText("暂无会话", { exact: true })).toBeVisible();
   await otherProject.getByRole("button", { name: other.project.name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${other.project.id}$`));
-  await expect(page.getByRole("heading", { name: "选择对话", exact: true })).toBeVisible();
+  await expect(emptyChatHeading(page)).toBeVisible();
   await expect(sidebar.getByRole("button", { name: "新建对话", exact: true })).toBeEnabled();
   await sidebar.getByRole("button", { name: "新建对话", exact: true }).click();
   await page.getByRole("button", { name: "开始全新对话", exact: true }).click();
@@ -232,10 +248,8 @@ test("opens terminal sessions from another project in the terminal conversation 
   await expect(page).toHaveURL(
     new RegExp(`/projects/${other.project.id}/sessions/${terminal.session.id}$`)
   );
-  await expect(page.getByRole("tab", { name: "终端对话", exact: true })).toHaveAttribute(
-    "data-state",
-    "active"
-  );
+  await expect(workspaceView(page, "终端对话")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: /另一个工程的终端/ })).toBeVisible();
 });
 
 test("switches conversations and sends in newly created chats while several projects stay expanded", async ({
@@ -303,10 +317,7 @@ test("selects a project from home before creating a conversation", async ({ page
   const sidebar = page.locator(".workspace-sidebar");
   await sidebar.getByRole("button", { name: other.project.name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${other.project.id}$`));
-  await expect(page.getByRole("tab", { name: "对话", exact: true })).toHaveAttribute(
-    "data-state",
-    "active"
-  );
+  await expect(workspaceView(page, "对话")).toHaveAttribute("aria-pressed", "true");
   await sidebar.getByRole("button", { name: "新建对话", exact: true }).click();
   await page.getByRole("button", { name: "开始全新对话", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${other.project.id}/sessions/[^/]+$`));
