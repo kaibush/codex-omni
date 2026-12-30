@@ -1,4 +1,5 @@
 import { CLIENTS, clientName, clientType, type ClientType } from "@codex-omni/protocol";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Folder, MessageSquarePlus, Search } from "lucide-react";
 import { ClientIcon } from "@/components/ClientIcon";
@@ -13,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { listHistoricalSessions, sortSessionsByLatest } from "@/lib/session-title";
 import type { Project, Provider, Session } from "@/types";
+import { projectSessionsQuery } from "./project-sessions";
 
 const formatSessionTime = (timestamp: number) => {
   const diff = Date.now() - timestamp;
@@ -27,31 +29,49 @@ export function defaultProviderIdForClient(providers: Provider[], client: Client
   return compatible.find((entry) => entry.isDefault)?.id ?? compatible[0]?.id ?? "";
 }
 
+export type NewSessionSelection = {
+  projectId: string | null;
+  source: Session | null;
+  client: ClientType;
+  providerId: string | undefined;
+};
+
 export function NewSessionDialog({
   open,
-  project,
+  projects,
+  initialProjectId,
+  defaultProjectPath,
   initialClient = "codex",
   onOpenChange,
-  sessions,
   providers = [],
   providerNames,
   busy,
   onConfirm
 }: {
   open: boolean;
-  project: Pick<Project, "name" | "displayPath"> | undefined;
+  projects: Pick<Project, "id" | "name" | "displayPath" | "isDefault">[];
+  initialProjectId: string;
+  defaultProjectPath?: string | undefined;
   initialClient?: ClientType;
   onOpenChange: (open: boolean) => void;
-  sessions: Session[];
   providers?: Provider[];
   providerNames: Map<string, string>;
   busy: boolean;
-  onConfirm: (sourceId: string | null, client: ClientType, providerId?: string) => void;
+  onConfirm: (selection: NewSessionSelection) => void;
 }) {
+  const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId);
+  const defaultProject = projects.find((entry) => entry.isDefault) ?? {
+    id: null,
+    name: "默认项目",
+    displayPath: defaultProjectPath ?? "首次使用时自动创建工作目录"
+  };
+  const project = projects.find((entry) => entry.id === selectedProjectId) ?? defaultProject;
+  const sessions = useQuery({
+    ...projectSessionsQuery(project.id ?? ""),
+    enabled: open && Boolean(project.id)
+  });
   const [client, setClient] = useState<ClientType>(initialClient);
-  const [selectedProviderId, setSelectedProviderId] = useState<string>(() =>
-    defaultProviderIdForClient(providers, initialClient)
-  );
+  const [selectedProviderId, setSelectedProviderId] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const compatibleProviders = useMemo(
@@ -60,11 +80,12 @@ export function NewSessionDialog({
   );
   const history = useMemo(
     () =>
-      sortSessionsByLatest(listHistoricalSessions(sessions)).filter(
-        (session) => clientType(session.clientType) === client
+      sortSessionsByLatest(listHistoricalSessions(sessions.data ?? [])).filter(
+        (session) => session.projectId === project.id && clientType(session.clientType) === client
       ),
-    [sessions, client]
+    [sessions.data, project.id, client]
   );
+  const source = history.find((session) => session.id === selectedId) ?? null;
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     if (!keyword) return history;
@@ -76,11 +97,12 @@ export function NewSessionDialog({
 
   useEffect(() => {
     if (!open) return;
+    setSelectedProjectId(initialProjectId);
     setClient(initialClient);
-    setSelectedProviderId(defaultProviderIdForClient(providers, initialClient));
+    setSelectedProviderId("");
     setSelectedId(null);
     setQuery("");
-  }, [open, initialClient, providers]);
+  }, [open, initialProjectId, initialClient]);
 
   const effectiveProviderId = compatibleProviders.some((entry) => entry.id === selectedProviderId)
     ? selectedProviderId
@@ -94,26 +116,58 @@ export function NewSessionDialog({
             <MessageSquarePlus className="size-4" />
             新建对话
           </DialogTitle>
-          {project && (
-            <div className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-2 sm:border-l sm:pl-3">
-              <span className="flex min-w-0 items-center gap-1.5 sm:max-w-[70%] sm:shrink-0">
-                <Folder className="size-3.5 shrink-0" />
-                <span className="shrink-0">当前项目</span>
-                <span className="truncate text-sm font-medium text-foreground" title={project.name}>
+          <Select
+            value={project.id ?? "default"}
+            disabled={busy}
+            onValueChange={(id) => {
+              setSelectedProjectId(id);
+              setSelectedId(null);
+              setQuery("");
+            }}
+          >
+            <SelectTrigger
+              aria-label="新建对话项目"
+              title={project.displayPath}
+              className="w-full min-w-0 gap-2 rounded-xl text-muted-foreground hover:bg-muted/60 max-sm:data-[size=default]:h-auto sm:flex-1"
+            >
+              <Folder className="size-3.5" />
+              <span className="text-xs">项目</span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left sm:flex-row sm:items-center sm:gap-2">
+                <span
+                  className="truncate font-medium text-foreground sm:max-w-[55%] sm:shrink-0"
+                  title={project.name}
+                >
                   {project.name}
                 </span>
+                <span
+                  className="text-xs max-sm:line-clamp-2 max-sm:wrap-anywhere max-sm:whitespace-normal sm:truncate"
+                  title={project.displayPath}
+                >
+                  {project.displayPath}
+                </span>
               </span>
-              <span
-                className="max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate"
-                title={project.displayPath}
-              >
-                {project.displayPath}
-              </span>
-            </div>
-          )}
+            </SelectTrigger>
+            <SelectContent className="w-(--radix-select-trigger-width)">
+              {[defaultProject, ...projects.filter((entry) => !entry.isDefault)].map((entry) => (
+                <SelectItem
+                  key={entry.id ?? "default"}
+                  value={entry.id ?? "default"}
+                  textValue={entry.name}
+                  className="*:[span]:last:min-w-0"
+                >
+                  <span className="min-w-0" title={entry.displayPath}>
+                    <span className="block truncate font-medium">{entry.name}</span>
+                    <span className="line-clamp-2 text-xs wrap-anywhere whitespace-normal text-muted-foreground">
+                      {entry.displayPath}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <DialogDescription className="text-xs">
-          默认使用当前客户端的默认供应商；可从空白开始，或续接同客户端的历史对话。
+          可从空白开始，或续接所选项目中同一客户端的历史对话。
         </DialogDescription>
         <div className="mt-2 grid grid-cols-2 gap-2" aria-label="对话客户端">
           {CLIENTS.map((entry) => (
@@ -128,7 +182,7 @@ export function NewSessionDialog({
               }`}
               onClick={() => {
                 setClient(entry.id);
-                setSelectedProviderId(defaultProviderIdForClient(providers, entry.id));
+                setSelectedProviderId("");
                 setSelectedId(null);
               }}
             >
@@ -174,10 +228,10 @@ export function NewSessionDialog({
         <div className="mt-2.5 min-h-16 max-h-[min(44dvh,19rem)] space-y-2 overflow-y-auto pr-1">
           <button
             type="button"
-            aria-pressed={selectedId === null}
+            aria-pressed={!source}
             onClick={() => setSelectedId(null)}
             className={`flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition ${
-              selectedId === null
+              !source
                 ? "border-foreground bg-foreground/[0.04]"
                 : "border-border/80 bg-card hover:bg-muted/60"
             }`}
@@ -221,10 +275,23 @@ export function NewSessionDialog({
               </span>
             </button>
           ))}
-          {!filtered.length && (
-            <div className="rounded-xl border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
-              没有匹配的历史对话
+          {sessions.isLoading ? (
+            <div role="status" className="py-5 text-center text-sm text-muted-foreground">
+              正在加载历史对话…
             </div>
+          ) : sessions.isError ? (
+            <div role="alert" className="py-5 text-center text-sm text-muted-foreground">
+              历史对话加载失败
+              <Button variant="link" onClick={() => void sessions.refetch()}>
+                重试
+              </Button>
+            </div>
+          ) : (
+            !filtered.length && (
+              <div className="rounded-xl border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
+                {query.trim() ? "没有匹配的历史对话" : "暂无历史对话"}
+              </div>
+            )
           )}
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
@@ -239,9 +306,16 @@ export function NewSessionDialog({
           <Button
             className="h-9 rounded-full"
             disabled={busy}
-            onClick={() => onConfirm(selectedId, client, effectiveProviderId || undefined)}
+            onClick={() =>
+              onConfirm({
+                projectId: project.id,
+                source,
+                client,
+                providerId: effectiveProviderId || undefined
+              })
+            }
           >
-            {selectedId ? "带入上下文并开始" : "开始全新对话"}
+            {source ? "带入上下文并开始" : "开始全新对话"}
           </Button>
         </div>
       </DialogContent>

@@ -180,6 +180,7 @@ export type Project = {
   name: string;
   displayPath: string;
   realPath: string;
+  isDefault?: boolean;
   providerId: string | null;
   groupId?: string | null;
   pinnedAt?: number | null;
@@ -533,6 +534,7 @@ export type CodexRuntimeInfo = {
 
 export type RuntimeInfo = {
   claude?: { sdkVersion: string; bundledCliVersion: string | null };
+  defaultProjectPath?: string;
   defaultClaudeHome?: string;
   defaultCodexHome: string;
   clientsRoot: string;

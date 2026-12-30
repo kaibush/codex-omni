@@ -40,6 +40,108 @@ async function fixture(page: Page) {
   return { current, other, currentPath, sidebar, currentProject, otherProject };
 }
 
+test("starts chats from home and reuses the default project only after confirmation", async ({
+  page
+}) => {
+  await ensureWorkspace(page);
+  const sidebar = page.locator(".workspace-sidebar");
+  const newChat = sidebar.getByRole("button", { name: "新建对话", exact: true });
+  const dialog = page.getByRole("dialog", { name: "新建对话", exact: true });
+  const picker = dialog.getByRole("combobox", { name: "新建对话项目" });
+  const projects = () =>
+    apiJson<Array<{ id: string; isDefault?: boolean; displayPath: string }>>(
+      page.request,
+      "/api/projects"
+    );
+  const before = await projects();
+  await newChat.click();
+  await expect(picker).toContainText("默认项目");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  expect(await projects()).toEqual(before);
+
+  await sidebar.getByRole("button", { name: "折叠项目侧栏" }).click();
+  await newChat.click();
+  await dialog.getByRole("button", { name: "开始全新对话" }).click();
+  await expect(page.locator(".composer-shell textarea")).toBeVisible();
+  const defaults = (await projects()).filter((project) => project.isDefault);
+  expect(defaults).toHaveLength(1);
+  const project = defaults[0]!;
+  expect(project.displayPath).toMatch(/\/default-project$/);
+  const first = new URL(page.url()).pathname;
+  expect(first).toContain(`/projects/${project.id}/sessions/`);
+  const { csrfToken } = await apiJson<{ csrfToken: string }>(page.request, "/api/auth/session");
+  await apiJson(page.request, `/api/sessions/${first.split("/").at(-1)}`, {
+    method: "PUT",
+    csrf: csrfToken,
+    data: { title: "默认项目里的对话" }
+  });
+  await page.route("**/api/runs/recent-sessions*", (route) => route.fulfill({ json: [] }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "开始对话", exact: true }).click();
+  await expect(picker).toContainText(project.displayPath);
+  await expect(dialog.getByRole("button", { name: /默认项目里的对话/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "开始全新对话" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/sessions/[^/]+$`));
+  expect(new URL(page.url()).pathname).not.toBe(first);
+  expect((await projects()).filter((entry) => entry.isDefault).map((entry) => entry.id)).toEqual([
+    project.id
+  ]);
+});
+
+test("switches the new chat project and its history without leaving the draft until confirmed", async ({
+  page
+}) => {
+  const { current, other, currentPath, sidebar } = await fixture(page);
+  const composer = page.locator(".composer-shell textarea");
+  await composer.fill("留在原项目的草稿");
+  const newChat = sidebar.getByRole("button", { name: "新建对话", exact: true });
+  const dialog = page.getByRole("dialog", { name: "新建对话", exact: true });
+  const picker = dialog.getByRole("combobox", { name: "新建对话项目" });
+  const switchProject = async () => {
+    await picker.click();
+    await page.getByRole("option").filter({ hasText: other.directory }).click();
+    await expect(picker).toContainText(other.project.name);
+    await expect(picker).toContainText(other.directory);
+  };
+  await newChat.click();
+  await expect(picker).toContainText(current.project.name);
+  const search = dialog.getByPlaceholder("搜索历史对话");
+  await search.fill("保留");
+  await dialog.getByRole("button", { name: /保留当前对话/ }).click();
+  await switchProject();
+  await expect(search).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: /保留当前对话/ })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /另一个工程的对话/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "开始全新对话" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(page).toHaveURL(new RegExp(`${currentPath}$`));
+  await expect(composer).toHaveValue("留在原项目的草稿");
+
+  await newChat.click();
+  await expect(picker).toContainText(current.project.name);
+  await switchProject();
+  await dialog.getByRole("button", { name: "开始全新对话" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${other.project.id}/sessions/[^/]+$`));
+  await expect(composer).toHaveValue("");
+  await page.goto("/");
+  await expect(newChat).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog", { name: "搜索" }).getByText("新建对话", { exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await switchProject();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.getByRole("button", { name: /另一个工程的对话/ }).click();
+  await dialog.getByRole("button", { name: "带入上下文并开始" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${other.project.id}/sessions/[^/]+$`));
+  await expect(sidebar).toHaveCount(0);
+  const id = new URL(page.url()).pathname.split("/").at(-1);
+  const detail = await apiJson<{ session: { parentSessionId: string } }>(
+    page.request,
+    `/api/sessions/${id}`
+  );
+  expect(detail.session.parentSessionId).toBe(other.session.id);
+});
+
 for (const mobile of [false, true]) {
   test(`browses projects without leaving the conversation on ${mobile ? "mobile" : "desktop"}`, async ({
     page

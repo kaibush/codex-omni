@@ -54,7 +54,7 @@ export const PALETTE_COMMANDS: PaletteItem[] = [
     id: "cmd:new-session",
     group: "command",
     title: "新建对话",
-    subtitle: "在当前工程创建 Session",
+    subtitle: "选择项目，开始或续接对话",
     shortcut: "N",
     keywords: ["new", "session", "chat", "对话", "新建", "xjdh", "xj", "xinjian"],
     action: { type: "new-session" }

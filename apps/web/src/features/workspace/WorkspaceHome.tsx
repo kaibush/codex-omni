@@ -69,6 +69,7 @@ export function WorkspaceHome({
   onOpenSettings,
   onOpenProject,
   onOpenSession,
+  onNewSession,
   onNewProject
 }: {
   projects: Project[];
@@ -83,6 +84,7 @@ export function WorkspaceHome({
   onOpenSettings?: () => void;
   onOpenProject: (id: string) => void;
   onOpenSession: (session: RecentRun) => void;
+  onNewSession: () => void;
   onNewProject: () => void;
 }) {
   const { resolvedLayout } = useTheme();
@@ -539,9 +541,9 @@ export function WorkspaceHome({
               <div className="rounded-2xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">
                 <MessageSquareText className="mx-auto size-6 text-muted-foreground" />
                 <h3 className="mt-3 text-sm font-semibold text-foreground">暂无最近对话</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  从左侧任一工程空间开始一条全新的实时对话。
-                </p>
+                <Button size="sm" className="mt-4 rounded-full" onClick={onNewSession}>
+                  开始对话
+                </Button>
               </div>
             ) : visibleSessions.length === 0 ? (
               <div

@@ -688,7 +688,7 @@ export function WorkspaceSidebar({
                     <button
                       type="button"
                       onClick={beginNewSession}
-                      disabled={!projectId || startSessionPending}
+                      disabled={startSessionPending}
                       aria-label="新建对话"
                       title="新建对话"
                       className="grid size-8 shrink-0 place-items-center rounded-xl bg-foreground text-background shadow-2xs transition-transform hover:opacity-90 active:scale-95 disabled:opacity-35"
@@ -751,7 +751,7 @@ export function WorkspaceSidebar({
                     type="button"
                     className="grid size-9 shrink-0 place-items-center rounded-xl bg-foreground text-background shadow-2xs transition-all hover:scale-105 disabled:opacity-35"
                     onClick={beginNewSession}
-                    disabled={!projectId || startSessionPending}
+                    disabled={startSessionPending}
                     aria-label="新建对话"
                   >
                     <MessageSquarePlus className="size-4 shrink-0" />

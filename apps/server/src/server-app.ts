@@ -264,6 +264,7 @@ export async function createNodeServer(options: NodeServerOptions = {}): Promise
   const brandingDir = path.join(dataDir, "branding");
   const wallpaperDir = path.join(dataDir, "wallpaper");
   const pluginsDir = path.join(dataDir, "plugins");
+  const defaultProjectPath = path.join(await realpath(dataDir), "default-project");
   const store = new Store(dataPath);
   initAuth(store.db);
   const app = Fastify({
@@ -954,6 +955,7 @@ app.delete("/api/providers/:id/models", { preHandler: auth }, async (req, reply)
 app.get("/api/clients", { preHandler: auth }, async () => CLIENTS);
 app.get("/api/clients/codex/agent-models", { preHandler: auth }, async () => codexAgentModels());
 app.get("/api/runtime", { preHandler: auth }, async () => ({
+  defaultProjectPath,
   defaultCodexHome,
   clientsRoot: path.join(runtimeRoot, "clients"),
   clients: CLIENTS,
@@ -1307,7 +1309,11 @@ app.put(
   }
 );
 app.delete("/api/branding/icon", { preHandler: auth }, async () => clearBrandIcon(brandingDir));
-app.get("/api/projects", { preHandler: auth }, async () => store.listProjects());
+app.get("/api/projects", { preHandler: auth }, async () =>
+  store.listProjects().map((project) =>
+    project.realPath === defaultProjectPath ? { ...project, isDefault: true } : project
+  )
+);
 const publicProjectGroup = (row: ReturnType<typeof store.getProjectGroup>) =>
   row
     ? {
@@ -1930,20 +1936,18 @@ app.get("/api/projects/:id/sessions", { preHandler: auth }, async (req) => {
     ...(query.status ? { status: query.status } : {})
   });
 });
-app.post("/api/projects/:id/sessions", { preHandler: auth }, async (req) => {
-  const body = z
-    .object({
-      title: z.string().optional(),
-      providerId: z.string().nullable().optional(),
-      model: z.string().trim().min(1).nullable().optional(),
-      clientType: clientTypeSchema.optional(),
-      kind: z.enum(["chat", "terminal-chat"]).optional()
-    })
-    .parse(req.body ?? {});
-  return store.createSession({
-    projectId: routeId(req),
+const createSessionSchema = z.object({
+  title: z.string().optional(),
+  providerId: z.string().nullable().optional(),
+  model: z.string().trim().min(1).nullable().optional(),
+  clientType: clientTypeSchema.optional(),
+  kind: z.enum(["chat", "terminal-chat"]).optional()
+});
+const createProjectSession = (projectId: string, body: z.infer<typeof createSessionSchema>) =>
+  store.createSession({
+    projectId,
     ...selectSessionProvider(store, {
-      projectId: routeId(req),
+      projectId,
       ...(body.providerId ? { providerId: body.providerId } : {}),
       ...(body.clientType ? { clientType: body.clientType } : {})
     }),
@@ -1952,6 +1956,30 @@ app.post("/api/projects/:id/sessions", { preHandler: auth }, async (req) => {
     ...(body.providerId !== undefined ? { providerId: body.providerId } : {}),
     ...(body.kind !== undefined ? { kind: body.kind } : {})
   });
+app.post("/api/projects/:id/sessions", { preHandler: auth }, async (req) =>
+  createProjectSession(routeId(req), createSessionSchema.parse(req.body ?? {}))
+);
+app.post("/api/projects/default/sessions", { preHandler: auth }, async (req) => {
+  const body = createSessionSchema.parse(req.body ?? {});
+  try {
+    await mkdir(defaultProjectPath, { recursive: true, mode: 0o700 });
+  } catch {
+    throw httpError(500, "无法创建默认项目目录，请检查目录权限或选择其他项目");
+  }
+  const directory = await resolveProjectDirectory(defaultProjectPath);
+  if (directory.realPath !== defaultProjectPath) {
+    throw httpError(409, "默认项目目录不能是符号链接");
+  }
+  const { project, session, created } = store.db
+    .transaction(() => {
+      const existing = store.getProjectByRealPath(directory.realPath);
+      const project = existing ?? store.createProject({ name: "默认项目", ...directory });
+      return { project, session: createProjectSession(project.id, body), created: !existing };
+    })
+    .immediate();
+  if (created) realtimeHub.broadcastGlobal({ type: "projects.changed" });
+  realtimeHub.broadcastGlobal({ type: "sessions.changed", projectId: project.id });
+  return { project: { ...project, isDefault: true }, session };
 });
 app.get("/api/sessions/:id", { preHandler: auth }, async (req, reply) => {
   const id = routeId(req);

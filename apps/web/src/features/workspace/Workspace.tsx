@@ -167,7 +167,7 @@ import {
   type SessionToDelete
 } from "@/features/workspace/DeleteSessionsDialog";
 import { NewProjectDialog } from "@/features/workspace/NewProjectDialog";
-import { NewSessionDialog } from "@/features/workspace/NewSessionDialog";
+import { NewSessionDialog, type NewSessionSelection } from "@/features/workspace/NewSessionDialog";
 import {
   RewindSessionDialog,
   type RewindMode,
@@ -2643,14 +2643,11 @@ export function Workspace() {
   };
   const startSession = useMutation({
     mutationFn: async ({
-      sourceId,
+      projectId: targetProjectId,
+      source,
       client,
       providerId: requestedProviderId
-    }: {
-      sourceId: string | null;
-      client: ClientType;
-      providerId?: string | undefined;
-    }) => {
+    }: NewSessionSelection) => {
       const compatible = providers.data?.filter((entry) => clientType(entry.kind) === client) ?? [];
       const targetProvider =
         (requestedProviderId
@@ -2658,20 +2655,19 @@ export function Workspace() {
           : undefined) ??
         compatible.find((entry) => entry.isDefault) ??
         compatible[0];
-      if (sourceId) {
-        const source = (sessions.data ?? []).find((session) => session.id === sourceId);
-        if (source && clientType(source.clientType) !== client)
-          throw new Error("不同客户端不能互相续接对话，请新建全新对话");
-        return api<Session>(`/api/sessions/${sourceId}/continue`, {
+      if (source) {
+        if (source.projectId !== targetProjectId || clientType(source.clientType) !== client)
+          throw new Error("只能续接所选项目中同一客户端的历史对话");
+        return api<Session>(`/api/sessions/${source.id}/continue`, {
           method: "POST",
           body: JSON.stringify({
             clientType: client,
             ...(targetProvider ? { providerId: targetProvider.id } : {}),
-            ...(source?.title ? { title: source.title } : {})
+            title: source.title
           })
         });
       }
-      return api<Session>(`/api/projects/${projectId}/sessions`, {
+      const request = {
         method: "POST",
         body: JSON.stringify({
           clientType: client,
@@ -2684,31 +2680,36 @@ export function Workspace() {
               fallback: targetProvider?.model
             }) || null
         })
-      });
+      };
+      if (targetProjectId) {
+        return api<Session>(`/api/projects/${targetProjectId}/sessions`, request);
+      }
+      const { project, session } = await api<{ project: Project; session: Session }>(
+        "/api/projects/default/sessions",
+        request
+      );
+      qc.setQueryData<Project[]>(["projects"], (current) => [
+        project,
+        ...(current ?? []).filter((entry) => entry.id !== project.id)
+      ]);
+      void qc.invalidateQueries({ queryKey: ["projects"] });
+      return session;
     },
     onSuccess: (s) => {
-      qc.setQueriesData<Session[]>({ queryKey: ["sessions", projectId] }, (current) => [
+      qc.setQueriesData<Session[]>({ queryKey: ["sessions", s.projectId] }, (current) => [
         s,
         ...(current ?? []).filter((session) => session.id !== s.id)
       ]);
-      openWorkspace(s.projectId || projectId, s.id, false, "chat");
+      openWorkspace(s.projectId, s.id, false, "chat");
+      if (isMobile || drawerMode) setSidebar(false);
       setNewSessionOpen(false);
-      void qc.invalidateQueries({ queryKey: ["sessions", projectId] });
+      void qc.invalidateQueries({ queryKey: ["sessions", s.projectId] });
     },
     onError: (error) => {
       window.alert(error instanceof Error ? error.message : "新建对话失败");
     }
   });
-  const beginNewSession = () => {
-    if (!projectId) {
-      if (projectList.length) {
-        setSidebar(true);
-        toast.info("请先选择工程，再新建对话");
-      } else setNewProject(true);
-      return;
-    }
-    setNewSessionOpen(true);
-  };
+  const beginNewSession = () => setNewSessionOpen(true);
   const changeWorkspaceView = (view: WorkspaceView) => {
     if (view === "chat" && activeSession?.kind === "terminal-chat") {
       const chatSession = projectSessions.find((session) => session.kind !== "terminal-chat");
@@ -4764,6 +4765,7 @@ export function Workspace() {
                     onOpenProviders={() => setProviderManager(true)}
                     onOpenDesktop={() => navigate(desktopPath())}
                     onOpenSettings={() => navigate(settingsPath())}
+                    onNewSession={beginNewSession}
                     onNewProject={() => setNewProject(true)}
                     onOpenProject={(id) => {
                       openWorkspace(id, "", false, "chat");
@@ -4865,17 +4867,16 @@ export function Workspace() {
       ) : null}
       <NewSessionDialog
         key={projectId}
-        project={activeProject}
+        projects={projectList}
+        initialProjectId={projectId}
+        defaultProjectPath={runtime.data?.defaultProjectPath}
         initialClient={composerClient}
         open={newSessionOpen}
         onOpenChange={setNewSessionOpen}
-        sessions={projectSessions}
         providers={providers.data ?? []}
         providerNames={providerNames}
         busy={startSession.isPending}
-        onConfirm={(sourceId, client, nextProviderId) =>
-          startSession.mutate({ sourceId, client, providerId: nextProviderId })
-        }
+        onConfirm={(selection) => startSession.mutate(selection)}
       />
       <CommandPalette
         open={paletteOpen}

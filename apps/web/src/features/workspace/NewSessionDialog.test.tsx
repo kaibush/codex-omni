@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -89,20 +90,25 @@ describe("NewSessionDialog", () => {
     root = createRoot(container);
 
     const onConfirm = vi.fn();
+    const queryClient = new QueryClient();
+    const project = { id: "omni", name: "codex-omni", displayPath: "/workspace/codex-omni" };
+    queryClient.setQueryData(["sessions", project.id], []);
 
     act(() => {
       root?.render(
-        <NewSessionDialog
-          open
-          project={{ name: "codex-omni", displayPath: "/workspace/codex-omni" }}
-          initialClient="codex"
-          onOpenChange={() => undefined}
-          sessions={[]}
-          providers={providers}
-          providerNames={new Map(providers.map((p) => [p.id, p.name]))}
-          busy={false}
-          onConfirm={onConfirm}
-        />
+        <QueryClientProvider client={queryClient}>
+          <NewSessionDialog
+            open
+            projects={[project]}
+            initialProjectId={project.id}
+            initialClient="codex"
+            onOpenChange={() => undefined}
+            providers={providers}
+            providerNames={new Map(providers.map((p) => [p.id, p.name]))}
+            busy={false}
+            onConfirm={onConfirm}
+          />
+        </QueryClientProvider>
       );
     });
 
@@ -116,7 +122,12 @@ describe("NewSessionDialog", () => {
     act(() => {
       startBtn?.click();
     });
-    expect(onConfirm).toHaveBeenCalledWith(null, "codex", "codex-default");
+    expect(onConfirm).toHaveBeenCalledWith({
+      projectId: project.id,
+      source: null,
+      client: "codex",
+      providerId: "codex-default"
+    });
 
     onConfirm.mockClear();
     const claudeBtn = [...document.body.querySelectorAll("button")].find((btn) =>
@@ -132,6 +143,11 @@ describe("NewSessionDialog", () => {
     act(() => {
       startBtn?.click();
     });
-    expect(onConfirm).toHaveBeenCalledWith(null, "claude-code", "claude-default");
+    expect(onConfirm).toHaveBeenCalledWith({
+      projectId: project.id,
+      source: null,
+      client: "claude-code",
+      providerId: "claude-default"
+    });
   });
 });
