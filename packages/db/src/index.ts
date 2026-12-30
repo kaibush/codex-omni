@@ -2461,7 +2461,7 @@ export class Store {
   listPromptTemplates(): PromptTemplateRow[] {
     return this.db
       .prepare(
-        "SELECT id,name,command,content,created_at as createdAt,updated_at as updatedAt FROM prompt_templates ORDER BY name,created_at"
+        "SELECT id,name,command,content,created_at as createdAt,updated_at as updatedAt FROM prompt_templates ORDER BY created_at DESC,rowid DESC"
       )
       .all() as PromptTemplateRow[];
   }

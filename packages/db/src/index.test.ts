@@ -869,6 +869,16 @@ describe("Store", () => {
     ]);
     expect(store.deleteQueuedTurn(first.id)).toBe(true);
   });
+  it("lists prompt templates newest first by creation time, breaking ties by insertion order", () => {
+    store = new Store(":memory:");
+    store.upsertPromptTemplate({ id: "z", name: "B", content: "first" });
+    store.upsertPromptTemplate({ id: "a", name: "C", content: "second" });
+    store.upsertPromptTemplate({ id: "old", name: "A", content: "oldest" });
+    store.db.exec("UPDATE prompt_templates SET created_at = CASE WHEN id = 'old' THEN 100 ELSE 200 END");
+    store.upsertPromptTemplate({ id: "old", name: "A", content: "edited" });
+
+    expect(store.listPromptTemplates().map((item) => item.id)).toEqual(["a", "z", "old"]);
+  });
   it("stores prompt templates, tasks and checkpoints", () => {
     store = new Store(":memory:");
     const project = store.createProject({ name: "Project", displayPath: "/tmp", realPath: "/tmp" });

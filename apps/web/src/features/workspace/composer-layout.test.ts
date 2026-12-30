@@ -21,7 +21,9 @@ describe("composer layout", () => {
     expect(COMPOSER_WIDTH_CLASS).toBe("chat-content-width mx-auto");
     expect(COMPOSER_SHELL_CLASS).toContain("p-3");
     expect(COMPOSER_SHELL_CLASS).toContain("rounded-2xl");
-    expect(COMPOSER_TEXTAREA_CLASS).toContain("field-sizing-fixed");
+    expect(COMPOSER_TEXTAREA_CLASS).toContain("field-sizing-content");
+    expect(COMPOSER_TEXTAREA_CLASS).toContain("max-h-40");
+    expect(COMPOSER_TEXTAREA_CLASS).toContain("overflow-y-auto");
     expect(COMPOSER_TEXTAREA_CLASS).toContain("min-h-12");
     expect(COMPOSER_TEXTAREA_CLASS).toContain("sm:min-h-14");
     expect(COMPOSER_TEXTAREA_CLASS).toContain("leading-6");
