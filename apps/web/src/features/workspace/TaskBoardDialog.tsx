@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CheckSquare, Plus } from "lucide-react";
@@ -30,6 +30,7 @@ export function TaskBoardDialog({
   onOpenSession: (sessionId: string) => void;
 }) {
   const qc = useQueryClient();
+  const titleInput = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const tasks = useQuery({
     queryKey: ["tasks", projectId],
@@ -112,6 +113,7 @@ export function TaskBoardDialog({
           }}
         >
           <Input
+            ref={titleInput}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="添加任务…"
@@ -135,7 +137,11 @@ export function TaskBoardDialog({
           <TaskBoardColumns
             tasks={tasks.data ?? []}
             busyIds={busyIds}
-            onDraggingChange={setDragging}
+            onDraggingChange={(active) => {
+              // Mobile browsers can scroll back to the focused input during a drag.
+              if (active) titleInput.current?.blur();
+              setDragging(active);
+            }}
             onMove={(task, status) => change.mutate({ action: "move", task, status })}
             onRemove={(task) => change.mutate({ action: "remove", task })}
             onOpenSession={onOpenSession}
