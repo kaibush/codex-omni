@@ -41,7 +41,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { commitDiffLabel, commitDiffPath } from "./git-diff";
-import { GitDiffView } from "./GitDiffView";
+import { GitDiffView } from "./LazyGitDiffView";
 import { VirtualRows } from "./VirtualRows";
 
 type GitFile = {

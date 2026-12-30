@@ -176,7 +176,6 @@ import {
 import { messageRewindDraft } from "@/features/workspace/message-rewind";
 import { ProviderContinuationDialog } from "@/features/workspace/ProviderContinuationDialog";
 import { ProviderDialog } from "@/features/workspace/ProviderDialog";
-import { ProjectFilesPanel } from "@/features/workspace/ProjectFilesPanel";
 import {
   approvalSummary,
   ATTACHMENT_UPLOAD_DIR,
@@ -254,6 +253,11 @@ import {
   type WorkspaceView
 } from "@/features/workspace/workspace-model";
 
+const ProjectFilesPanel = lazy(() =>
+  import("@/features/workspace/ProjectFilesPanel").then((module) => ({
+    default: module.ProjectFilesPanel
+  }))
+);
 const TerminalPanel = lazy(() =>
   import("@/features/workspace/TerminalPanel").then((module) => ({
     default: module.TerminalPanel
@@ -4597,20 +4601,28 @@ export function Workspace() {
                       ? {}
                       : { inert: true })}
                   >
-                    <ProjectFilesPanel
-                      key={`${activeProject.id}:${activeProject.realPath}`}
-                      project={activeProject}
-                      view={workspaceView === "git" ? "git" : "files"}
-                      onViewChange={setWorkspaceView}
-                      openFileRequest={openFileRequest}
-                      onOpenFileHandled={() => setOpenFileRequest(null)}
-                      editorCommand={editorCommand}
-                      onCommandHandled={() => setEditorCommand(null)}
-                      focusCommit={focusCommit}
-                      onOpenCommit={openGitCommit}
-                      onDirtyCount={setDirtyCount}
-                      onGitCount={setGitCount}
-                    />
+                    <Suspense
+                      fallback={
+                        <div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">
+                          正在加载文件与 Git…
+                        </div>
+                      }
+                    >
+                      <ProjectFilesPanel
+                        key={`${activeProject.id}:${activeProject.realPath}`}
+                        project={activeProject}
+                        view={workspaceView === "git" ? "git" : "files"}
+                        onViewChange={setWorkspaceView}
+                        openFileRequest={openFileRequest}
+                        onOpenFileHandled={() => setOpenFileRequest(null)}
+                        editorCommand={editorCommand}
+                        onCommandHandled={() => setEditorCommand(null)}
+                        focusCommit={focusCommit}
+                        onOpenCommit={openGitCommit}
+                        onDirtyCount={setDirtyCount}
+                        onGitCount={setGitCount}
+                      />
+                    </Suspense>
                   </div>
                 ) : null}
                 {activeProject && workspaceView === "terminal" && (

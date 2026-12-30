@@ -83,7 +83,7 @@ import type { TimelineItem } from "@/types";
 import { BoundedImage } from "./BoundedImage";
 import { ChatPreviewImage, ChatPreviewLink, useChatPreview } from "./ChatPreview";
 import { chatFileResource } from "./chat-preview";
-import { GitDiffView } from "./GitDiffView";
+import { GitDiffView } from "./LazyGitDiffView";
 import { MermaidBlock } from "./MermaidBlock";
 import { VirtualLog } from "./VirtualLog";
 import { fileChangeEntries } from "./file-change";

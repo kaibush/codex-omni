@@ -87,7 +87,7 @@ import { cn, formatMessageTime } from "@/lib/utils";
 import type { Project, SessionOutlineItem, TimelineItem } from "@/types";
 import { AgentTeamPanel, type AgentTeamSharedProps } from "./AgentTeam";
 import { isAgentAlive } from "./agent-team";
-import { GitDiffView } from "./GitDiffView";
+import { GitDiffView } from "./LazyGitDiffView";
 import { LiveStepOutput } from "./LiveStepOutput";
 import { ScrollableWorkbenchPane } from "./ScrollableWorkbenchPane";
 import {

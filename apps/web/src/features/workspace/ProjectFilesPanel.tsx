@@ -76,7 +76,7 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { useTheme } from "@/context/theme-provider";
-import { GitDiffView } from "./GitDiffView";
+import { GitDiffView } from "./LazyGitDiffView";
 import { GitPanel } from "./GitPanel";
 import {
   blameMatchesDocument,

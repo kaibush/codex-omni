@@ -1,5 +1,5 @@
 import { HostRegion } from "@/kernel/extensions";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, LayoutGrid } from "lucide-react";
 import { Navigate, Route, Routes, useMatch, useNavigate } from "react-router";
@@ -19,9 +19,7 @@ import { Login } from "@/features/auth/Login";
 import { HubControlCenter } from "@/features/hub/HubControlCenter";
 import { HubProvider, useHub } from "@/features/hub/HubProvider";
 import { NodeOnboardingDialog } from "@/features/hub/NodeOnboardingDialog";
-import { Workspace } from "@/features/workspace/Workspace";
 import { DesktopPage } from "@/features/workspace/DesktopPage";
-import { SystemSettingsPage } from "@/features/workspace/SystemSettingsPage";
 import { SystemUpdateDialog } from "@/features/workspace/SystemUpdateDialog";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import { WorkspaceAmbientBackdrop } from "@/themes/WorkspaceAmbientBackdrop";
@@ -31,6 +29,15 @@ import { PluginHostProvider } from "@/kernel/PluginHostProvider";
 import { ThemeProvider, useTheme } from "@/context/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { AppLoading } from "@/components/AppLoading";
+
+const Workspace = lazy(() =>
+  import("@/features/workspace/Workspace").then((module) => ({ default: module.Workspace }))
+);
+const SystemSettingsPage = lazy(() =>
+  import("@/features/workspace/SystemSettingsPage").then((module) => ({
+    default: module.SystemSettingsPage
+  }))
+);
 
 function isAuthenticationError(error: unknown) {
   return (
@@ -229,105 +236,107 @@ function NodeShell({
         </HostRegion>
         <ThemeSwitchBanner />
         <RouteErrorBoundary>
-          <Routes>
-            <Route path="/" element={<HomeEntryRoute />} />
-            <Route path="/hub" element={<HubControlCenter />} />
+          <Suspense fallback={<AppLoading />}>
+            <Routes>
+              <Route path="/" element={<HomeEntryRoute />} />
+              <Route path="/hub" element={<HubControlCenter />} />
 
-            {/* Node-scoped routes */}
-            <Route
-              path="/nodes/:nodeId"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/nodes/:nodeId/extensions/*"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/nodes/:nodeId/desktop"
-              element={
-                <NodeWorkspaceRoute>
-                  <DesktopPage />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/nodes/:nodeId/projects/:projectId"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/nodes/:nodeId/projects/:projectId/sessions/:sessionId"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route path="/nodes/:nodeId/settings" element={<Navigate to="system-info" replace />} />
-            <Route
-              path="/nodes/:nodeId/settings/:section"
-              element={
-                <HostRegion name="settings.page">
-                  <SystemSettingsPage selectedNodeId={selectedNodeId} />
-                </HostRegion>
-              }
-            />
+              {/* Node-scoped routes */}
+              <Route
+                path="/nodes/:nodeId"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/nodes/:nodeId/extensions/*"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/nodes/:nodeId/desktop"
+                element={
+                  <NodeWorkspaceRoute>
+                    <DesktopPage />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/nodes/:nodeId/projects/:projectId"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/nodes/:nodeId/projects/:projectId/sessions/:sessionId"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route path="/nodes/:nodeId/settings" element={<Navigate to="system-info" replace />} />
+              <Route
+                path="/nodes/:nodeId/settings/:section"
+                element={
+                  <HostRegion name="settings.page">
+                    <SystemSettingsPage selectedNodeId={selectedNodeId} />
+                  </HostRegion>
+                }
+              />
 
-            {/* Legacy local routes */}
-            <Route
-              path="/extensions/*"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/desktop"
-              element={
-                <NodeWorkspaceRoute>
-                  <DesktopPage />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/projects/:projectId"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route
-              path="/projects/:projectId/sessions/:sessionId"
-              element={
-                <NodeWorkspaceRoute>
-                  <Workspace />
-                </NodeWorkspaceRoute>
-              }
-            />
-            <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
-            <Route
-              path="/settings/:section"
-              element={
-                <HostRegion name="settings.page">
-                  <SystemSettingsPage selectedNodeId={selectedNodeId} />
-                </HostRegion>
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              {/* Legacy local routes */}
+              <Route
+                path="/extensions/*"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/desktop"
+                element={
+                  <NodeWorkspaceRoute>
+                    <DesktopPage />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/projects/:projectId"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route
+                path="/projects/:projectId/sessions/:sessionId"
+                element={
+                  <NodeWorkspaceRoute>
+                    <Workspace />
+                  </NodeWorkspaceRoute>
+                }
+              />
+              <Route path="/settings" element={<Navigate to="/settings/system-info" replace />} />
+              <Route
+                path="/settings/:section"
+                element={
+                  <HostRegion name="settings.page">
+                    <SystemSettingsPage selectedNodeId={selectedNodeId} />
+                  </HostRegion>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </RouteErrorBoundary>
         <HostRegion name="shell.overlays">
           <HubGlobalOverlays />
