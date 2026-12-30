@@ -30,18 +30,19 @@ test("starts queue mode while idle and automatically sends waiting messages afte
   await page.getByRole("button", { name: "加入消息队列", exact: true }).click();
   await page.getByRole("button", { name: "使用该模型发送" }).click();
   await expect(page.getByRole("button", { name: "停止当前任务", exact: true })).toBeVisible();
-  const queue = page.locator("section").filter({ has: page.getByText(/^待发送 ·/) });
+  const queue = page.getByRole("region", { name: "待发送消息队列" });
   await composer.fill("queued second");
   await page.getByRole("button", { name: "加入消息队列", exact: true }).click();
   await expect(queue.getByText("queued second", { exact: true })).toBeVisible();
   const insert = queue.getByRole("button", { name: "直接插入队列消息", exact: true });
   await expect(insert).toHaveText("");
-  await expect(insert).toHaveAttribute("title", "立即插入当前任务");
-  await expect(insert.locator("svg")).toHaveClass(/lucide-send-horizontal/);
-  await expect(queue.getByText("当前任务结束后自动发送", { exact: true })).toBeVisible();
+  await expect(insert).toHaveAttribute("title", "立即插队发送");
+  await expect(insert.locator("svg")).toHaveClass(/lucide-zap/);
+  await expect(queue.getByText("待发", { exact: true })).toBeVisible();
   await composer.fill("queued third");
   await page.getByRole("button", { name: "加入消息队列", exact: true }).click();
   await expect(queue.getByRole("button", { name: "直接插入队列消息", exact: true })).toHaveCount(2);
+  await expect(queue.getByText("当前任务结束后依次发送", { exact: true })).toBeVisible();
   await page.reload();
   await expect(queue.getByRole("button", { name: "直接插入队列消息", exact: true })).toHaveCount(2);
   await expect(page.getByText("已收到：queued second", { exact: true })).toBeVisible({

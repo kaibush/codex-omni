@@ -27,7 +27,7 @@ test("switches settings from remote to local on the first selection and follows 
     await route.fulfill({ json: runtime });
   });
   await page.goto("/nodes/remote/settings/system-info");
-  const target = page.getByRole("combobox");
+  const target = page.getByRole("combobox").filter({ hasText: /^(本机|US-CodexOmni)\s*\(在线\)/ });
   await expect(target).toContainText("US-CodexOmni");
   await expect(page.getByText("remote-host", { exact: true })).toBeVisible();
 

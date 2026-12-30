@@ -347,7 +347,7 @@ test("does not revive a cancelled run while replaying legacy progress events", a
     });
   });
   await page.goto(`/projects/${created.project.id}/sessions/${created.session.id}`);
-  const stopped = page.locator(".composer-summary").getByTitle("已手动终止", { exact: true });
+  const stopped = page.locator(".composer-summary").and(page.getByTitle(/^已手动终止 · /));
   await expect(stopped).toBeVisible();
   for (const event of [
     { type: "run.started", seq: 0, payload: { startedAt: 1000 } },
