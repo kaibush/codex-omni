@@ -4860,6 +4860,8 @@ export function Workspace() {
         />
       ) : null}
       <NewSessionDialog
+        key={projectId}
+        project={activeProject}
         initialClient={composerClient}
         open={newSessionOpen}
         onOpenChange={setNewSessionOpen}

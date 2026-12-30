@@ -94,6 +94,7 @@ describe("NewSessionDialog", () => {
       root?.render(
         <NewSessionDialog
           open
+          project={{ name: "codex-omni", displayPath: "/workspace/codex-omni" }}
           initialClient="codex"
           onOpenChange={() => undefined}
           sessions={[]}
@@ -124,6 +125,7 @@ describe("NewSessionDialog", () => {
     act(() => {
       claudeBtn?.click();
     });
+    expect(dialog?.textContent).toContain("/workspace/codex-omni");
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       "Claude Default（默认）"
     );

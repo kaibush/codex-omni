@@ -1,6 +1,6 @@
 import { CLIENTS, clientName, clientType, type ClientType } from "@codex-omni/protocol";
 import { useEffect, useMemo, useState } from "react";
-import { MessageSquarePlus, Search } from "lucide-react";
+import { Folder, MessageSquarePlus, Search } from "lucide-react";
 import { ClientIcon } from "@/components/ClientIcon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -12,7 +12,7 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { listHistoricalSessions, sortSessionsByLatest } from "@/lib/session-title";
-import type { Provider, Session } from "@/types";
+import type { Project, Provider, Session } from "@/types";
 
 const formatSessionTime = (timestamp: number) => {
   const diff = Date.now() - timestamp;
@@ -29,6 +29,7 @@ export function defaultProviderIdForClient(providers: Provider[], client: Client
 
 export function NewSessionDialog({
   open,
+  project,
   initialClient = "codex",
   onOpenChange,
   sessions,
@@ -38,6 +39,7 @@ export function NewSessionDialog({
   onConfirm
 }: {
   open: boolean;
+  project: Pick<Project, "name" | "displayPath"> | undefined;
   initialClient?: ClientType;
   onOpenChange: (open: boolean) => void;
   sessions: Session[];
@@ -86,11 +88,30 @@ export function NewSessionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl border-border/80">
-        <DialogTitle className="studio-display flex items-center gap-2 text-base font-semibold">
-          <MessageSquarePlus className="size-4" />
-          新建对话
-        </DialogTitle>
+      <DialogContent className="rounded-2xl border-border/80 max-sm:gap-2">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 sm:pr-6">
+          <DialogTitle className="studio-display flex shrink-0 items-center gap-2 text-base font-semibold">
+            <MessageSquarePlus className="size-4" />
+            新建对话
+          </DialogTitle>
+          {project && (
+            <div className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-2 sm:border-l sm:pl-3">
+              <span className="flex min-w-0 items-center gap-1.5 sm:max-w-[70%] sm:shrink-0">
+                <Folder className="size-3.5 shrink-0" />
+                <span className="shrink-0">当前项目</span>
+                <span className="truncate text-sm font-medium text-foreground" title={project.name}>
+                  {project.name}
+                </span>
+              </span>
+              <span
+                className="max-sm:line-clamp-2 max-sm:wrap-anywhere sm:truncate"
+                title={project.displayPath}
+              >
+                {project.displayPath}
+              </span>
+            </div>
+          )}
+        </div>
         <DialogDescription className="text-xs">
           默认使用当前客户端的默认供应商；可从空白开始，或续接同客户端的历史对话。
         </DialogDescription>
@@ -150,7 +171,7 @@ export function NewSessionDialog({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div className="mt-2.5 max-h-[min(44dvh,19rem)] space-y-2 overflow-y-auto pr-1">
+        <div className="mt-2.5 min-h-16 max-h-[min(44dvh,19rem)] space-y-2 overflow-y-auto pr-1">
           <button
             type="button"
             aria-pressed={selectedId === null}

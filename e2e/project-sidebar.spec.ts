@@ -263,6 +263,8 @@ test("switches conversations and sends in newly created chats while several proj
   await expect(page.getByText("已收到：切换后的消息", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "新建对话", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "新建对话", exact: true });
+  await expect(dialog.getByText(other.project.name, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(other.directory, { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "开始全新对话", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page).not.toHaveURL(new RegExp(`/sessions/${other.session.id}$`));
