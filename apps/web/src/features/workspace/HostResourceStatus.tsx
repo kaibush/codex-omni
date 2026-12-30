@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { useLocalRenderMode, useReducedMotion } from "@/themes/local-render-mode";
 import { Cpu, HardDrive, MemoryStick } from "lucide-react";
 import {
   DropdownMenu,
@@ -11,6 +13,32 @@ function usageTone(usage: number): string {
   if (usage >= 92) return "text-red-600 dark:text-red-400";
   if (usage >= 80) return "text-amber-600 dark:text-amber-400";
   return "";
+}
+
+const NumberFlow = lazy(() => import("@number-flow/react"));
+
+function UsagePercent({ value }: { value: number }) {
+  const reduced = useReducedMotion();
+  const { mode, isSoftwareGpu } = useLocalRenderMode();
+  const animate = !reduced && (mode === "dynamic" || (mode === "auto" && !isSoftwareGpu));
+  const label = value + "%";
+  return (
+    <strong
+      className={cn(
+        "inline-block w-[4ch] text-right font-semibold text-foreground",
+        usageTone(value)
+      )}
+    >
+      {animate ? (
+        <Suspense fallback={label}>
+          <span className="sr-only">{label}</span>
+          <NumberFlow value={value} suffix="%" aria-hidden="true" />
+        </Suspense>
+      ) : (
+        label
+      )}
+    </strong>
+  );
 }
 
 const RESOURCE_INDICATORS = [
@@ -77,7 +105,9 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
     const y = Number((height - padY - (clamped / 100) * (height - padY * 2)).toFixed(1));
     return { x, y };
   });
-  const linePath = coords.map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`).join(" ");
+  const linePath = coords
+    .map((point, index) => `${index === 0 ? "M" : "L"}${point.x},${point.y}`)
+    .join(" ");
   const areaPath = `${linePath} L${width},${height} L0,${height} Z`;
   const last = coords.at(-1)!;
 
@@ -167,9 +197,7 @@ export function HostResourceStatus({
                 CPU
               </span>
               <span className="font-mono text-xs tabular-nums">
-                <strong className={cn("font-semibold text-foreground", usageTone(host.cpu.usage))}>
-                  {host.cpu.usage}%
-                </strong>
+                <UsagePercent value={host.cpu.usage} />
                 <span className="ml-2 text-[10px] text-muted-foreground">
                   峰值 {cpuStats.peak}% · 均值 {cpuStats.avg}%
                 </span>
@@ -194,21 +222,15 @@ export function HostResourceStatus({
                 内存
               </span>
               <span className="font-mono text-xs tabular-nums">
-                <strong
-                  className={cn("font-semibold text-foreground", usageTone(host.memory.usage))}
-                >
-                  {host.memory.usage}%
-                </strong>
+                <UsagePercent value={host.memory.usage} />
                 <span className="ml-2 text-[10px] text-muted-foreground">
-                  {formatDataSize(host.memory.used, true)} / {formatDataSize(host.memory.total, true)}
+                  {formatDataSize(host.memory.used, true)} /{" "}
+                  {formatDataSize(host.memory.total, true)}
                 </span>
               </span>
             </div>
             <div className="rounded-xl border border-border/70 bg-muted/30 px-2.5 py-2 text-foreground">
-              <Sparkline
-                values={memSeries.length ? memSeries : [host.memory.usage]}
-                label="内存"
-              />
+              <Sparkline values={memSeries.length ? memSeries : [host.memory.usage]} label="内存" />
             </div>
             <p className="flex items-center justify-between font-mono text-[10px] text-muted-foreground tabular-nums">
               <span>可用 {formatDataSize(host.memory.free, true)}</span>
@@ -223,11 +245,7 @@ export function HostResourceStatus({
                 硬盘
               </span>
               <span className="font-mono text-xs tabular-nums">
-                <strong
-                  className={cn("font-semibold text-foreground", usageTone(host.storage.usage))}
-                >
-                  {host.storage.usage}%
-                </strong>
+                <UsagePercent value={host.storage.usage} />
                 <span className="ml-2 text-[10px] text-muted-foreground">
                   余 {formatDataSize(host.storage.free, true)} /{" "}
                   {formatDataSize(host.storage.total, true)}
@@ -236,7 +254,7 @@ export function HostResourceStatus({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-foreground/70 transition-[width] duration-300"
+                className="h-full rounded-full bg-foreground/70 motion-safe:transition-[width] motion-safe:duration-300"
                 style={{ width: `${Math.max(0, Math.min(100, host.storage.usage))}%` }}
               />
             </div>

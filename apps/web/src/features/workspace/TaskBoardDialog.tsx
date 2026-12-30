@@ -1,20 +1,18 @@
-import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useState } from "react";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckSquare, Plus, Trash2 } from "lucide-react";
-import { SessionIcon } from "@/components/SessionIcon";
+import { CheckSquare, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import type { WorkspaceTask } from "@/types";
 
-const COLUMNS: Array<{ status: WorkspaceTask["status"]; label: string }> = [
-  { status: "todo", label: "待处理" },
-  { status: "doing", label: "进行中" },
-  { status: "blocked", label: "阻塞" },
-  { status: "done", label: "已完成" }
-];
+const TaskBoardColumns = lazy(() => import("./TaskBoardColumns"));
+
+type TaskChange =
+  | { action: "move"; task: WorkspaceTask; status: WorkspaceTask["status"] }
+  | { action: "remove"; task: WorkspaceTask };
 
 export function TaskBoardDialog({
   open,
@@ -48,31 +46,31 @@ export function TaskBoardDialog({
           ...(sessionId ? { sessionId } : {})
         })
       }),
+    onError: (error) => toast.error(error.message || "添加任务失败"),
     onSuccess: async () => {
       setTitle("");
       await qc.invalidateQueries({ queryKey: ["tasks", projectId] });
     }
   });
-  const update = useMutation({
-    mutationFn: (task: WorkspaceTask) =>
-      api(`/api/tasks/${task.id}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          title: task.title,
-          status: task.status,
-          sessionId: task.sessionId,
-          description: task.description ?? ""
-        })
-      }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["tasks", projectId] });
-    }
+  const [dragging, setDragging] = useState(false);
+  const mutationKey = ["task-change", projectId];
+  const busyIds = useMutationState({
+    filters: { mutationKey, status: "pending" },
+    select: (mutation) => (mutation.state.variables as TaskChange).task.id
   });
-  const remove = useMutation({
-    mutationFn: (id: string) => api(`/api/tasks/${id}`, { method: "DELETE" }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["tasks", projectId] });
-    }
+  const change = useMutation({
+    mutationKey,
+    mutationFn: (input: TaskChange) => {
+      const { task } = input;
+      const url = "/api/tasks/" + task.id;
+      if (input.action === "remove") return api(url, { method: "DELETE" });
+      return api(url, {
+        method: "PUT",
+        body: JSON.stringify({ title: task.title, status: input.status })
+      });
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "任务更新失败"),
+    onSettled: (_, __, { task }) => qc.invalidateQueries({ queryKey: ["tasks", task.projectId] })
   });
   const fromPlan = useMutation({
     mutationFn: () =>
@@ -86,24 +84,26 @@ export function TaskBoardDialog({
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "生成任务失败")
   });
-  const grouped = useMemo(() => {
-    const items = tasks.data ?? [];
-    return Object.fromEntries(
-      COLUMNS.map((column) => [
-        column.status,
-        items.filter((item) => item.status === column.status)
-      ])
-    ) as Record<WorkspaceTask["status"], WorkspaceTask[]>;
-  }, [tasks.data]);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88dvh] sm:w-[min(96vw,1100px)]">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setDragging(false);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        className="max-h-[88dvh] sm:w-[min(96vw,1100px)]"
+        onEscapeKeyDown={(event) => {
+          if (dragging) event.preventDefault();
+        }}
+      >
         <DialogTitle className="flex items-center gap-2">
           <CheckSquare className="size-4" /> 任务看板
         </DialogTitle>
-        <DialogDescription>个人任务，可关联当前 Session；刷新后保持。</DialogDescription>
+        <DialogDescription>拖动卡片左侧手柄，或用下拉菜单更改任务状态。</DialogDescription>
         <form
-          className="mt-4 flex flex-wrap gap-2"
+          className="flex flex-wrap gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             const value = title.trim();
@@ -131,63 +131,16 @@ export function TaskBoardDialog({
             </Button>
           ) : null}
         </form>
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {COLUMNS.map((column) => (
-            <section
-              key={column.status}
-              className="rounded-xl border border-border bg-muted/30 p-2"
-            >
-              <h3 className="px-2 py-1 text-xs font-semibold text-muted-foreground">
-                {column.label} · {grouped[column.status]?.length ?? 0}
-              </h3>
-              <div className="space-y-2">
-                {(grouped[column.status] ?? []).map((task) => (
-                  <article key={task.id} className="rounded-lg border border-border bg-card p-2">
-                    <p className="text-sm font-medium leading-5">{task.title}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1">
-                      <select
-                        className="h-7 rounded-md border bg-background px-1 text-[11px]"
-                        value={task.status}
-                        onChange={(event) =>
-                          update.mutate({
-                            ...task,
-                            status: event.target.value as WorkspaceTask["status"]
-                          })
-                        }
-                      >
-                        {COLUMNS.map((item) => (
-                          <option key={item.status} value={item.status}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                      {task.sessionId ? (
-                        <button
-                          type="button"
-                          className="inline-flex items-center gap-1 text-[11px] text-primary"
-                          onClick={() => onOpenSession(task.sessionId!)}
-                        >
-                          {task.session ? (
-                            <SessionIcon session={task.session} className="size-3.5" labelled />
-                          ) : null}
-                          打开对话
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="ml-auto grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        aria-label="删除任务"
-                        onClick={() => remove.mutate(task.id)}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        <Suspense fallback={<p>正在加载看板…</p>}>
+          <TaskBoardColumns
+            tasks={tasks.data ?? []}
+            busyIds={busyIds}
+            onDraggingChange={setDragging}
+            onMove={(task, status) => change.mutate({ action: "move", task, status })}
+            onRemove={(task) => change.mutate({ action: "remove", task })}
+            onOpenSession={onOpenSession}
+          />
+        </Suspense>
       </DialogContent>
     </Dialog>
   );
