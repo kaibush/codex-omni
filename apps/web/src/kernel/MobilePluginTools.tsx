@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Shapes } from "lucide-react";
+import { createContext, useCallback, useEffect, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { OmniStatusbarItemSpec, OmniWorkbenchViewSpec } from "@codex-omni/plugin-sdk";
 import { toast } from "sonner";
 import { useTheme } from "@/context/theme-provider";
@@ -8,45 +8,50 @@ import {
   SheetContent,
   SheetDescription,
   SheetHeader,
-  SheetTitle,
-  SheetTrigger
+  SheetTitle
 } from "@/components/ui/sheet";
 import { useOmniKernel } from "./PluginHostProvider";
 import { isSafeMode, RegionFaultBoundary, useRegionRevision } from "./region-slot";
 
+export const MobilePluginToolsContext = createContext<(() => void) | null>(null);
+
+// Keep the sheet mounted outside the dropdown that opens it. Its menu item
+// unmounts as soon as a selection is made.
 export function MobilePluginTools({
+  children,
+  isMobile,
   projectId,
   sessionId
 }: {
+  children: ReactNode;
+  isMobile: boolean;
   projectId: string | null;
   sessionId: string | null;
 }) {
-  const kernel = useOmniKernel();
+  const host = useOmniKernel();
+  const kernel = isMobile && !isSafeMode() ? host : null;
   const { resolvedTheme } = useTheme();
-  const safeMode = isSafeMode();
-  useRegionRevision(safeMode ? null : kernel);
+  useRegionRevision(kernel);
   const [open, setOpen] = useState(false);
+  const openTools = useCallback(() => setOpen(true), []);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    const closeOnDesktop = () => {
-      if (media.matches) setOpen(false);
-    };
-    media.addEventListener("change", closeOnDesktop);
-    return () => media.removeEventListener("change", closeOnDesktop);
-  }, []);
-  if (!kernel || safeMode) return null;
-  const views = kernel.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right");
+  const views = kernel?.regions.getSlotItems<OmniWorkbenchViewSpec>("views:workbench.right") ?? [];
   const statuses = [
-    ...kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left"),
-    ...kernel.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:right")
+    ...(kernel?.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:left") ?? []),
+    ...(kernel?.regions.getSlotItems<OmniStatusbarItemSpec>("statusbar:right") ?? [])
   ];
-  if (!views.length && !statuses.length) return null;
+  const available = views.length > 0 || statuses.length > 0;
+  useEffect(() => {
+    if (!available) {
+      setOpen(false);
+      setSelectedKey(null);
+    }
+  }, [available]);
   const keyOf = (entry: { pluginId: string; id: string }) => `${entry.pluginId}:${entry.id}`;
   const selected = views.find((entry) => keyOf(entry) === selectedKey);
   const View = selected?.item.component;
 
-  return (
+  const sheet = kernel && available && (
     <Sheet
       open={open}
       onOpenChange={(value) => {
@@ -54,16 +59,6 @@ export function MobilePluginTools({
         if (!value) setSelectedKey(null);
       }}
     >
-      <SheetTrigger asChild>
-        <button
-          type="button"
-          className="mobile-plugin-launcher md:hidden"
-          aria-label="打开插件工具"
-        >
-          <Shapes className="size-5" />
-          <span className="text-[10px]">插件</span>
-        </button>
-      </SheetTrigger>
       <SheetContent side="bottom" className="mobile-plugin-sheet gap-0 rounded-t-2xl">
         <SheetHeader className="shrink-0 pr-16">
           <SheetTitle>{selected?.item.title ?? "插件工具"}</SheetTitle>
@@ -140,5 +135,11 @@ export function MobilePluginTools({
         </div>
       </SheetContent>
     </Sheet>
+  );
+  return (
+    <MobilePluginToolsContext.Provider value={available ? openTools : null}>
+      {children}
+      {sheet}
+    </MobilePluginToolsContext.Provider>
   );
 }

@@ -4,9 +4,11 @@ import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 test.use({ isMobile: true, hasTouch: true });
 
 async function expectTouchTarget(button: Locator) {
-  const box = (await button.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.height).toBeGreaterThanOrEqual(44);
+  // The menu scales in on open. Measure the target once it reaches full size.
+  await expect.poll(async () => {
+    const box = await button.boundingBox();
+    return box ? Math.min(box.width, box.height) : 0;
+  }).toBeGreaterThanOrEqual(44);
 }
 
 test("opens plugin views and quick actions on phones and cleans up disabled plugins", async ({
@@ -54,16 +56,23 @@ test("opens plugin views and quick actions on phones and cleans up disabled plug
   });
   await page.goto(`/projects/${project.id}/sessions/${session.id}`);
   await expect(page.locator('[data-omni-region="shell.statusbar"]')).toBeVisible();
-  await expect(page.getByRole("button", { name: "打开插件工具" })).toBeHidden();
+  const more = page.getByRole("button", { name: "Session 更多操作" });
+  const tools = page.getByRole("menuitem", { name: "插件面板与快捷操作" });
+  await more.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(tools).toHaveCount(0);
+  await page.keyboard.press("Escape");
   for (const width of [320, 375, 402]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`/projects/${project.id}/sessions/${session.id}`);
-    const launcher = page.getByRole("button", { name: "打开插件工具" });
-    await expectTouchTarget(launcher);
+    await expect(page.getByRole("button", { name: "打开插件工具" })).toHaveCount(0);
     await expect(page.locator('[data-omni-region="shell.statusbar"]')).toBeHidden();
-    await launcher.tap();
+    await more.tap();
+    await expectTouchTarget(tools);
+    await tools.tap();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expectTouchTarget(sheet.getByRole("button", { name: "伙伴面板" }));
     await sheet.getByRole("button", { name: "伙伴面板" }).tap();
     await expect(sheet).toContainText("当前工程 " + project.id);
@@ -82,12 +91,20 @@ test("opens plugin views and quick actions on phones and cleans up disabled plug
     expect(box.y + box.height).toBeLessThanOrEqual(844);
     await sheet.getByRole("button", { name: "Close" }).tap();
   }
+  // The plugin supplies no header commands. Home still needs a way to open its panel.
+  await page.goto("/");
+  const homeMore = page.getByRole("button", { name: "更多操作", exact: true });
+  await homeMore.tap();
+  await tools.tap();
+  const dialog = page.getByRole("dialog", { name: "插件工具" });
+  await expect(dialog).toBeVisible();
   await apiJson(page.request, "/api/plugins/test.mobile-tools/state", {
     method: "PUT",
     csrf,
     data: { enabled: false }
   });
-  await expect(page.getByRole("button", { name: "打开插件工具" })).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
+  await expect(homeMore).toHaveCount(0);
   await apiJson(page.request, "/api/plugins/test.mobile-tools", { method: "DELETE", csrf });
 });
 
@@ -118,26 +135,33 @@ test("keeps project and session titles readable across mobile header presets", a
     });
   for (const width of [320, 375, 402]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const preset of ["strip", "adaptive", "minimal", "telemetry"]) {
+    for (const preset of ["theme-auto", "strip", "adaptive", "minimal", "telemetry"]) {
       await appearance(preset);
       await page.goto(`/projects/${project.id}/sessions/${session.id}`);
       const title = page.locator(".workspace-header h1");
       await expect(title).toContainText("检查手机顶栏");
       const titleBox = (await title.boundingBox())!;
-      expect(titleBox.width).toBeGreaterThan(160);
+      expect(titleBox.width).toBeGreaterThan(120);
       const actions = page.locator(".workspace-header-actions");
       const actionBox = (await actions.boundingBox())!;
-      expect(actionBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+      expect(actionBox.y).toBeLessThanOrEqual(titleBox.y);
+      expect(actionBox.y + actionBox.height).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+      const main = page.locator(".workspace-header-main");
+      expect((await main.boundingBox())!.height).toBeLessThanOrEqual(56);
       await expectTouchTarget(page.getByRole("button", { name: "Session 更多操作" }));
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width
       );
       const controls = await actions.locator("button:visible").all();
       for (const control of controls) {
-        const box = (await control.boundingBox())!;
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 0.99 });
+        await expectTouchTarget(control);
       }
+      const iconWidths = await main.locator("button:visible svg:visible").evaluateAll((icons) =>
+        icons.map((icon) => icon.getBoundingClientRect().width)
+      );
+      expect(Math.max(...iconWidths)).toBeLessThanOrEqual(14);
     }
   }
 });
@@ -247,7 +271,9 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
           });
         })
       ).toBe(true);
-      expect((await header.locator("h1").boundingBox())!.width).toBeGreaterThan(120);
+      expect((await header.locator("h1").boundingBox())!.width).toBeGreaterThan(76);
+      const main = header.locator(".workspace-header-main");
+      expect((await main.boundingBox())!.height).toBeLessThanOrEqual(56);
     }
     await page.evaluate(async () => {
       const loadModule = new Function("url", "return import(url)") as (
@@ -278,11 +304,34 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
     const before = (await more.boundingBox())!;
     const scroll = header.getByRole("group", { name: "顶栏快捷操作" });
     await expect(scroll.getByRole("button", { name: "扩展 7" })).toHaveCount(1);
+    if (width < 640) {
+      const recent = scroll.getByRole("button", { name: /最近对话/ });
+      await expect(recent).toBeInViewport({ ratio: 0.99 });
+      expect(await scroll.evaluate((element) => element.scrollLeft)).toBe(0);
+      const start = (await scroll.boundingBox())!.x;
+      if (mode === "dropdown") {
+        const view = scroll.getByRole("button", { name: "切换工作区视图" });
+        expect((await view.boundingBox())!.x).toBe(start);
+        expect((await recent.boundingBox())!.x).toBe(start + 44);
+        // A swipe cancels the pointer before the browser can synthesize a click.
+        await view.dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
+        await view.dispatchEvent("pointercancel", { pointerType: "touch" });
+        await expect(view).toHaveAttribute("aria-expanded", "false");
+        await view.tap();
+        await page.getByRole("menuitem", { name: "对话", exact: true }).tap();
+        await expect(view).toHaveAttribute("aria-expanded", "false");
+      } else {
+        expect((await recent.boundingBox())!.x).toBe(start);
+      }
+      const pulse = scroll.locator(".workspace-header-pulse");
+      const terminal = scroll.getByRole("button", { name: "终端进程管理" });
+      expect((await pulse.boundingBox())!.x).toBeGreaterThan((await recent.boundingBox())!.x);
+      expect((await terminal.boundingBox())!.x).toBeGreaterThan((await pulse.boundingBox())!.x);
+    }
     const regions = await header.evaluate((element) =>
       [
         ".workspace-header-context",
         ".workspace-header-views",
-        ".workspace-header-mobile-view",
         ".workspace-header-actions"
       ].flatMap((selector) => {
         const item = element.querySelector(selector);

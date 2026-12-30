@@ -4005,7 +4005,7 @@ export function Workspace() {
     }
   }, [activeLayoutMode, isMobile]);
 
-  return (
+  const workspace = (
     <div
       className={`workspace-shell flex min-h-0 flex-1 overflow-hidden bg-background text-foreground${isMobile && sidebar ? " is-sidebar-open" : ""}`}
       style={{ ["--ui-font-size" as string]: `${workspaceSettings.uiFontSize}px` }}
@@ -4807,7 +4807,6 @@ export function Workspace() {
               </HostRegion>
             </div>
           ) : null}
-          <MobilePluginTools projectId={projectId || null} sessionId={sessionId || null} />
         </main>
       </HostRegion>
       {activeLayoutMode === "dock" ? (
@@ -5164,5 +5163,14 @@ export function Workspace() {
         }}
       />
     </div>
+  );
+  return (
+    <MobilePluginTools
+      isMobile={isMobile}
+      projectId={projectId || null}
+      sessionId={sessionId || null}
+    >
+      {workspace}
+    </MobilePluginTools>
   );
 }

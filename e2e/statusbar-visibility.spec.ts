@@ -51,11 +51,15 @@ test("controls both bottom bars, preserves plugin access, and persists the displ
   await expect(pluginBar).toBeVisible();
   await expect(wrapper.locator("footer")).toHaveCount(2);
 
+  const more = page.getByRole("button", { name: "Session 更多操作" });
+  const tools = page.getByRole("menuitem", { name: "插件面板与快捷操作" });
   for (const width of [375, 700, 767]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(commandBar).toBeHidden();
     await expect(pluginBar).toBeHidden();
-    await page.getByRole("button", { name: "打开插件工具" }).click();
+    if (width === 375) await page.getByRole("button", { name: "折叠项目侧栏" }).click();
+    await more.click();
+    await tools.click();
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("button", { name: "独立插件面板" }).click();
     await expect(sheet).toContainText("插件仍在运行");
@@ -82,8 +86,11 @@ test("controls both bottom bars, preserves plugin access, and persists the displ
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await setMode("hide");
   await expect(wrapper).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "打开插件工具" })).toBeVisible();
+  await more.click();
+  await tools.click();
+  await expect(page.getByRole("dialog", { name: "插件工具" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.getByRole("dialog", { name: "插件工具" })).toHaveCount(0);
   await expect(commandBar).toHaveCount(0);
   await expect(pluginBar).toHaveCount(0);
   await setMode("auto");
@@ -93,7 +100,10 @@ test("controls both bottom bars, preserves plugin access, and persists the displ
   await expect(commandBar).toBeHidden();
   await page.setViewportSize({ width: 768, height: 844 });
   await expect(commandBar).toBeVisible();
-  await expect(page.getByRole("button", { name: "打开插件工具" })).toBeHidden();
+  await more.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(tools).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await apiJson(page.request, "/api/plugins/test.statusbar-visibility", { method: "DELETE", csrf });
   await expect(pluginBar).toHaveCount(0);
 });

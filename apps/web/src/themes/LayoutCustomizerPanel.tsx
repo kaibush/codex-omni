@@ -765,7 +765,7 @@ export function LayoutCustomizerPanel({
           onChange={(statusbarMode) => patch({ statusbarMode })}
         />
         <p className="text-[11px] text-muted-foreground">
-          同时控制主题指令栏与插件状态栏。自动模式在手机和窄屏窗口下隐藏，插件可通过“插件”面板打开。
+          同时控制主题指令栏与插件状态栏。自动模式下，手机和窄屏窗口会隐藏底栏，可从顶栏「更多 → 插件面板与快捷操作」访问插件。
         </p>
       </section>
 

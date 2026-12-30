@@ -1,4 +1,4 @@
-import { useRef, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import {
   Activity,
   Archive,
@@ -66,6 +66,54 @@ import type {
 } from "@/types";
 import { LiveDuration } from "./WorkspaceStatus";
 import type { RunState, WorkspaceView } from "./workspace-model";
+
+function HeaderActions({ children, isMobile }: { children: ReactNode; isMobile: boolean }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const itemsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    const items = itemsRef.current;
+    if (!isMobile || !scroll || !items) return;
+
+    // The scroll thumb also needs to react to widgets appearing after mount.
+    const updateThumb = () => {
+      const { clientWidth, scrollWidth, scrollLeft } = scroll;
+      const overflow = scrollWidth - clientWidth;
+      if (overflow <= 0) {
+        scroll.style.removeProperty("--thumb-width");
+        return;
+      }
+      const progress = Math.max(0, Math.min(1, scrollLeft / overflow));
+      scroll.style.setProperty("--thumb-width", (clientWidth / scrollWidth) * 100 + "%");
+      scroll.style.setProperty("--thumb-position", progress * 100 + "%");
+    };
+    const observer = new ResizeObserver(updateThumb);
+    observer.observe(scroll);
+    observer.observe(items);
+    scroll.addEventListener("scroll", updateThumb);
+    return () => {
+      observer.disconnect();
+      scroll.removeEventListener("scroll", updateThumb);
+    };
+  }, [isMobile]);
+
+  return (
+    <div
+      ref={scrollRef}
+      className="workspace-header-actions-scroll no-scrollbar min-w-0 flex-1 overflow-x-auto"
+      role="group"
+      aria-label="顶栏快捷操作"
+    >
+      <div
+        ref={itemsRef}
+        className="workspace-header-items flex w-max min-w-full items-center justify-end sm:gap-1"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export function WorkspaceHeader({
   agentTeam,
@@ -167,6 +215,7 @@ export function WorkspaceHeader({
   onOpenRunningCenter?: (() => void) | undefined;
 }) {
   const sessionTitleInputRef = useRef<HTMLInputElement>(null);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const { resolvedTheme, setTheme, uiTheme } = useTheme();
   const headerConfig = useResolvedHeaderConfig(uiTheme);
   const runningTerminalCount = terminalProcessesSummary?.running ?? 0;
@@ -237,10 +286,7 @@ export function WorkspaceHeader({
 
   return (
     <header className="workspace-header @container relative flex shrink-0 flex-col">
-      <div
-        className="workspace-header-main relative items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-5"
-        data-mobile-view-mode={showViewSwitcher ? headerConfig.mobileViewMode : "hidden"}
-      >
+      <div className="workspace-header-main relative items-center gap-2 px-3 py-1.5 sm:gap-3 sm:px-5">
         {/* Left: Spatial Breadcrumb (Linear / Vercel style on desktop; 2-line iOS native bar on mobile) */}
         <div className="workspace-header-context flex min-w-0 items-center gap-2">
         {(!sidebar || isMobile) && (
@@ -363,45 +409,6 @@ export function WorkspaceHeader({
         </div>
       </div>
 
-      {/* Mobile Compact View Switcher Dropdown (< 640px, shown only when mode === "dropdown") */}
-      {showViewSwitcher && headerConfig.mobileViewMode === "dropdown" ? (
-        <div className="workspace-header-mobile-view flex min-w-0 items-center sm:hidden">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="切换工作区视图"
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
-              >
-                <CurrentViewIcon className="size-3.5 shrink-0" />
-                <span>{currentViewLabel}</span>
-                <ChevronDown className="size-3 shrink-0 opacity-55" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44 rounded-xl">
-              <DropdownMenuItem onSelect={() => changeWorkspaceView("chat")}>
-                <MessageSquareText /> 对话
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal-chat")}>
-                <BotMessageSquare /> 终端对话
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => changeWorkspaceView("files")}>
-                <Files /> {dirtyCount ? `文件 (${dirtyCount})` : "文件"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
-                <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => changeWorkspaceView("desktop")}>
-                <Monitor /> 桌面
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
-                <TerminalSquare /> 终端
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      ) : null}
-
       {/* Desktop Centered Floating Glass Capsule View Switcher (>= 640px) */}
       {showViewSwitcher ? (
       <div className="workspace-header-views hidden min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex">
@@ -463,69 +470,111 @@ export function WorkspaceHeader({
 
       {/* Right Utility Actions (Pluggable Slot System) */}
       <div className="workspace-header-actions flex min-w-0 items-center gap-1 sm:order-3">
-        <div
-          className="workspace-header-actions-scroll no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
-          role="group"
-          aria-label="顶栏快捷操作"
-        >
-        {/* Live Activity Running Pulse Pill (Always-visible across Desktop & iOS when enabled) */}
-        {showLivePulse && onOpenRunningCenter ? (
-          <button
-            type="button"
-            onClick={onOpenRunningCenter}
-            aria-label={liveTotalCount > 0 ? `${liveTotalCount} 个运行中任务` : "运行中心"}
-            title="运行中心（查看所有运行中的会话、子代理与进程）"
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2 font-mono text-[11px] font-medium transition-colors ${
-              liveTotalCount > 0
-                ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
-                : "border-border/70 bg-muted/45 text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`size-1.5 rounded-full ${
-                liveTotalCount > 0 ? "omni-pulse-dot bg-emerald-500 text-emerald-500" : "bg-muted-foreground/50"
-              }`}
-            />
-            <Activity className="hidden size-3 sm:inline" />
-            <span className="tabular-nums">
-              {liveTotalCount}<span className="hidden sm:inline">{liveTotalCount > 0 ? " 运行" : ""}</span>
+        <HeaderActions isMobile={isMobile}>
+          {showViewSwitcher && headerConfig.mobileViewMode === "dropdown" ? (
+            <div className="workspace-header-mobile-view flex min-w-0 items-center sm:hidden">
+              <DropdownMenu open={viewMenuOpen} onOpenChange={setViewMenuOpen}>
+                <DropdownMenuTrigger
+                  asChild
+                  onPointerDownCapture={(event) => {
+                    // Skip Radix's press handler, but let WebKit turn a tap into a click.
+                    if (event.pointerType === "touch") event.stopPropagation();
+                  }}
+                  onClick={() => setViewMenuOpen(true)}
+                >
+                  <button
+                    type="button"
+                    aria-label="切换工作区视图"
+                    title={currentViewLabel}
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs active:scale-[0.97]"
+                  >
+                    <CurrentViewIcon className="size-3.5 shrink-0" />
+                    <span className="truncate">{currentViewLabel}</span>
+                    <ChevronDown className="size-3 shrink-0 opacity-55" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44 rounded-xl">
+                  <DropdownMenuItem onSelect={() => changeWorkspaceView("chat")}>
+                    <MessageSquareText /> 对话
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal-chat")}>
+                    <BotMessageSquare /> 终端对话
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => changeWorkspaceView("files")}>
+                    <Files /> {dirtyCount ? `文件 (${dirtyCount})` : "文件"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => changeWorkspaceView("git")}>
+                    <GitCompare /> {gitCount ? `Git (${gitCount})` : "Git"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => changeWorkspaceView("desktop")}>
+                    <Monitor /> 桌面
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => changeWorkspaceView("terminal")}>
+                    <TerminalSquare /> 终端
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          ) : null}
+          {showRecentWidget ? (
+            <span className="workspace-header-recent inline-flex">
+              <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
             </span>
-          </button>
-        ) : null}
+          ) : null}
+          {showLivePulse && onOpenRunningCenter ? (
+            <button
+              type="button"
+              onClick={onOpenRunningCenter}
+              aria-label={liveTotalCount > 0 ? `${liveTotalCount} 个运行中任务` : "运行中心"}
+              title="运行中心（查看所有运行中的会话、子代理与进程）"
+              className={`workspace-header-pulse inline-flex sm:-order-1 h-7 shrink-0 items-center gap-1.5 rounded-full border px-2 font-mono text-[11px] font-medium transition-colors ${
+                liveTotalCount > 0
+                  ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
+                  : "border-border/70 bg-muted/45 text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${
+                  liveTotalCount > 0 ? "omni-pulse-dot bg-emerald-500 text-emerald-500" : "bg-muted-foreground/50"
+                }`}
+              />
+              <Activity className="hidden size-3 sm:inline" />
+              <span className="tabular-nums">
+                {liveTotalCount}<span className="hidden sm:inline">{liveTotalCount > 0 ? " 运行" : ""}</span>
+              </span>
+            </button>
+          ) : null}
 
-        {showAgentTeamWidget && workspaceView === "chat" && agentTeam ? (
-          <span className="hidden sm:inline-flex">{agentTeam}</span>
-        ) : null}
-        {showHostMetricsWidget ? (
-          <HostResourceStatus
-            host={host}
-            className="hidden h-7 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
-          />
-        ) : null}
-        {showTerminalWidget && onOpenTerminalProcesses ? (
-          <span className="inline-flex">
-            <TerminalProcessesButton
-              summary={terminalProcessesSummary}
-              onClick={onOpenTerminalProcesses}
+          {showAgentTeamWidget && workspaceView === "chat" && agentTeam ? (
+            <span className="hidden sm:-order-1 sm:inline-flex">{agentTeam}</span>
+          ) : null}
+          {showHostMetricsWidget ? (
+            <HostResourceStatus
+              host={host}
+              className="hidden h-7 sm:-order-1 rounded-full border border-border/65 bg-muted/45 px-2.5 md:inline-flex"
             />
-          </span>
-        ) : null}
-        {showRecentWidget ? (
-          <span className="inline-flex">
-            <RecentSessionsToggle tone="header" open={recentOpen} onToggle={onToggleRecent} />
-          </span>
-        ) : null}
-        <ThemeSceneAction />
-        {visibleRightCustomWidgets.map((widget) => (
-          <span key={widget.id} className="inline-flex shrink-0 items-center">
-            {widget.render({ uiTheme, activeRunsCount })}
-          </span>
-        ))}
-        <span className={showThemeStudioWidget ? "hidden sm:inline-flex" : "hidden"}>
-          <ThemeSwitch />
-        </span>
-        </div>
+          ) : null}
+          {showTerminalWidget && onOpenTerminalProcesses ? (
+            <span className="workspace-header-terminal inline-flex sm:-order-1">
+              <TerminalProcessesButton
+                summary={terminalProcessesSummary}
+                onClick={onOpenTerminalProcesses}
+              />
+            </span>
+          ) : null}
+          <ThemeSceneAction />
+          {visibleRightCustomWidgets.map((widget) => (
+            <span key={widget.id} className="inline-flex shrink-0 items-center">
+              {widget.render({ uiTheme, activeRunsCount })}
+            </span>
+          ))}
+          {showThemeStudioWidget ? (
+            <span className={activeSession ? "hidden sm:inline-flex" : "inline-flex"}>
+              <ThemeSwitch />
+            </span>
+          ) : null}
+        </HeaderActions>
         {activeSession ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -557,6 +606,11 @@ export function WorkspaceHeader({
               <DropdownMenuItem className="sm:hidden" onSelect={onToggleRecent}>
                 <History /> 最近对话
               </DropdownMenuItem>
+              {showTerminalWidget && onOpenTerminalProcesses ? (
+                <DropdownMenuItem className="sm:hidden" onSelect={onOpenTerminalProcesses}>
+                  <TerminalSquare /> 终端进程管理（{runningTerminalCount}）
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem
                 className="sm:hidden"
                 onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
@@ -675,12 +729,7 @@ export function WorkspaceHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <>
-            <span className="inline-flex sm:hidden">
-              {showThemeStudioWidget ? <ThemeSwitch /> : null}
-            </span>
-            <HeaderPluginTools projectId={activeProject.id} />
-          </>
+          <HeaderPluginTools projectId={activeProject.id} />
         )}
       </div>
       </div>
@@ -689,7 +738,7 @@ export function WorkspaceHeader({
       {showViewSwitcher && headerConfig.mobileViewMode === "strip" ? (
         <nav
           aria-label="快捷工作区视图切换"
-          className="no-scrollbar flex min-w-0 w-full max-w-full items-center gap-1 overflow-x-auto border-t border-border/45 bg-muted/20 px-2.5 py-1 sm:hidden"
+          className="workspace-header-strip no-scrollbar flex min-w-0 w-full max-w-full items-center gap-1 overflow-x-auto border-t border-border/45 bg-muted/20 px-2 sm:hidden"
         >
           {(
             [
@@ -709,7 +758,7 @@ export function WorkspaceHeader({
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => changeWorkspaceView(item.id)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                className={`inline-flex h-11 shrink-0 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
                   active
                     ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
                     : "border-transparent bg-card/65 text-muted-foreground hover:text-foreground"

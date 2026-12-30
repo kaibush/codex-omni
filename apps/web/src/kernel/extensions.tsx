@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { type OmniMenuContributionSpec, type OmniWorkbenchViewSpec } from "@codex-omni/plugin-sdk";
-import { MoreHorizontal, Puzzle } from "lucide-react";
+import { MoreHorizontal, Puzzle, Shapes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useActiveNodeId } from "@/lib/node-scope";
 import { nodeHomePath } from "@/lib/routes";
@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { useOmniKernel } from "./PluginHostProvider";
+import { MobilePluginToolsContext } from "./MobilePluginTools";
 import { OmniRegion, RegionFaultBoundary, useRegionRevision } from "./region-slot";
 import { MenuIcon } from "./menu-icon";
 
@@ -41,12 +42,14 @@ export function ExtensionMenu({
   context,
   dropdown = false,
   groupLabel,
+  children,
   standalone = false
 }: {
   id: string;
   context: Record<string, unknown>;
   dropdown?: boolean;
   groupLabel?: string;
+  children?: ReactNode;
   standalone?: boolean;
 }) {
   const kernel = useOmniKernel();
@@ -83,7 +86,7 @@ export function ExtensionMenu({
   }
   for (const { item } of kernel.regions.getSlotItems<OmniMenuContributionSpec>("menu:" + id))
     items.set(item.command, { label: item.label, icon: item.icon });
-  if (!items.size) return null;
+  if (!items.size && !children) return null;
   const content = (
     <>
       {groupLabel && (
@@ -95,6 +98,7 @@ export function ExtensionMenu({
           </DropdownMenuLabel>
         </>
       )}
+      {children}
       {[...items].map(([command, { label, icon }]) => {
         const run = () =>
           void kernel.executeCommand(command, context).catch((e) => toast.error(String(e)));
@@ -125,7 +129,7 @@ export function ExtensionMenu({
           type="button"
           size="icon"
           variant="ghost"
-          className="size-8 shrink-0 rounded-full"
+          className="size-11 shrink-0 rounded-full md:size-8"
           aria-label="更多操作"
           title="插件工具"
         >
@@ -146,6 +150,7 @@ export function HeaderPluginTools({
   projectId?: string;
   sessionId?: string;
 }) {
+  const openTools = useContext(MobilePluginToolsContext);
   return (
     <ExtensionMenu
       dropdown
@@ -153,7 +158,13 @@ export function HeaderPluginTools({
       context={{ projectId, sessionId }}
       groupLabel="插件工具"
       standalone={!sessionId}
-    />
+    >
+      {openTools && (
+        <DropdownMenuItem className="min-h-11" onSelect={openTools}>
+          <Shapes /> 插件面板与快捷操作
+        </DropdownMenuItem>
+      )}
+    </ExtensionMenu>
   );
 }
 
