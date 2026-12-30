@@ -795,6 +795,8 @@ pnpm ci:check
 
 ## 工程结构
 
+主工作台、Studio 和扩展仓的功能入口、验收结果、提交号及待办详见[三仓前端适配推进记录](docs/前端适配推进.md)。
+
 - `apps/web`：React + Vite 工作台（`@codex-omni/web`）
 - `apps/server`：Fastify API、WebSocket 与 `codex-omni` CLI（`@codex-omni/server`）
 - `packages/protocol`：HTTP / WS / Bridge 的 Zod 协议（`@codex-omni/protocol`）
