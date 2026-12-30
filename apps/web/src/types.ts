@@ -565,6 +565,7 @@ export type DesktopStatus = {
   vncPort: number | null;
   startedAt: number | null;
   activeViewers: number;
+  browser: { proxyServer: string | null } | null;
   lastError: string | null;
   pids: {
     xvfb: number | null;

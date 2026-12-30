@@ -3533,9 +3533,15 @@ app.post("/api/desktop/restart", { preHandler: auth }, async (req) => {
   }
 });
 app.post("/api/desktop/browser", { preHandler: auth }, async (req) => {
-  const body = z.object({ url: z.string().trim().max(2000).optional() }).optional().parse(req.body);
   try {
-    return await desktop.launchBrowser(body?.url);
+    const body = z
+      .object({
+        url: z.string().trim().max(2000).optional(),
+        proxyServer: z.string().trim().max(512).nullish()
+      })
+      .optional()
+      .parse(req.body);
+    return await desktop.launchBrowser(body?.url, body?.proxyServer);
   } catch (error) {
     throw httpError(400, error instanceof Error ? error.message : String(error));
   }

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createServer } from "node:http";
 import path from "node:path";
 import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 
@@ -35,22 +36,62 @@ test.describe("lightweight virtual desktop", () => {
       await expect(canvas).toBeVisible({ timeout: 15_000 });
 
       // Launch browser inside the virtual desktop so the VNC canvas renders live window content.
-      await page.getByRole("button", { name: "浏览器" }).click();
-      const urlInput = page.getByPlaceholder("输入要打开的 URL，例如 http://localhost:5173");
-      await expect(urlInput).toBeVisible();
-      await urlInput.fill(page.url().replace(/\/projects\/.*$/, "/"));
+      const browserButton = page.getByRole("button", { name: "浏览器", exact: true });
+      const urlInput = page.getByLabel("浏览器网址");
+      const direct = page.getByRole("button", { name: "直连", exact: true });
+      const workbenchUrl = new URL("/", page.url()).href;
+      await browserButton.click();
+      await expect(direct).toHaveAttribute("aria-pressed", "true");
+      await urlInput.fill(workbenchUrl);
       await page.getByRole("button", { name: "打开", exact: true }).click();
       await page.waitForTimeout(2800);
       await maybeScreenshot(page, "desktop-running-browser.png");
 
+      // A second Chrome invocation would silently keep the first process's proxy settings.
+      const target = "http://desktop.test/proxy-check";
+      let received = false;
+      const proxy = createServer((req, res) => {
+        if (req.url === target) received = true;
+        res.end("ok");
+      });
+      await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+      try {
+        const address = proxy.address();
+        if (!address || typeof address === "string") throw new Error("Missing proxy port");
+        const proxyServer = `http://127.0.0.1:${address.port}`;
+        const proxyInput = page.getByLabel("代理地址");
+        const restart = page.getByRole("button", { name: "重启并打开" });
+        await browserButton.click();
+        await page.getByRole("button", { name: "使用代理" }).click();
+        await expect(proxyInput).toHaveValue("http://127.0.0.1:7890");
+        await proxyInput.fill(proxyServer);
+        await urlInput.fill(target);
+        await restart.click();
+        await expect.poll(() => received).toBe(true);
+
+        await browserButton.click();
+        await expect(proxyInput).toHaveValue(proxyServer);
+        await proxyInput.fill(`${proxyServer}/`);
+        await expect(page.getByRole("button", { name: "打开", exact: true })).toBeVisible();
+        await direct.click();
+        await urlInput.fill(workbenchUrl);
+        await restart.click();
+        await expect(urlInput).toBeHidden();
+        await expect(canvas).toBeVisible();
+      } finally {
+        proxy.close();
+      }
+
       // Switching away from Desktop tab disconnects viewer without stopping the backend desktop.
       await page.getByRole("button", { name: "对话", exact: true }).click();
-      const statusAfterLeave = await apiJson<{ status: string; display: string | null }>(
-        page.request,
-        "/api/desktop/status"
-      );
+      const statusAfterLeave = await apiJson<{
+        status: string;
+        display: string | null;
+        browser: { proxyServer: string | null } | null;
+      }>(page.request, "/api/desktop/status");
       expect(statusAfterLeave.status).toBe("running");
       expect(statusAfterLeave.display).toBeTruthy();
+      expect(statusAfterLeave.browser).toEqual({ proxyServer: null });
 
       // Switch back and reconnect cleanly.
       await page.getByRole("button", { name: "虚拟桌面" }).click();
@@ -68,8 +109,7 @@ test.describe("lightweight virtual desktop", () => {
       try {
         const iosPage = await iosContext.newPage();
         await iosPage.goto(`/projects/${project.id}/sessions/${session.id}`);
-        await iosPage.getByRole("button", { name: "切换工作区视图" }).click();
-        await iosPage.getByRole("menuitem", { name: "虚拟桌面" }).click();
+        await iosPage.getByRole("button", { name: "桌面", exact: true }).click();
 
         await expect(iosPage.getByText("已连接", { exact: true })).toBeVisible({ timeout: 15_000 });
         await expect(iosPage.locator('[aria-label="虚拟桌面画布"] canvas')).toBeVisible({

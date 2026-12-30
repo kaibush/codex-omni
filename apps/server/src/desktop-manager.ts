@@ -1,4 +1,5 @@
 import { spawn, execFile, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { constants as fsConstants } from "node:fs";
 import { access, chmod, mkdir, unlink } from "node:fs/promises";
 import net from "node:net";
@@ -49,6 +50,7 @@ export type DesktopStatus = {
   vncPort: number | null;
   startedAt: number | null;
   activeViewers: number;
+  browser: { proxyServer: string | null } | null;
   lastError: string | null;
   pids: {
     xvfb: number | null;
@@ -84,6 +86,20 @@ export function parseDisplayNumber(display?: string | null): number | null {
   if (!match) return null;
   const num = Number(match[1]);
   return Number.isInteger(num) && num >= 0 && num <= 65535 ? num : null;
+}
+
+function normalizeBrowserProxy(raw?: string | null): string | null {
+  if (raw == null) return null;
+  const value = raw.trim();
+  const url = URL.parse(value);
+  if (
+    !url?.hostname ||
+    url.port === "0" ||
+    !/^(?:https?|socks[45]):\/\/(?:[\w.-]+|\[[\da-f:.]+\])(?::\d+)?\/?$/i.test(value)
+  ) {
+    throw new Error("请输入有效的 HTTP、HTTPS、SOCKS4 或 SOCKS5 代理地址，例如 http://127.0.0.1:7890");
+  }
+  return `${url.protocol}//${url.host.toLowerCase()}`;
 }
 
 async function isExecutable(filePath: string): Promise<boolean> {
@@ -257,13 +273,6 @@ async function terminateProcess(child: ChildProcess | null, graceMs = 2500): Pro
       clearTimeout(timer);
       resolve();
     };
-    child.once("exit", finish);
-    try {
-      child.kill("SIGTERM");
-    } catch {
-      finish();
-      return;
-    }
     const timer = setTimeout(() => {
       if (child.exitCode === null && child.signalCode === null) {
         try {
@@ -274,6 +283,12 @@ async function terminateProcess(child: ChildProcess | null, graceMs = 2500): Pro
       }
       setTimeout(finish, 300);
     }, graceMs);
+    child.once("exit", finish);
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      finish();
+    }
   });
 }
 
@@ -309,6 +324,9 @@ export class DesktopManager {
   private openboxChild: ChildProcess | null = null;
   private x11vncChild: ChildProcess | null = null;
   private browserChildren = new Set<ChildProcess>();
+  private terminalChildren = new Set<ChildProcess>();
+  private browserProxyServer: string | null = null;
+  private pendingBrowserLaunch = Promise.resolve();
   private cachedBinaries: DesktopBinaries | null = null;
   private pendingTransition: Promise<DesktopStatus> | null = null;
   private statusListeners = new Set<(status: DesktopStatus) => void>();
@@ -415,6 +433,7 @@ export class DesktopManager {
       vncPort: this.vncPort,
       startedAt: this.startedAt,
       activeViewers: this.activeViewers,
+      browser: this.browserChildren.size ? { proxyServer: this.browserProxyServer } : null,
       lastError: this.lastError,
       pids: {
         xvfb: this.xvfbChild?.pid ?? null,
@@ -476,7 +495,19 @@ export class DesktopManager {
     await this.stop().catch(() => undefined);
   }
 
-  async launchBrowser(rawUrl?: string): Promise<{ pid: number | null; url: string }> {
+  launchBrowser(rawUrl?: string, proxyServer?: string | null) {
+    // Chrome shares a single process per profile. Serialize launches across desktop viewers.
+    const launch = this.pendingBrowserLaunch.then(() =>
+      this.launchBrowserInternal(rawUrl, proxyServer)
+    );
+    this.pendingBrowserLaunch = launch.then(
+      () => undefined,
+      () => undefined
+    );
+    return launch;
+  }
+
+  private async launchBrowserInternal(rawUrl?: string, rawProxyServer?: string | null) {
     if (this.statusValue !== "running" || this.displayNum === null) {
       throw new Error("虚拟桌面未运行，请先启动桌面");
     }
@@ -488,10 +519,18 @@ export class DesktopManager {
     if (!/^(https?:\/\/|about:blank$)/i.test(targetUrl)) {
       throw new Error("仅支持 http://、https:// 或 about:blank 地址");
     }
+    const proxyServer = normalizeBrowserProxy(rawProxyServer);
     const profileDir = path.join(this.dataDir, "desktop-browser");
     await mkdir(profileDir, { recursive: true });
+    if (this.browserChildren.size && proxyServer !== this.browserProxyServer) {
+      await Promise.all([...this.browserChildren].map((child) => terminateProcess(child)));
+      if (this.browserChildren.size) throw new Error("浏览器尚未退出，请稍后重试");
+    }
+    const display = this.activeDisplay();
+    if (!display) throw new Error("虚拟桌面已停止");
     const args = [
       `--user-data-dir=${profileDir}`,
+      proxyServer ? `--proxy-server=${proxyServer}` : "--no-proxy-server",
       `--window-size=${Math.max(640, this.width - 24)},${Math.max(480, this.height - 48)}`,
       "--window-position=12,12",
       "--no-first-run",
@@ -501,13 +540,19 @@ export class DesktopManager {
       targetUrl
     ];
     const child = spawn(binaries.browser, args, {
-      env: { ...process.env, DISPLAY: `:${this.displayNum}` },
+      env: { ...process.env, DISPLAY: display },
       stdio: ["ignore", "pipe", "pipe"]
     });
+    await once(child, "spawn");
+    this.browserProxyServer = proxyServer;
     this.browserChildren.add(child);
     this.attachLogs("browser", child);
-    child.once("exit", () => this.browserChildren.delete(child));
+    child.once("exit", () => {
+      this.browserChildren.delete(child);
+      if (!this.browserChildren.size) this.notifyStatusChange();
+    });
     this.pushLog("desktop", `已启动浏览器 (${path.basename(binaries.browser)}) -> ${targetUrl}`);
+    if (this.browserChildren.size === 1) this.notifyStatusChange();
     return { pid: child.pid ?? null, url: targetUrl };
   }
 
@@ -524,9 +569,9 @@ export class DesktopManager {
       env: { ...process.env, DISPLAY: `:${this.displayNum}` },
       stdio: ["ignore", "pipe", "pipe"]
     });
-    this.browserChildren.add(child);
+    this.terminalChildren.add(child);
     this.attachLogs("x-term", child);
-    child.once("exit", () => this.browserChildren.delete(child));
+    child.once("exit", () => this.terminalChildren.delete(child));
     return { pid: child.pid ?? null };
   }
 
@@ -704,8 +749,11 @@ export class DesktopManager {
     this.openboxChild = null;
     this.xvfbChild = null;
 
-    const appChildren = [...this.browserChildren];
+    this.displayNum = null;
+    await this.pendingBrowserLaunch;
+    const appChildren = [...this.browserChildren, ...this.terminalChildren];
     this.browserChildren.clear();
+    this.terminalChildren.clear();
 
     await Promise.all(appChildren.map((child) => terminateProcess(child, 1500)));
     await terminateProcess(x11vnc, 2000);
@@ -718,7 +766,6 @@ export class DesktopManager {
         unlink(xSocketPath(displayToClean)).catch(() => undefined)
       ]);
     }
-    this.displayNum = null;
     this.vncPort = null;
     this.startedAt = null;
   }

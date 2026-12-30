@@ -48,6 +48,7 @@ import {
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { SlidingSegmentedControl } from "@/components/ui/motion-primitives";
 import {
   Select,
   SelectContent,
@@ -90,6 +91,17 @@ import { insertComposerNewline, shouldSubmitTerminalKeyboard } from "./terminal-
 type VncConnectionState = "idle" | "connecting" | "connected" | "disconnected";
 
 const LAUNCH_PRESETS = DESKTOP_RESOLUTION_OPTIONS.filter((item) => item.value !== "2560x1440");
+const DEFAULT_PROXY_ADDRESS = "http://127.0.0.1:7890";
+
+function browserProxyChanged(current: string | null, next: string | null) {
+  if (next === null) return current !== null;
+  try {
+    const url = new URL(next);
+    return `${url.protocol}//${url.host.toLowerCase()}` !== current;
+  } catch {
+    return false;
+  }
+}
 
 function statusTone(status: DesktopStatus["status"] | undefined, vnc: VncConnectionState) {
   if (status === "running" && vnc === "connected") {
@@ -189,6 +201,8 @@ export function DesktopPanel({
       ? "about:blank"
       : new URL(appHomeUrl(), window.location.origin).href;
   const [browserUrl, setBrowserUrl] = useState(workbenchUrl);
+  const [browserMode, setBrowserMode] = useState<"direct" | "proxy">("direct");
+  const [browserProxyAddress, setBrowserProxyAddress] = useState(DEFAULT_PROXY_ADDRESS);
   const [remoteClipboard, setRemoteClipboard] = useState("");
   const [logsOpen, setLogsOpen] = useState(false);
   const [desktopTitle, setDesktopTitle] = useState("");
@@ -319,14 +333,26 @@ export function DesktopPanel({
     onError: (error) => toast.error(error instanceof Error ? error.message : "重启虚拟桌面失败")
   });
 
+  const openBrowserBar = () => {
+    const currentProxy = desktop?.browser?.proxyServer;
+    setBrowserMode(currentProxy ? "proxy" : "direct");
+    if (currentProxy) setBrowserProxyAddress(currentProxy);
+    setBrowserBarOpen(true);
+    window.setTimeout(() => urlInputRef.current?.focus(), 0);
+  };
+
+  const proxyServer = browserMode === "proxy" ? browserProxyAddress.trim() : null;
+  const restartBrowser =
+    desktop?.browser && browserProxyChanged(desktop.browser.proxyServer, proxyServer);
   const launchBrowser = useMutation({
-    mutationFn: (url?: string) =>
+    mutationFn: () =>
       api<{ pid: number | null; url: string }>("/api/desktop/browser", {
         method: "POST",
-        body: JSON.stringify({ url: normalizeBrowserUrl(url ?? browserUrl) })
+        body: JSON.stringify({ url: normalizeBrowserUrl(browserUrl), proxyServer })
       }),
     onSuccess: (res) => {
       setBrowserBarOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["desktop-status"] });
       toast.success(`已在桌面打开 ${res.url}`);
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : "启动浏览器失败")
@@ -734,10 +760,7 @@ export function DesktopPanel({
                 className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
                 disabled={!desktop?.binaries.browser || launchBrowser.isPending}
                 aria-label="浏览器"
-                onClick={() => {
-                  setBrowserBarOpen((open) => !open);
-                  window.setTimeout(() => urlInputRef.current?.focus(), 0);
-                }}
+                onClick={() => (browserBarOpen ? setBrowserBarOpen(false) : openBrowserBar())}
                 title={
                   desktop?.binaries.browser
                     ? "在虚拟桌面中打开浏览器"
@@ -800,12 +823,7 @@ export function DesktopPanel({
                     <Scan /> 适配窗口 ({fitResolution.replace("x", "×")})
                   </DropdownMenuItem>
                   {desktop?.binaries.browser ? (
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        setBrowserBarOpen(true);
-                        window.setTimeout(() => urlInputRef.current?.focus(), 0);
-                      }}
-                    >
+                    <DropdownMenuItem onSelect={openBrowserBar}>
                       <Globe /> 打开浏览器 URL
                     </DropdownMenuItem>
                   ) : null}
@@ -959,13 +977,14 @@ export function DesktopPanel({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                launchBrowser.mutate(browserUrl);
+                launchBrowser.mutate();
               }}
-              className="absolute right-3 top-3 z-20 flex w-[min(27rem,calc(100%-1.5rem))] items-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1.5 shadow-xl backdrop-blur-md"
+              className="absolute right-3 top-3 z-20 flex w-[min(27rem,calc(100%-1.5rem))] flex-wrap items-center gap-1.5 rounded-xl border border-border/80 bg-card/95 p-1.5 shadow-xl backdrop-blur-md"
             >
               <Globe className="ml-1.5 hidden size-3.5 shrink-0 text-muted-foreground sm:block" />
               <Input
                 ref={urlInputRef}
+                aria-label="浏览器网址"
                 value={browserUrl}
                 onChange={(event) => setBrowserUrl(event.target.value)}
                 placeholder="输入要打开的 URL，例如 https://example.com"
@@ -985,10 +1004,12 @@ export function DesktopPanel({
                 type="submit"
                 size="sm"
                 className="h-8 shrink-0 rounded-lg px-3 text-xs sm:h-7"
-                disabled={launchBrowser.isPending}
+                disabled={launchBrowser.isPending || proxyServer === ""}
               >
                 {launchBrowser.isPending ? (
                   <LoaderCircle className="size-3.5 animate-spin" />
+                ) : restartBrowser ? (
+                  "重启并打开"
                 ) : (
                   "打开"
                 )}
@@ -1003,6 +1024,36 @@ export function DesktopPanel({
               >
                 <X className="size-3.5" />
               </Button>
+              <div className="flex w-full items-center gap-2 border-t border-border/60 pt-1.5">
+                <SlidingSegmentedControl
+                  ariaLabel="浏览器连接方式"
+                  size="sm"
+                  value={browserMode}
+                  onChange={setBrowserMode}
+                  options={[
+                    { value: "direct", label: "直连" },
+                    { value: "proxy", label: "使用代理" }
+                  ]}
+                />
+                {browserMode === "proxy" ? (
+                  <Input
+                    aria-label="代理地址"
+                    type="url"
+                    required
+                    maxLength={512}
+                    value={browserProxyAddress}
+                    onChange={(event) => setBrowserProxyAddress(event.target.value)}
+                    placeholder={DEFAULT_PROXY_ADDRESS}
+                    className="flex-1 text-base sm:text-xs"
+                    enterKeyHint="go"
+                  />
+                ) : null}
+              </div>
+              {restartBrowser ? (
+                <p className="px-1 pb-1 text-xs text-muted-foreground">
+                  切换代理会重启此桌面的浏览器，关闭所有标签页。
+                </p>
+              ) : null}
             </form>
           ) : null}
 
