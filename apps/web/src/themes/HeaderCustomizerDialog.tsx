@@ -63,6 +63,7 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
   const { uiTheme, resolvedTheme } = useTheme();
   const [previewDevice, setPreviewDevice] = useState<"mobile" | "desktop">("mobile");
   const [simulateRunning, setSimulateRunning] = useState(true);
+  const [simulateMultiNode, setSimulateMultiNode] = useState(true);
   const {
     prefs,
     effectivePreset,
@@ -85,6 +86,17 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
   const previewShowAgent = isWidgetVisible("agent-team");
   const previewShowHost = isWidgetVisible("host-metrics");
   const previewShowTheme = isWidgetVisible("theme-studio");
+  const previewHideRecentBadge = previewShowPulse && simulateRunning;
+  const previewAdaptiveUtility =
+    effectivePreset === "adaptive" &&
+    mobileViewMode === "dropdown" &&
+    (simulateMultiNode ||
+      previewShowView ||
+      previewShowRecent ||
+      previewShowPulse ||
+      previewShowTerminal);
+  const previewStripBar = previewShowView && mobileViewMode === "strip";
+  const previewNodeInRow2 = simulateMultiNode && (previewAdaptiveUtility || previewStripBar);
   const previewTerminalSummary = {
     total: simulateRunning ? 1 : 0,
     running: simulateRunning ? 1 : 0,
@@ -119,6 +131,17 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
             </span>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSimulateMultiNode((v) => !v)}
+              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[10px] transition-colors ${
+                simulateMultiNode
+                  ? "border-[var(--live-accent)]/40 bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                  : "border-border/75 bg-card text-muted-foreground"
+              }`}
+            >
+              <span>{simulateMultiNode ? "多节点" : "单节点"}</span>
+            </button>
             <button
               type="button"
               onClick={() => setSimulateRunning((v) => !v)}
@@ -169,54 +192,75 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
         {/* Live Rendered Header Preview Mockup */}
         <div className="flex justify-center p-3.5 sm:p-4">
           {previewDevice === "mobile" ? (
-            <div className="w-full max-w-[352px] overflow-hidden rounded-2xl border border-border/90 bg-background shadow-md">
+            <div className="w-full max-w-[368px] overflow-hidden rounded-2xl border border-border/90 bg-background shadow-md">
               {/* Mobile Row 1 */}
-              <div className="flex items-center justify-between gap-1.5 px-2.5 py-2">
-                <div className="flex min-w-0 items-center gap-1.5">
+              <div className="flex min-h-[44px] items-center justify-between gap-1.5 px-2.5 py-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <Menu className="size-3.5 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 leading-tight">
-                    <div className="truncate font-mono text-[9px] text-muted-foreground">
-                      codex-omni
+                  {simulateMultiNode && !previewNodeInRow2 ? (
+                    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border/80 bg-card px-2 text-[10px] font-medium text-foreground">
+                      <span className="size-1.5 rounded-full bg-emerald-500" />
+                      <span>CA-US</span>
+                      <ChevronDown className="size-2.5 opacity-55" />
+                    </span>
+                  ) : null}
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="flex items-center gap-1">
+                      <span className="truncate font-mono text-[9.5px] text-muted-foreground">
+                        workbuddy2api
+                      </span>
+                      {simulateRunning && !previewShowPulse ? (
+                        <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                      ) : null}
                     </div>
-                    <div className="truncate text-[11px] font-semibold text-foreground">
-                      重构主题引擎
+                    <div className="truncate text-[11.5px] font-semibold text-foreground">
+                      我们代理池这个可以改成 SQLite 吗
                     </div>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {previewShowView && mobileViewMode === "dropdown" ? (
-                    <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/80 bg-card px-2 text-[10px] font-medium text-foreground">
-                      <MessageSquareText className="size-2.5" />
-                      对话
-                      <ChevronDown className="size-2.5 opacity-60" />
-                    </span>
-                  ) : null}
-                  {previewShowPulse ? (
-                    <span
-                      className={`inline-flex h-6 items-center gap-1 rounded-full border px-1.5 font-mono text-[9.5px] font-medium ${
-                        simulateRunning
-                          ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                          : "border-border/75 bg-muted/50 text-muted-foreground"
-                      }`}
-                    >
-                      <span
-                        className={`size-1.5 rounded-full ${
-                          simulateRunning ? "bg-emerald-500" : "bg-muted-foreground/50"
-                        }`}
-                      />
-                      {simulateRunning ? "2 运行" : "0"}
-                    </span>
-                  ) : null}
-                  {previewShowTerminal ? (
-                    <TerminalProcessesButton
-                      summary={previewTerminalSummary}
-                      onClick={() => undefined}
-                    />
-                  ) : null}
-                  {previewShowRecent ? (
-                    <span className="grid size-6 place-items-center rounded-full text-muted-foreground">
-                      <History className="size-3.5" />
-                    </span>
+                  {!previewAdaptiveUtility ? (
+                    <>
+                      {previewShowView && mobileViewMode === "dropdown" ? (
+                        <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/80 bg-card px-2 text-[10px] font-medium text-foreground">
+                          <MessageSquareText className="size-2.5" />
+                          {simulateMultiNode || previewShowPulse ? null : <span>对话</span>}
+                          <ChevronDown className="size-2.5 opacity-55" />
+                        </span>
+                      ) : null}
+                      {previewShowPulse ? (
+                        <span
+                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[9.5px] font-medium ${
+                            simulateRunning
+                              ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                              : "border-border/75 bg-muted/50 text-muted-foreground"
+                          }`}
+                        >
+                          {simulateRunning ? (
+                            <span className="size-1.5 rounded-full bg-emerald-500" />
+                          ) : (
+                            <Activity className="size-2.5 opacity-65" />
+                          )}
+                          {simulateRunning ? "1" : "0"}
+                        </span>
+                      ) : null}
+                      {previewShowTerminal ? (
+                        <TerminalProcessesButton
+                          summary={previewTerminalSummary}
+                          onClick={() => undefined}
+                        />
+                      ) : null}
+                      {previewShowRecent ? (
+                        <span className="relative grid size-6 place-items-center rounded-full text-muted-foreground">
+                          <History className="size-3.5" />
+                          {simulateRunning && !previewHideRecentBadge ? (
+                            <span className="absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-emerald-500 font-mono text-[8px] font-semibold text-white">
+                              1
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </>
                   ) : null}
                   <span className="grid size-6 place-items-center rounded-full text-muted-foreground">
                     <MoreHorizontal className="size-3.5" />
@@ -224,56 +268,146 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
                 </div>
               </div>
 
-              {/* Mobile Row 2: 1-Tap View Strip */}
-              {previewShowView && mobileViewMode === "strip" ? (
-                <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-border/50 bg-muted/20 px-2 py-1">
-                  {[
-                    { label: "对话", icon: MessageSquareText, active: true },
-                    { label: "终端对话", icon: BotMessageSquare },
-                    { label: "文件 2", icon: Files },
-                    { label: "Git 4", icon: GitCompare },
-                    { label: "桌面", icon: Monitor }
-                  ].map((tab) => {
-                    const Icon = tab.icon;
-                    return (
+              {/* Mobile Row 2: Adaptive Balanced Utility Rail */}
+              {previewAdaptiveUtility ? (
+                <div className="flex h-9 items-center justify-between gap-1.5 border-t border-border/50 bg-muted/20 px-2.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {simulateMultiNode ? (
+                      <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border/80 bg-card px-2 text-[10px] font-medium text-foreground">
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        <span>CA-US</span>
+                        <ChevronDown className="size-2.5 opacity-55" />
+                      </span>
+                    ) : null}
+                    {previewShowView ? (
+                      <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border/80 bg-card px-2 text-[10px] font-medium text-foreground">
+                        <MessageSquareText className="size-2.5" />
+                        <span>对话</span>
+                        <ChevronDown className="size-2.5 opacity-55" />
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {previewShowPulse ? (
                       <span
-                        key={tab.label}
-                        className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[10px] font-medium ${
-                          tab.active
-                            ? "border-[var(--live-accent)] bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
-                            : "border-transparent bg-card/70 text-muted-foreground"
+                        className={`inline-flex h-6 items-center gap-1 rounded-full border px-2 font-mono text-[9.5px] font-medium ${
+                          simulateRunning
+                            ? "border-emerald-500/40 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                            : "border-border/75 bg-muted/50 text-muted-foreground"
                         }`}
                       >
-                        <Icon className="size-2.5" />
-                        {tab.label}
+                        {simulateRunning ? (
+                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                        ) : (
+                          <Activity className="size-2.5 opacity-65" />
+                        )}
+                        {simulateRunning ? "1 运行" : "0"}
                       </span>
-                    );
-                  })}
+                    ) : null}
+                    {previewShowTerminal ? (
+                      <TerminalProcessesButton
+                        summary={previewTerminalSummary}
+                        onClick={() => undefined}
+                      />
+                    ) : null}
+                    {previewShowRecent ? (
+                      <span className="relative grid size-6 place-items-center rounded-full text-muted-foreground">
+                        <History className="size-3.5" />
+                        {simulateRunning && !previewHideRecentBadge ? (
+                          <span className="absolute -right-0.5 -top-0.5 grid size-3.5 place-items-center rounded-full bg-emerald-500 font-mono text-[8px] font-semibold text-white">
+                            1
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Mobile Row 2: 1-Tap View Strip */}
+              {previewStripBar ? (
+                <div className="flex h-9 items-center border-t border-border/50 bg-muted/20">
+                  {simulateMultiNode ? (
+                    <div className="flex shrink-0 items-center pl-2 pr-1">
+                      <span className="inline-flex h-6 items-center gap-1 rounded-full border border-border/80 bg-card px-2 text-[10px] font-medium text-foreground">
+                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                        <span>CA-US</span>
+                        <ChevronDown className="size-2.5 opacity-55" />
+                      </span>
+                      <span className="ml-1.5 h-3.5 w-px bg-border/70" />
+                    </div>
+                  ) : null}
+                  <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2 py-1">
+                    {[
+                      { label: "对话", icon: MessageSquareText, active: true },
+                      { label: "终端对话", icon: BotMessageSquare },
+                      { label: "文件 2", icon: Files },
+                      { label: "Git 4", icon: GitCompare },
+                      { label: "桌面", icon: Monitor }
+                    ].map((tab) => {
+                      const Icon = tab.icon;
+                      return (
+                        <span
+                          key={tab.label}
+                          className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[10px] font-medium ${
+                            tab.active
+                              ? "border-[var(--live-accent)]/40 bg-[var(--live-accent-soft)] text-[var(--live-accent)]"
+                              : "border-transparent text-muted-foreground"
+                          }`}
+                        >
+                          <Icon className="size-2.5" />
+                          {tab.label}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
 
               {/* Mobile Row 3: Host Telemetry Micro-Strip */}
               {previewShowHost ? (
-                <div className="flex h-5 items-center justify-between border-t border-border/45 bg-muted/30 px-2.5 font-mono text-[9px] text-muted-foreground">
+                <div className="flex h-6 items-center justify-between border-t border-border/45 bg-muted/30 px-2.5 font-mono text-[9.5px] text-muted-foreground">
                   <span className="inline-flex items-center gap-2">
                     <HostResourceIndicators usage={{ cpu: 34, memory: 62, storage: 78 }} showLabels />
                   </span>
-                  <span>{simulateRunning ? "01:18" : "2.4k tok"}</span>
+                  <span className="inline-flex items-center gap-1">
+                    {simulateRunning ? <span className="size-1.5 rounded-full bg-emerald-500" /> : null}
+                    <span>{simulateRunning ? "01:18" : "2.4k tok"}</span>
+                  </span>
                 </div>
               ) : null}
             </div>
           ) : (
             <div className="no-scrollbar flex h-12 w-full items-center justify-between gap-2 overflow-x-auto rounded-xl border border-border/90 bg-background px-3 shadow-md">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                  codex-omni
+                {simulateMultiNode ? (
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border/75 bg-card px-2 text-[10px] font-medium text-foreground">
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                    <span>CA-US</span>
+                    <ChevronDown className="size-2.5 opacity-55" />
+                  </span>
+                ) : null}
+                <span
+                  className={`font-mono text-[10px] text-muted-foreground ${
+                    effectivePreset === "minimal" ? "" : "rounded bg-muted px-1.5 py-0.5"
+                  }`}
+                >
+                  workbuddy2api
                 </span>
                 <span className="text-muted-foreground/40">/</span>
-                <span className="truncate text-xs font-semibold text-foreground">重构主题引擎</span>
+                <span className="truncate text-xs font-semibold text-foreground">
+                  我们代理池这个可以改成 SQLite 吗
+                </span>
               </div>
 
               {previewShowView ? (
-                <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-border/75 bg-card p-0.5 text-[10.5px]">
+                <div
+                  className={`flex shrink-0 items-center gap-0.5 rounded-full border p-0.5 text-[10.5px] ${
+                    effectivePreset === "minimal"
+                      ? "border-border/45 bg-muted/50"
+                      : "border-border/75 bg-card"
+                  }`}
+                >
                   <span className="rounded-full bg-foreground px-2 py-0.5 font-medium text-background">
                     对话
                   </span>
@@ -293,13 +427,12 @@ export function HeaderCustomizerPanel({ onDone }: { onDone?: (() => void) | unde
                         : "border-border/75 bg-muted/45 text-muted-foreground"
                     }`}
                   >
-                    <span
-                      className={`size-1.5 rounded-full ${
-                        simulateRunning ? "bg-emerald-500" : "bg-muted-foreground/50"
-                      }`}
-                    />
-                    <Activity className="size-3" />
-                    {simulateRunning ? "2 运行" : "0"}
+                    {simulateRunning ? (
+                      <span className="size-1.5 rounded-full bg-emerald-500" />
+                    ) : (
+                      <Activity className="size-3 opacity-65" />
+                    )}
+                    {simulateRunning ? "1 运行" : "0"}
                   </span>
                 ) : null}
                 {previewShowAgent ? (

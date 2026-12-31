@@ -38,6 +38,8 @@ export type CustomHeaderWidget = {
   label: string;
   description?: string | undefined;
   position?: "right" | "strip" | undefined;
+  /** Lower values render earlier in the slot group (default 100). */
+  priority?: number | undefined;
   defaultEnabled?: boolean | undefined;
   render: (context: { uiTheme: UiThemeId; activeRunsCount: number }) => ReactNode;
 };
@@ -59,26 +61,26 @@ export const HEADER_PRESETS: readonly HeaderPresetMeta[] = [
   {
     id: "strip",
     name: "高效直达",
-    badge: "推荐",
-    description: "平铺快捷视图切换与常驻运行态，隐藏硬件指标、终端进程和子代理按钮"
+    badge: "效率",
+    description: "手机端次行平铺视图页签实现一步直达，常驻运行态脉冲与最近对话，隐藏硬件监控"
   },
   {
     id: "adaptive",
     name: "经典自适应",
     badge: "均衡",
-    description: "桌面展开常用项，手机端紧凑单行，有运行任务时自动点亮灵动脉冲"
+    description: "桌面三段均衡排布；手机端首行专注标题阅读、次行收纳节点与带文字视图切换，有任务时点亮脉冲"
   },
   {
     id: "minimal",
     name: "极简聚焦",
     badge: "纯净",
-    description: "隐藏静态硬件指标与多余按钮，仅在有后台任务运行时浮现脉冲提示"
+    description: "极致单行留白、最大化阅读区，隐藏次要按钮与监控条，仅在后台有任务运行时浮现轻脉冲"
   },
   {
     id: "telemetry",
     name: "极客监控",
     badge: "全量",
-    description: "常驻展示运行态脉冲、终端进程数、子代理工作台与宿主机 CPU/内存/磁盘"
+    description: "运维座舱形态，常驻运行态脉冲、终端进程数、工作台入口、一步视图条与宿主机资源状态"
   }
 ];
 
@@ -151,9 +153,9 @@ const PRESET_DEFAULTS: Record<ConcreteHeaderPresetId, PresetDefaults> = {
       "view-switcher": true,
       "live-pulse": true,
       "recent-sessions": true,
-      "terminal-processes": true,
+      "terminal-processes": false,
       "agent-team": true,
-      "host-metrics": true,
+      "host-metrics": false,
       "theme-studio": true
     }
   },
@@ -221,7 +223,9 @@ export function registerHeaderWidget(widget: CustomHeaderWidget): () => void {
 }
 
 export function getRegisteredHeaderWidgets(): CustomHeaderWidget[] {
-  return Array.from(CUSTOM_HEADER_WIDGETS.values());
+  return Array.from(CUSTOM_HEADER_WIDGETS.values()).sort(
+    (a, b) => (a.priority ?? 100) - (b.priority ?? 100)
+  );
 }
 
 export function clearRegisteredHeaderWidgets(): void {

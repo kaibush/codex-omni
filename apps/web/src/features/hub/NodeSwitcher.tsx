@@ -20,6 +20,12 @@ import { useNodeScope } from "@/lib/node-scope";
 import { cn, formatDataSize } from "@/lib/utils";
 import { nodeEntryPath, useHub } from "./HubProvider";
 
+export function useHasNodeSwitcher(): boolean {
+  const hub = useHub();
+  const { isRemote } = useNodeScope();
+  return hub.hubEnabled && (hub.nodes.length > 1 || isRemote || !hub.localNodeEnabled);
+}
+
 export function NodeSwitcher({
   compact = false,
   className
@@ -30,10 +36,7 @@ export function NodeSwitcher({
   const navigate = useNavigate();
   const hub = useHub();
   const { nodeId, isRemote } = useNodeScope();
-
-  // Keep single-node UI completely untouched when there are no remote nodes and local is active.
-  const shouldRender =
-    hub.hubEnabled && (hub.nodes.length > 1 || isRemote || !hub.localNodeEnabled);
+  const shouldRender = useHasNodeSwitcher();
   if (!shouldRender) return null;
 
   const currentNode =
@@ -68,18 +71,18 @@ export function NodeSwitcher({
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             <span
               className={cn(
-                "size-2 shrink-0 rounded-full",
+                "shrink-0 rounded-full",
+                compact ? "size-1.5" : "size-2",
                 currentNode.online && currentNode.enabled
                   ? "bg-emerald-500"
                   : "bg-muted-foreground/45"
               )}
+              style={
+                currentNode.color && currentNode.online && currentNode.enabled
+                  ? { backgroundColor: currentNode.color }
+                  : undefined
+              }
             />
-            {currentNode.color ? (
-              <span
-                className="size-2 shrink-0 rounded-full ring-1 ring-black/10"
-                style={{ backgroundColor: currentNode.color }}
-              />
-            ) : null}
             <span className="truncate">{currentNode.name}</span>
           </span>
           <span className="flex shrink-0 items-center gap-1">

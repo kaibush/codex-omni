@@ -257,8 +257,24 @@ input[type="checkbox"] {
   min-width: 0;
   min-height: var(--app-header-height, 3.5rem);
   height: auto;
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 58%, transparent);
   background: color-mix(in oklab, var(--background) 96%, transparent);
+}
+.workspace-header[data-header-preset="minimal"] {
+  border-bottom-color: color-mix(in oklab, var(--border) 38%, transparent);
+}
+.workspace-header[data-header-preset="minimal"] .workspace-header-project-chip {
+  background: transparent;
+  padding-inline: 0;
+  color: color-mix(in oklab, var(--muted-foreground) 82%, transparent);
+}
+.workspace-header[data-header-preset="minimal"] .workspace-header-segmented {
+  border-color: color-mix(in oklab, var(--border) 45%, transparent);
+  background: color-mix(in oklab, var(--muted) 48%, transparent);
+  box-shadow: none;
+}
+.workspace-header[data-header-preset="telemetry"] {
+  border-bottom-color: color-mix(in oklab, var(--border) 80%, transparent);
 }
 .workspace-header-views {
   max-width: 100%;
@@ -271,7 +287,7 @@ input[type="checkbox"] {
 /* Keep each header region within its own grid cell as themes and tools change. */
 .workspace-header-main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
 }
 .workspace-header-context {
   grid-column: 1 / -1;
@@ -289,37 +305,114 @@ input[type="checkbox"] {
   min-height: 2rem;
   overscroll-behavior-x: contain;
 }
+.workspace-header-actions-scroll[data-scroll-fade="right"],
+.workspace-header-strip[data-scroll-fade="right"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent 100%);
+}
+.workspace-header-actions-scroll[data-scroll-fade="left"],
+.workspace-header-strip[data-scroll-fade="left"] {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 16px);
+  mask-image: linear-gradient(to right, transparent 0%, #000 16px);
+}
+.workspace-header-actions-scroll[data-scroll-fade="both"],
+.workspace-header-strip[data-scroll-fade="both"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent 100%
+  );
+}
 .workspace-header-items > * {
   flex-shrink: 0;
 }
+.workspace-header-slot {
+  align-items: center;
+  flex-shrink: 0;
+}
 .workspace-header-context .workspace-header-node {
-  min-width: 6rem;
-  max-width: min(30%, 7rem);
+  min-width: 5.5rem;
+  max-width: min(32%, 8.5rem);
 }
 @media (min-width: 640px) {
+  .workspace-header[data-header-preset="minimal"] .workspace-header-main {
+    min-height: 3.1rem;
+  }
   @container (min-width: 48rem) {
+    .workspace-header-main {
+      grid-template-columns: minmax(12rem, 1fr) minmax(0, auto);
+    }
     .workspace-header-context {
       grid-column: 1;
     }
     .workspace-header-actions {
       grid-row: 1;
+      justify-self: end;
+      max-width: 100%;
     }
     .workspace-header-views {
       grid-column: 1 / -1;
+      justify-self: center;
     }
   }
-  @container (min-width: 80rem) {
-    .workspace-header-main {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
-      min-height: 3.5rem;
+  @container (min-width: 58rem) {
+    .workspace-header:not([data-header-preset="telemetry"]) .workspace-header-main {
+      grid-template-columns: minmax(10.5rem, 1fr) auto minmax(10.5rem, 1fr);
+      min-height: 3.3rem;
     }
-    .workspace-header-views {
+    .workspace-header[data-header-preset="adaptive"] .workspace-header-main {
+      grid-template-columns: minmax(10rem, 1fr) auto minmax(10rem, 1.28fr);
+    }
+    .workspace-header:not([data-header-preset="telemetry"]) .workspace-header-main:not(:has(.workspace-header-views)) {
+      grid-template-columns: minmax(12rem, 1fr) minmax(0, auto);
+    }
+    .workspace-header:not([data-header-preset="telemetry"]) .workspace-header-views {
       grid-column: 2;
       grid-row: 1;
       justify-self: center;
     }
-    .workspace-header-actions {
+    .workspace-header:not([data-header-preset="telemetry"]) .workspace-header-actions {
       grid-column: 3;
+      grid-row: 1;
+      justify-self: end;
+      width: 100%;
+    }
+    .workspace-header:not([data-header-preset="telemetry"]) .workspace-header-main:not(:has(.workspace-header-views)) .workspace-header-actions {
+      grid-column: 2;
+      width: auto;
+    }
+  }
+  @container (min-width: 80rem) {
+    .workspace-header[data-header-preset] .workspace-header-main {
+      grid-template-columns: minmax(11rem, 1fr) auto minmax(11rem, 1fr);
+      min-height: 3.35rem;
+    }
+    .workspace-header[data-header-preset] .workspace-header-main:not(:has(.workspace-header-views)) {
+      grid-template-columns: minmax(12rem, 1fr) minmax(0, auto);
+    }
+    .workspace-header[data-header-preset] .workspace-header-views {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: center;
+    }
+    .workspace-header[data-header-preset] .workspace-header-actions {
+      grid-column: 3;
+      grid-row: 1;
+      justify-self: end;
+      width: 100%;
+    }
+    .workspace-header[data-header-preset] .workspace-header-main:not(:has(.workspace-header-views)) .workspace-header-actions {
+      grid-column: 2;
+      width: auto;
     }
   }
 }
@@ -3380,6 +3473,11 @@ button.user-attachment-path {
   opacity: 0;
   animation: omni-ping-soft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
+.workspace-header .omni-pulse-dot::after {
+  inset: -1.5px;
+  border-width: 1px;
+  animation: omni-ping-subtle 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
 
 @keyframes omni-beam-spin {
   to {
@@ -3405,6 +3503,17 @@ button.user-attachment-path {
   }
   100% {
     transform: scale(2);
+    opacity: 0;
+  }
+}
+@keyframes omni-ping-subtle {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.5;
+  }
+  75%,
+  100% {
+    transform: scale(1.7);
     opacity: 0;
   }
 }
@@ -3781,146 +3890,246 @@ button.user-attachment-path {
 
 @media (max-width: 639px) {
   html:is([data-ui-header-surface="floating-glass"], [data-ui-layout="dock"]) .workspace-header {
-    max-width: calc(100% - 8px);
-    margin: 4px 4px 0;
-    border-radius: 9px;
+    max-width: calc(100% - 12px);
+    margin: 6px 6px 0;
+    border-radius: 16px;
+    overflow: hidden;
   }
   .workspace-header-main {
     display: flex;
-    gap: 0;
-    padding: 3px max(4px, env(safe-area-inset-right)) 3px max(4px, env(safe-area-inset-left));
+    align-items: center;
+    gap: 2px;
+    min-height: 46px;
+    padding: 1px max(4px, env(safe-area-inset-right)) 1px max(4px, env(safe-area-inset-left));
   }
   .workspace-header-context {
-    flex: 1;
-    gap: 0;
-  }
-  .workspace-header-context .workspace-header-node {
-    position: relative;
-    min-width: 44px;
-    max-width: clamp(60px, 16cqw, 6rem);
-    margin-right: 6px;
-    padding-inline: 3px;
+    flex: 1 1 0%;
+    min-width: 0;
     gap: 2px;
-    font-size: 11px;
-  }
-  .workspace-header-node > span {
-    gap: 2px;
-  }
-  .workspace-header-node > span:first-child > .rounded-full {
-    width: 6px;
-    height: 6px;
-  }
-  .workspace-header-node svg {
-    width: 10px;
-  }
-  .workspace-header-node > span:last-child > span {
-    position: absolute;
-    top: -8px;
-    right: -3px;
-    padding-inline: 3px;
-  }
-  .workspace-header-main button:not(.workspace-header-title button) {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  .workspace-header-main button svg {
-    max-width: 14px;
-    max-height: 14px;
   }
   .workspace-header-title {
-    padding-right: 4px;
+    flex: 1 1 0%;
+    min-width: 0;
+    padding: 0 4px 0 2px;
   }
-  .workspace-header-mobile-view button {
-    width: 88px;
-    justify-content: center;
-    padding-inline: 4px;
+  .workspace-header[data-mobile-rail="strip"] .workspace-header-context {
+    min-width: clamp(10rem, 44cqw, 16rem);
   }
-  .workspace-header-actions,
-  .workspace-header-actions-scroll {
-    flex: 0 1 auto;
-    gap: 0;
+  .workspace-header[data-mobile-rail="single"] .workspace-header-context {
+    min-width: clamp(10rem, 44cqw, 15rem);
   }
-  .workspace-header-actions-scroll {
-    max-width: 176px;
-    --thumb-color: color-mix(in oklab, var(--foreground) 24%, transparent);
-    background: linear-gradient(var(--thumb-color) 0 0) var(--thumb-position, 0%) bottom /
-      var(--thumb-width, 0%) 2px no-repeat;
+  /* Touch targets >= 44px on mobile for every interactive header control (except inline title & telemetry bar). */
+  .workspace-header button:not(.workspace-header-title button):not(.workspace-header-telemetry button) {
+    min-height: 44px;
+    min-width: 44px;
+    touch-action: manipulation;
   }
-  .workspace-header-items {
-    justify-content: flex-start;
-  }
-  .workspace-header-pulse,
-  .workspace-header-terminal button,
-  .workspace-header-recent button {
+  /* Unified 30px crisp optical pill inside a 44px touch target. */
+  .workspace-header .wh-pill {
     position: relative;
+    isolation: isolate;
+    height: 44px;
+    border: 0 !important;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding-inline: 11px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .workspace-header .wh-pill::before {
+    content: "";
+    position: absolute;
+    inset: 7px 2px;
+    z-index: -1;
+    border-radius: 9999px;
+    border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+    background: color-mix(in oklab, var(--card) 82%, var(--muted));
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      transform 140ms ease;
+  }
+  .workspace-header .wh-pill:active::before {
+    transform: scale(0.97);
+    background: var(--muted);
+  }
+  .workspace-header .wh-pill.is-live::before {
+    border-color: color-mix(in oklab, #10b981 36%, transparent);
+    background: color-mix(in oklab, #10b981 11%, var(--card));
+  }
+  .workspace-header .wh-pill.is-muted::before {
+    border-color: color-mix(in oklab, var(--border) 64%, transparent);
+    background: color-mix(in oklab, var(--muted) 56%, transparent);
+  }
+  /* Unified ghost icon buttons (Menu, Recent, Theme, More) with 30px subtle circular hover/active face. */
+  .workspace-header .wh-ghost,
+  .workspace-header-recent button,
+  .workspace-header-theme button {
+    position: relative;
+    isolation: isolate;
     width: 44px;
-    justify-content: center;
-    padding-inline: 0;
-    gap: 4px;
+    height: 44px;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none;
+  }
+  .workspace-header .wh-ghost::before,
+  .workspace-header-recent button::before,
+  .workspace-header-theme button::before {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    z-index: -1;
+    border-radius: 9999px;
+    background: transparent;
+    transition: background-color 140ms ease;
+  }
+  .workspace-header .wh-ghost:active::before,
+  .workspace-header .wh-ghost[aria-expanded="true"]::before,
+  .workspace-header-recent button:active::before,
+  .workspace-header-recent button[aria-pressed="true"]::before,
+  .workspace-header-theme button:active::before,
+  .workspace-header-theme button[aria-expanded="true"]::before {
+    background: color-mix(in oklab, var(--muted) 88%, transparent);
   }
   .workspace-header-recent [data-slot="badge"] {
     position: absolute;
-    top: 2px;
-    right: 1px;
-    height: 14px;
-    padding: 0 3px;
-    border-radius: 4px;
+    top: 5px;
+    right: 3px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    border: 1.5px solid var(--background);
     font-size: 10px;
-  }
-  /* A 26px face with 6px corners inside a 44px touch target. */
-  .workspace-header-node,
-  .workspace-header-mobile-view button,
-  .workspace-header-pulse,
-  .workspace-header-terminal button,
-  .workspace-header-strip > button {
-    border: solid transparent;
-    border-width: 9px 4px;
-    border-radius: 10px / 15px;
-    background-clip: padding-box;
+    line-height: 1;
     box-shadow: none;
   }
-  .workspace-header-node,
+  .workspace-header-pulse,
+  .workspace-header-terminal button {
+    justify-content: center;
+    padding-inline: 11px;
+    font-size: 11.5px;
+  }
+  .workspace-header[data-mobile-rail="single"] .workspace-header-pulse,
+  .workspace-header[data-mobile-rail="strip"] .workspace-header-pulse {
+    padding-inline: 9px;
+  }
+  /* Node switcher sizing adapts cleanly between Row 1 (minimal) and Row 2 (adaptive / strip / telemetry). */
+  .workspace-header-context .workspace-header-node {
+    min-width: 44px;
+    max-width: clamp(4.75rem, 22cqw, 6.5rem);
+    padding-inline: 9px;
+    font-size: 11.5px;
+  }
+  .workspace-header-utility .workspace-header-node,
+  .workspace-header-strip-node .workspace-header-node {
+    min-width: 44px;
+    max-width: min(36vw, 8.5rem);
+    padding-inline: 11px;
+    font-size: 12px;
+  }
+  .workspace-header-node > span {
+    gap: 5px;
+  }
+  .workspace-header-node svg {
+    width: 12px;
+    height: 12px;
+  }
+  /* View dropdown pill: always readable in adaptive Row 2; compacts cleanly in minimal single-row when crowded. */
   .workspace-header-mobile-view button {
-    background-color: var(--muted);
+    max-width: 7.75rem;
+    padding-inline: 11px;
+    justify-content: center;
   }
-  .workspace-header-terminal .omni-pulse-dot {
-    display: none;
-  }
-  @container (width < 28rem) {
-    .workspace-header-mobile-view button {
-      width: 44px;
-      padding-inline: 0;
+  @container (width < 27rem) {
+    .workspace-header-mobile-view[data-compact="true"] button {
+      padding-inline: 8px;
       gap: 2px;
     }
-    .workspace-header-mobile-view button > span {
+    .workspace-header-mobile-view[data-compact="true"] .workspace-header-mobile-view-label {
       display: none;
     }
-    .workspace-header-actions-scroll {
-      max-width: 132px;
-    }
   }
-  @container (width < 23.5rem) {
-    .workspace-header-actions-scroll {
-      max-width: 88px;
-    }
+  /* Self-adapting action strip: no hardcoded pixel cap, smoothly scrolls only when extra/plugin widgets overflow. */
+  .workspace-header-main .workspace-header-actions {
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 0;
+  }
+  .workspace-header-main .workspace-header-actions-scroll {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .workspace-header-utility {
+    min-height: 44px;
+    padding-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right));
+  }
+  .workspace-header-utility .workspace-header-actions {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* Refined 1-tap horizontal strip tabs with crisp active accent capsule. */
+  .workspace-header-strip-bar {
+    min-height: 44px;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .workspace-header-strip .wh-tab {
+    position: relative;
+    isolation: isolate;
+    height: 44px;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--muted-foreground);
+  }
+  .workspace-header-strip .wh-tab::before {
+    content: "";
+    position: absolute;
+    inset: 7px 2px;
+    z-index: -1;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    background: transparent;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+  .workspace-header-strip .wh-tab:active::before {
+    background: color-mix(in oklab, var(--muted) 75%, transparent);
+  }
+  .workspace-header-strip .wh-tab[aria-current="page"] {
+    color: var(--live-accent);
+    font-weight: 600;
+  }
+  .workspace-header-strip .wh-tab[aria-current="page"]::before {
+    border-color: color-mix(in oklab, var(--live-accent) 26%, transparent);
+    background: var(--live-accent-soft);
+  }
+  /* Custom third-party plugin buttons inside the header stay compact and centered without distorting their own fill. */
+  .workspace-header-custom-slot button {
+    border-radius: 9999px;
   }
   @container (width < 22rem) {
     .workspace-header-main {
-      padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+      padding-inline: max(2px, env(safe-area-inset-left)) max(2px, env(safe-area-inset-right));
+    }
+    .workspace-header-utility {
+      padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
     }
     .workspace-header-context .workspace-header-node {
-      max-width: 48px;
-      margin-right: 4px;
-      padding-inline: 0;
-      gap: 0;
+      max-width: 4.1rem;
+      padding-inline: 8px;
     }
-    .workspace-header-node svg {
-      width: 9px;
+    .workspace-header-pulse,
+    .workspace-header-terminal button {
+      padding-inline: 8px;
+      gap: 3px;
     }
-  }
-  .workspace-header-strip button {
-    min-height: 44px;
-    min-width: 44px;
   }
 }
 

@@ -35,16 +35,18 @@ export function RecentSessionsToggleView({
   open,
   onToggle,
   tone = "float",
-  runningCount = 0
+  runningCount = 0,
+  hideBadge = false
 }: {
   open: boolean;
   onToggle: () => void;
   tone?: "float" | "header";
   runningCount?: number;
+  hideBadge?: boolean;
 }) {
   const label = `${open ? "收起最近对话" : "最近对话"}${runningCount > 0 ? `，运行中 ${runningCount}` : ""}`;
   const count =
-    runningCount > 0 ? (
+    runningCount > 0 && !hideBadge ? (
       <Badge variant="success" className="rounded-lg px-1.5" aria-hidden="true">
         {runningCount}
       </Badge>

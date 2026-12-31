@@ -319,6 +319,7 @@ export function Workspace() {
     tools: boolean;
   } | null>(null);
   const [events, setEvents] = useState<TimelineItem[]>([]);
+  const hasVisibleEvents = Boolean(sessionId && events.length);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [isWideDesktop, setIsWideDesktop] = useState(() => window.innerWidth >= 1280);
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 768);
@@ -560,10 +561,10 @@ export function Workspace() {
     [qc, sessionId]
   );
   const pauseLiveTimeline = useCallback(() => {
-    if (!stickToBottom.current) return;
+    if (!hasVisibleEvents || !stickToBottom.current) return;
     stickToBottom.current = false;
     setFollowingLive(false);
-  }, []);
+  }, [hasVisibleEvents]);
   const resumeLiveTimeline = useCallback(() => {
     restoreLiveTimeline(true);
   }, [restoreLiveTimeline]);
@@ -1057,9 +1058,10 @@ export function Workspace() {
       historyScrollSnapshot.current = null;
       return;
     }
-    if (!stickToBottom.current || historyLoadingRef.current) return;
+    // The project list and welcome screen share the scroller, but start at the top.
+    if (!hasVisibleEvents || !stickToBottom.current || historyLoadingRef.current) return;
     container.scrollTop = container.scrollHeight;
-  }, [events, runState, timelineLockId]);
+  }, [events, hasVisibleEvents, runState, timelineLockId]);
   const providerIdRef = useRef(providerId);
   providerIdRef.current = providerId;
   const workspaceSettingsRef = useRef(workspaceSettings);
@@ -2183,7 +2185,6 @@ export function Workspace() {
       }
     }
   }, [hasOlderMessages, historyCursor, sessionId]);
-  const hasVisibleEvents = events.length > 0;
   const hasConversationInTimeline = useMemo(() => timelineHasConversation(events), [events]);
   useEffect(() => {
     if (

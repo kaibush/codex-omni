@@ -1004,7 +1004,7 @@ export function WorkspaceTimeline({
                     />
                   </Suspense>
                 ) : (
-                  <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-10 sm:min-h-[55vh] sm:px-8">
+                  <div className="relative grid min-h-[45dvh] place-items-center overflow-hidden rounded-3xl border border-border/70 bg-card/65 px-4 py-6 sm:min-h-[55vh] sm:px-8 sm:py-10">
                     <AuroraGridBackdrop tone="subtle" className="rounded-3xl" />
                     <div className="relative z-[1] mx-auto w-full max-w-2xl text-center">
                       <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/85 px-3 py-1 font-mono text-[10.5px] font-medium tracking-[0.16em] text-muted-foreground uppercase">

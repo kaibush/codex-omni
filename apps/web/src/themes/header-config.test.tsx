@@ -108,10 +108,21 @@ describe("pluggable header-config runtime engine", () => {
       label: "番茄钟插件",
       description: "第三方顶栏插件",
       position: "right",
+      priority: 50,
       render: () => <span>25:00</span>
     });
+    const unregisterHigh = registerHeaderWidget({
+      id: "plugin-alert",
+      label: "告警灯",
+      position: "right",
+      priority: 10,
+      render: () => <span>!</span>
+    });
 
-    expect(getRegisteredHeaderWidgets().some((w) => w.id === "plugin-clock")).toBe(true);
+    expect(getRegisteredHeaderWidgets().map((w) => w.id)).toEqual([
+      "plugin-alert",
+      "plugin-clock"
+    ]);
 
     saveHeaderPreferences({
       preset: "minimal",
@@ -145,5 +156,6 @@ describe("pluggable header-config runtime engine", () => {
     });
 
     unregister();
+    unregisterHigh();
   });
 });

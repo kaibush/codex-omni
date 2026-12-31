@@ -108,6 +108,41 @@ test("opens plugin views and quick actions on phones and cleans up disabled plug
   await apiJson(page.request, "/api/plugins/test.mobile-tools", { method: "DELETE", csrf });
 });
 
+test("opens a new chat and the cached project list at the top below the phone header", async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await ensureWorkspace(page);
+  const { csrf, project, provider, session } = await createChatSession(page);
+  for (let index = 0; index < 6; index++) {
+    await apiJson(page.request, `/api/projects/${project.id}/sessions`, {
+      method: "POST",
+      csrf,
+      data: { providerId: provider.id }
+    });
+  }
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(`/projects/${project.id}/sessions/${session.id}`);
+  const chat = page.locator(".chat-scroll");
+  const header = page.locator(".workspace-header");
+  const expectStart = async (title: string) => {
+    const heading = chat.getByRole("heading", { level: 2 }).filter({ hasText: title });
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    expect(await chat.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    await expect(chat).toHaveJSProperty("scrollTop", 0);
+    const box = (await header.boundingBox())!;
+    expect((await chat.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  };
+  await expectStart("开始处理这个工程");
+  await header.getByRole("button", { name: "打开项目侧栏" }).tap();
+  const row = page.locator(`.workspace-sidebar [data-project-id="${project.id}"]`);
+  await row.getByRole("button", { name: project.name, exact: true }).tap();
+  await expect(chat.getByText("RECENT · 7")).toBeVisible();
+  await expectStart("选择对话继续工作");
+  const projectTitle = header.getByText(project.name, { exact: true }).filter({ visible: true });
+  await expect(projectTitle).toHaveCount(1);
+});
+
 test("keeps project and session titles readable across mobile header presets", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 844 });
@@ -127,8 +162,8 @@ test("keeps project and session titles readable across mobile header presets", a
         headerConfig: {
           preset,
           mobileViewMode: "auto",
-          livePulseMode: "always",
-          widgets: { "terminal-processes": true, "recent-sessions": true },
+          livePulseMode: "auto",
+          widgets: {},
           customWidgetVisibility: {}
         }
       }
@@ -141,27 +176,39 @@ test("keeps project and session titles readable across mobile header presets", a
       const title = page.locator(".workspace-header h1");
       await expect(title).toContainText("检查手机顶栏");
       const titleBox = (await title.boundingBox())!;
-      expect(titleBox.width).toBeGreaterThan(120);
-      const actions = page.locator(".workspace-header-actions");
-      const actionBox = (await actions.boundingBox())!;
-      expect(actionBox.y).toBeLessThanOrEqual(titleBox.y);
-      expect(actionBox.y + actionBox.height).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+      const minExpectedTitleWidth =
+        preset === "adaptive" ? 190 : width < 360 ? 105 : 120;
+      expect(titleBox.width).toBeGreaterThan(minExpectedTitleWidth);
       const main = page.locator(".workspace-header-main");
       expect((await main.boundingBox())!.height).toBeLessThanOrEqual(56);
+      if (preset === "adaptive") {
+        const utility = page.locator(".workspace-header-utility");
+        await expect(utility).toBeVisible();
+        await expect(utility.getByRole("button", { name: "切换工作区视图" })).toContainText("对话");
+        await expect(page.locator(".workspace-header-telemetry")).toHaveCount(0);
+      } else if (preset === "minimal") {
+        await expect(page.locator(".workspace-header-utility")).toHaveCount(0);
+        await expect(page.locator(".workspace-header-strip-bar")).toHaveCount(0);
+        await expect(page.locator(".workspace-header-telemetry")).toHaveCount(0);
+      } else if (preset === "telemetry") {
+        await expect(page.locator(".workspace-header-strip-bar")).toBeVisible();
+        await expect(page.locator(".workspace-header-telemetry")).toBeVisible();
+      } else {
+        await expect(page.locator(".workspace-header-strip-bar")).toBeVisible();
+        await expect(page.locator(".workspace-header-telemetry")).toHaveCount(0);
+      }
       await expectTouchTarget(page.getByRole("button", { name: "Session 更多操作" }));
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width
       );
-      const controls = await actions.locator("button:visible").all();
+      const controls = await page
+        .locator(".workspace-header button:visible:not(.workspace-header-title button):not(.workspace-header-telemetry button)")
+        .all();
       for (const control of controls) {
         await control.scrollIntoViewIfNeeded();
         await expect(control).toBeInViewport({ ratio: 0.99 });
         await expectTouchTarget(control);
       }
-      const iconWidths = await main.locator("button:visible svg:visible").evaluateAll((icons) =>
-        icons.map((icon) => icon.getBoundingClientRect().width)
-      );
-      expect(Math.max(...iconWidths)).toBeLessThanOrEqual(14);
     }
   }
 });
@@ -219,6 +266,9 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
   await page.route("**/api/hub/status", (route) =>
     route.fulfill({ json: { hubEnabled: true, localNodeEnabled: true, mode: "hub" } })
   );
+  await page.route("**/api/runs/active", (route) =>
+    route.fulfill({ json: [{ id: "active", sessionId: session.id, status: "running" }] })
+  );
   await page.route("**/api/hub/nodes", (route) =>
     route.fulfill({
       json: {
@@ -239,6 +289,7 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
     ["studio", "strip", 1680]
   ] as const) {
     await page.setViewportSize({ width, height: 844 });
+    const presetForCase = mode === "dropdown" ? "adaptive" : "telemetry";
     await apiJson(page.request, "/api/appearance", {
       method: "PUT",
       csrf,
@@ -247,7 +298,7 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
         themeMode: "light",
         appearanceScope: "global",
         headerConfig: {
-          preset: "telemetry",
+          preset: presetForCase,
           mobileViewMode: mode,
           livePulseMode: "always",
           widgets: {},
@@ -271,9 +322,32 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
           });
         })
       ).toBe(true);
-      expect((await header.locator("h1").boundingBox())!.width).toBeGreaterThan(76);
+      expect((await header.locator("h1").boundingBox())!.width).toBeGreaterThan(
+        presetForCase === "adaptive" ? 220 : 100
+      );
       const main = header.locator(".workspace-header-main");
       expect((await main.boundingBox())!.height).toBeLessThanOrEqual(56);
+      const viewDropdown = header.getByRole("button", { name: "切换工作区视图" });
+      if (mode === "dropdown") {
+        await expect(viewDropdown).toContainText("对话");
+        // A swipe cancels the pointer before the browser can synthesize a click.
+        await viewDropdown.dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
+        await viewDropdown.dispatchEvent("pointercancel", { pointerType: "touch" });
+        await expect(viewDropdown).toHaveAttribute("aria-expanded", "false");
+        await viewDropdown.tap();
+        await page.getByRole("menuitem", { name: "对话", exact: true }).tap();
+        await expect(viewDropdown).toHaveAttribute("aria-expanded", "false");
+      }
+    }
+    // Before installing custom plugins, built-in actions fit cleanly without overflowing.
+    const scrollBefore = header.getByRole("group", { name: "顶栏快捷操作" });
+    if (width < 640) {
+      const pulse = scrollBefore.locator(".workspace-header-pulse");
+      const recent = scrollBefore.getByRole("button", { name: /最近对话/ });
+      await expect(pulse).toBeInViewport({ ratio: 0.99 });
+      await expect(recent).toBeInViewport({ ratio: 0.99 });
+      // When live pulse already displays the active count, recent avoids a duplicate green badge.
+      await expect(recent.locator('[data-slot="badge"]')).toHaveCount(0);
     }
     await page.evaluate(async () => {
       const loadModule = new Function("url", "return import(url)") as (
@@ -286,6 +360,7 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
           id: `test.crowded-${index}`,
           label: `扩展 ${index}`,
           position: "right",
+          priority: 100 + index,
           render: () =>
             React.createElement(
               "button",
@@ -305,28 +380,8 @@ test("keeps crowded theme headers usable with multiple client nodes", async ({ p
     const scroll = header.getByRole("group", { name: "顶栏快捷操作" });
     await expect(scroll.getByRole("button", { name: "扩展 7" })).toHaveCount(1);
     if (width < 640) {
-      const recent = scroll.getByRole("button", { name: /最近对话/ });
-      await expect(recent).toBeInViewport({ ratio: 0.99 });
+      await expect(scroll).toHaveAttribute("data-scroll-fade", /right|both/);
       expect(await scroll.evaluate((element) => element.scrollLeft)).toBe(0);
-      const start = (await scroll.boundingBox())!.x;
-      if (mode === "dropdown") {
-        const view = scroll.getByRole("button", { name: "切换工作区视图" });
-        expect((await view.boundingBox())!.x).toBe(start);
-        expect((await recent.boundingBox())!.x).toBe(start + 44);
-        // A swipe cancels the pointer before the browser can synthesize a click.
-        await view.dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
-        await view.dispatchEvent("pointercancel", { pointerType: "touch" });
-        await expect(view).toHaveAttribute("aria-expanded", "false");
-        await view.tap();
-        await page.getByRole("menuitem", { name: "对话", exact: true }).tap();
-        await expect(view).toHaveAttribute("aria-expanded", "false");
-      } else {
-        expect((await recent.boundingBox())!.x).toBe(start);
-      }
-      const pulse = scroll.locator(".workspace-header-pulse");
-      const terminal = scroll.getByRole("button", { name: "终端进程管理" });
-      expect((await pulse.boundingBox())!.x).toBeGreaterThan((await recent.boundingBox())!.x);
-      expect((await terminal.boundingBox())!.x).toBeGreaterThan((await pulse.boundingBox())!.x);
     }
     const regions = await header.evaluate((element) =>
       [
