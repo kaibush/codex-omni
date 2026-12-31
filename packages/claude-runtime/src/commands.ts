@@ -25,8 +25,8 @@ export async function listClaudeCommands(cwd: string, runtimeHome: string) {
   });
   const timeout = setTimeout(() => abortController.abort(), 5000);
   try {
-    const commands = await client.supportedCommands();
-    return commands.map((command) => ({
+    const snapshot = await client.initializationResult();
+    return { version: snapshot.claude_code_version, commands: snapshot.commands.map((command) => ({
       name: command.name,
       description:
         "menuDescription" in command && typeof command.menuDescription === "string"
@@ -35,7 +35,7 @@ export async function listClaudeCommands(cwd: string, runtimeHome: string) {
       argumentHint: command.argumentHint,
       aliases: command.aliases,
       builtin: command.builtin
-    }));
+    })) };
   } finally {
     clearTimeout(timeout);
     prompts.close();

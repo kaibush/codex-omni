@@ -1,0 +1,293 @@
+{
+  "version": "0.179.0",
+  "commands": [
+    {
+      "name": "model",
+      "description": "choose what model and reasoning effort to use"
+    },
+    {
+      "name": "presets",
+      "description": "run or save reusable prompts and slash commands"
+    },
+    {
+      "name": "daybreak",
+      "description": "turn Daybreak on or off"
+    },
+    {
+      "name": "ide",
+      "description": "include current selection, open files, and other context from your IDE"
+    },
+    {
+      "name": "permissions",
+      "description": "choose what Codex is allowed to do"
+    },
+    {
+      "name": "keymap",
+      "description": "remap TUI shortcuts"
+    },
+    {
+      "name": "vim",
+      "description": "toggle Vim mode for the composer"
+    },
+    {
+      "name": "setup-default-sandbox",
+      "description": "set up elevated agent sandbox"
+    },
+    {
+      "name": "experimental",
+      "description": "toggle experimental features"
+    },
+    {
+      "name": "approve",
+      "description": "approve one retry of a recent auto-review denial"
+    },
+    {
+      "name": "memories",
+      "description": "configure memory use and generation"
+    },
+    {
+      "name": "skills",
+      "description": "use skills to improve how Codex performs specific tasks"
+    },
+    {
+      "name": "import",
+      "description": "import setup, this project, and recent chats from Claude Code"
+    },
+    {
+      "name": "hooks",
+      "description": "view and manage lifecycle hooks"
+    },
+    {
+      "name": "review",
+      "description": "review my current changes and find issues"
+    },
+    {
+      "name": "rename",
+      "description": "rename the current thread"
+    },
+    {
+      "name": "new",
+      "description": "start a new chat during a conversation"
+    },
+    {
+      "name": "archive",
+      "description": "archive this session"
+    },
+    {
+      "name": "delete",
+      "description": "permanently delete this session"
+    },
+    {
+      "name": "resume",
+      "description": "resume a saved chat"
+    },
+    {
+      "name": "fork",
+      "description": "fork the current chat"
+    },
+    {
+      "name": "worktree",
+      "description": "start or continue a conversation in a new worktree"
+    },
+    {
+      "name": "app",
+      "description": "continue this session in the Desktop app"
+    },
+    {
+      "name": "init",
+      "description": "create an AGENTS.md file with instructions for Codex"
+    },
+    {
+      "name": "compact",
+      "description": "summarize conversation to prevent hitting the context limit"
+    },
+    {
+      "name": "config",
+      "description": "configure Codex preferences"
+    },
+    {
+      "name": "recap",
+      "description": "summarize the current conversation now"
+    },
+    {
+      "name": "plan",
+      "description": "switch to Plan mode"
+    },
+    {
+      "name": "voice",
+      "description": "start or stop voice; use /voice settings to choose a voice"
+    },
+    {
+      "name": "goal",
+      "description": "set or view the goal for a long-running task"
+    },
+    {
+      "name": "persistent",
+      "description": "enable persistent mode"
+    },
+    {
+      "name": "agents",
+      "description": "open the agent command center"
+    },
+    {
+      "name": "dot",
+      "description": "open your Dot conversation"
+    },
+    {
+      "name": "side",
+      "description": "start a side conversation"
+    },
+    {
+      "name": "btw",
+      "description": "start a side conversation"
+    },
+    {
+      "name": "copy",
+      "description": "copy the last response or part of it"
+    },
+    {
+      "name": "export",
+      "description": "export the conversation as markdown"
+    },
+    {
+      "name": "raw",
+      "description": "toggle raw scrollback mode for copy-friendly terminal selection"
+    },
+    {
+      "name": "tui",
+      "description": "choose the TUI mode for the next launch"
+    },
+    {
+      "name": "diff",
+      "description": "show git diff (including untracked files)"
+    },
+    {
+      "name": "mention",
+      "description": "mention a file"
+    },
+    {
+      "name": "status",
+      "description": "show current session configuration and token usage"
+    },
+    {
+      "name": "daemon",
+      "description": "Manage the local background server"
+    },
+    {
+      "name": "rc",
+      "description": "manage remote control for the local background server"
+    },
+    {
+      "name": "remote",
+      "description": "manage remote control for the local background server"
+    },
+    {
+      "name": "warnings",
+      "description": "view retained warnings and diagnostic details"
+    },
+    {
+      "name": "cd",
+      "description": "change the current working directory"
+    },
+    {
+      "name": "pwd",
+      "description": "show the current working directory"
+    },
+    {
+      "name": "cwd",
+      "description": "show the current working directory"
+    },
+    {
+      "name": "usage",
+      "description": "view account usage or use a usage limit reset"
+    },
+    {
+      "name": "debug-config",
+      "description": "show config layers and requirement sources for debugging"
+    },
+    {
+      "name": "title",
+      "description": "configure which items appear in the terminal title"
+    },
+    {
+      "name": "statusline",
+      "description": "configure which items appear in the status line"
+    },
+    {
+      "name": "theme",
+      "description": "choose a syntax highlighting theme"
+    },
+    {
+      "name": "pets",
+      "description": "choose or hide the terminal pet"
+    },
+    {
+      "name": "pet",
+      "description": "choose or hide the terminal pet"
+    },
+    {
+      "name": "mcp",
+      "description": "list MCP tools; /mcp verbose or /mcp login <name> [--environment <id>]"
+    },
+    {
+      "name": "apps",
+      "description": "manage apps"
+    },
+    {
+      "name": "plugins",
+      "description": "browse plugins"
+    },
+    {
+      "name": "logout",
+      "description": "log out of Codex"
+    },
+    {
+      "name": "quit",
+      "description": "exit Codex"
+    },
+    {
+      "name": "exit",
+      "description": "exit Codex"
+    },
+    {
+      "name": "feedback",
+      "description": "send logs to maintainers or save a ZIP"
+    },
+    {
+      "name": "rollout",
+      "description": "print the rollout file path"
+    },
+    {
+      "name": "ps",
+      "description": "list background terminals"
+    },
+    {
+      "name": "stop",
+      "description": "stop all background terminals"
+    },
+    {
+      "name": "clean",
+      "description": "stop all background terminals"
+    },
+    {
+      "name": "clear",
+      "description": "clear the terminal and start a new chat"
+    },
+    {
+      "name": "test-approval",
+      "description": "test approval request"
+    },
+    {
+      "name": "subagents",
+      "description": "switch between this session's subagents"
+    },
+    {
+      "name": "debug-m-drop",
+      "description": "DO NOT USE"
+    },
+    {
+      "name": "debug-m-update",
+      "description": "DO NOT USE"
+    }
+  ]
+}

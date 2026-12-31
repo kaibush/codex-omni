@@ -8,7 +8,7 @@ import {
   slashQuery,
   slashSuggestions
 } from "./composer-mentions";
-import { buildSlashCommands, requiresCommandTurn, resolveSlashCommand } from "./slash-commands";
+import { buildSlashCommands, requiresCommandTurn, resolveSlashCommand, type ClientCommand } from "./slash-commands";
 
 const skill = {
   name: "impeccable",
@@ -23,18 +23,27 @@ const sources = {
   pluginModel: false,
   plugins: [],
   templates: [],
-  skills: [skill],
-  resources: []
+  skills: [skill]
 };
+
+const snapshot = (resources: ClientCommand[], version?: string) => ({
+  catalogAvailable: true,
+  resources,
+  ...(version ? { version } : {})
+});
+const codexSnapshot = snapshot([
+  ...Object.keys(codexCommands.native), "keymap", "worktree", "remote", "rc", ...codexCommands.internal
+].map((name) => ({ kind: "native", name, description: name })));
 
 describe("composer mentions", () => {
   it("routes every registered Codex command and keeps private debug commands out of the menu", () => {
-    const options = { ...sources, client: "codex" as const };
+    const options = { ...sources, client: "codex" as const, snapshot: codexSnapshot };
     const commands = buildSlashCommands(options);
     const resolve = (name: string) => resolveSlashCommand(`/${name}`, commands, options);
-    for (const name of codexCommands.workspace) expect(resolve(name).kind, name).toBe("action");
-    for (const name of codexCommands.prompts) expect(commands.find((cmd) => cmd.name === `/${name}`)?.prompt).toBeTruthy();
-    for (const name of Object.keys(codexCommands.terminal)) expect(resolve(name).kind, name).toBe("terminal");
+    for (const name of ["model", "plan", "permissions", "diff", "resume", "clear"])
+      expect(resolve(name).kind, name).toBe("action");
+    for (const name of ["init", "recap"]) expect(commands.find((cmd) => cmd.name === `/${name}`)?.prompt).toBeTruthy();
+    for (const name of ["keymap", "worktree", "remote", "rc"]) expect(resolve(name).kind, name).toBe("terminal");
     for (const name of codexCommands.internal) {
       expect(commands.find((cmd) => cmd.name === `/${name}`)).toBeUndefined();
       expect(resolve(name).kind).toBe("error");
@@ -58,11 +67,11 @@ describe("composer mentions", () => {
   });
 
   it("preserves client and plugin ownership when names overlap", () => {
-    const options = { ...sources, client: "claude-code" as const, capabilities: { commands: ["goal"], terminalCommands: ["doctor"] } };
+    const options = { ...sources, client: "claude-code" as const, capabilities: { commands: ["goal", "doctor"], terminalCommands: ["doctor"] } };
     const commands = buildSlashCommands(options);
     expect(resolveSlashCommand("/goal pause", commands, options).kind).toBe("message");
     expect(resolveSlashCommand("/doctor", commands, options).kind).toBe("terminal");
-    const custom = { ...options, client: "codex" as const, plugins: [{ pluginId: "test", slash: "goal" }], templates: [{ command: "/keymap", name: "keymap", content: "template" }] };
+    const custom = { ...options, client: "codex" as const, snapshot: codexSnapshot, plugins: [{ pluginId: "test", slash: "goal" }], templates: [{ command: "/keymap", name: "keymap", content: "template" }] };
     const catalog = buildSlashCommands(custom);
     expect(resolveSlashCommand("/goal test", catalog, custom).kind).toBe("plugin");
     expect(resolveSlashCommand("/keymap", catalog, custom).kind).toBe("message");
@@ -72,14 +81,14 @@ describe("composer mentions", () => {
     const commands = buildSlashCommands({
       ...sources,
       client: "codex",
-      resources: [
+      snapshot: snapshot([
         {
           kind: "prompt",
           name: "prompts:ship",
           description: "Ship",
           prompt: "$1 $BRANCH $$ $ARGUMENTS"
         }
-      ]
+      ])
     });
     const args = '"release notes" BRANCH="stable version"';
     expect(expandSlashCommand(`/prompts:ship ${args}`, commands)).toBe(
@@ -96,7 +105,7 @@ describe("composer mentions", () => {
         { ...skill, slug: "taste-skill", name: "design-taste" },
         { ...skill, effectiveEnabled: false }
       ],
-      resources: [
+      snapshot: snapshot([
         {
           kind: "skill",
           name: "team:文档",
@@ -106,7 +115,7 @@ describe("composer mentions", () => {
         },
         { kind: "skill", name: "impeccable", description: "Installed" },
         { kind: "skill", name: "off", description: "Hidden", enabled: false }
-      ]
+      ])
     });
     expect(expandSlashCommand("/taste-skill demo", commands)).toBe("$design-taste demo");
     expect(expandSlashCommand("/team:文档 demo", commands)).toBe("$team:文档 demo");
@@ -123,37 +132,73 @@ describe("composer mentions", () => {
       ...sources,
       client: "claude-code" as const,
       capabilities: {
+        version: "2.1.337",
         commands: ["previous", "omni-project:removed"],
         terminalCommands: ["exit"],
         commandDetails: [{ kind: "command", name: "previous", description: "Previous" }]
       },
-      resources: [
+      snapshot: snapshot([
         {
           kind: "command",
           name: "team:ship",
           description: "Ship",
-          sdk: true,
           aliases: ["ship", "go"],
           argumentHint: "[branch]"
         },
-        { kind: "command", name: "go", description: "Go", sdk: true },
-        { kind: "command", name: "exit", description: "Exit", sdk: true }
-      ],
+        { kind: "command", name: "go", description: "Go" },
+        { kind: "command", name: "exit", description: "Exit", builtin: true, aliases: ["quit"] }
+      ], "2.1.337"),
       resourcesAt: 2
     };
     const commands = buildSlashCommands(options);
     expect(expandSlashCommand("/ship main", commands)).toBe("/team:ship main");
     expect(expandSlashCommand("/go main", commands)).toBe("/go main");
     expect(commands.find((cmd) => cmd.name === "/ship")?.title).toContain("[branch]");
-    expect(commands.some((cmd) => ["/exit", "/previous"].includes(cmd.name))).toBe(false);
+    expect(commands.find((cmd) => cmd.name === "/exit")?.source).toBe("终端专用");
+    expect(resolveSlashCommand("/quit", commands, options).kind).toBe("terminal");
+    expect(commands.some((cmd) => cmd.name === "/previous")).toBe(false);
     const updated = buildSlashCommands({ ...options, capabilitiesAt: 3 }).map((item) => item.name);
     expect(updated).toContain("/previous");
     expect(updated).not.toContain("/ship");
     expect(updated).not.toContain("/omni-project:removed");
   });
 
+  it("trusts empty and upgraded SDK snapshots, and keeps unknown built-ins out of model turns", () => {
+    const options = {
+      ...sources,
+      client: "claude-code" as const,
+      capabilitiesAt: 1,
+      resourcesAt: 2,
+      capabilities: { version: "old", commands: ["goal", "usage"], terminalCommands: ["usage"] }
+    };
+    const empty = buildSlashCommands({ ...options, snapshot: snapshot([], "old") });
+    expect(empty.some(({ name }) => ["/goal", "/usage"].includes(name))).toBe(false);
+    const upgraded = { ...options, snapshot: snapshot([
+      { kind: "command", name: "usage", description: "Usage", builtin: true, aliases: ["cost"] },
+      { kind: "command", name: "new-command", description: "New", builtin: true, aliases: ["alias"] },
+      { kind: "command", name: "code-review", description: "Review", builtin: true, aliases: ["review"] },
+      { kind: "command", name: "clear", description: "Clear", builtin: true, aliases: ["reset"] }
+    ], "new") };
+    const commands = buildSlashCommands(upgraded);
+    expect(commands.slice(0, 3).map(({ name }) => name)).toEqual(["/model", "/usage", "/review"]);
+    expect(expandSlashCommand("/cost", commands)).toBe("/usage");
+    expect(expandSlashCommand("/review branch", commands)).toBe("/code-review branch");
+    expect(resolveSlashCommand("/reset", commands, upgraded).kind).toBe("action");
+    expect(resolveSlashCommand("/alias", commands, upgraded).kind).toBe("terminal");
+    expect(commands.find(({ name }) => name === "/new-command")?.source).toBe("Web 未适配");
+  });
+
+  it("keeps app-server routes available without a matching Codex terminal catalog", () => {
+    const options = { ...sources, client: "codex" as const };
+    const commands = buildSlashCommands(options);
+    expect(commands.some(({ name }) => name === "/worktree")).toBe(false);
+    expect(resolveSlashCommand("/goal resume", commands, options)).toMatchObject({ kind: "native", native: { goal: { action: "resume" } } });
+    expect(resolveSlashCommand("/compact", commands, options).kind).toBe("native");
+    expect(resolveSlashCommand("/model", commands, options).kind).toBe("action");
+  });
+
   it("routes shortcuts via the owning skill and ranks the typed command above descriptions", () => {
-    const commands = buildSlashCommands({ ...sources, client: "codex" });
+    const commands = buildSlashCommands({ ...sources, client: "codex", snapshot: codexSnapshot });
     expect(slashSuggestions(commands, "/au")[0]?.name).toBe("/audit");
     expect(expandSlashCommand("/audit 页面\n保留布局", commands)).toBe(
       "$impeccable audit 页面\n保留布局"
@@ -170,11 +215,11 @@ describe("composer mentions", () => {
       ...sources,
       client: "claude-code",
       capabilities: {
-        commands: ["/exit", "compact", "disabled"],
+        commands: ["/exit", "compact", "disabled", "team:ship"],
         terminalCommands: ["exit"],
         skills: ["verify"]
       },
-      resources: [{ kind: "command", name: "team:ship", description: "Ship" }],
+      snapshot: { catalogAvailable: false, resources: [{ kind: "command", name: "team:ship", description: "Ship" }] },
       skills: [
         { ...skill, commandName: "omni-project:impeccable" },
         { ...skill, slug: "disabled", effectiveEnabled: false }
@@ -185,8 +230,8 @@ describe("composer mentions", () => {
       "/omni-project:impeccable polish"
     );
     const names = commands.map((command) => command.name);
-    expect(names).toEqual(expect.arrayContaining(["/compact", "/team:ship", "/verify", "/model"]));
-    for (const hidden of ["/disabled", "/exit", "/usage"]) expect(names).not.toContain(hidden);
+    expect(names).toEqual(expect.arrayContaining(["/compact", "/team:ship", "/verify", "/model", "/exit"]));
+    for (const hidden of ["/disabled", "/usage"]) expect(names).not.toContain(hidden);
   });
 
   it("keeps existing plugin and template names and omits ambiguous short aliases", () => {

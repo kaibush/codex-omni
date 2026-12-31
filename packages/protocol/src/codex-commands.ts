@@ -1,9 +1,20 @@
 import { z } from "zod/v3";
-import catalog from "./codex-commands.json" with { type: "json" };
 
-export const codexCommands = catalog;
-export type CodexCommand = keyof typeof catalog.native;
-export const codexCommandSchema = z.enum(Object.keys(catalog.native) as [CodexCommand, ...CodexCommand[]]);
+// Omni routes and internal exclusions. The runtime catalog is generated separately.
+export const codexCommands = {
+  "native": {
+    "goal": "设置持续目标，支持 --budget 数量、status、pause、resume、clear",
+    "compact": "压缩当前对话的上下文",
+    "review": "审查未提交的变更，支持 --base 分支、--commit 提交或审查要求"
+  },
+  "internal": [
+    "test-approval",
+    "debug-m-drop",
+    "debug-m-update"
+  ]
+};
+export type CodexCommand = keyof typeof codexCommands.native;
+export const codexCommandSchema = z.enum(Object.keys(codexCommands.native) as [CodexCommand, ...CodexCommand[]]);
 const budget = z.number().int().positive().safe().optional();
 export const goalRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), objective: z.string().trim().min(1), tokenBudget: budget }),
@@ -23,7 +34,7 @@ type ParsedCodexCommand =
 export function parseCodexCommand(message: string): ParsedCodexCommand | undefined {
   const text = message.trim();
   const first = text.split(/\s/, 1)[0]!;
-  if (!first.startsWith("/") || !Object.hasOwn(catalog.native, first.slice(1))) return;
+  if (!first.startsWith("/") || !Object.hasOwn(codexCommands.native, first.slice(1))) return;
   const args = text.slice(first.length).trim();
   if (first === "/compact") {
     return args ? { name: "compact", error: "Codex /compact 请单独发送，无需参数" } : { name: "compact" };

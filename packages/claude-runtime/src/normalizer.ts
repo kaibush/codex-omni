@@ -57,6 +57,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
   let firstResponseAt: number | undefined;
   let assistantSeen = false;
   let terminalCommands: string[] = [];
+  let clientVersion: string | undefined;
   const streams = new Map<string, string>();
   const text = new Map<string, TextBlock>();
   const tools = new Map<string, RecordValue>();
@@ -392,6 +393,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
     } else if (message.type === "system") {
       if (message.subtype === "init") {
         terminalCommands = message.terminal_slash_commands ?? [];
+        clientVersion = message.claude_code_version;
         events.push(
           emit("tool.output", {
             itemId: "claude:capabilities",
@@ -415,6 +417,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
             itemId: "claude:capabilities",
             tool: "client_capabilities",
             clientType: "claude-code",
+            version: clientVersion,
             commands: commands.map((command) => command.name),
             commandDetails: commands,
             skills: [],

@@ -2798,7 +2798,7 @@ app.get("/api/projects/:id/client-resources", { preHandler: auth }, async (req) 
   if (!provider) throw httpError(404, "Provider not found");
   if (queryValue(req, "commands") === "true") {
     const home = await providerHome(provider);
-    return { resources: await listClientCommands(clientType(provider.kind), rootPath, home) };
+    return listClientCommands(clientType(provider.kind), rootPath, home);
   }
   if (provider.kind !== "claude-code") return { resources: [] };
   return { resources: await listClaudeResources(rootPath, await providerHome(provider)) };

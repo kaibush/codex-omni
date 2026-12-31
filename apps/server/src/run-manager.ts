@@ -22,7 +22,6 @@ import {
   applyTextPatch,
   clientName,
   clientType,
-  codexCommands,
   codexReasoningEffortSchema,
   compactStreamEvent,
   defaultFailureRetrySettings,
@@ -40,6 +39,7 @@ import {
   type TurnAttachment
 } from "@codex-omni/protocol";
 import { captureGitCheckpoint } from "./project-git.js";
+import { checkCodexTurnCommand } from "./client-commands.js";
 import { backfillSessionRolloutTools, rolloutToolPayload } from "./session-rollout.js";
 import { mergeToolPayload } from "./tool-payload.js";
 import { sessionAgents } from "./session-agents.js";
@@ -1488,6 +1488,9 @@ export class RunManager {
     const project = this.store.getProject(command.projectId);
     if (!session || !project || session.projectId !== project.id)
       throw new Error("Session/project mismatch");
+    const model = command.model ?? session.model ?? this.store.getProvider(session.providerId ?? "")?.model;
+    if (session.clientType === "codex" && !model?.startsWith("omni:") && command.message.trimStart().startsWith("/"))
+      await checkCodexTurnCommand(command.message, command.mode);
     const itemId = command.clientId ? `steer:${command.clientId}` : undefined;
     if (itemId && this.store.getMessageByItemId(command.sessionId, itemId)) {
       this.broadcast(command.sessionId, {
@@ -2116,11 +2119,8 @@ export class RunManager {
       if (parsed && "error" in parsed) throw new Error(parsed.error);
       if (codexCommand && command.displayMessage && command.displayMessage.trim() !== command.message.trim())
         throw new Error(`请直接输入 /${codexCommand}，原生命令必须与发送内容一致`);
-      if (nativeCodex && !command.message.trim().includes("\n") && command.message.trim().startsWith("/")) {
-        const name = command.message.trim().slice(1).split(/\s/, 1)[0]!;
-        if (Object.hasOwn(codexCommands.terminal, name) || codexCommands.internal.includes(name))
-          throw new Error(`/${name} 需要在支持该命令的 Codex 终端运行`);
-      }
+      if (nativeCodex && !continuationRetry && !failureRetry && command.message.trimStart().startsWith("/"))
+        await checkCodexTurnCommand(command.message, command.mode);
       if (codexCommand && command.attachments?.length)
         throw new Error(`Codex /${codexCommand} 仅支持文本，请移除附件后发送`);
       if (codexCommand === "compact" && !session.threadId)

@@ -204,7 +204,7 @@ import {
   rememberSlashCommand,
   type SlashCommand
 } from "@/features/workspace/composer-mentions";
-import { buildSlashCommands, requiresCommandTurn, resolveSlashCommand, type ClientCommand, type ComposerSheet } from "./slash-commands";
+import { buildSlashCommands, requiresCommandTurn, resolveSlashCommand, type ClientCommandSnapshot, type ComposerSheet } from "./slash-commands";
 import {
   resolveOpenableFilePath,
   type FilePreview,
@@ -2471,7 +2471,7 @@ export function Workspace() {
   const clientResources = useQuery({
     queryKey: ["active-skills", projectId, composerClient, providerId, "commands"],
     queryFn: () =>
-      api<{ resources: ClientCommand[] }>(
+      api<ClientCommandSnapshot>(
         `/api/projects/${projectId}/client-resources?commands=true&providerId=${encodeURIComponent(providerId)}`
       ),
     enabled: Boolean(projectId && providerId && commandInput && !pluginModel && composerReady),
@@ -2512,7 +2512,7 @@ export function Workspace() {
       capabilities: capabilities?.data,
       capabilitiesAt: capabilities?.createdAt ?? 0,
       resourcesAt: clientResources.dataUpdatedAt,
-      resources: clientResources.data?.resources ?? []
+      snapshot: clientResources.data
     };
   }, [composerClient, pluginModel, omniKernel, kernelRevision, templates.data, activeSkills.data,
     capabilities, clientResources.data, clientResources.dataUpdatedAt]);
@@ -3333,28 +3333,31 @@ export function Workspace() {
         return;
       }
     }
+    let sources = commandSources;
     let commands = slashCommands;
     // Pasting a command and immediately sending it can beat both discovery requests.
     if (!usingOverride && !sending && !pluginModel && /^[$/]/.test(raw) &&
-        (activeSkills.isFetching || (!findSlashCommand(raw, commands) && clientResources.isFetching))) {
+        (activeSkills.isFetching || (raw.startsWith("/") && (clientResources.isFetching || !clientResources.isFetched)))) {
       setSending(true);
       try {
         const [skills, resources] = await Promise.all([
           activeSkills.isFetching ? activeSkills.refetch({ cancelRefetch: false }) : activeSkills,
-          clientResources.isFetching ? clientResources.refetch({ cancelRefetch: false }) : clientResources
+          clientResources.isFetching || !clientResources.isFetched
+            ? clientResources.refetch({ cancelRefetch: false }) : clientResources
         ]);
         if (currentSessionId.current !== sessionId) return;
-        commands = buildSlashCommands({
-          ...commandSources,
+        sources = {
+          ...sources,
           skills: skills.data?.skills ?? [],
-          resources: resources.data?.resources ?? [],
+          snapshot: resources.data,
           resourcesAt: resources.dataUpdatedAt
-        });
+        };
+        commands = buildSlashCommands(sources);
       } finally {
         setSending(false);
       }
     }
-    const route = resolveSlashCommand(raw, commands, commandSources);
+    const route = resolveSlashCommand(raw, commands, sources);
     if (route.kind === "error") return toast.error(route.error);
     if (route.kind === "plugin") return toast.error("插件未接收该命令，请检查插件状态");
     if (route.kind === "action") {
@@ -3364,7 +3367,7 @@ export function Workspace() {
     }
     if (route.kind === "terminal") {
       setSlashOpen(false);
-      return toast.message(`${route.name} 需要在客户端终端运行`, {
+      return toast.message(`${route.name} 暂未接入工作台`, {
         description: "可用性取决于终端的版本和配置。请在终端对话中粘贴命令。",
         action: {
           label: "复制并打开终端",

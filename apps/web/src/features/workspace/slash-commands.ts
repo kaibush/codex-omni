@@ -76,7 +76,7 @@ const codexShortcuts: SlashCommand[] = [
   }
 ];
 
-// Available before Claude sends the first system/init for this session.
+// Claude SDK routes supported in the workspace, gated by runtime discovery.
 const claudeDescriptions: Record<string, string> = {
   goal: "设置或查看 Claude Code 的持续目标",
   compact: "压缩对话，可指定要保留的内容",
@@ -98,9 +98,14 @@ export type ClientCommand = {
   argumentHint?: string;
   prompt?: string;
   builtin?: boolean;
-  sdk?: boolean;
   pluginId?: string;
   commands?: SkillCatalogEntry["commands"];
+};
+
+export type ClientCommandSnapshot = {
+  version?: string;
+  catalogAvailable: boolean;
+  resources: ClientCommand[];
 };
 
 type CommandSources = {
@@ -122,6 +127,7 @@ type CommandSources = {
     | "commands"
   >[];
   capabilities?: {
+    version?: unknown;
     commands?: unknown;
     terminalCommands?: unknown;
     skills?: unknown;
@@ -129,12 +135,11 @@ type CommandSources = {
   };
   capabilitiesAt?: number;
   resourcesAt?: number;
-  resources: ClientCommand[];
+  snapshot?: ClientCommandSnapshot | undefined;
 };
 
 const bare = (name: string) => name.replace(/^\//, "");
 const validName = (name: string) => /^[\p{L}\p{N}][\p{L}\p{N}_.:-]*$/u.test(name);
-const claudeTerminal = ["doctor", "color", "focus", "reload-plugins"];
 
 function capabilityNames(values: unknown, fallback: string[] = []) {
   if (!Array.isArray(values)) return fallback;
@@ -150,7 +155,7 @@ export function buildSlashCommands({
   capabilities,
   capabilitiesAt = 0,
   resourcesAt = 0,
-  resources
+  snapshot
 }: CommandSources) {
   // First match wins both in the menu and on direct submission. Plugins are dispatched first
   // by the kernel, including commands whose plugin has not activated yet.
@@ -169,20 +174,18 @@ export function buildSlashCommands({
   }
 
   const claude = client === "claude-code";
-  const unavailable = new Set(
-    claude
-      ? capabilityNames(capabilities?.terminalCommands, claudeTerminal)
-      : resources.filter((entry) => entry.enabled === false).map((entry) => entry.name)
-  );
-  if (!claude) {
-    if (!pluginModel) {
-      for (const [name, title] of Object.entries(codexCommands.native)) {
-        // The same-named skill remains available with its $ invocation.
-        add({ name: `/${name}`, title, source: "Codex", codexCommand: name as CodexCommand });
-      }
-    }
-    for (const resource of resources) {
-      if (resource.enabled === true) unavailable.delete(resource.name);
+  const resources = snapshot?.resources ?? [];
+  // Avoid using metadata from a previous client version after an upgrade.
+  const compatible = !snapshot?.version || snapshot.version === capabilities?.version;
+  const useSession = compatible && (!snapshot?.catalogAvailable || capabilitiesAt > resourcesAt);
+  const terminalNames = new Set(compatible ? capabilityNames(capabilities?.terminalCommands) : []);
+  const unavailable = new Set(claude ? terminalNames :
+    resources.filter((entry) => entry.enabled === false).map((entry) => entry.name));
+  if (!claude && !pluginModel) {
+    for (const resource of resources) if (resource.enabled === true) unavailable.delete(resource.name);
+    // These use the app-server protocol and also back workspace buttons after reload.
+    for (const name of Object.keys(codexCommands.native) as CodexCommand[]) {
+      add({ name: "/" + name, title: codexCommands.native[name], source: "Codex 原生", codexCommand: name });
     }
   }
   const shortcuts = new Map<string, SlashCommand[]>();
@@ -258,40 +261,65 @@ export function buildSlashCommands({
       }
     }
   }
+  const terminalItems: SlashCommand[] = [];
   if (!pluginModel && claude) {
-    // commands_changed and SDK discovery both return complete snapshots. An old
-    // session must not restore uninstalled commands after a refresh.
-    const refreshed = resources.some((item) => item.sdk) && resourcesAt >= capabilitiesAt;
-    const details =
-      !refreshed && Array.isArray(capabilities?.commandDetails)
-        ? capabilities.commandDetails
-        : resources.filter((entry) => entry.kind === "command");
-    const names = refreshed
-      ? []
-      : capabilityNames(capabilities?.commands, Object.keys(claudeDescriptions));
-    const workspaceNames = new Set(workspaceCommands.map((entry) => entry.name));
-    const addClaude = (name: string, detail?: ClientCommand) => {
-      if (!validName(name) || unavailable.has(name) || name.startsWith("omni-project:")) return;
-      if (workspaceNames.has(`/${name}`) && (!detail || detail.builtin)) return;
-      const title = Object.hasOwn(claudeDescriptions, name)
-        ? claudeDescriptions[name]!
-        : detail?.description || "客户端命令";
-      const item = {
-        name: `/${name}`,
-        title: [detail?.argumentHint, title].filter(Boolean).join(" "),
-        source: "Claude Code"
-      };
-      add(item);
-      for (const alias of capabilityNames(detail?.aliases)) {
-        if (validName(alias) && !alias.startsWith("omni-project:"))
-          aliases.push({ ...item, name: `/${alias}`, invocation: item.name });
-      }
+    const catalog = new Map<string, ClientCommand>();
+    const register = (item: ClientCommand) => {
+      if (typeof item?.name !== "string") return;
+      const name = bare(item.name);
+      if (!validName(name) || name.startsWith("omni-project:")) return;
+      if (!catalog.has(name) || item.builtin) catalog.set(name, item);
     };
-    for (const item of details) {
-      if (typeof item?.name === "string") addClaude(bare(item.name), item);
+    for (const item of resources) if (item.kind === "command") register(item);
+    const known = new Map(catalog);
+    if (useSession && Array.isArray(capabilities?.commands)) {
+      catalog.clear();
+      if (Array.isArray(capabilities.commandDetails)) {
+        for (const item of capabilities.commandDetails) register({ ...item, kind: "command" });
+      } else {
+        for (const name of capabilityNames(capabilities.commands)) {
+          register(known.get(name) ?? { name, kind: "unknown", description: "" });
+        }
+        for (const name of terminalNames) {
+          if (!catalog.has(name)) register(known.get(name) ?? { name, kind: "unknown", description: "" });
+        }
+      }
+      for (const name of capabilityNames(capabilities.skills)) {
+        if (!catalog.has(name)) register({ name, kind: "skill", description: "" });
+      }
     }
-    for (const name of names) addClaude(name);
-    if (!refreshed) for (const name of capabilityNames(capabilities?.skills)) addClaude(name);
+    const actions = new Map(workspaceCommands.map((item) => [bare(item.name), item]));
+    actions.set("clear", { name: "/clear", title: "开始新对话，保留现有历史", action: { type: "new-session" } });
+    const clientAliases: SlashCommand[] = [];
+    for (const [name, detail] of catalog) {
+      const terminal = terminalNames.has(name);
+      if (!terminal && unavailable.has(name)) continue;
+      const nativeTitle = Object.hasOwn(claudeDescriptions, name) ? claudeDescriptions[name] : undefined;
+      const action = (detail.builtin || detail.kind === "unknown") ? actions.get(name) : undefined;
+      const supported = detail.kind === "skill" ||
+        (detail.kind === "command" && !detail.builtin) || Boolean(nativeTitle);
+      const title = [detail.argumentHint, nativeTitle || detail.description || "客户端命令"].filter(Boolean).join(" ");
+      const item: SlashCommand = terminal
+        ? { name: "/" + name, title, source: "终端专用", terminal: true }
+        : action
+          ? { ...action, source: "工作台" }
+          : supported
+            ? { name: "/" + name, title, source: detail.builtin || nativeTitle ? "Claude 原生" : "Claude Skill" }
+            : { name: "/" + name, title, source: "Web 未适配", terminal: true };
+      if (item.terminal) terminalItems.push(item);
+      else if (!action || name === "clear") add(item);
+      for (const alias of capabilityNames(detail.aliases)) {
+        if (!validName(alias) || alias.startsWith("omni-project:") || catalog.has(alias) || unavailable.has(alias) && !terminalNames.has(alias)) continue;
+        if (actions.has(alias) && !terminalNames.has(alias)) continue;
+        const aliasItem = terminalNames.has(alias)
+          ? { name: item.name, title, source: "终端专用", terminal: true }
+          : item;
+        const command = { ...aliasItem, name: "/" + alias, ...(aliasItem.action ? {} : { invocation: item.name }) };
+        if (command.terminal) terminalItems.push(command);
+        else clientAliases.push(command);
+      }
+    }
+    clientAliases.forEach(add);
   }
   for (const command of SLASH_COMMANDS) add({ ...command, source: "快捷提示词" });
   for (const item of templates) {
@@ -302,22 +330,28 @@ export function buildSlashCommands({
   for (const alias of aliases) {
     if (!unavailable.has(alias.name.slice(1))) add(alias);
   }
+  if (!pluginModel && !claude) {
+    for (const { name, description, kind } of resources) {
+      if (kind !== "native" || !validName(name) || codexCommands.internal.includes(name)) continue;
+      terminalItems.push({ name: "/" + name, title: description, source: "终端专用", terminal: true });
+    }
+  }
+  terminalItems.forEach(add);
   for (const [name, owners] of shortcuts) {
     const qualified = owners.length > 1 || commands.has(name) || unavailable.has(bare(name));
     for (const shortcut of owners) {
       add(qualified ? { ...shortcut, name: `/${shortcut.source}:${bare(name)}` } : shortcut);
     }
   }
-  // Keep frequent controls visible even with a large installed skill catalog.
-  if (!pluginModel && !claude) {
-    for (const [name, title] of Object.entries(codexCommands.terminal)) {
-      add({ name: `/${name}`, title, source: "终端专用", terminal: true });
-    }
-  }
-  const top = ["/model", "/plan", "/skills", "/compact", "/review", "/goal"];
-  return [...commands.values()].sort(
-    (a, b) => Number(top.includes(b.name)) - Number(top.includes(a.name))
-  );
+  const frequent = claude
+    ? ["/model", "/compact", "/context", "/usage", "/goal", "/review", "/simplify", "/permissions", "/resume"]
+    : ["/model", "/plan", "/compact", "/review", "/goal", "/permissions", "/diff", "/resume", "/skills"];
+  const rank = (item: SlashCommand) => {
+    if (item.terminal) return frequent.length + 1;
+    const index = frequent.indexOf(item.name);
+    return index === -1 ? frequent.length : index;
+  };
+  return [...commands.values()].sort((a, b) => rank(a) - rank(b));
 }
 
 // Use the same resolution for pasted input, menu selections and queue edits.
@@ -342,9 +376,8 @@ export function resolveSlashCommand(input: string, commands: SlashCommand[], sou
   if (text.startsWith("/") && !sources.pluginModel) {
     const name = text.slice(1).split(/\s/, 1)[0]!;
     const claude = sources.client === "claude-code";
-    if (command?.terminal || (!command && claude && capabilityNames(sources.capabilities?.terminalCommands, claudeTerminal).includes(name)))
-      return { kind: "terminal", name: `/${name}` } as const;
-    if (!command && ((!claude && codexCommands.internal.includes(name)) || name === "goal"))
+    if (command?.terminal) return { kind: "terminal", name: command.name } as const;
+    if (!command && ((!claude && (codexCommands.internal.includes(name) || Object.hasOwn(codexCommands.native, name))) || name === "goal"))
       return { kind: "error", error: `当前客户端未提供 /${name} 命令` } as const;
   }
   return { kind: "message", plan: command?.action === "plan" } as const;

@@ -64,7 +64,7 @@ Codex Omni 把 Codex 和 Claude Code 跑在远程服务器上，用电脑或手�
 - [数据目录与备份](#数据目录与备份)
 - [环境变量](#环境变量) · [常见问题](#常见问题) · [本地自检](#本地自检)
 
-本文按当前仓库 **v0.2.7** 的 CLI 编写；旧版本（例如 v0.1.25）升级流程见下文。示例中的域名、账号、安装路径和数据库路径都要按实际环境替换。单机、Hub 与 Agent 使用同一个安装包；安装包已包含前端、后端及双客户端 SDK，无需额外部署 Vite 或数据库服务。
+本文按当前仓库 **v0.2.8** 的 CLI 编写；旧版本（例如 v0.1.25）升级流程见下文。示例中的域名、账号、安装路径和数据库路径都要按实际环境替换。单机、Hub 与 Agent 使用同一个安装包；安装包已包含前端、后端及双客户端 SDK，无需额外部署 Vite 或数据库服务。
 
 ## 选择部署形态
 
@@ -134,10 +134,10 @@ codex-omni --help
 生产环境可以固定 Release 版本，例如：
 
 ```bash
-npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.7/codex-omni.tgz
+npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.8/codex-omni.tgz
 ```
 
-如目标版本已发布到 npm Registry，也可用 `npm install -g @kaibush/codex-omni`。已有离线包时用 `npm install -g /path/to/codex-omni-0.2.7.tgz`；安装时仍需可用的依赖或 npm 缓存。
+如目标版本已发布到 npm Registry，也可用 `npm install -g @kaibush/codex-omni`。已有离线包时用 `npm install -g /path/to/codex-omni-0.2.8.tgz`；安装时仍需可用的依赖或 npm 缓存。
 
 ### 4. 固定数据目录并前台试运行
 
@@ -390,7 +390,7 @@ sudo journalctl -u codex-omni-agent -f
 
 ## 从旧版本升级
 
-先选择升级后的角色，再操作对应分支。以 v0.1.25 升到 v0.2.7 为例，已有单机可以直接成为主控；需要执行任务的旧服务器可以成为子 Agent，也可以保留站点同时接入。
+先选择升级后的角色，再操作对应分支。以 v0.1.25 升到 v0.2.8 为例，已有单机可以直接成为主控；需要执行任务的旧服务器可以成为子 Agent，也可以保留站点同时接入。
 
 ### 1. 所有旧实例先做：确认路径、停服、备份、升级程序
 
@@ -430,7 +430,7 @@ sudo tar -tzf "$omni_backup_dir/data.tar.gz" >/dev/null
 **3）用原安装账号更新 CLI：**
 
 ```bash
-npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.7/codex-omni.tgz
+npm install -g https://github.com/kaibush/codex-omni/releases/download/v0.2.8/codex-omni.tgz
 codex-omni --version
 ```
 
@@ -582,7 +582,7 @@ sudo install -d -m 755 -o "$(id -un)" -g "$(id -gn)" /opt/codex-omni
 git clone https://github.com/kaibush/codex-omni.git /opt/codex-omni
 cd /opt/codex-omni
 # 生产环境可固定到目标 Release；开发则使用需要的分支
-git checkout v0.2.7
+git checkout v0.2.8
 pnpm install --frozen-lockfile
 pnpm build
 ```
@@ -626,7 +626,7 @@ curl -fsS http://127.0.0.1:8793/api/health
 cd /opt/codex-omni
 git status --short
 git fetch --tags origin
-git checkout v0.2.7  # 按实际目标版本替换
+git checkout v0.2.8  # 按实际目标版本替换
 pnpm install --frozen-lockfile
 ```
 
@@ -798,6 +798,8 @@ pnpm ci:check
 ```
 
 等价于 `pnpm typecheck && pnpm test && pnpm lint && node scripts/check-codex-sdk.mjs`。
+
+工作台的 `/` 菜单会优先展示常用命令，并标明未知执行能力或需要终端的命令。Claude Code 的目录来自当前 Agent SDK 进程，终端标记随会话能力更新。Codex app-server 未提供 TUI 命令目录，升级 Codex SDK 后运行 `pnpm update:codex-commands`，从对应发布版本生成目录并随代码提交。实际二进制版本不匹配时会隐藏旧原生命令目录，工作台操作仍可使用。
 
 ## 工程结构
 

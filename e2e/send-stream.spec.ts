@@ -31,8 +31,10 @@ test("opens local controls and resolves a project skill shortcut before the firs
   await expect(page.getByText(/请填写正整数 token 预算/)).toBeVisible();
   await composer.fill("/keymap");
   await page.getByRole("button", { name: "发送消息", exact: true }).click();
-  await expect(page.getByText("/keymap 需要在客户端终端运行")).toBeVisible();
+  await expect(page.getByText("/keymap 暂未接入工作台")).toBeVisible();
   await expect(composer).toHaveValue("/keymap");
+  await composer.fill("/remote");
+  await expect(page.getByRole("option", { name: /\/remote\b.*终端专用/ })).toBeVisible();
   await composer.fill("/style-w");
   await composer.press("Tab");
   await expect(composer).toHaveValue("/style-workspace ");
@@ -78,6 +80,15 @@ test("discovers Claude project commands and refreshes them before the first mess
   await expect(page.getByRole("option", { name: /\/team:ship/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /\/usage\b/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /\/goal\b/ })).toBeVisible();
+  await composer.fill("/cost");
+  await expect(page.getByRole("option", { name: /\/cost\b.*Claude 原生/ })).toBeVisible();
+  await composer.fill("/focus");
+  await expect(page.getByRole("option", { name: /\/focus\b.*Web 未适配/ })).toBeVisible();
+  await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  await expect(page.getByText("/focus 暂未接入工作台")).toBeVisible();
+  await expect(page.getByRole("button", { name: "复制并打开终端" })).toBeVisible();
+  const detail = await apiJson<SessionDetailPage>(page.request, "/api/sessions/" + session.id);
+  expect(detail.messages.filter((message) => message.role === "user")).toEqual([]);
   await unlink(path.join(commands, "ship.md"));
   await writeFile(path.join(commands, "publish.md"), "---\ndescription: Publish code\n---\nPublish $ARGUMENTS");
   await composer.fill("/reload-skills");
