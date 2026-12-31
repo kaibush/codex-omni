@@ -12,7 +12,7 @@ async function fixture(page: Page) {
   });
   await page.goto(`/projects/${created.project.id}/sessions/${created.session.id}`);
   const header = page.locator(".workspace-header");
-  await expect(header.getByTitle("双击重命名", { exact: true })).toHaveText(title);
+  await expect(header.locator("h1").getByRole("button")).toHaveText(title);
   const project = page.locator(`.workspace-sidebar [data-project-id="${created.project.id}"]`);
   const expand = project.getByRole("button", { name: `展开 ${created.project.name}`, exact: true });
   if (await expand.isVisible()) await expand.click();
@@ -44,7 +44,7 @@ for (const location of ["header", "sidebar"] as const) {
       const openEditor = async () => {
         if (entry === "double click") {
           if (location === "header")
-            await header.getByTitle("双击重命名", { exact: true }).dblclick();
+            await header.locator("h1").getByRole("button").dblclick();
           else
             await project
               .locator("button[title]")
@@ -67,25 +67,25 @@ for (const location of ["header", "sidebar"] as const) {
       await editor.fill("取消时不要保存");
       await editor.press("Escape");
       await expect(editor).toHaveCount(0);
-      await expect(header.getByTitle("双击重命名", { exact: true })).toHaveText(title);
+      await expect(header.locator("h1").getByRole("button")).toHaveText(title);
       expect(edits).toEqual([]);
 
       await openEditor();
       const renamed = `${location} ${entry} 已重命名`;
       await editor.fill(renamed);
       await editor.press("Enter");
-      await expect(header.getByTitle("双击重命名", { exact: true })).toHaveText(renamed);
+      await expect(header.locator("h1").getByRole("button")).toHaveText(renamed);
       await expect(project.getByTitle(renamed, { exact: true })).toBeVisible();
       expect(edits).toEqual([renamed]);
       await page.reload();
-      await expect(header.getByTitle("双击重命名", { exact: true })).toHaveText(renamed);
+      await expect(header.locator("h1").getByRole("button")).toHaveText(renamed);
 
       // A subsequent blur saves once and updates both locations.
-      await header.getByTitle("双击重命名", { exact: true }).dblclick();
+      await header.locator("h1").getByRole("button").dblclick();
       const headerEditor = header.getByRole("textbox", { name: "编辑 Session 标题", exact: true });
       await headerEditor.fill(`${renamed} · 失焦保存`);
       await page.locator(".composer-shell textarea").click();
-      await expect(header.getByTitle("双击重命名", { exact: true })).toHaveText(
+      await expect(header.locator("h1").getByRole("button")).toHaveText(
         `${renamed} · 失焦保存`
       );
       expect(edits).toEqual([renamed, `${renamed} · 失焦保存`]);
