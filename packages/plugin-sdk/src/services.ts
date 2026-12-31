@@ -70,17 +70,32 @@ export interface OmniProjectsService {
   subscribe(listener: () => void): Disposer;
 }
 
+export interface OmniSessionDeletionResult {
+  deleted: string[];
+  purgedFiles: number;
+  purgedBytes: number;
+  skippedSharedThreads: number;
+}
+
 export interface OmniSessionsService {
+  /** Only pass forkFromSessionId if true. Earlier hosts ignore unknown create options. */
+  readonly supportsFork?: boolean;
+  /** Hosts with this capability accept up to 200 IDs per call and return cleanup statistics. */
+  readonly supportsPurgeSource?: boolean;
   listByProject(projectId: string, options?: { includeArchived?: boolean }): OmniSessionSummary[];
   getActive(): OmniSessionSummary | null;
   create(
     projectId: string,
-    options?: { title?: string; client?: string }
+    options?: { title?: string; client?: string; forkFromSessionId?: string }
   ): Promise<OmniSessionSummary>;
   rename(sessionId: string, title: string): Promise<void>;
   /** Follows AGENTS.md rule: Session archive updates strictly use HTTP PUT. */
   setArchived(sessionId: string, archived: boolean): Promise<void>;
-  removeMany(sessionIds: string[]): Promise<void>;
+  /** Omit options to keep original client data. Require user confirmation before purging it. */
+  removeMany(
+    sessionIds: string[],
+    options?: { purgeSource: boolean }
+  ): Promise<void | OmniSessionDeletionResult>;
   rewindToTurn(sessionId: string, turnId: string): Promise<void>;
   subscribe(listener: () => void): Disposer;
 }

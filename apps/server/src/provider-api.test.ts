@@ -448,18 +448,45 @@ describe("provider runtime settings HTTP contract", () => {
     );
     await mkdir(path.dirname(nativeFile), { recursive: true });
     await writeFile(nativeFile, "native-session-fixture");
+    const retainedThread = randomUUID();
+    const retainedFile = nativeFile.replace(threadId, retainedThread);
+    await writeFile(retainedFile, "retained-session-fixture");
+    const sharedId = String(continuation.body.id);
+    const retainedId = String(secondSession.body.id);
     const seed = new Store(database);
     try {
       seed.updateSession(sessionId, { threadId });
+      seed.updateSession(sharedId, { threadId });
+      seed.updateSession(retainedId, { threadId: retainedThread });
     } finally {
       seed.db.close();
     }
+    const retained = await call("/api/sessions/bulk-delete", "POST", {
+      ids: [retainedId],
+      purgeSource: false
+    });
+    expect(retained.body).toMatchObject({ deleted: [retainedId], purgedFiles: 0 });
+    const shared = await call("/api/sessions/bulk-delete", "POST", {
+      ids: [sharedId],
+      purgeSource: true
+    });
+    expect(shared.body).toMatchObject({
+      deleted: [sharedId],
+      purgedFiles: 0,
+      skippedSharedThreads: 1
+    });
+    expect(await readFile(nativeFile, "utf8")).toBe("native-session-fixture");
     const purged = await call("/api/sessions/bulk-delete", "POST", {
       ids: [sessionId],
       purgeSource: true
     });
     expect(purged.response.status).toBe(200);
-    expect(purged.body.purgedFiles).toBe(1);
+    expect(purged.body).toMatchObject({
+      deleted: [sessionId],
+      purgedFiles: 1,
+      skippedSharedThreads: 0
+    });
+    expect(await readFile(retainedFile, "utf8")).toBe("retained-session-fixture");
     await expect(readFile(nativeFile)).rejects.toMatchObject({ code: "ENOENT" });
     await stopServer();
     const store = new Store(database);

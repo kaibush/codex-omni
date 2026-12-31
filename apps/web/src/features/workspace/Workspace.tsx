@@ -84,6 +84,7 @@ import { PluginStatusBar, ThemeSceneAction, useOmniKernel } from "@/kernel/Plugi
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { CommandStatusBar } from "@/themes/CommandStatusBar";
+import { deleteSessionBatch, forkWorkspaceSession } from "./session-actions";
 import { api, apiText, apiUpload, cancelRun } from "@/lib/api";
 import { gitStatusSummaryQueryKey, readSavedGitRepository, useRealtimeWs } from "@/lib/realtime-ws";
 import type { GitStatusSummary } from "@codex-omni/protocol";
@@ -1941,7 +1942,22 @@ export function Workspace() {
         const cur = omniBridgeRef.current.activeSession;
         return cur ? toSessionSummary(cur) : null;
       },
-      async create(targetProjectId: string, options?: { title?: string; client?: string }) {
+      supportsFork: true,
+      async create(targetProjectId, options) {
+        const sourceId = options?.forkFromSessionId;
+        if (sourceId !== undefined) {
+          const { index, qc } = omniBridgeRef.current;
+          if (!sourceId || index.get(sourceId)?.projectId !== targetProjectId) {
+            throw new Error("未找到要分叉的项目对话");
+          }
+          const fork = await forkWorkspaceSession(sourceId);
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ["sessions", targetProjectId] }),
+            qc.invalidateQueries({ queryKey: ["plugin-sessions"] })
+          ]);
+          routerService.openSession(fork.projectId, fork.id);
+          return toSessionSummary(fork);
+        }
         const created = await api<Session>(
           `/api/projects/${encodeURIComponent(targetProjectId)}/sessions`,
           {
@@ -1970,7 +1986,19 @@ export function Workspace() {
         });
         await omniBridgeRef.current.qc.invalidateQueries({ queryKey: ["sessions"] });
       },
-      async removeMany(sessionIds: string[]) {
+      supportsPurgeSource: true,
+      async removeMany(sessionIds, options) {
+        if (options) {
+          const { qc } = omniBridgeRef.current;
+          const result = await deleteSessionBatch({ ids: sessionIds, purgeSource: options.purgeSource === true });
+          for (const id of result.deleted) qc.removeQueries({ queryKey: ["session", id] });
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ["sessions"] }),
+            qc.invalidateQueries({ queryKey: ["plugin-sessions"] }),
+            qc.invalidateQueries({ queryKey: ["terminal-chat-sessions"] })
+          ]);
+          return result;
+        }
         await Promise.all(
           sessionIds.map((id) =>
             api(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" })
@@ -2843,14 +2871,7 @@ export function Workspace() {
     }
   };
   const deleteSessions = useMutation({
-    mutationFn: (input: { ids: string[]; purgeSource: boolean }) =>
-      api<{
-        ok: boolean;
-        deleted: string[];
-        purgedFiles: number;
-        purgedBytes: number;
-        skippedSharedThreads: number;
-      }>("/api/sessions/bulk-delete", { method: "POST", body: JSON.stringify(input) }),
+    mutationFn: deleteSessionBatch,
     onSuccess: (result, input) => {
       const removed = new Set(result.deleted);
       const remaining = (sessions.data ?? []).filter((session) => !removed.has(session.id));
@@ -3826,10 +3847,7 @@ export function Workspace() {
   const forkSessionFrom = async (messageId?: string, sourceId = sessionId, draft = "") => {
     if (!sourceId) return;
     try {
-      const target = await api<Session>(`/api/sessions/${sourceId}/fork`, {
-        method: "POST",
-        body: JSON.stringify(messageId ? { messageId } : {})
-      });
+      const target = await forkWorkspaceSession(sourceId, messageId);
       await qc.invalidateQueries({ queryKey: ["sessions", target.projectId] });
       if (draft) continuedDraft.current = { sessionId: target.id, value: { text: draft, attachments: [] } };
       openWorkspace(target.projectId || projectId, target.id, false, "chat");
