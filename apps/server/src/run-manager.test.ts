@@ -895,6 +895,48 @@ describe("RunManager reconnect state", () => {
     ).toBe(true);
   });
 
+  it.each([
+    ["/review", ""],
+    ["/review 只检查工作台", "只检查工作台"]
+  ])("resolves %s before adding project rules", async (message, instructions) => {
+    const { project, session, socket } = fixture();
+    runtimeMocks.run.mockImplementation(async (_request, onEvent) => {
+      onEvent(bridgeEvent({ seq: 1, type: "turn.completed", payload: {} }));
+    });
+    manager = new RunManager(store!, "/tmp/runtime");
+    const turn = { type: "turn.start", projectId: project.id, sessionId: session.id, message } as const;
+    await manager.handle(turn, socket);
+    expect(runtimeMocks.run.mock.calls[0]?.[0]).toMatchObject({
+      codexCommand: "review",
+      message: instructions
+    });
+    store!.upsertProjectNote({ projectId: project.id, title: "输出", content: "请用中文" });
+    await manager.handle(turn, socket);
+    const request = runtimeMocks.run.mock.calls[1]?.[0];
+    expect(request.codexCommand).toBe("review");
+    expect(request.message).toContain("请用中文");
+    expect(request.message).toContain(instructions || "所有未提交的变更");
+    expect(request.message).not.toContain("/review");
+  });
+
+  it("finishes a queued Codex /compact without starting a continuation turn", async () => {
+    const { project, session, socket } = fixture();
+    store!.updateSession(session.id, { threadId: "thread" });
+    runtimeMocks.run.mockImplementation(async (_request, onEvent) => {
+      onEvent(bridgeEvent({ seq: 1, type: "tool.output", payload: { tool: "context_compacted" } }));
+      onEvent(bridgeEvent({ seq: 2, type: "turn.completed", payload: { hasFinalResponse: false } }));
+    });
+    manager = new RunManager(store!, "/tmp/runtime");
+    await manager.handle(
+      { type: "turn.enqueue", projectId: project.id, sessionId: session.id, message: "/compact" },
+      socket
+    );
+    await manager.handle({ type: "queue.start-next", sessionId: session.id }, socket);
+    await vi.waitFor(() => expect(store!.getLatestRun(session.id)?.status).toBe("completed"));
+    expect(runtimeMocks.run).toHaveBeenCalledTimes(1);
+    expect(runtimeMocks.run.mock.calls[0]?.[0]).toMatchObject({ threadId: "thread", codexCommand: "compact" });
+  });
+
   it("stops after two consecutive empty native completions", async () => {
     const { project, session, socket } = fixture();
     runtimeMocks.run.mockImplementation(async (_request, onEvent) => {

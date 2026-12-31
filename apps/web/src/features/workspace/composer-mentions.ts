@@ -1,3 +1,5 @@
+import type { PaletteAction } from "./command-palette";
+
 export const SLASH_COMMANDS = [
   {
     name: "/review",
@@ -24,8 +26,30 @@ export const SLASH_COMMANDS = [
 export type SlashCommand = {
   name: string;
   title: string;
-  prompt: string;
-  native?: boolean;
+  source?: string;
+  codexCommand?: "compact" | "review";
+  prompt?: string;
+  codexPrompt?: boolean;
+  invocation?: string;
+  action?:
+    | PaletteAction
+    | "model"
+    | "effort"
+    | "tools"
+    | "plan"
+    | "execute"
+    | "live"
+    | "agents"
+    | "help"
+    | "rename"
+    | "fork"
+    | "copy"
+    | "rewind"
+    | "export"
+    | "mention"
+    | "plugins"
+    | "stop"
+    | "reload-skills";
 };
 
 export type SlashExpandContext = {
@@ -54,37 +78,69 @@ export function rememberSlashCommand(name: string) {
   }
 }
 
-export function sortSlashCommands(items: SlashCommand[]) {
+export function slashSuggestions(items: SlashCommand[], query: string) {
   const recent = loadRecentSlashCommands();
-  const unique = new Map<string, SlashCommand>();
-  for (const item of items) {
-    if (!unique.has(item.name) || item.native) unique.set(item.name, item);
+  const needle = query.toLowerCase();
+  const rank = (item: SlashCommand) => {
+    const name = item.name.toLowerCase();
+    if (name === needle) return 0;
+    if (name.startsWith(needle)) return 1;
+    if (name.includes(needle.slice(1))) return 2;
+    return 3;
+  };
+  const recency = (name: string) => {
+    const index = recent.indexOf(name);
+    return index < 0 ? recent.length : index;
+  };
+  return items
+    .filter(
+      (item) =>
+        item.name[0] === query[0] &&
+        [item.name, item.title, item.source].some((value) =>
+          value?.toLowerCase().includes(needle.slice(1))
+        )
+    )
+    .sort((a, b) => rank(a) - rank(b) || recency(a.name) - recency(b.name));
+}
+
+export function findSlashCommand(input: string, commands: readonly SlashCommand[]) {
+  const text = input.trim();
+  return commands.find(
+    ({ name }) => text === name || (text.startsWith(name) && /\s/.test(text.charAt(name.length)))
+  );
+}
+
+function expandCodexPrompt(prompt: string, args: string) {
+  const tokens = args.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  const values = tokens.map((token) => token.replace(/"([^"]*)"|'([^']*)'/g, (_, a, b) => a ?? b));
+  const named = new Map<string, string>();
+  for (const token of values) {
+    const separator = token.indexOf("=");
+    if (separator > 0) named.set(token.slice(0, separator), token.slice(separator + 1));
   }
-  return [...unique.values()].sort((left, right) => {
-    const leftIndex = recent.indexOf(left.name);
-    const rightIndex = recent.indexOf(right.name);
-    if (leftIndex === -1 && rightIndex === -1) return 0;
-    if (leftIndex === -1) return 1;
-    if (rightIndex === -1) return -1;
-    return leftIndex - rightIndex;
+  return prompt.replace(/\$(\$|[1-9]|[A-Z][A-Z0-9_]*)/g, (_, key: string) => {
+    if (key === "$") return "$";
+    if (key === "ARGUMENTS") return args;
+    if (/^[1-9]$/.test(key)) return values[Number(key) - 1] ?? "";
+    const value = named.get(key);
+    if (value === undefined) throw new Error(`请补充提示词参数 ${key}=…`);
+    return value;
   });
 }
 
 export function expandSlashCommand(
   input: string,
-  extra: SlashCommand[] = [],
+  commands: readonly SlashCommand[] = SLASH_COMMANDS,
   context: SlashExpandContext = {}
 ) {
   const trimmed = input.trim();
-  const command = [
-    ...extra.filter((entry) => entry.native),
-    ...SLASH_COMMANDS,
-    ...extra.filter((entry) => !entry.native)
-  ].find((item) => trimmed === item.name || trimmed.startsWith(`${item.name} `));
+  const command = findSlashCommand(trimmed, commands);
   if (!command) return input;
   rememberSlashCommand(command.name);
-  if ("native" in command && command.native) return input;
+  if (command.invocation) return command.invocation + trimmed.slice(command.name.length);
+  if (command.prompt === undefined) return input;
   const rest = trimmed.slice(command.name.length).trim();
+  if (command.codexPrompt) return expandCodexPrompt(command.prompt, rest);
   const values: Record<string, string> = {
     input: rest,
     date: new Date().toISOString().slice(0, 10),
@@ -113,9 +169,8 @@ export function mentionQuery(input: string, caret: number) {
 
 export function slashQuery(input: string, caret: number) {
   const before = input.slice(0, caret);
-  if ((!before.startsWith("/") && !before.startsWith("$")) || before.includes("\n") || before.includes(" "))
-    return null;
-  return before;
+  if (/^\/[^\s/]*$/.test(before)) return before;
+  return before.match(/(?:^|\s)(\$[\p{L}\p{N}_.:-]*)$/u)?.[1] ?? null;
 }
 
 export function extractMentions(message: string) {

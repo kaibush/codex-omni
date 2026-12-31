@@ -56,6 +56,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
   const startedAt = Date.now();
   let firstResponseAt: number | undefined;
   let assistantSeen = false;
+  let terminalCommands: string[] = [];
   const streams = new Map<string, string>();
   const text = new Map<string, TextBlock>();
   const tools = new Map<string, RecordValue>();
@@ -380,6 +381,7 @@ export function createClaudeNormalizer(request: BridgeRequest) {
       }
     } else if (message.type === "system") {
       if (message.subtype === "init") {
+        terminalCommands = message.terminal_slash_commands ?? [];
         events.push(
           emit("tool.output", {
             itemId: "claude:capabilities",
@@ -388,11 +390,26 @@ export function createClaudeNormalizer(request: BridgeRequest) {
             model: message.model,
             version: message.claude_code_version,
             commands: message.slash_commands ?? [],
-            terminalCommands: message.terminal_slash_commands ?? [],
+            terminalCommands,
             agents: message.agents ?? [],
             skills: message.skills ?? [],
             mcpServers: message.mcp_servers ?? [],
             permissionMode: message.permissionMode,
+            status: "completed"
+          })
+        );
+      } else if (message.subtype === "commands_changed" && Array.isArray(message.commands)) {
+        const commands = blocks(message.commands);
+        events.push(
+          emit("tool.output", {
+            itemId: "claude:capabilities",
+            tool: "client_capabilities",
+            clientType: "claude-code",
+            commands: commands.map((command) => command.name),
+            commandDetails: commands,
+            skills: [],
+            createdAt: Date.now(),
+            terminalCommands,
             status: "completed"
           })
         );

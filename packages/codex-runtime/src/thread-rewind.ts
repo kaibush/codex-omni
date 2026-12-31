@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
-import { onJsonRecord, readJsonRecords } from "@codex-omni/agent-runtime";
-import { encodeJsonLine, type BridgeRequest } from "@codex-omni/protocol";
-import { bundledCodexCliPath } from "./codex-versions.js";
+import { readJsonRecords } from "@codex-omni/agent-runtime";
+import type { BridgeRequest } from "@codex-omni/protocol";
+import { withAppServerRpc } from "./app-server-rpc.js";
 import { codexLaunchOptions } from "./configuration.js";
 
 export type RewindMessage = {
@@ -214,89 +213,12 @@ async function withHistoryRpc<T>(
   actionLabel: string,
   run: (call: (method: string, params: unknown) => Promise<any>) => Promise<T>
 ): Promise<T> {
-  const binary = bundledCodexCliPath();
-  if (!binary) throw new Error(`找不到内置 Codex CLI，无法${actionLabel}`);
   // Fork using the selected route without migrating the original thread's
   // provider metadata. Only the new thread belongs to this launch config.
   const { threadId: _sourceId, ...freshRequest } = request;
   void _sourceId;
   const launch = codexLaunchOptions(freshRequest);
-  const args = [
-    "app-server",
-    ...(launch.configOverrides ?? []).flatMap((value) => ["-c", value]),
-    "-c",
-    "mcp_servers={}"
-  ];
-  const child = spawn(binary, args, {
-    cwd: request.cwd,
-    env: launch.env,
-    detached: process.platform !== "win32",
-    stdio: ["pipe", "pipe", "ignore"]
-  });
-  let sequence = 0;
-  let closed = false;
-  const pending = new Map<
-    number,
-    { resolve: (value: any) => void; reject: (error: Error) => void }
-  >();
-  const rejectAll = () => {
-    closed = true;
-    for (const entry of pending.values())
-      entry.reject(new Error(`Codex 原生历史服务已退出，无法${actionLabel}`));
-    pending.clear();
-  };
-  child.on("error", rejectAll);
-  // The final history RPC response can still be buffered when `exit` fires.
-  child.on("close", rejectAll);
-  child.stdin.on("error", rejectAll);
-  const stopReading = onJsonRecord(child.stdout, request.requestId, (data) => {
-    if (typeof data?.id !== "number") return;
-    const entry = pending.get(data.id);
-    if (!entry) return;
-    pending.delete(data.id);
-    if (data.error) {
-      // Native errors can echo configuration or transcript text.
-      entry.reject(new Error(`Codex 无法${actionLabel}这段原生历史，对话未改变`));
-    } else entry.resolve(data.result);
-  });
-  const call = (method: string, params: unknown): Promise<any> => {
-    if (closed) return Promise.reject(new Error("Codex 原生历史服务已退出"));
-    return new Promise((resolve, reject) => {
-      const id = ++sequence;
-      const timeout = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error(`${actionLabel}原生历史超时，对话未改变`));
-      }, 30_000);
-      pending.set(id, {
-        resolve: (value) => {
-          clearTimeout(timeout);
-          resolve(value);
-        },
-        reject: (error) => {
-          clearTimeout(timeout);
-          reject(error);
-        }
-      });
-      child.stdin.write(encodeJsonLine({ id, method, params }));
-    });
-  };
-  try {
-    await call("initialize", {
-      clientInfo: { name: clientName, version: "1" },
-      capabilities: { experimentalApi: true }
-    });
-    child.stdin.write(encodeJsonLine({ method: "initialized" }));
-    return await run(call);
-  } finally {
-    stopReading();
-    try {
-      if (process.platform !== "win32" && child.pid) process.kill(-child.pid, "SIGKILL");
-      else child.kill();
-    } catch {
-      /* The history service may already have exited. */
-    }
-    rejectAll();
-  }
+  return withAppServerRpc(request, launch, clientName, actionLabel, run);
 }
 
 /** Fork the entire native Codex thread into an independent thread under the

@@ -5,6 +5,7 @@ import { ClientIcon } from "@/components/ClientIcon";
 import { claudePermissionLabels } from "./ClaudeRuntimeFields";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -42,10 +43,10 @@ import {
   insertAt,
   mentionQuery,
   slashQuery,
-  sortSlashCommands,
-  SLASH_COMMANDS,
+  slashSuggestions,
   type SlashCommand
 } from "@/features/workspace/composer-mentions";
+import { requiresCommandTurn, type ComposerSheet } from "./slash-commands";
 import type { FileSearchMatch } from "@/features/workspace/file-workspace";
 import type { Project, Provider, QueuedTurn } from "@/types";
 import { QueuedTurnsPanel } from "./QueuedTurnsPanel";
@@ -94,7 +95,9 @@ export function WorkspaceComposer({
   selectedProvider,
   mentionRange,
   slashOpen,
-  extraSlashCommands,
+  slashCommands,
+  commandsLoading,
+  onSlashAction,
   input,
   setInput,
   inputRef,
@@ -118,8 +121,8 @@ export function WorkspaceComposer({
   approvalNotice,
   pendingApprovalsCount,
   contextEstimate,
-  runtimeOptionsOpen,
-  setRuntimeOptionsOpen,
+  activeSheet,
+  openPanel,
   saveWorkspaceSettings,
   model,
   setModel,
@@ -165,7 +168,9 @@ export function WorkspaceComposer({
   agents: AgentEntry[];
   mentionRange: { start: number; query: string } | null;
   slashOpen: boolean;
-  extraSlashCommands: SlashCommand[];
+  slashCommands: SlashCommand[];
+  commandsLoading?: boolean;
+  onSlashAction: (command: SlashCommand) => void;
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -189,8 +194,8 @@ export function WorkspaceComposer({
   approvalNotice: string | null;
   pendingApprovalsCount: number;
   contextEstimate: string;
-  runtimeOptionsOpen: boolean;
-  setRuntimeOptionsOpen: Dispatch<SetStateAction<boolean>>;
+  activeSheet: ComposerSheet;
+  openPanel: (sheet: ComposerSheet) => void;
   saveWorkspaceSettings: (settings: WorkspaceSettings) => Promise<void>;
   model: string;
   setModel: (value: string) => void;
@@ -206,29 +211,18 @@ export function WorkspaceComposer({
 }) {
   const pendingApprovals = { length: pendingApprovalsCount };
   const [enhanceOpen, setEnhanceOpen] = useState(false);
-  const [completionIndex, setCompletionIndex] = useState(0);
+  const [completionKey, setCompletionKey] = useState<string>();
+  const completionId = useId();
   const completionListRef = useRef<HTMLDivElement>(null);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const historyDraftRef = useRef("");
 
-  const slashSuggestions = useMemo(() => {
-    if (!slashOpen) return [];
-    const query = slashQuery(input, inputRef.current?.selectionStart ?? input.length) ?? "/";
-    const prefix = query[0] ?? "/";
-    const needle = query.slice(1).toLowerCase();
-    return sortSlashCommands([...SLASH_COMMANDS, ...extraSlashCommands]).filter((item) => {
-      if (prefix === "$") {
-        if (!item.name.startsWith("$")) return false;
-      } else if (!item.name.startsWith("/")) {
-        return false;
-      }
-      if (!needle) return true;
-      return (
-        item.name.slice(1).toLowerCase().includes(needle) ||
-        item.title.toLowerCase().includes(needle)
-      );
-    });
-  }, [extraSlashCommands, input, inputRef, slashOpen]);
+  const [completionCaret, setCompletionCaret] = useState(input.length);
+  const query = slashOpen ? slashQuery(input, completionCaret) : null;
+  const suggestions = useMemo(() => {
+    if (!query || (clientType === "claude-code" && query.length !== completionCaret)) return [];
+    return slashSuggestions(slashCommands, query);
+  }, [slashCommands, query, clientType, completionCaret]);
 
   const controllableAgents = useMemo(() => {
     if (mentionRange?.start !== 0) return [];
@@ -241,7 +235,7 @@ export function WorkspaceComposer({
 
   const completionItems = useMemo(
     () => [
-      ...slashSuggestions.map((item) => ({
+      ...suggestions.map((item) => ({
         kind: "slash" as const,
         key: `slash:${item.name}`,
         item
@@ -259,17 +253,32 @@ export function WorkspaceComposer({
           }))
         : [])
     ],
-    [controllableAgents, mentionItems, mentionRange, slashSuggestions]
+    [controllableAgents, mentionItems, mentionRange, suggestions]
   );
 
   const completionOpen = Boolean(mentionRange || slashOpen) && completionItems.length > 0;
-  const activeCompletionIndex = completionOpen
-    ? Math.min(completionIndex, completionItems.length - 1)
-    : 0;
+  const activeCompletionIndex = Math.max(0, completionItems.findIndex((entry) => entry.key === completionKey));
 
   useEffect(() => {
-    setCompletionIndex(0);
-  }, [completionItems.length, mentionRange?.query, slashOpen]);
+    setCompletionKey(undefined);
+  }, [mentionRange?.query, query]);
+
+  useEffect(() => {
+    if (!mentionRange || !projectId) {
+      setMentionItems([]);
+      return;
+    }
+    let cancelled = false;
+    const search = encodeURIComponent(mentionRange.query || ".");
+    void api<{ matches: FileSearchMatch[] }>(
+      `/api/projects/${projectId}/files/search?q=${search}&content=false`
+    ).then(({ matches }) => {
+      if (!cancelled) setMentionItems(matches.filter((item) => item.type !== "directory").slice(0, 8));
+    }).catch(() => {
+      if (!cancelled) setMentionItems([]);
+    });
+    return () => { cancelled = true; };
+  }, [mentionRange, projectId, setMentionItems]);
 
   useEffect(() => {
     if (!completionOpen) return;
@@ -277,7 +286,7 @@ export function WorkspaceComposer({
       `[data-completion-index="${activeCompletionIndex}"]`
     );
     row?.scrollIntoView?.({ block: "nearest" });
-  }, [activeCompletionIndex, completionOpen]);
+  }, [activeCompletionIndex, completionOpen, query]);
 
   useEffect(() => {
     if (historyIndex !== null && input !== promptHistory[historyIndex]) {
@@ -285,11 +294,25 @@ export function WorkspaceComposer({
     }
   }, [historyIndex, input, promptHistory]);
 
-  function applyCompletion(entry: (typeof completionItems)[number]) {
-    if (entry.kind === "slash") {
-      setInput(`${entry.item.name} `);
+  function applyCompletion(entry: (typeof completionItems)[number], insertOnly = false) {
+    if (entry.kind === "slash" && query) {
+      const start = completionCaret - query.length;
+      const suffix = input.slice(completionCaret).match(/^[\p{L}\p{N}_.:-]*/u)?.[0] ?? "";
+      const end = completionCaret + suffix.length;
+      if (entry.item.action && !insertOnly && start === 0 && end === input.length &&
+          entry.item.action !== "plan" && entry.item.action !== "execute" &&
+          entry.item.action !== "stop" && entry.item.action !== "fork") {
+        onSlashAction(entry.item);
+        return;
+      }
+      const inserted = entry.item.name + (end === input.length ? " " : "");
+      setInput(insertAt(input, start, end, inserted));
       setSlashOpen(false);
       inputRef.current?.focus();
+      if (end < input.length) {
+        const nextCaret = start + inserted.length;
+        requestAnimationFrame(() => inputRef.current?.setSelectionRange(nextCaret, nextCaret));
+      }
       return;
     }
     if (entry.kind === "agent" && mentionRange) {
@@ -315,28 +338,18 @@ export function WorkspaceComposer({
   const [enhanceText, setEnhanceText] = useState("");
   const [enhanceError, setEnhanceError] = useState("");
   const [enhanceModel, setEnhanceModel] = useState("");
-  const [activeSheet, setActiveSheet] = useState<"none" | "model" | "effort" | "tools">("none");
 
   const modelBtnRef = useRef<HTMLButtonElement>(null);
   const effortBtnRef = useRef<HTMLButtonElement>(null);
   const toolsBtnRef = useRef<HTMLButtonElement>(null);
-
-  const openPanel = (next: "none" | "model" | "effort" | "tools") => {
-    setActiveSheet(next);
-    setRuntimeOptionsOpen(next === "tools");
-  };
-
-  useEffect(() => {
-    if (runtimeOptionsOpen) setActiveSheet("tools");
-    else setActiveSheet((current) => (current === "tools" ? "none" : current));
-  }, [runtimeOptionsOpen]);
 
   useEffect(() => {
     if (continuationOpen) openPanel("none");
   }, [continuationOpen]);
 
   const directive = agentDirective(input, agents);
-  const queueOnly = !directive && workspaceSettings.sendMode === "queue";
+  const queueOnly = !directive && (workspaceSettings.sendMode === "queue" ||
+    (runState?.status === "running" && requiresCommandTurn(input, slashCommands)));
   const sendLabel = directive
     ? "提交主代理转发"
     : queueOnly
@@ -459,12 +472,19 @@ export function WorkspaceComposer({
             {queuedTurns.length === 0 && runState && runState.status !== "running" && (
               <RunSummary state={runState} />
             )}
+            {query && commandsLoading && !completionOpen && (
+              <div role="status" className="mb-2 px-2 text-xs text-muted-foreground">
+                正在读取客户端命令…
+              </div>
+            )}
             {completionOpen && (
               <div
                 ref={completionListRef}
+                id={completionId}
                 role="listbox"
                 aria-label="命令与引用补全"
-                className="mb-2 max-h-40 overflow-y-auto rounded-xl border border-border bg-background p-1 text-xs shadow-sm"
+                aria-busy={query ? commandsLoading : undefined}
+                className="mb-2 max-h-[min(15rem,32dvh)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-background p-1 text-xs shadow-sm"
               >
                 {completionItems.map((entry, index) => {
                   const selected = index === activeCompletionIndex;
@@ -474,17 +494,23 @@ export function WorkspaceComposer({
                         key={entry.key}
                         type="button"
                         role="option"
+                        id={`${completionId}-${index}`}
                         aria-selected={selected}
                         data-completion-index={index}
-                        className={`flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                        title={entry.item.title}
+                        className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg px-2.5 py-1.5 text-left sm:min-h-9 sm:grid-cols-[minmax(7rem,28%)_minmax(0,1fr)_auto] ${
                           selected ? "bg-muted ring-1 ring-border/70" : "hover:bg-muted"
                         }`}
-                        onMouseEnter={() => setCompletionIndex(index)}
+                        onMouseMove={() => setCompletionKey(entry.key)}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => applyCompletion(entry)}
                       >
-                        <span className="font-medium">{entry.item.name}</span>
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="truncate font-mono font-medium">{entry.item.name}</span>
+                        <span className="col-span-2 row-start-2 truncate text-muted-foreground sm:col-span-1 sm:col-start-2 sm:row-start-1">
                           {entry.item.title}
+                        </span>
+                        <span className="max-w-28 truncate text-right text-[11px] text-muted-foreground">
+                          {entry.item.source}
                         </span>
                       </button>
                     );
@@ -500,7 +526,7 @@ export function WorkspaceComposer({
                         className={`flex min-h-11 w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left transition-colors ${
                           selected ? "bg-muted ring-1 ring-border/70" : "hover:bg-muted"
                         }`}
-                        onMouseEnter={() => setCompletionIndex(index)}
+                        onMouseEnter={() => setCompletionKey(entry.key)}
                         onClick={() => applyCompletion(entry)}
                       >
                         <span className="flex max-w-full items-center gap-1.5 font-medium">
@@ -528,7 +554,7 @@ export function WorkspaceComposer({
                       className={`flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left transition-colors ${
                         selected ? "bg-muted ring-1 ring-border/70" : "hover:bg-muted"
                       }`}
-                      onMouseEnter={() => setCompletionIndex(index)}
+                      onMouseEnter={() => setCompletionKey(entry.key)}
                       onClick={() => applyCompletion(entry)}
                     >
                       <span className="font-medium">{entry.item.path}</span>
@@ -597,26 +623,17 @@ export function WorkspaceComposer({
               ref={inputRef}
               rows={2}
               value={input}
+              aria-autocomplete="list"
+              aria-controls={completionOpen ? completionId : undefined}
+              aria-activedescendant={completionOpen && query ? `${completionId}-${activeCompletionIndex}` : undefined}
               onChange={(e) => {
                 const value = e.target.value;
                 const caret = e.target.selectionStart ?? value.length;
                 setInput(value);
                 const mention = mentionQuery(value, caret);
                 setMentionRange(mention);
+                setCompletionCaret(caret);
                 setSlashOpen(Boolean(slashQuery(value, caret)));
-                if (mention && projectId) {
-                  void api<{ matches: FileSearchMatch[] }>(
-                    `/api/projects/${projectId}/files/search?q=${encodeURIComponent(mention.query || ".")}&content=false`
-                  )
-                    .then((result) =>
-                      setMentionItems(
-                        result.matches.filter((item) => item.type !== "directory").slice(0, 8)
-                      )
-                    )
-                    .catch(() => setMentionItems([]));
-                } else {
-                  setMentionItems([]);
-                }
               }}
               onPaste={(event) => {
                 const files = filesFromClipboard(event.clipboardData);
@@ -627,16 +644,11 @@ export function WorkspaceComposer({
               onKeyDown={(e) => {
                 if (e.nativeEvent?.isComposing) return;
                 if (completionOpen) {
-                  if (e.key === "ArrowDown") {
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                     e.preventDefault();
-                    setCompletionIndex((index) => (index + 1) % completionItems.length);
-                    return;
-                  }
-                  if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setCompletionIndex(
-                      (index) => (index - 1 + completionItems.length) % completionItems.length
-                    );
+                    const step = e.key === "ArrowDown" ? 1 : -1;
+                    const next = (activeCompletionIndex + step + completionItems.length) % completionItems.length;
+                    setCompletionKey(completionItems[next]?.key);
                     return;
                   }
                   if (
@@ -646,7 +658,7 @@ export function WorkspaceComposer({
                     const active = completionItems[activeCompletionIndex];
                     if (active) {
                       e.preventDefault();
-                      applyCompletion(active);
+                      applyCompletion(active, e.key === "Tab");
                       return;
                     }
                   }
@@ -720,7 +732,7 @@ export function WorkspaceComposer({
                   ? "Enter 发送，Shift+Enter 换行"
                   : "Ctrl/Cmd+Enter 发送"
               }
-              placeholder={`在 ${activeProject?.name ?? "当前工程"} 中询问 ${clientName(clientType)}...`}
+              placeholder={`在 ${activeProject?.name ?? "当前工程"} 中询问 ${clientName(clientType)}，输入 / 查看命令`}
             />
 
             {/* Unified Responsive Command Bar (100% feature & visual parity across Desktop and Mobile) */}

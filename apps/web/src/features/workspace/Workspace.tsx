@@ -41,7 +41,8 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState
+  useState,
+  useSyncExternalStore
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -196,8 +197,11 @@ import {
 import {
   expandSlashCommand,
   extractMentions,
+  findSlashCommand,
+  rememberSlashCommand,
   type SlashCommand
 } from "@/features/workspace/composer-mentions";
+import { buildSlashCommands, requiresCommandTurn, type ClientCommand, type ComposerSheet } from "./slash-commands";
 import {
   resolveOpenableFilePath,
   type FilePreview,
@@ -375,7 +379,7 @@ export function Workspace() {
   const [subagentStreams, setSubagentStreams] = useState<Record<string, SubagentLiveStream>>({});
   const [sendNotice, setSendNotice] = useState("");
   const [clearingGoal, setClearingGoal] = useState(false);
-  const [runtimeOptionsOpen, setRuntimeOptionsOpen] = useState(false);
+  const [composerSheet, setComposerSheet] = useState<ComposerSheet>("none");
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() =>
     defaultWorkspaceView(params.sessionId)
   );
@@ -904,6 +908,8 @@ export function Workspace() {
     const draft = pending?.value ?? parseComposerDraft(key ? localStorage.getItem(key) : null);
     if (pending) continuedDraft.current = null;
     setInput(draft.text);
+    setSlashOpen(false);
+    setComposerSheet("none");
     setAttachments(draft.attachments);
     setAttachError("");
   }, [projectId, sessionId]);
@@ -2430,13 +2436,16 @@ export function Workspace() {
   });
   const approvalNotice = approvalSummary(pendingApprovals.length);
   const contextEstimate = formatContextEstimate(input, attachments);
+  const pluginModel = model.startsWith("omni:");
+  const commandInput = slashOpen || /^\s*[$/]/.test(input);
   const clientResources = useQuery({
-    queryKey: ["client-resources", projectId, providerId],
+    queryKey: ["active-skills", projectId, composerClient, providerId, "commands"],
     queryFn: () =>
-      api<{ resources: Array<{ name: string; description: string; kind: string }> }>(
-        `/api/projects/${projectId}/client-resources?providerId=${encodeURIComponent(providerId)}`
+      api<{ resources: ClientCommand[] }>(
+        `/api/projects/${projectId}/client-resources?commands=true&providerId=${encodeURIComponent(providerId)}`
       ),
-    enabled: Boolean(projectId && providerId && composerClient === "claude-code")
+    enabled: Boolean(projectId && providerId && commandInput && !pluginModel && composerReady),
+    staleTime: 30_000
   });
   const activeSkills = useQuery({
     queryKey: ["active-skills", projectId, composerClient, providerId],
@@ -2444,69 +2453,40 @@ export function Workspace() {
       const params = new URLSearchParams();
       if (projectId) params.set("projectId", projectId);
       params.set("clientType", composerClient);
+      params.set("includeNested", "true");
       if (providerId) params.set("providerId", providerId);
       return api<SkillsCatalogResponse>(`/api/skills?${params.toString()}`);
     },
     enabled: Boolean(projectId) && (!sessionId || composerReady),
     staleTime: 30_000
   });
-  const extraSlashCommands = useMemo<SlashCommand[]>(() => {
-    const templatesList = (templates.data ?? [])
-      .filter((item) => item.command)
-      .map((item) => ({ name: item.command as string, title: item.name, prompt: item.content }));
-    const enabledSkills = (activeSkills.data?.skills ?? []).filter((item) => item.effectiveEnabled);
-    const skillCommands: SlashCommand[] = enabledSkills.flatMap((skill) => {
-      const tag =
-        skill.source === "project"
-          ? "项目 Skill"
-          : skill.source === "managed"
-            ? "全局 Skill"
-            : "宿主机 Skill";
-      const label = skill.description ? `${tag} · ${skill.description.slice(0, 64)}` : tag;
-      return [
-        {
-          name: `/${skill.slug}`,
-          title: label,
-          prompt: `/${skill.slug}`,
-          native: true
-        },
-        {
-          name: `$${skill.slug}`,
-          title: label,
-          prompt: `$${skill.slug}`,
-          native: true
-        }
-      ];
-    });
-    if (composerClient !== "claude-code") return [...skillCommands, ...templatesList];
-    const capabilities = [...events]
-      .reverse()
-      .find(
-        (item) => item.data?.tool === "client_capabilities" && item.providerId === providerId
-      )?.data;
-    const unavailable = new Set(capabilities?.terminalCommands ?? []);
-    const commands = [
-      ...new Set([
-        "compact",
-        "context",
-        "usage",
-        ...(capabilities?.commands ?? []),
-        ...(clientResources.data?.resources ?? [])
-          .filter((entry) => entry.kind === "command")
-          .map((entry) => entry.name)
-      ])
-    ].filter((name): name is string => typeof name === "string" && !unavailable.has(name));
-    return [
-      ...skillCommands,
-      ...commands.map((name) => ({
-        name: `/${name.replace(/^\//, "")}`,
-        title: `Claude · ${name}`,
-        prompt: `/${name.replace(/^\//, "")}`,
-        native: true
-      })),
-      ...templatesList
-    ];
-  }, [templates.data, composerClient, events, providerId, clientResources.data, activeSkills.data]);
+  useEffect(() => {
+    if (!slashOpen) return;
+    void qc.refetchQueries({ queryKey: ["active-skills", projectId, composerClient, providerId], stale: true });
+  }, [qc, slashOpen, projectId, composerClient, providerId]);
+  const kernelRevision = useSyncExternalStore(
+    useCallback((notify) => omniKernel?.subscribe(notify) ?? (() => {}), [omniKernel]),
+    () => omniKernel?.getRevision() ?? 0
+  );
+  const capabilities = composerClient === "claude-code"
+    ? events.findLast((item) => item.data?.tool === "client_capabilities" && item.providerId === providerId)
+    : undefined;
+  const commandSources = useMemo(() => {
+    void kernelRevision;
+    return {
+      client: composerClient,
+      pluginModel,
+      plugins: omniKernel?.commandCatalog() ?? [],
+      templates: templates.data ?? [],
+      skills: activeSkills.data?.skills ?? [],
+      capabilities: capabilities?.data,
+      capabilitiesAt: capabilities?.createdAt ?? 0,
+      resourcesAt: clientResources.dataUpdatedAt,
+      resources: clientResources.data?.resources ?? []
+    };
+  }, [composerClient, pluginModel, omniKernel, kernelRevision, templates.data, activeSkills.data,
+    capabilities, clientResources.data, clientResources.dataUpdatedAt]);
+  const slashCommands = useMemo(() => buildSlashCommands(commandSources), [commandSources]);
   const lastAssistantText =
     [...events].reverse().find((item) => item.kind === "assistant")?.text ?? "";
   const availableModels = useMemo(
@@ -3134,8 +3114,8 @@ export function Workspace() {
       if (attachmentReads.current === batch) setPreparingAttachments(batch.pending > 0);
     }
   };
-  const composeTurnPayload = async (raw: string, files: ComposerAttachment[]) => {
-    let message = expandSlashCommand(raw.trim(), extraSlashCommands, {
+  const composeTurnPayload = async (raw: string, files: ComposerAttachment[], commands = slashCommands) => {
+    let message = expandSlashCommand(raw.trim(), commands, {
       projectName: activeProject?.name,
       sessionTitle: activeSession?.title
     });
@@ -3201,6 +3181,76 @@ export function Workspace() {
       attachments: uploaded.map(({ name, path, kind }) => ({ name, path, kind }))
     };
   };
+  const runSlashAction = async (command: SlashCommand, args = "") => {
+    const action = command.action;
+    if (!action || sending) return;
+    if (args && action !== "model" && action !== "rename" && action !== "export") {
+      toast.error(`${command.name} 不接受参数`);
+      return;
+    }
+    if (action === "fork") {
+      await forkSessionFrom();
+    } else if (action === "rename") {
+      if (!activeSession) return;
+      if (args) updateSession.mutate({ id: sessionId, changes: { title: args } });
+      else beginRenameSession(activeSession, "header");
+    } else if (action === "copy") {
+      const item = events.findLast((entry) => entry.kind === "assistant" && entry.text?.trim());
+      if (!item?.text) return toast.error("还没有可复制的助手回复");
+      try {
+        const text = item.data?.previewTruncated && item.messageId
+          ? (await api<Message>(`/api/messages/${item.messageId}`)).content : item.text;
+        if (!(await copyTextToClipboard(text))) return toast.error("复制失败，请长按回复复制");
+        toast.success("已复制最近一条回复");
+      } catch {
+        return toast.error("读取完整回复失败");
+      }
+    } else if (action === "rewind") {
+      const last = events.findLast((entry) => entry.kind === "user" && !entry.data?.steer);
+      if (!last) return toast.error("还没有可回退的提问");
+      setRewindMessageId(last.messageId ?? last.id);
+    } else if (action === "export") {
+      if (args && !/^(md|markdown|json)$/i.test(args)) return toast.error("请选择 Markdown 或 JSON");
+      exportSession(sessionId, args.toLowerCase() === "json" ? "json" : "markdown");
+    } else if (action === "mention") {
+      setInput("@");
+      setMentionRange({ start: 0, query: "" });
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } else if (action === "plugins") navigate(settingsPath("plugins"));
+    else if (action === "stop") {
+      if (runState?.status !== "running") return toast.message("当前没有运行中的任务");
+      cancelTurn();
+    } else if (action === "reload-skills") {
+      const results = await Promise.all([activeSkills.refetch(), clientResources.refetch()]);
+      if (results.some((result) => result.isError)) return toast.error("读取技能和指令失败");
+      toast.success("已刷新技能和指令");
+    } else if (typeof action === "object") runPaletteAction(action);
+    else if (action === "help") setPaletteOpen(true);
+    else if (action === "agents" || action === "live") {
+      setWorkbenchTab(action);
+      if (isWideDesktop) setWorkbenchOpen(true);
+      else setWorkbenchOverlayOpen(true);
+    } else if (action === "plan" || action === "execute") {
+      try {
+        await saveWorkspaceSettings({ ...workspaceSettings, executionMode: action });
+      } catch {
+        return; // saveWorkspaceSettings restores the previous settings and displays the error.
+      }
+      toast.success(action === "plan" ? "已切换到计划模式" : "已切换到执行模式");
+    } else if (action === "model" && args) {
+      if (!availableModels.includes(args)) {
+        toast.error("请从当前供应商的可用模型中选择");
+        setComposerSheet("model");
+        return;
+      }
+      chooseModel(args);
+    } else setComposerSheet(action);
+    rememberSlashCommand(command.name);
+    if (currentSessionId.current === sessionId) {
+      setSlashOpen(false);
+      setInput((current) => (current === input ? "" : current));
+    }
+  };
   const send = () => {
     void submitMessage();
   };
@@ -3215,6 +3265,8 @@ export function Workspace() {
     if (!usingOverride && raw.startsWith("/") && omniKernel && !sending) {
       try {
         if (await omniKernel.trySlash(raw)) {
+          rememberSlashCommand(raw.split(/\s+/)[0]!);
+          setSlashOpen(false);
           if (currentSessionId.current === sessionId)
             setInput((current) => (current === input ? "" : current));
           return;
@@ -3223,6 +3275,41 @@ export function Workspace() {
         toast.error(String(error));
         return;
       }
+    }
+    let commands = slashCommands;
+    // Pasting a command and immediately sending it can beat both discovery requests.
+    if (!usingOverride && !sending && !pluginModel && /^[$/]/.test(raw) &&
+        (activeSkills.isFetching || (!findSlashCommand(raw, commands) && clientResources.isFetching))) {
+      setSending(true);
+      try {
+        const [skills, resources] = await Promise.all([
+          activeSkills.isFetching ? activeSkills.refetch({ cancelRefetch: false }) : activeSkills,
+          clientResources.isFetching ? clientResources.refetch({ cancelRefetch: false }) : clientResources
+        ]);
+        if (currentSessionId.current !== sessionId) return;
+        commands = buildSlashCommands({
+          ...commandSources,
+          skills: skills.data?.skills ?? [],
+          resources: resources.data?.resources ?? [],
+          resourcesAt: resources.dataUpdatedAt
+        });
+      } finally {
+        setSending(false);
+      }
+    }
+    const shortcut = findSlashCommand(raw, commands);
+    const args = shortcut ? raw.slice(shortcut.name.length).trim() : "";
+    const planRequest = shortcut?.action === "plan" && Boolean(args);
+    if (!usingOverride && shortcut?.action && !planRequest) {
+      await runSlashAction(shortcut, args);
+      return;
+    }
+    if (shortcut?.codexCommand && (files.length || retryAttachments.length)) {
+      return toast.error(`Codex ${shortcut.name} 仅支持文本，请移除附件后发送`);
+    }
+    if (shortcut?.codexCommand === "compact") {
+      if (args) return toast.error("Codex /compact 请单独发送，无需参数");
+      if (!activeSession?.threadId) return toast.error("当前对话还没有可压缩的 Codex 上下文");
     }
     const directive = !usingOverride && agentDirective(raw, agents);
     if (directive) {
@@ -3327,7 +3414,7 @@ export function Workspace() {
             displayMessage: raw,
             attachments: retryAttachments
           }
-        : await composeTurnPayload(raw, files);
+        : await composeTurnPayload(raw, files, commands);
       if (omniKernel) {
         const context = { projectId, sessionId };
         const prompt = await omniKernel.hooks.runWaterfall(
@@ -3357,7 +3444,11 @@ export function Workspace() {
       restoreLiveTimeline(false);
       const clientId = createId();
       const now = Date.now();
-      const queueOnly = workspaceSettings.sendMode === "queue";
+      // The steer channel only carries text and files. Native commands and explicit skills
+      // need turn initialization to resolve their mode, RPC or skill paths.
+      const queueOnly = workspaceSettings.sendMode === "queue" ||
+        (runState?.status === "running" && requiresCommandTurn(raw, commands));
+      const mode = planRequest ? "plan" : workspaceSettings.executionMode;
       const steering =
         !chosenModel?.startsWith("omni:") &&
         runState?.status === "running" &&
@@ -3388,7 +3479,7 @@ export function Workspace() {
         sandbox: workspaceSettings.sandbox,
         approvalPolicy: workspaceSettings.approvalPolicy,
         networkAccessEnabled: workspaceSettings.networkAccessEnabled,
-        mode: workspaceSettings.executionMode,
+        mode,
         ...(targetClient === "claude-code" ? { claude: workspaceSettings.claude ?? {} } : {})
       });
       if (!steering) {
@@ -3413,7 +3504,7 @@ export function Workspace() {
               sandbox: workspaceSettings.sandbox,
               approvalPolicy: workspaceSettings.approvalPolicy,
               networkAccessEnabled: workspaceSettings.networkAccessEnabled,
-              mode: workspaceSettings.executionMode,
+              mode,
               ...(targetClient === "claude-code" ? { claude: workspaceSettings.claude ?? {} } : {}),
               displayMessage: composed.displayMessage,
               ...(composed.attachments.length ? { attachments: composed.attachments } : {})
@@ -3440,6 +3531,7 @@ export function Workspace() {
         );
       }
       if (!usingOverride) {
+        setSlashOpen(false);
         setInput((current) => (current === input ? "" : current));
         setAttachments((current) => (current === attachments ? [] : current));
         setAttachError("");
@@ -3581,6 +3673,11 @@ export function Workspace() {
   };
   const insertQueuedTurn = (queueId: string) => {
     if (insertingQueueId) return;
+    const queued = queuedTurns.find((item) => item.id === queueId);
+    if (runState?.status === "running" && queued && requiresCommandTurn(queued.message, slashCommands)) {
+      setSendNotice("这条命令需要在新回合执行，已保留在队列中");
+      return;
+    }
     if (socket.current?.readyState !== WebSocket.OPEN) {
       setSendNotice("连接恢复后再直接插入消息");
       return;
@@ -4408,7 +4505,9 @@ export function Workspace() {
                               selectedProvider={selectedProvider ?? undefined}
                               mentionRange={mentionRange}
                               slashOpen={slashOpen}
-                              extraSlashCommands={extraSlashCommands}
+                              slashCommands={slashCommands}
+                              commandsLoading={activeSkills.isFetching || clientResources.isFetching}
+                              onSlashAction={runSlashAction}
                               input={input}
                               setInput={setInput}
                               inputRef={inputRef}
@@ -4440,8 +4539,8 @@ export function Workspace() {
                               approvalNotice={approvalNotice}
                               pendingApprovalsCount={pendingApprovals.length}
                               contextEstimate={contextEstimate}
-                              runtimeOptionsOpen={runtimeOptionsOpen}
-                              setRuntimeOptionsOpen={setRuntimeOptionsOpen}
+                              activeSheet={composerSheet}
+                              openPanel={setComposerSheet}
                               saveWorkspaceSettings={saveWorkspaceSettings}
                               model={model}
                               setModel={chooseModel}

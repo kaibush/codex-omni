@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultWorkspaceSettings } from "./SettingsDialog";
 import { WorkspaceComposer } from "./WorkspaceComposer";
+import { SLASH_COMMANDS } from "./composer-mentions";
 import type { Provider, QueuedTurn } from "@/types";
 import type { FileSearchMatch } from "./file-workspace";
 
@@ -97,7 +98,8 @@ function ComposerHarness({
       selectedProvider={provider}
       mentionRange={mentionRange}
       slashOpen={slashOpen}
-      extraSlashCommands={[]}
+      slashCommands={[...SLASH_COMMANDS]}
+      onSlashAction={vi.fn()}
       input={input}
       setInput={setInput}
       inputRef={inputRef}
@@ -121,8 +123,8 @@ function ComposerHarness({
       approvalNotice={null}
       pendingApprovalsCount={0}
       contextEstimate=""
-      runtimeOptionsOpen={false}
-      setRuntimeOptionsOpen={vi.fn()}
+      activeSheet="none"
+      openPanel={vi.fn()}
       saveWorkspaceSettings={async () => undefined}
       model="gpt-5.4"
       setModel={vi.fn()}

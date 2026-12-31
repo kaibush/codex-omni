@@ -34,3 +34,4 @@ export {
 export { bundledCodexCliPath, bundledCodexVersions } from "./codex-versions.js";
 export type { BundledCodexVersions } from "./codex-versions.js";
 export { withNativeFork, withNativeRewind } from "./thread-rewind.js";
+export { listCodexSkills } from "./app-server-rpc.js";

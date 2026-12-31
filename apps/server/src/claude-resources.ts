@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { parseSkillFrontmatter } from "./skills-mcp.js";
 
 type Resource = {
   name: string;
@@ -27,11 +28,14 @@ export async function listClaudeResources(projectRoot: string, configHome: strin
           const target = path.join(directory, entry.name);
           if (entry.isDirectory()) await visit(target, `${prefix}${entry.name}:`, depth + 1);
           else if (entry.isFile() && entry.name.endsWith(".md")) {
-            if ((await stat(target)).size > 200_000) continue;
+            const info = await stat(target).catch(() => null);
+            if (!info || info.size > 200_000) continue;
             const content = await readFile(target, "utf8").catch(() => "");
+            const meta = parseSkillFrontmatter(content);
+            if (kind === "command" && meta.raw["user-invocable"]?.toLowerCase() === "false") continue;
             resources.push({
               name: prefix + entry.name.slice(0, -3),
-              description: content.match(/^description:\s*["']?([^\n"']+)/m)?.[1]?.trim() ?? "",
+              description: meta.description ?? content.match(/^description:\s*["']?([^\n"']+)/m)?.[1]?.trim() ?? "",
               path: target,
               source,
               kind

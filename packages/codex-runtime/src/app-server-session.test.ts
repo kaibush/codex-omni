@@ -106,6 +106,48 @@ function fixture(endsAfter: "turn/start" | "thread/fork", missingCompletion = fa
 }
 
 describe("app-server JSONL input", () => {
+  it.each([
+    ["compact", "thread/compact/start", "/compact"],
+    ["review", "review/start", ""],
+    ["review", "review/start", "只检查工作台"]
+  ] as const)("dispatches native %s via %s for %s", async (codexCommand, method, message) => {
+    const calls: Rpc[] = [];
+    mockAppServer((rpc, stdout) => {
+      calls.push(rpc);
+      if (rpc.method === "thread/resume") {
+        stdout.write(JSON.stringify({ id: rpc.id, result: { thread: { id: "source" } } }) + "\n");
+        return;
+      }
+      const items: Record<string, string>[] = codexCommand === "compact"
+        ? [{ type: "contextCompaction", id: "compact" }]
+        : [{ type: "exitedReviewMode", id: "review", review: "findings" }];
+      if (!message) items.push({ type: "agentMessage", id: "reply", text: "findings" });
+      const events = [
+        { id: rpc.id, result: {} },
+        ...items.map((item) => ({ method: "item/completed", params: { item } })),
+        { method: "turn/completed", params: { turn: { status: "completed" } } }
+      ];
+      stdout.write(events.map((value) => JSON.stringify(value)).join("\n") + "\n");
+    });
+    const events: BridgeEvent[] = [];
+    const result = await runSession({ ...(await request()), threadId: "source", codexCommand, message }, events);
+    expect(result.failed).toBe(false);
+    expect(calls.map((rpc) => rpc.method)).toEqual(["thread/resume", method]);
+    if (codexCommand === "compact") {
+      expect(calls[1]!.params).toEqual({ threadId: "source" });
+      expect(events).toContainEqual(expect.objectContaining({
+        type: "tool.output", payload: expect.objectContaining({ tool: "context_compacted" })
+      }));
+    } else {
+      expect(calls[1]!.params.target).toEqual(
+        message ? { type: "custom", instructions: "只检查工作台" } : { type: "uncommittedChanges" }
+      );
+      expect(events.filter((event) => event.type === "assistant.completed")).toMatchObject([
+        { payload: { text: "findings" } }
+      ]);
+    }
+  });
+
   it("resumes a thread with 23 raw line separators and preserves streamed text", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const calls: Rpc[] = [];

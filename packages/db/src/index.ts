@@ -549,8 +549,10 @@ export class Store {
       this.db.exec("ALTER TABLE messages ADD COLUMN updated_at INTEGER");
       this.db.exec("UPDATE messages SET updated_at=created_at WHERE updated_at IS NULL");
     }
-    this.db.exec("DROP INDEX IF EXISTS idx_messages_session_item");
-    this.db.exec("CREATE UNIQUE INDEX idx_messages_session_item ON messages(session_id,item_id)");
+    this.ensureIndex(
+      "idx_messages_session_item",
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_session_item ON messages(session_id,item_id)"
+    );
     this.db.exec(
       "CREATE INDEX IF NOT EXISTS idx_messages_session_cursor ON messages(session_id,created_at,id)"
     );
@@ -682,7 +684,6 @@ export class Store {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS idx_queued_turns_session ON queued_turns(session_id,created_at,id);
       CREATE TABLE IF NOT EXISTS terminal_sessions(
         id TEXT PRIMARY KEY,
         session_id TEXT NOT NULL UNIQUE REFERENCES sessions(id) ON DELETE CASCADE,
@@ -755,9 +756,9 @@ export class Store {
       this.db.exec("ALTER TABLE queued_turns ADD COLUMN position INTEGER NOT NULL DEFAULT 0");
       this.db.exec("UPDATE queued_turns SET position=rowid WHERE position=0");
     }
-    this.db.exec("DROP INDEX IF EXISTS idx_queued_turns_session");
-    this.db.exec(
-      "CREATE INDEX idx_queued_turns_session ON queued_turns(session_id,position,created_at,id)"
+    this.ensureIndex(
+      "idx_queued_turns_session",
+      "CREATE INDEX IF NOT EXISTS idx_queued_turns_session ON queued_turns(session_id,position,created_at,id)"
     );
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS prompt_templates (
@@ -900,6 +901,23 @@ export class Store {
     }
     this.seedDefaultTerminalProfiles();
     this.ensureMessageSearch();
+  }
+  private ensureIndex(name: string, definitionSql: string) {
+    const readSql = () =>
+      this.db
+        .prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name=?")
+        .get(name) as { sql: string | null } | undefined;
+    const expected = normalizeIndexSql(definitionSql);
+    const current = readSql();
+    if (current?.sql && normalizeIndexSql(current.sql) === expected) return;
+    this.db.transaction(() => {
+      const latest = readSql();
+      if (latest?.sql && normalizeIndexSql(latest.sql) === expected) return;
+      if (latest) {
+        this.db.exec(`DROP INDEX IF EXISTS "${name.replaceAll('"', '""')}"`);
+      }
+      this.db.exec(definitionSql);
+    }).immediate();
   }
   private ensureMessageSearch() {
     const existing = this.db
@@ -3279,6 +3297,17 @@ export class Store {
       )
       .all(pluginId) as Array<{ key: string; sizeBytes: number; updatedAt: number }>;
   }
+}
+
+function normalizeIndexSql(sql: string) {
+  return sql
+    .replace(/\bIF\s+NOT\s+EXISTS\b/gi, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*\(\s*/g, "(")
+    .replace(/\s*\)\s*/g, ")")
+    .replace(/\s*,\s*/g, ",")
+    .trim()
+    .toLowerCase();
 }
 
 function likePattern(query: string) {

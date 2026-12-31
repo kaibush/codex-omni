@@ -1,6 +1,6 @@
 import type { BridgeRequest } from "@codex-omni/protocol";
 
-export function workerEnvironment(request: BridgeRequest) {
+export function workerEnvironment(request: Pick<BridgeRequest, "runtimeHome" | "messageEnvVars">) {
   const keep = [
     "PATH",
     "HOME",

@@ -54,6 +54,7 @@ import type {
   SkillSource
 } from "@/types";
 import { SettingsCard } from "./settings/settings-ui";
+import { RecommendedSkillsPanel } from "./RecommendedSkillsPanel";
 
 const SOURCE_LABELS: Record<SkillSource, string> = {
   project: "项目自有",
@@ -353,6 +354,11 @@ export function SkillsManagerPanel({
 
   return (
     <div className="space-y-4">
+      <RecommendedSkillsPanel
+        skills={catalog?.skills ?? []}
+        loading={!catalog || catalogQuery.isFetching}
+        onChanged={invalidateSkills}
+      />
       <SettingsCard
         title="统一 Skills 资产中心"
         description="技能统一存放在中央库并自动软链投影到 Codex 与 Claude Code；所有供应商默认共享，无需重复安装。项目自有 Skills 自动优先生效，且跨客户端互通不污染项目仓库。"

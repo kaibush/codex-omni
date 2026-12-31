@@ -162,7 +162,9 @@ export function codexLaunchOptions(request: BridgeRequest): CodexOptions {
           .digest("hex")
           .slice(0, 24)}`;
   while (channel in nativeProviders) channel += "_";
-  providers[selected] = route;
+  // The bundled CLI reserves the built-in openai ID. Its overrides belong to our session route.
+  if (selected === "openai") delete providers[selected];
+  else providers[selected] = route;
   providers[channel] = route;
   protectProviderCredentials(providers, env);
   config.model_provider = channel;

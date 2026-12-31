@@ -17,3 +17,4 @@ export { claudeEnvironment, parseClaudeMcpServers, parseClaudeSettings } from ".
 export { createClaudeNormalizer } from "./normalizer.js";
 
 export { claudeRuntimeInfo } from "./versions.js";
+export { listClaudeCommands } from "./commands.js";

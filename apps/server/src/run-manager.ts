@@ -134,6 +134,12 @@ function queuedAttachments(options: Record<string, any>): TurnAttachment[] {
   return turnOptionsSchema.shape.attachments.parse(options.attachments) ?? [];
 }
 
+function codexSlashCommand(message: string): BridgeRequest["codexCommand"] {
+  if (message.trim() === "/compact") return "compact";
+  if (/^\/review(?:\s|$)/.test(message)) return "review";
+  return undefined;
+}
+
 type TurnStartCommand = Extract<RunCommand, { type: "turn.start" | "run.retry" }> & {
   continuationRetry?: boolean;
   continuationRetryReason?: ContinuationRetryReason;
@@ -155,6 +161,7 @@ type ClientEvent = {
 };
 type ActiveRun = {
   runId: string;
+  codexCommand?: BridgeRequest["codexCommand"];
   sessionId: string;
   startedAt: number;
   timeout: NodeJS.Timeout;
@@ -1459,7 +1466,11 @@ export class RunManager {
     }
     const attachments = sanitizeCodexAttachments(project.realPath, command.attachments);
     const active = this.activeRuns.get(command.sessionId);
-    if (!active || !this.worker.isActive(command.sessionId)) {
+    const needsNewTurn =
+      !agentTarget &&
+      ((command.mode === "plan" && /^\/plan\s/.test(command.message)) ||
+        (session.clientType === "codex" && Boolean(codexSlashCommand(command.message))));
+    if (!active || active.codexCommand || needsNewTurn || !this.worker.isActive(command.sessionId)) {
       if (requireActive) throw new Error("当前任务暂时无法插入消息，请稍后重试");
       this.queueCommand({
         type: "turn.enqueue",
@@ -1753,14 +1764,21 @@ export class RunManager {
       command.continuationRetryAttempt ?? (continuationRetry ? 1 : 0);
     const failureRetry = command.failureRetry === true;
     const failureRetryAttempt = command.failureRetryAttempt ?? 0;
+    const selectedModel = command.model ?? session.model ?? provider.model;
+    const nativeCodex = session.clientType === "codex" && !selectedModel?.startsWith("omni:");
+    const codexCommand =
+      nativeCodex && !continuationRetry && !attachments.length
+        ? codexSlashCommand(command.message)
+        : undefined;
     const planMode = !continuationRetry && command.mode === "plan";
+    const task = planMode ? command.message.replace(/^\/plan\s+/, "") : command.message;
     const userMessageText = continuationRetry
       ? "自动复核：继续执行上一轮未完成的工作"
       : failureRetry
         ? FAILURE_RETRY_USER_MESSAGE
-        : planMode && session.clientType === "codex"
-          ? applyPlanMode(command.message)
-          : command.message;
+        : planMode && session.clientType === "codex" && !codexCommand
+          ? applyPlanMode(task)
+          : task;
     const settings = this.store.getSettings(runtimeDefaults);
     const projectRules = applyProjectRules(
       "",
@@ -1782,9 +1800,18 @@ export class RunManager {
           ? `\n\n${configuredDirective}`
           : "";
     const continuationApplied = Boolean(continuationDirective);
+    // Parse the review arguments before prefixing rules or imported conversation history.
+    // An empty review prompt selects the native uncommittedChanges target.
+    let runtimeTask = userMessageText;
+    if (codexCommand === "review") {
+      runtimeTask = userMessageText.slice("/review".length).trim();
+      if (!runtimeTask && (projectRules || portableContext)) {
+        runtimeTask = "请审查当前工作区中所有未提交的变更，包括已暂存、未暂存和未跟踪的文件。";
+      }
+    }
     const runtimeBody = projectRules
-      ? `${projectRules}\n\n${userMessageText}${continuationDirective}`
-      : `${userMessageText}${continuationDirective}`;
+      ? `${projectRules}\n\n${runtimeTask}${continuationDirective}`
+      : `${runtimeTask}${continuationDirective}`;
     const claudeOptions =
       session.clientType === "claude-code" ? { ...settings.claude, ...command.claude } : undefined;
     const runtimeMessage = claudeOptions
@@ -1806,11 +1833,11 @@ export class RunManager {
     timeout.unref();
     this.activeRuns.set(session.id, {
       runId: requestId,
+      codexCommand,
       sessionId: session.id,
       startedAt,
       timeout
     });
-    const selectedModel = command.model ?? session.model ?? provider.model;
     const selectedReasoningEffort =
       session.clientType === "codex"
         ? normalizeReasoningEffort(command.reasoningEffort ?? settings.reasoningEffort)
@@ -2035,6 +2062,8 @@ export class RunManager {
     };
     let lockedGoal: ThreadGoal | null = null;
     try {
+      if (codexCommand === "compact" && !session.threadId)
+        throw new Error("当前对话还没有可压缩的 Codex 上下文");
       if (failureRetry && failureRetryAttempt > 0) {
         const delayMs = failureRetryDelayMs(
           failureRetryAttempt,
@@ -2145,6 +2174,7 @@ export class RunManager {
               : {}),
             ...(claudeOptions && portableContext ? { conversationContext: portableContext } : {}),
             mode: turnOptions.mode,
+            ...(codexCommand ? { codexCommand } : {}),
             message: runtimeMessage,
             ...(selectedModel ? { model: selectedModel } : {}),
             ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
@@ -2209,7 +2239,7 @@ export class RunManager {
       const assistantText = [...assistantTextByItem.values()].join("\n");
       const latestAssistantText = [...assistantTextByItem.values()].at(-1) ?? "";
       const incompleteReason =
-        lockedGoal || session.clientType === "claude-code"
+        lockedGoal || codexCommand || session.clientType === "claude-code"
           ? undefined
           : continuationRetry &&
               command.continuationRetryReason !== "missing-final-response" &&
@@ -2354,7 +2384,7 @@ export class RunManager {
         this.cancelling.has(session.id) || this.store.getRun(requestId)?.status === "cancelled";
       this.cancelling.delete(session.id);
       if (completed) void this.startNextQueued(session.id);
-      else if (!cancelled) {
+      else if (!cancelled && !codexCommand) {
         try {
           await this.maybeRetryAfterFailure({
             sessionId: session.id,

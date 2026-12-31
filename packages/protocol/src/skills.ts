@@ -32,6 +32,7 @@ export const runtimeSkillsConfigSchema = z.object({
   disabledPaths: z.array(z.string().min(1).max(4096)).max(500).optional(),
   extraRoots: z.array(z.string().min(1).max(4096)).max(64).optional(),
   pluginDirs: z.array(z.string().min(1).max(4096)).max(32).optional(),
+  implicitSkillContext: z.string().max(12000).optional(),
   invoked: z.array(skillInvokedSchema).max(16).optional()
 });
 export type RuntimeSkillsConfig = z.infer<typeof runtimeSkillsConfigSchema>;
@@ -68,11 +69,42 @@ export const updateSkillInputSchema = z.object({
 });
 export type UpdateSkillInput = z.infer<typeof updateSkillInputSchema>;
 
+// Repository-relative skill directories, including hidden client directories.
+export const gitSkillSourcePathSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(4096)
+  .refine(
+    (value) =>
+      value === "." ||
+      (!value.includes("\\") &&
+        !value.includes("\0") &&
+        !value.includes(":") &&
+        value.split("/").every((part) => part && part !== "." && part !== "..")),
+    "请选择仓库内包含 SKILL.md 的相对目录"
+  );
+
+export const importGitSkillsInputSchema = z.object({
+  repoUrl: z.string().trim().min(1).max(2048),
+  branch: z.string().trim().max(200).optional(),
+  sourcePaths: z.array(gitSkillSourcePathSchema).min(1).max(32).optional(),
+  overwrite: z.boolean().optional(),
+  clientCompat: skillClientCompatSchema.optional(),
+  enabledGlobal: z.boolean().optional()
+});
+export type ImportGitSkillsInput = z.infer<typeof importGitSkillsInputSchema>;
+
 export const skillCatalogEntrySchema = z.object({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
   description: z.string(),
+  userInvocable: z.boolean().optional(),
+  allowImplicitInvocation: z.boolean().optional(),
+  commandName: z.string().optional(),
+  parentSlug: z.string().optional(),
+  commands: z.array(z.object({ name: z.string(), description: z.string() })).optional(),
   source: skillSourceSchema,
   sourceDetail: z.string(),
   origin: z.string(),

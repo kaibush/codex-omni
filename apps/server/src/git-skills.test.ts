@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Store } from "@codex-omni/db";
+import { importGitSkillsInputSchema } from "@codex-omni/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gitRootSlug, repositoryKey } from "./git-skills.js";
 import { SkillsService } from "./skills-service.js";
@@ -76,6 +77,93 @@ afterEach(async () => {
 });
 
 describe("Git skill identity", () => {
+  it("selects canonical hidden paths, keeps support files and preserves existing enablement", async () => {
+    const canonical = path.join(repo, ".agents", "skills", "design");
+    await skill(canonical, "design", "canonical");
+    await skill(path.join(repo, ".claude", "skills", "design"), "design", "duplicate");
+    await skill(path.join(repo, "skills", "unrelated"), "unrelated", "unrelated");
+    await mkdir(path.join(canonical, "scripts"));
+    await mkdir(path.join(canonical, "references"));
+    await writeFile(path.join(canonical, "scripts", "search.py"), "print('local data')");
+    await writeFile(path.join(canonical, "references", "rules.md"), "Local rules");
+    commit();
+    const input = { repoUrl, sourcePaths: [".agents/skills/design"], enabledGlobal: false };
+    expect(await service.importGitSkills(input)).toMatchObject({
+      imported: ["design"],
+      skipped: [],
+      conflicts: [],
+      totalFound: 1
+    });
+    expect(store.listManagedSkills()).toMatchObject([
+      { slug: "design", sourcePath: ".agents/skills/design", enabledGlobal: 0 }
+    ]);
+    const detail = await service.getSkillDetail("design");
+    expect(detail?.entry).toMatchObject({ description: "canonical", globalEnabled: false });
+    expect(detail?.files).toEqual(
+      expect.arrayContaining(["scripts/search.py", "references/rules.md"])
+    );
+    const catalog = await service.getCatalog();
+    for (const home of Object.values(catalog.clientHomes)) {
+      expect(await realpath(path.join(home, "skills", "design"))).toBe(
+        path.join(service.managedRoot, "design")
+      );
+    }
+    await service.setBinding({
+      scopeType: "global",
+      scopeId: "global",
+      skillSlug: "design",
+      mode: "enable"
+    });
+    await writeFile(path.join(service.managedRoot, "design", "SKILL.md"), "# Local edit");
+    expect((await service.importGitSkills(input)).skipped).toEqual(["design"]);
+    expect((await service.getSkillDetail("design"))?.content).toBe("# Local edit");
+    await service.importGitSkills({ ...input, overwrite: true });
+    expect((await service.getSkillDetail("design"))?.entry.globalEnabled).toBe(true);
+    expect((await service.updateGitSkill("design")).skipped).toEqual(["design"]);
+    await service.deleteManagedSkill("design");
+    expect(store.listManagedSkills()).toEqual([]);
+    expect(store.listSkillBindings()).toEqual([]);
+    for (const home of Object.values(catalog.clientHomes)) {
+      await expect(lstat(path.join(home, "skills", "design"))).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+    }
+  });
+
+  it("fails before installing anything if a requested path is missing", async () => {
+    await skill(path.join(repo, "skills", "one"), "one", "v1");
+    commit();
+    await expect(
+      service.importGitSkills({
+        repoUrl,
+        sourcePaths: ["skills/one", "skills/missing"]
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining("skills/missing")
+    });
+    expect(store.listManagedSkills()).toEqual([]);
+  });
+
+  it("rejects escaping and empty path selections but accepts a repository root skill", () => {
+    for (const sourcePath of [
+      "../outside",
+      "/absolute",
+      "skills/../outside",
+      "C:\\skills",
+      "skills//one",
+      ""
+    ]) {
+      expect(
+        importGitSkillsInputSchema.safeParse({ repoUrl, sourcePaths: [sourcePath] }).success
+      ).toBe(false);
+    }
+    expect(importGitSkillsInputSchema.safeParse({ repoUrl, sourcePaths: [] }).success).toBe(false);
+    expect(importGitSkillsInputSchema.safeParse({ repoUrl, sourcePaths: ["."] }).success).toBe(
+      true
+    );
+  });
+
   it("uses a stable repository fallback and treats GitHub HTTPS and SSH as the same source", () => {
     const url = "git@github.com:Example/Skill-Project.git";
     expect(repositoryKey(url)).toBe(repositoryKey("https://github.com/example/skill-project/"));

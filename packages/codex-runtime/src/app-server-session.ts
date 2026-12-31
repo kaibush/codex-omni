@@ -363,6 +363,7 @@ export async function runCodexAppServerSession(
   };
   let currentTurnSettler: TurnSettler | null = null;
   let segmentHasFinalResponse = false;
+  let reviewResult: { itemId: string; text: string } | undefined;
   let turnUserMessageCount = 0;
   let liveSteerBlockedForTurn = false;
   let liveSteerPromise: Promise<void> | null = null;
@@ -582,6 +583,12 @@ export async function runCodexAppServerSession(
       return;
     }
 
+    if (type === "exitedReviewMode" && completed) {
+      // Some CLI versions follow this item with the same review as an agentMessage.
+      reviewResult = { itemId, text: asString(item.review) };
+      return;
+    }
+
     if (type === "agentMessage") {
       if (!completed) return;
       const text = asString(item.text);
@@ -766,6 +773,7 @@ export async function runCodexAppServerSession(
           withTiming({
             itemId,
             tool: "context_compacted",
+            output: "Codex 已压缩上下文",
             status: "completed",
             phase: "completed"
           })
@@ -980,6 +988,10 @@ export async function runCodexAppServerSession(
       flushCollab();
       const turn = asRecord(params.turn);
       const status = asString(turn?.status) || "completed";
+      if (status === "completed" && !segmentHasFinalResponse && reviewResult?.text.trim()) {
+        controls.send(envelope("assistant.completed", withTiming({ ...reviewResult, phase: "completed" })));
+        segmentHasFinalResponse = true;
+      }
       const err = asRecord(turn?.error);
       const errMessage = [asString(err?.message), asString(err?.additionalDetails)]
         .filter(Boolean)
@@ -1096,8 +1108,10 @@ export async function runCodexAppServerSession(
     while (true) {
       collabTailer.beginSegment();
       segmentHasFinalResponse = false;
+      reviewResult = undefined;
       turnUserMessageCount = 0;
-      liveSteerBlockedForTurn = false;
+      const command = segment === 0 ? request.codexCommand : undefined;
+      liveSteerBlockedForTurn = Boolean(command);
       uncountedReconnects = 0;
       streamedMessageText.clear();
       streamedReasoningText.clear();
@@ -1119,13 +1133,35 @@ export async function runCodexAppServerSession(
         ...(request.model ? { model: request.model } : {}),
         ...(request.reasoningEffort ? { effort: request.reasoningEffort } : {})
       };
+      if (request.skills) {
+        const hints = request.skills.implicitSkillContext;
+        turnParams.additionalContext = hints
+          ? { skills: { kind: "untrusted", name: "available_skill_descriptions", value: hints } }
+          : {};
+      }
 
-      const startResult = await callRpc<RecordValue>("turn/start", turnParams);
-      const startedTurnId = asString(asRecord(startResult?.turn)?.id);
-      if (startedTurnId) activeTurnId = startedTurnId;
-      if (activeTurnId) void flushLiveSteers();
-
-      const outcome = await turnSettled;
+      let start: Promise<RecordValue>;
+      if (command === "compact") {
+        start = callRpc("thread/compact/start", { threadId: activeThreadId });
+      } else if (command === "review") {
+        const instructions = request.message.trim();
+        start = callRpc("review/start", {
+          threadId: activeThreadId,
+          target: instructions ? { type: "custom", instructions } : { type: "uncommittedChanges" },
+          delivery: "inline"
+        });
+      } else {
+        start = callRpc("turn/start", turnParams);
+      }
+      // On a rejected RPC the worker can exit before turn/completed. Observe both promises.
+      const [, outcome] = await Promise.all([
+        start.then((result) => {
+          const startedTurnId = asString(asRecord(result.turn)?.id);
+          if (startedTurnId) activeTurnId = startedTurnId;
+          if (activeTurnId) void flushLiveSteers();
+        }),
+        turnSettled
+      ]);
       if (liveSteerPromise) {
         await liveSteerPromise;
       }

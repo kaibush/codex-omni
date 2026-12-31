@@ -725,6 +725,12 @@ docker compose --env-file deploy/docker.env -f deploy/docker-compose.yml run --r
 
 ## Git 技能的导入与更新
 
+「系统设置 → Skills → 常用前端技能」提供 Impeccable、Taste Skill、UI/UX Pro Max、Emil 动效技能和 Vercel Web Design Guidelines 的按需安装。安装只导入经过选择的技能目录，保留脚本、数据和参考文件，不会导入仓库中的其他技能或各客户端重复副本。新安装项默认关闭，在技能列表中按项目或全局启用；已有项的启用状态和本地编辑保持不变。
+
+后台和产品界面选 Impeccable，官网和落地页选 Taste Skill；每次任务点名其中一个主控。UI/UX Pro Max 用于查配色和字体，Emil 的 `emil-design-eng` / `improve-animations` 用于添加或审查动效，`web-design-guidelines` 用于上线前审查。Taste 完整脚本需要 Node.js 22+，UI/UX Pro Max 检索需要 Python 3；视觉检查还需要本机浏览器。配套 `awesome-design-md` 作为视觉参考库提供链接，选择合适的 `DESIGN.md` 放到项目根目录使用。
+
+如果已安装 `frontend-design`，推荐区提供全局禁用入口；中央库受管项还可以直接卸载。其他技能继续使用现有列表的开关和编辑窗口管理。宿主机映射与项目自有项通过相应范围的开关管理。
+
 在「系统设置 → Skills → 导入技能 → Git 仓库」填写仓库地址和可选分支。仓库根目录直接包含 `SKILL.md` 时，标识优先取自文件中的 `name`，缺少可用名称时使用仓库名。重复导入同一仓库的同一路径默认跳过。需要切换分支或重新安装时，开启覆盖后再导入。其他来源已经占用的标识会跳过并提示冲突。
 
 技能列表显示导入时的分支和提交号。点击「检查并更新」可检查这一项，远端提交变化时会覆盖此技能的本地文件，保留启用设置。请先备份本地修改。已加载旧指令的会话可新开会话使用新版本。

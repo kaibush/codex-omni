@@ -1,5 +1,6 @@
 import { claudeRuntimeInfo } from "@codex-omni/claude-runtime";
 import { listClaudeResources } from "./claude-resources.js";
+import { listClientCommands } from "./client-commands.js";
 import { CLIENTS, clientType, clientTypeSchema, claudeOptionsSchema } from "@codex-omni/protocol";
 import { claudeProviderFiles, claudeMcpList, updateClaudeMcp } from "./client-provider.js";
 import { clientRuntimeHome, ensureClientHome } from "./client-home.js";
@@ -21,6 +22,7 @@ import { z } from "zod/v3";
 import { Store, setProviderStreamIdleTimeout, type ProviderRow } from "@codex-omni/db";
 import {
   createSkillInputSchema,
+  importGitSkillsInputSchema,
   defaultFailureRetrySettings,
   failureRetrySettingsSchema,
   codexReasoningEffortSchema,
@@ -2681,6 +2683,7 @@ app.get("/api/skills", { preHandler: auth }, async (req) => {
   const projectRoot = projectId ? (await getProjectRoot(projectId)).rootPath : undefined;
   const scopeType = scopeTypeParam ? skillScopeTypeSchema.parse(scopeTypeParam) : undefined;
   return skillsService.getCatalog({
+    includeNested: queryValue(req, "includeNested") === "true",
     ...(projectId ? { projectId } : {}),
     ...(projectRoot ? { projectRoot } : {}),
     ...(resolvedClient ? { clientType: resolvedClient } : {}),
@@ -2733,14 +2736,7 @@ app.post("/api/skills/import/local", { preHandler: auth }, async (req) => {
   return skillsService.importLocalSkills(body);
 });
 app.post("/api/skills/import/git", { preHandler: auth }, async (req) => {
-  const body = z
-    .object({
-      repoUrl: z.string().trim().min(1).max(2048),
-      branch: z.string().trim().max(200).optional(),
-      overwrite: z.boolean().optional(),
-      clientCompat: skillClientCompatSchema.optional()
-    })
-    .parse(req.body ?? {});
+  const body = importGitSkillsInputSchema.parse(req.body ?? {});
   return skillsService.importGitSkills(body);
 });
 app.post("/api/skills/:slug/update-git", { preHandler: auth }, async (req) => {
@@ -2789,6 +2785,10 @@ app.get("/api/projects/:id/client-resources", { preHandler: auth }, async (req) 
   const { project, rootPath } = await getProjectRoot(routeId(req));
   const provider = store.getProvider(queryValue(req, "providerId") ?? project.providerId ?? "");
   if (!provider) throw httpError(404, "Provider not found");
+  if (queryValue(req, "commands") === "true") {
+    const home = await providerHome(provider);
+    return { resources: await listClientCommands(clientType(provider.kind), rootPath, home) };
+  }
   if (provider.kind !== "claude-code") return { resources: [] };
   return { resources: await listClaudeResources(rootPath, await providerHome(provider)) };
 });

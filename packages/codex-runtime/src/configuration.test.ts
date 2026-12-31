@@ -37,6 +37,8 @@ describe("Codex process-scoped provider configuration", () => {
     expect(first.env?.HOME).not.toBe("/wrong-user");
     const firstConfig = parse(first.configOverrides!.join("\n")) as any;
     const secondConfig = parse(second.configOverrides!.join("\n")) as any;
+    expect(secondConfig.model_providers.openai).toBeUndefined();
+    expect(secondConfig.model_providers[secondConfig.model_provider].base_url).toBe("https://b.invalid/v1");
     expect(secondConfig.model_provider).toBe(firstConfig.model_provider);
     const otherSession = codexLaunchOptions({ ...request, sessionId: "other-session" });
     expect(parse(otherSession.configOverrides!.join("\n")).model_provider).not.toBe(

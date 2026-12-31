@@ -102,17 +102,60 @@ export function extractSkillSummary(content: string) {
   return (heading || summary || "").slice(0, 320);
 }
 
+// Some skills document their shortcuts in a Commands section of one SKILL.md.
+// Require a command column or an explicit /name so examples and paths stay out of the menu.
+export function skillCommands(content: string) {
+  const commands = new Map<string, { name: string; description: string }>();
+  let headingLevel = 0;
+  let inTable = false;
+  let fence = "";
+  for (const line of content.split(/\r?\n/)) {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (marker.startsWith(fence)) fence = "";
+      continue;
+    }
+    if (fence) continue;
+    const heading = line.match(/^(#{1,6})\s+(.+)/);
+    if (heading) {
+      const level = heading[1]!.length;
+      if (level <= headingLevel) headingLevel = 0;
+      if (/^(?:(?:slash |available )?commands|subcommands|命令|子命令|快捷命令|斜杠命令)[:：]?\s*$/i.test(heading[2]!)) {
+        headingLevel = level;
+      }
+    }
+    if (!headingLevel) continue;
+    if (!line.startsWith("|")) inTable = false;
+    if (/^\|\s*(?:command|slash command|subcommand|命令|子命令|快捷命令)\s*\|/i.test(line)) {
+      inTable = true;
+      continue;
+    }
+    const row = inTable
+      ? line.match(/^\|\s*`?\/?([\p{L}\p{N}][\p{L}\p{N}._-]{0,79})`?\s*\|\s*([^|]+)/u)
+      : line.match(/^\s*(?:[-*+]|#{1,6})\s+`?\/([\p{L}\p{N}][\p{L}\p{N}._-]{0,79})`?(?:(?:\s*[:：—–]\s*|\s+-\s+|\s+)(.*))?$/u);
+    if (!row) continue;
+    const name = row[1]!;
+    const description = (row[2]?.trim() || name).replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").slice(0, 180);
+    commands.set(name, { name, description });
+    if (commands.size >= 64) break;
+  }
+  return [...commands.values()];
+}
+
 export async function readSkillMetadata(skillFile: string) {
   try {
     const content = await readFile(skillFile, "utf8");
     const fm = parseSkillFrontmatter(content);
     return {
       frontmatter: fm,
+      commands: skillCommands(content),
       description: extractSkillSummary(content)
     };
   } catch {
     return {
       frontmatter: { raw: {} } as ParsedSkillFrontmatter,
+      commands: [],
       description: ""
     };
   }

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Store } from "./index.js";
 let store: Store | undefined;
@@ -1108,5 +1111,100 @@ describe("Store", () => {
     expect(store.getProject(p1.id)?.groupId).toBeNull();
     expect(store.getProject(p2.id)?.groupId).toBeNull();
     expect(store.listProjects()).toHaveLength(2);
+  });
+
+  it("does not drop or rebuild already-current indexes on subsequent opens", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "codex-omni-db-index-"));
+    const dbPath = path.join(dir, "test.db");
+    let first: Store | undefined;
+    let second: Store | undefined;
+    try {
+      first = new Store(dbPath);
+      const project = first.createProject({ name: "P", displayPath: "/tmp", realPath: "/tmp" });
+      const session = first.createSession({ projectId: project.id });
+      const schemaVersionBefore = first.db.pragma("schema_version", { simple: true });
+
+      second = new Store(dbPath);
+      expect(second.db.pragma("schema_version", { simple: true })).toBe(schemaVersionBefore);
+
+      // Existing connection must continue upserting event messages without ON CONFLICT errors.
+      const inserted = first.upsertEventMessage({
+        sessionId: session.id,
+        role: "run",
+        content: "running",
+        eventType: "run.running",
+        itemId: `${session.id}:current-run`
+      });
+      const updated = first.upsertEventMessage({
+        sessionId: session.id,
+        role: "run",
+        content: "done",
+        eventType: "run.completed",
+        itemId: `${session.id}:current-run`
+      });
+      expect(updated.id).toBe(inserted.id);
+    } finally {
+      second?.db.close();
+      first?.db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("atomically upgrades legacy idx_messages_session_item and idx_queued_turns_session definitions", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "codex-omni-db-legacy-idx-"));
+    const dbPath = path.join(dir, "legacy.db");
+    let first: Store | undefined;
+    let upgraded: Store | undefined;
+    let reopened: Store | undefined;
+    try {
+      first = new Store(dbPath);
+      const project = first.createProject({ name: "P", displayPath: "/tmp", realPath: "/tmp" });
+      const session = first.createSession({ projectId: project.id });
+      // Simulate legacy index definitions (partial/non-unique messages index & pre-position queued_turns index).
+      first.db.exec("DROP INDEX idx_messages_session_item");
+      first.db.exec(
+        "CREATE INDEX idx_messages_session_item ON messages(session_id,item_id) WHERE item_id IS NOT NULL"
+      );
+      first.db.exec("DROP INDEX idx_queued_turns_session");
+      first.db.exec(
+        "CREATE INDEX idx_queued_turns_session ON queued_turns(session_id,created_at,id)"
+      );
+      first.db.close();
+      first = undefined;
+
+      upgraded = new Store(dbPath);
+      const indexes = upgraded.db
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE type='index' AND name IN ('idx_messages_session_item','idx_queued_turns_session') ORDER BY name"
+        )
+        .all() as Array<{ name: string; sql: string }>;
+      expect(indexes).toEqual([
+        {
+          name: "idx_messages_session_item",
+          sql: "CREATE UNIQUE INDEX idx_messages_session_item ON messages(session_id,item_id)"
+        },
+        {
+          name: "idx_queued_turns_session",
+          sql: "CREATE INDEX idx_queued_turns_session ON queued_turns(session_id,position,created_at,id)"
+        }
+      ]);
+      const upserted = upgraded.upsertEventMessage({
+        sessionId: session.id,
+        role: "run",
+        content: "ok",
+        eventType: "run.completed",
+        itemId: `${session.id}:current-run`
+      });
+      expect(upserted.id).toBeTruthy();
+
+      const schemaVersionAfterUpgrade = upgraded.db.pragma("schema_version", { simple: true });
+      reopened = new Store(dbPath);
+      expect(reopened.db.pragma("schema_version", { simple: true })).toBe(schemaVersionAfterUpgrade);
+    } finally {
+      reopened?.db.close();
+      upgraded?.db.close();
+      first?.db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

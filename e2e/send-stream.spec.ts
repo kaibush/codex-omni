@@ -1,6 +1,81 @@
 import { expect, test } from "@playwright/test";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { apiJson, createChatSession, ensureWorkspace } from "./helpers";
 import type { SessionDetailPage } from "../apps/web/src/types";
+
+test("opens local controls and resolves a project skill shortcut before the first turn", async ({ page }) => {
+  await ensureWorkspace(page);
+  const { project, session, directory } = await createChatSession(page);
+  const skill = path.join(directory, ".agents", "skills", "impeccable");
+  const nested = path.join(skill, "subskills", "workspace");
+  await mkdir(nested, { recursive: true });
+  await writeFile(path.join(nested, "SKILL.md"), "---\nname: style-workspace\ndescription: Workspace design\n---\n");
+  await writeFile(path.join(skill, "SKILL.md"), [
+    "---", "name: impeccable", "description: Improve UI", "---", "## Commands", "",
+    "| Command | Playbook |", "|---|---|", "| `audit` | Review accessibility |"
+  ].join("\n"));
+  await page.goto(`/projects/${project.id}/sessions/${session.id}`);
+  const composer = page.getByPlaceholder(/询问 Codex/);
+  await composer.fill("/");
+  await expect(page.getByRole("option", { name: /\/compact/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /\/audit/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /\/terminal\b/ })).toBeVisible();
+  await composer.fill("/style-w");
+  await composer.press("Tab");
+  await expect(composer).toHaveValue("/style-workspace ");
+  await composer.fill("/model");
+  await composer.press("Enter");
+  await expect(page.getByRole("dialog", { name: "模型与供应商" })).toBeVisible();
+  await expect(composer).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "模型与供应商" })).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "关闭项目侧栏" }).press("Enter");
+  await composer.fill("/au");
+  await composer.press("Tab");
+  await expect(composer).toHaveValue("/audit ");
+  await composer.pressSequentially("header");
+  await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  await page.getByRole("button", { name: "使用该模型发送" }).click();
+  await expect(page.getByText("已收到：$impeccable audit header")).toBeVisible();
+  const detail = await apiJson<SessionDetailPage>(page.request, `/api/sessions/${session.id}`);
+  expect(detail.messages.filter((item) => item.role === "user").map((item) => item.content))
+    .toEqual(["$impeccable audit header"]);
+});
+
+test("discovers Claude project commands and refreshes them before the first message", async ({ page }) => {
+  await ensureWorkspace(page);
+  const { csrf, project, directory } = await createChatSession(page);
+  const provider = await apiJson<{ id: string }>(page.request, "/api/providers", {
+    method: "POST", csrf,
+    data: {
+      kind: "claude-code", name: "Claude test", homeMode: "api-key", model: "sonnet",
+      apiKey: "fixture", baseUrl: "http://127.0.0.1:1"
+    }
+  });
+  const session = await apiJson<{ id: string }>(page.request, `/api/projects/${project.id}/sessions`, {
+    method: "POST", csrf, data: { providerId: provider.id, clientType: "claude-code" }
+  });
+  const commands = path.join(directory, ".claude", "commands", "team");
+  await mkdir(commands, { recursive: true });
+  await writeFile(path.join(commands, "ship.md"), "---\ndescription: Ship code\n---\nShip $ARGUMENTS");
+  await page.goto(`/projects/${project.id}/sessions/${session.id}`);
+  const composer = page.getByPlaceholder(/询问 Claude/);
+  await composer.fill("/");
+  await expect(page.getByRole("option", { name: /\/team:ship/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /\/usage\b/ })).toBeVisible();
+  await unlink(path.join(commands, "ship.md"));
+  await writeFile(path.join(commands, "publish.md"), "---\ndescription: Publish code\n---\nPublish $ARGUMENTS");
+  await composer.fill("/reload-skills");
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("");
+  await composer.fill("/team:");
+  await expect(page.getByRole("option", { name: /\/team:publish/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /\/team:ship/ })).toHaveCount(0);
+  await composer.press("Tab");
+  await expect(composer).toHaveValue("/team:publish ");
+});
 
 test("sends a message, streams the fake reply, and keeps it after reload", async ({ page }) => {
   await ensureWorkspace(page);

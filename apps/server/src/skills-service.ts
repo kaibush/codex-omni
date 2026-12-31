@@ -19,9 +19,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { ManagedSkillRow, Store } from "@codex-omni/db";
 import {
+  importGitSkillsInputSchema,
   skillSlugSchema,
   type ClientType,
   type CreateSkillInput,
+  type ImportGitSkillsInput,
   type RuntimeSkillsConfig,
   type SkillBindingMode,
   type SkillCatalogEntry,
@@ -40,24 +42,22 @@ import {
   repositoryKey,
   sanitizeSlug
 } from "./git-skills.js";
-import { parseSkillFrontmatter, readSkillMetadata } from "./skills-mcp.js";
+import { parseSkillFrontmatter, readSkillMetadata, type ParsedSkillFrontmatter } from "./skills-mcp.js";
 
 const execFileAsync = promisify(execFile);
 
 const MANAGED_MANIFEST_FILE = ".omni-managed.json";
 const PROJECT_PLUGIN_NAME = "omni-project";
 
-type GitImportInput = {
-  repoUrl: string;
-  branch?: string | undefined;
-  overwrite?: boolean | undefined;
-  clientCompat?: SkillClientCompat | undefined;
-};
+type GitImportInput = ImportGitSkillsInput;
 
 type DiscoveredSkill = {
   slug: string;
   name: string;
   description: string;
+  commands: NonNullable<SkillCatalogEntry["commands"]>;
+  userInvocable: boolean;
+  allowImplicitInvocation: boolean;
   source: SkillSource;
   sourceDetail: string;
   origin: string;
@@ -153,6 +153,65 @@ async function listSkillFiles(root: string, prefix = "", depth = 0, out: string[
   return out;
 }
 
+async function invocationPolicy(dir: string, frontmatter: ParsedSkillFrontmatter) {
+  const config = await readFile(path.join(dir, "agents", "openai.yaml"), "utf8").catch(() => "");
+  return {
+    userInvocable: frontmatter.raw["user-invocable"]?.toLowerCase() !== "false",
+    allowImplicitInvocation:
+      frontmatter.raw["disable-model-invocation"]?.toLowerCase() !== "true" &&
+      !/^\s*allow_implicit_invocation\s*:\s*["']?false\b/im.test(config)
+  };
+}
+
+// A nested SKILL.md belongs to its installed package. Keep the binding, import and
+// uninstall surface on the parent, and expose children only in the invocation catalog.
+async function nestedSkills(parent: SkillCatalogEntry, client: ClientType) {
+  const children: SkillCatalogEntry[] = [];
+  const directories = [{ dir: parent.dirPath, depth: 0 }];
+  for (const { dir, depth } of directories) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    if (depth < 5) {
+      for (const entry of entries) {
+        if (directories.length >= 256) break;
+        if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
+        directories.push({ dir: path.join(dir, entry.name), depth: depth + 1 });
+      }
+    }
+    if (!depth || !entries.some((entry) => entry.isFile() && entry.name === "SKILL.md")) continue;
+    const file = path.join(dir, "SKILL.md");
+    const meta = await readSkillMetadata(file);
+    const declared = skillSlugSchema.safeParse(meta.frontmatter.name);
+    const parsed = declared.success ? declared : skillSlugSchema.safeParse(path.basename(dir));
+    if (!parsed.success) continue;
+    const slug = parsed.data;
+    const policy = await invocationPolicy(dir, meta.frontmatter);
+    const compat = meta.frontmatter.clientCompat ?? parent.clientCompat;
+    children.push({
+      ...parent,
+      id: `${parent.id}:${slug}`,
+      parentSlug: parent.slug,
+      slug,
+      name: slug,
+      description: meta.description,
+      commands: meta.commands,
+      ...(client === "claude-code" ? { commandName: `${PROJECT_PLUGIN_NAME}:${slug}` } : {}),
+      path: file,
+      dirPath: dir,
+      relativePath: path.posix.join(
+        path.posix.dirname(parent.relativePath),
+        path.relative(parent.dirPath, file).split(path.sep).join("/")
+      ),
+      editable: false,
+      clientCompat: compat,
+      supportedClients: supportedClientsFor(compat),
+      effectiveEnabled: parent.effectiveEnabled && isCompatibleWithClient(compat, client),
+      userInvocable: parent.userInvocable !== false && policy.userInvocable,
+      allowImplicitInvocation: policy.allowImplicitInvocation && parent.allowImplicitInvocation !== false
+    });
+  }
+  return children;
+}
+
 async function scanSkillsDirectory(
   directory: string,
   options: {
@@ -163,6 +222,7 @@ async function scanSkillsDirectory(
     relativePrefix: string;
     defaultCompat?: SkillClientCompat;
     managedBySlug?: Map<string, ManagedSkillRow>;
+    exclude?: Set<string>;
   }
 ): Promise<DiscoveredSkill[]> {
   let entries: string[] = [];
@@ -173,7 +233,7 @@ async function scanSkillsDirectory(
   }
   const found: DiscoveredSkill[] = [];
   for (const name of entries) {
-    if (name.startsWith(".")) continue;
+    if (name.startsWith(".") || options.exclude?.has(name)) continue;
     const skillDir = path.join(directory, name);
     let dirInfo;
     try {
@@ -194,15 +254,18 @@ async function scanSkillsDirectory(
     const managed = options.managedBySlug?.get(name);
     const compat: SkillClientCompat =
       managed?.clientCompat ?? meta.frontmatter.clientCompat ?? options.defaultCompat ?? "all";
-    const [hasScripts, hasReferences, hasAssets] = await Promise.all([
+    const [hasScripts, hasReferences, hasAssets, policy] = await Promise.all([
       dirHasSubdir(skillDir, "scripts"),
       dirHasSubdir(skillDir, "references"),
-      dirHasSubdir(skillDir, "assets")
+      dirHasSubdir(skillDir, "assets"),
+      invocationPolicy(skillDir, meta.frontmatter)
     ]);
     found.push({
       slug: name,
       name: meta.frontmatter.name?.trim() || name,
       description: meta.description,
+      commands: meta.commands,
+      ...policy,
       source: options.source,
       sourceDetail: options.sourceDetail,
       origin: managed?.origin ?? options.origin,
@@ -437,6 +500,24 @@ export class SkillsService {
     return { scanned, managedBySlug };
   }
 
+  private async discoverClientSkills(client: ClientType) {
+    const root = path.join(clientRuntimeHome(client, this.runtimeRoot), "skills");
+    // Projected symlinks are already represented by the managed or host layer.
+    const projected = new Set(await readManagedManifest(root));
+    const scan = (directory: string, exclude: Set<string>) => scanSkillsDirectory(directory, {
+      source: "host",
+      sourceDetail: directory,
+      origin: "client",
+      editable: false,
+      relativePrefix: path.relative(path.dirname(root), directory),
+      defaultCompat: client,
+      exclude
+    });
+    const installed = await scan(root, projected);
+    if (client === "claude-code") return installed;
+    return [...(await scan(path.join(root, ".system"), new Set())), ...installed];
+  }
+
   private async discoverProjectSkills(projectRoot: string, client?: ClientType) {
     const dirs =
       client === "claude-code"
@@ -566,15 +647,18 @@ export class SkillsService {
    * `.agents/skills` or `.codex/skills` are natively loaded by Claude Code without
    * writing any files inside the user's project repository.
    */
-  async ensureClaudeProjectSkillPlugin(
+  private async ensureClaudeProjectSkillPlugin(
     projectRoot: string,
-    projectSkills: DiscoveredSkill[]
+    skills: SkillCatalogEntry[]
   ): Promise<{ pluginDir: string; pluginSlugs: Set<string> } | null> {
-    const bridged = projectSkills.filter(
-      (skill) => skill.source === "project" && skill.sourceDetail !== ".claude/skills"
-    );
+    const bridged = skills.filter((skill) => skill.commandName === `${PROJECT_PLUGIN_NAME}:${skill.slug}`);
     if (!bridged.length) return null;
-    const hash = createHash("sha256").update(path.resolve(projectRoot)).digest("hex").slice(0, 16);
+    // Two providers can run concurrently with different bindings in the same project.
+    const desired = new Map(bridged.map((skill) => [skill.slug, skill.dirPath]));
+    const hash = createHash("sha256")
+      .update(JSON.stringify([path.resolve(projectRoot), ...desired]))
+      .digest("hex")
+      .slice(0, 16);
     const pluginDir = path.join(this.pluginCacheRoot, hash);
     const manifestDir = path.join(pluginDir, ".claude-plugin");
     const skillsDir = path.join(pluginDir, "skills");
@@ -595,14 +679,6 @@ export class SkillsService {
       "utf8"
     );
 
-    const desired = new Map(bridged.map((skill) => [skill.slug, skill.dirPath]));
-    const existingEntries = await readdir(skillsDir).catch(() => []);
-    for (const entry of existingEntries) {
-      if (!desired.has(entry)) {
-        await rm(path.join(skillsDir, entry), { recursive: true, force: true }).catch(() => {});
-      }
-    }
-
     const pluginSlugs = new Set<string>();
     for (const [slug, targetDir] of desired) {
       const linkPath = path.join(skillsDir, slug);
@@ -621,7 +697,9 @@ export class SkillsService {
         await createDirectoryLink(targetDir, linkPath);
         pluginSlugs.add(slug);
       } catch {
-        // Ignore individual link error.
+        // Another request can create the same link between lstat and symlink.
+        const target = await readlink(linkPath).catch(() => undefined);
+        if (target && path.resolve(skillsDir, target) === path.resolve(targetDir)) pluginSlugs.add(slug);
       }
     }
     if (!pluginSlugs.size) return null;
@@ -635,10 +713,12 @@ export class SkillsService {
     providerId?: string;
     scopeType?: SkillScopeType;
     scopeId?: string;
+    includeNested?: boolean;
   } = {}): Promise<SkillsCatalogResponse> {
     const settings = this.getSettings();
     const [{ scanned: managedSkills, managedBySlug }, { hostDescriptors, hostSkills }] =
       await Promise.all([this.discoverManagedSkills(), this.discoverHostSkills(settings)]);
+    const clientSkills = options.clientType ? await this.discoverClientSkills(options.clientType) : [];
     const projectSkills = options.projectRoot
       ? await this.discoverProjectSkills(options.projectRoot, options.clientType)
       : [];
@@ -661,6 +741,7 @@ export class SkillsService {
     };
 
     // Precedence: project > managed > host
+    applyLayer(clientSkills);
     applyLayer(hostSkills);
     applyLayer(managedSkills);
     applyLayer(projectSkills);
@@ -672,8 +753,14 @@ export class SkillsService {
     for (const { winner, overrides } of layers.values()) {
       const managedRow = managedBySlug.get(winner.slug);
       const compat = winner.clientCompat;
+      const bridgedProject = winner.source === "project" && (
+        options.clientType === "claude-code"
+          ? winner.sourceDetail !== ".claude/skills"
+          : options.clientType === "codex" && winner.sourceDetail === ".claude/skills"
+      );
       const globalEnabled = this.evaluateEnabled(winner.slug, managedRow, bindings, {});
       const effectiveEnabled =
+        (!bridgedProject || settings.crossClientProjectSkills) &&
         isCompatibleWithClient(compat, options.clientType) &&
         this.evaluateEnabled(winner.slug, managedRow, bindings, {
           ...(options.clientType ? { clientType: options.clientType } : {}),
@@ -692,6 +779,12 @@ export class SkillsService {
         slug: winner.slug,
         name: winner.name,
         description: winner.description,
+        ...(winner.userInvocable ? {} : { userInvocable: false }),
+        allowImplicitInvocation: winner.allowImplicitInvocation,
+        ...(winner.commands.length ? { commands: winner.commands } : {}),
+        ...(bridgedProject && options.clientType === "claude-code"
+          ? { commandName: `${PROJECT_PLUGIN_NAME}:${winner.slug}` }
+          : {}),
         source: winner.source,
         sourceDetail: winner.sourceDetail,
         origin: winner.origin,
@@ -720,6 +813,28 @@ export class SkillsService {
       return order(left.source) - order(right.source) || left.slug.localeCompare(right.slug);
     });
 
+    if (options.includeNested && options.clientType) {
+      const client = options.clientType;
+      const seen = new Set(skills.map((skill) => skill.slug));
+      const children = await Promise.all(skills.map((skill) => nestedSkills(skill, client)));
+      for (const child of children.flat()) {
+        if (seen.has(child.slug)) continue;
+        seen.add(child.slug);
+        skills.push(child);
+      }
+    }
+    if (options.clientType === "codex") {
+      // Codex invokes the declared name. Keep explicit directory slugs unambiguous.
+      const slugs = new Set(skills.map((entry) => entry.slug));
+      const names = new Map<string, number>();
+      for (const { name } of skills) names.set(name, (names.get(name) ?? 0) + 1);
+      for (const entry of skills) {
+        const distinct = !slugs.has(entry.name) && names.get(entry.name) === 1;
+        entry.commandName = distinct && skillSlugSchema.safeParse(entry.name).success
+          ? entry.name
+          : entry.slug;
+      }
+    }
     return {
       skills,
       settings,
@@ -750,6 +865,7 @@ export class SkillsService {
     await this.syncClientProjections();
     const settings = this.getSettings();
     const catalog = await this.getCatalog({
+      includeNested: true,
       projectId: options.projectId,
       projectRoot: options.projectRoot,
       clientType: options.clientType,
@@ -774,22 +890,23 @@ export class SkillsService {
     for (const requested of requestedSlugs) {
       const exact = catalog.skills.find((entry) => entry.slug === requested);
       const matches = exact ? [exact] : enabledEntries.filter((entry) => entry.name === requested);
-      if (matches.length === 1 && matches[0]?.effectiveEnabled) selected.add(matches[0]);
+      if (matches.length === 1 && matches[0]?.effectiveEnabled && matches[0].userInvocable !== false) {
+        selected.add(matches[0]);
+      }
       if (selected.size === 16) break;
     }
-    const invoked = [...selected].map((entry) => ({ name: entry.slug, path: entry.path }));
+    // App-server matches explicit skill inputs against canonical paths. An unmatched
+    // symlink path also suppresses its fallback detection of the $name in the text.
+    const invoked = await Promise.all(
+      [...selected].map(async (entry) => ({
+        name: options.clientType === "codex" ? entry.commandName ?? entry.slug : entry.slug,
+        path: await realpath(entry.path).catch(() => entry.path)
+      }))
+    );
 
     if (options.clientType === "claude-code") {
-      let pluginDirs: string[] = [];
-      let pluginSlugs = new Set<string>();
-      if (settings.crossClientProjectSkills) {
-        const projectSkills = await this.discoverProjectSkills(options.projectRoot, "claude-code");
-        const bridged = await this.ensureClaudeProjectSkillPlugin(options.projectRoot, projectSkills);
-        if (bridged) {
-          pluginDirs = [bridged.pluginDir];
-          pluginSlugs = bridged.pluginSlugs;
-        }
-      }
+      const bridged = await this.ensureClaudeProjectSkillPlugin(options.projectRoot, enabledEntries);
+      const pluginDirs = bridged ? [bridged.pluginDir] : [];
       if (!disabledEntries.length) {
         return {
           mode: "all",
@@ -798,7 +915,7 @@ export class SkillsService {
         };
       }
       const enabledNames = enabledEntries.flatMap((entry) => {
-        if (entry.source === "project" && pluginSlugs.has(entry.slug)) {
+        if (bridged?.pluginSlugs.has(entry.slug)) {
           return [`${PROJECT_PLUGIN_NAME}:${entry.slug}`, entry.slug];
         }
         return [entry.slug];
@@ -823,13 +940,31 @@ export class SkillsService {
     const disabledPaths: string[] = [];
     for (const entry of disabledEntries) {
       disabledPaths.push(entry.path);
-      if (entry.source !== "project") {
+      const canonical = await realpath(entry.path).catch(() => entry.path);
+      if (canonical !== entry.path) disabledPaths.push(canonical);
+      if (entry.source !== "project" && !entry.parentSlug) {
         const projectedFile = path.join(clientSkillsDir, entry.slug, "SKILL.md");
         if (projectedFile !== entry.path) disabledPaths.push(projectedFile);
       }
     }
+    // The app-server's compact skill list can omit descriptions. Keep discovery metadata
+    // bounded and separate from the user's message. The CLI loads the actual skill on demand.
+    const hints: string[] = [];
+    let remaining = 12000;
+    for (const entry of enabledEntries) {
+      if (!entry.allowImplicitInvocation || !entry.description) continue;
+      const hint = JSON.stringify({
+        skill: entry.commandName ?? entry.slug,
+        description: entry.description,
+        commands: entry.commands?.map((command) => command.name)
+      });
+      if (hint.length + 1 > remaining) continue;
+      hints.push(hint);
+      remaining -= hint.length + 1;
+    }
     return {
       mode: disabledPaths.length ? "filtered" : "all",
+      ...(hints.length ? { implicitSkillContext: hints.join("\n") } : {}),
       ...(disabledPaths.length ? { disabledPaths: [...new Set(disabledPaths)] } : {}),
       ...(extraRoots.length ? { extraRoots } : {}),
       ...(invoked.length ? { invoked } : {})
@@ -998,7 +1133,7 @@ export class SkillsService {
   }
 
   importGitSkills(input: GitImportInput) {
-    return this.queueGitImport(input);
+    return this.queueGitImport(importGitSkillsInputSchema.parse(input));
   }
 
   async updateGitSkill(slug: string) {
@@ -1010,7 +1145,7 @@ export class SkillsService {
       });
     }
     return this.queueGitImport(
-      { repoUrl: row.repoUrl, branch: row.gitBranch, overwrite: true },
+      { repoUrl: row.repoUrl, branch: row.gitBranch, sourcePaths: [row.sourcePath], overwrite: true },
       row
     );
   }
@@ -1033,6 +1168,8 @@ export class SkillsService {
     const tempDir = await mkdtemp(path.join(os.tmpdir(), "codex-omni-skill-git-"));
     try {
       const cloneArgs = ["clone", "--depth", "1"];
+      const sparse = input.sourcePaths?.length && !input.sourcePaths.includes(".");
+      if (sparse) cloneArgs.push("--filter=blob:none", "--sparse");
       if (input.branch?.trim()) cloneArgs.push("--branch", input.branch.trim());
       cloneArgs.push(repoUrl, tempDir);
       await execFileAsync("git", cloneArgs, {
@@ -1042,9 +1179,36 @@ export class SkillsService {
         // The raw git error can contain the saved repository credentials.
         throw new Error("克隆失败，请检查仓库地址、分支和访问权限");
       });
+      if (sparse) {
+        await execFileAsync(
+          "git",
+          ["-C", tempDir, "sparse-checkout", "set", "--", ...input.sourcePaths!],
+          { timeout: 90_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }
+        ).catch(() => {
+          throw new Error("读取指定技能目录失败，请检查目录和访问权限");
+        });
+      }
       const { commit, branch } = await gitRevision(tempDir);
       const key = repositoryKey(repoUrl);
-      const candidates = await findSkillDirsRecursive(tempDir, 4, repoUrl);
+      const allCandidates = await findSkillDirsRecursive(tempDir, 4, repoUrl);
+      const selectedPaths = input.sourcePaths ? new Set(input.sourcePaths) : undefined;
+      const relativePath = (dir: string) =>
+        path.relative(tempDir, dir).split(path.sep).join("/") || ".";
+      if (selectedPaths) {
+        const foundPaths = new Set(allCandidates.map((candidate) => relativePath(candidate.dirPath)));
+        const missing = [...selectedPaths].filter((source) => !foundPaths.has(source));
+        if (missing.length) {
+          if (update) {
+            throw Object.assign(new Error("原技能目录已从仓库移除，请检查仓库结构"), { statusCode: 409 });
+          }
+          throw Object.assign(new Error(`仓库中未找到指定技能目录：${missing.join("、")}`), {
+            statusCode: 400
+          });
+        }
+      }
+      const candidates = selectedPaths
+        ? allCandidates.filter((candidate) => selectedPaths.has(relativePath(candidate.dirPath)))
+        : allCandidates;
       if (!candidates.length) {
         throw Object.assign(new Error("仓库中未找到包含 SKILL.md 的技能目录"), { statusCode: 400 });
       }
@@ -1094,6 +1258,9 @@ export class SkillsService {
             sourcePath,
             gitCommit: commit,
             gitBranch: input.branch?.trim() || branch,
+            ...(!existing && input.enabledGlobal !== undefined
+              ? { enabledGlobal: input.enabledGlobal }
+              : {}),
             clientCompat:
               existing?.clientCompat ?? input.clientCompat ?? meta.frontmatter.clientCompat ?? "all"
           });

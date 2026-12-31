@@ -2,9 +2,22 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { listProjectSkills, listProviderSkills } from "./skills-mcp.js";
+import { listProjectSkills, listProviderSkills, skillCommands } from "./skills-mcp.js";
 
 describe("skills discovery", () => {
+  it("reads explicit slash command sections and ignores code samples and paths", () => {
+    expect(skillCommands([
+      "## Slash Commands", "- `/check` — Run checks", "- /test: Test it", "- /usr/local/bin",
+      "### /build", "```sh", "- /example", "```", "## 快捷命令", "| 命令 | 说明 |",
+      "| --- | --- |", "| /排版 | 调整间距 |", "## Files", "- /ignore"
+    ].join("\n"))).toEqual([
+      { name: "check", description: "Run checks" },
+      { name: "test", description: "Test it" },
+      { name: "build", description: "build" },
+      { name: "排版", description: "调整间距" }
+    ]);
+  });
+
   it("reads SKILL.md from provider and project directories", async () => {
     const providerRoot = await mkdtemp(path.join(os.tmpdir(), "codex-omni-skills-provider-"));
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), "codex-omni-skills-project-"));

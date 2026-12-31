@@ -23,6 +23,18 @@ const message = (value: Record<string, unknown>) => ({
 });
 
 describe("Claude SDK event normalization", () => {
+  it("forwards refreshed command details with terminal exclusions from initialization", () => {
+    const normalizer = createClaudeNormalizer(request);
+    normalizer.normalize(message({
+      type: "system", subtype: "init", slash_commands: ["old", "exit"], terminal_slash_commands: ["exit"]
+    }));
+    const commands = [{ name: "team:ship", aliases: ["ship"], argumentHint: "branch" }];
+    const events = normalizer.normalize(message({ type: "system", subtype: "commands_changed", commands }));
+    expect(events.at(-1)?.payload).toMatchObject({
+      tool: "client_capabilities", commands: ["team:ship"], commandDetails: commands, terminalCommands: ["exit"]
+    });
+  });
+
   it("keeps block identity when the SDK completes thinking and text in separate snapshots", () => {
     const normalizer = createClaudeNormalizer(request);
     const events: BridgeEvent[] = [];

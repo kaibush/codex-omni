@@ -11,6 +11,7 @@ export * from "./codex-config.js";
 export * from "./failure-retry.js";
 export * from "./json-line.js";
 export * from "./skills.js";
+export * from "./skill-recommendations.js";
 
 export type SubagentDeltaPayload = {
   agentThreadId: string;
@@ -489,6 +490,7 @@ export const bridgeRequestSchema = z
     cwd: z.string(),
     runtimeKey: z.string(),
     runtimeHome: z.string(),
+    codexCommand: z.enum(["compact", "review"]).optional(),
     settingsJson: z.string().optional(),
     mcpServersJson: z.string().optional(),
     homeMode: providerHomeModeSchema.optional(),
