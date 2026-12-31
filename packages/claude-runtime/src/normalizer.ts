@@ -379,6 +379,16 @@ export function createClaudeNormalizer(request: BridgeRequest) {
             })
           );
       }
+    } else if (message.type === "active_goal") {
+      const goal = message.value;
+      events.push(emit("tool.output", {
+        itemId: "claude:active-goal",
+        tool: "slash_command",
+        output: goal
+          ? [`目标检查第 ${goal.iterations} 次 · ${goal.condition}`, goal.last_reason].filter(Boolean).join("\n")
+          : "Claude Code 已结束当前目标",
+        status: goal ? "in_progress" : "completed"
+      }));
     } else if (message.type === "system") {
       if (message.subtype === "init") {
         terminalCommands = message.terminal_slash_commands ?? [];

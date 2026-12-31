@@ -5,6 +5,8 @@ import { bindFiles, registerEmptySafeWorkspaceServices } from "@/kernel/client-s
 import { usePluginHost } from "@/kernel/PluginHostProvider";
 import {
   clientType,
+  claudeOptionsSchema,
+  codexReasoningEffortSchema,
   type AgentEntry,
   type ClientType,
   type SubagentDeltaPayload
@@ -82,7 +84,7 @@ import { PluginStatusBar, ThemeSceneAction, useOmniKernel } from "@/kernel/Plugi
 import { FloatingOsDock } from "@/themes/FloatingOsDock";
 import { TopNavShellBar } from "@/themes/TopNavShellBar";
 import { CommandStatusBar } from "@/themes/CommandStatusBar";
-import { api, apiText, apiUpload } from "@/lib/api";
+import { api, apiText, apiUpload, cancelRun } from "@/lib/api";
 import { gitStatusSummaryQueryKey, readSavedGitRepository, useRealtimeWs } from "@/lib/realtime-ws";
 import type { GitStatusSummary } from "@codex-omni/protocol";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -97,7 +99,7 @@ import {
   type FirstTurnKind
 } from "@/lib/first-turn-model";
 import { shouldContinueWithProvider, timelineHasConversation } from "@/lib/provider-continuation";
-import { isThreadGoalLocked } from "@/lib/thread-goal";
+import { isThreadGoalLocked, threadGoalBannerCopy } from "@/lib/thread-goal";
 import {
   loadComposerModels,
   persistComposerModel,
@@ -201,7 +203,7 @@ import {
   rememberSlashCommand,
   type SlashCommand
 } from "@/features/workspace/composer-mentions";
-import { buildSlashCommands, requiresCommandTurn, type ClientCommand, type ComposerSheet } from "./slash-commands";
+import { buildSlashCommands, requiresCommandTurn, resolveSlashCommand, type ClientCommand, type ComposerSheet } from "./slash-commands";
 import {
   resolveOpenableFilePath,
   type FilePreview,
@@ -3119,7 +3121,8 @@ export function Workspace() {
       projectName: activeProject?.name,
       sessionTitle: activeSession?.title
     });
-    const mentions = extractMentions(raw);
+    // Keep the native command and objective intact. Codex resolves file paths in its own workspace.
+    const mentions = findSlashCommand(raw, commands)?.codexCommand ? [] : extractMentions(raw);
     if (mentions.length && projectId) {
       const chunks: string[] = [];
       for (const filePath of mentions) {
@@ -3184,12 +3187,26 @@ export function Workspace() {
   const runSlashAction = async (command: SlashCommand, args = "") => {
     const action = command.action;
     if (!action || sending) return;
-    if (args && action !== "model" && action !== "rename" && action !== "export") {
+    if (args && (typeof action !== "string" || !["model", "effort", "rename", "export", "side"].includes(action))) {
       toast.error(`${command.name} 不接受参数`);
       return;
     }
-    if (action === "fork") {
-      await forkSessionFrom();
+    if (action === "fork" || action === "side") {
+      if (!await forkSessionFrom(undefined, sessionId, args)) return;
+    } else if (action === "pwd" || action === "rollout") {
+      try {
+        const path = action === "pwd" ? activeProject?.realPath
+          : (await api<{ path: string }>(`/api/sessions/${sessionId}/rollout-path`)).path;
+        if (path) toast.message(path, { action: { label: "复制", onClick: () => void copyTextToClipboard(path) } });
+      } catch (error) {
+        return toast.error(error instanceof Error ? error.message : "路径读取失败");
+      }
+    } else if (action === "archive" || action === "delete") {
+      if (!activeSession) return;
+      if (action === "archive") archiveSession(activeSession, true);
+      else requestDeleteSessions([activeSession]);
+    } else if (action === "presets") {
+      navigate(settingsPath("templates"));
     } else if (action === "rename") {
       if (!activeSession) return;
       if (args) updateSession.mutate({ id: sessionId, changes: { title: args } });
@@ -3237,6 +3254,25 @@ export function Workspace() {
         return; // saveWorkspaceSettings restores the previous settings and displays the error.
       }
       toast.success(action === "plan" ? "已切换到计划模式" : "已切换到执行模式");
+    } else if (action === "effort" && args) {
+      const settings = { ...workspaceSettings };
+      if (composerClient === "claude-code") {
+        const effort = claudeOptionsSchema.shape.effort.safeParse(args);
+        if (!effort.success && args !== "disabled") return toast.error("请使用 low、medium、high、xhigh、max 或 disabled");
+        settings.claude = args === "disabled"
+          ? { ...settings.claude, thinking: "disabled" }
+          : { ...settings.claude, thinking: "adaptive", effort: effort.data };
+      } else {
+        const effort = codexReasoningEffortSchema.safeParse(args);
+        if (!effort.success && args !== "default") return toast.error("请使用 default、none、minimal、low、medium、high 或 xhigh");
+        settings.reasoningEffort = effort.data ?? "";
+      }
+      try {
+        await saveWorkspaceSettings(settings);
+      } catch {
+        return;
+      }
+      toast.success(`思考等级已设为 ${args}`);
     } else if (action === "model" && args) {
       if (!availableModels.includes(args)) {
         toast.error("请从当前供应商的可用模型中选择");
@@ -3297,19 +3333,62 @@ export function Workspace() {
         setSending(false);
       }
     }
-    const shortcut = findSlashCommand(raw, commands);
-    const args = shortcut ? raw.slice(shortcut.name.length).trim() : "";
-    const planRequest = shortcut?.action === "plan" && Boolean(args);
-    if (!usingOverride && shortcut?.action && !planRequest) {
-      await runSlashAction(shortcut, args);
+    const route = resolveSlashCommand(raw, commands, commandSources);
+    if (route.kind === "error") return toast.error(route.error);
+    if (route.kind === "plugin") return toast.error("插件未接收该命令，请检查插件状态");
+    if (route.kind === "action") {
+      if (usingOverride) return toast.message("请在输入框中直接使用工作台命令");
+      await runSlashAction(route.command, route.args);
       return;
     }
-    if (shortcut?.codexCommand && (files.length || retryAttachments.length)) {
-      return toast.error(`Codex ${shortcut.name} 仅支持文本，请移除附件后发送`);
+    if (route.kind === "terminal") {
+      setSlashOpen(false);
+      return toast.message(`${route.name} 需要在客户端终端运行`, {
+        description: "可用性取决于终端的版本和配置。请在终端对话中粘贴命令。",
+        action: {
+          label: "复制并打开终端",
+          onClick: async () => {
+            if (!await copyTextToClipboard(raw)) return toast.error("复制失败，请手动复制命令");
+            if (currentSessionId.current === sessionId) runPaletteAction({ type: "open-view", view: "terminal-chat" });
+          }
+        }
+      });
     }
-    if (shortcut?.codexCommand === "compact") {
-      if (args) return toast.error("Codex /compact 请单独发送，无需参数");
-      if (!activeSession?.threadId) return toast.error("当前对话还没有可压缩的 Codex 上下文");
+    if (route.kind === "control") {
+      if (usingOverride) return toast.message("请在输入框中直接操作目标");
+      const goal = detail.data?.threadGoal;
+      if (route.action === "status") {
+        const copy = goal && threadGoalBannerCopy(goal);
+        toast.message(copy ? `${copy.title} · ${copy.objective}` : "当前对话还没有目标", {
+          description: copy ? copy.summary : "输入 /goal 目标内容 开始持续执行，可用 /goal --budget 50000 目标内容 设置 token 预算。"
+        });
+      } else if (!goal) return toast.message("当前对话还没有目标");
+      else if (route.action === "pause") await pauseGoal();
+      else await clearThreadGoal();
+      rememberSlashCommand("/goal");
+      if (currentSessionId.current === sessionId) {
+        setSlashOpen(false);
+        setInput((current) => current === input ? "" : current);
+      }
+      return;
+    }
+    const planRequest = route.kind === "message" && route.plan;
+    if (route.kind === "native") {
+      if (files.length || retryAttachments.length)
+        return toast.error(`Codex /${route.native.name} 仅支持文本，请移除附件后发送`);
+      if (route.native.name === "compact" && !activeSession?.threadId)
+        return toast.error("当前对话还没有可压缩的 Codex 上下文");
+      if (route.native.name === "goal") {
+        if (workspaceSettings.executionMode === "plan") return toast.error("请切换到执行模式后再启动目标");
+        const current = detail.data?.threadGoal;
+        if (route.native.goal.action === "resume") {
+          if (!current) return toast.error("当前对话没有可恢复的目标");
+          if (runState?.status === "running") return toast.message("请等待当前任务结束或暂停目标后再恢复");
+          const budget = route.native.goal.tokenBudget ?? current.tokenBudget;
+          if (budget != null && budget <= current.tokensUsed)
+            return toast.error(`请用 /goal resume --budget 设置大于 ${current.tokensUsed} 的总预算`);
+        }
+      }
     }
     const directive = !usingOverride && agentDirective(raw, agents);
     if (directive) {
@@ -3428,6 +3507,8 @@ export function Workspace() {
           async (args) => args.prompt
         );
         if (!result || currentSessionId.current !== sessionId) return;
+        if (route.kind === "native" && result.trim() !== raw)
+          return toast.error("插件更改了原生命令，请检查提示词转换设置");
         composed.message = result;
       }
       if (isPlaceholderSessionTitle(activeSession.title)) {
@@ -3582,6 +3663,12 @@ export function Workspace() {
     if (!trimmed) return;
     const currentItem = queuedTurns.find((item) => item.id === queueId);
     const existingAttachments = queuedAttachmentMeta(currentItem?.options);
+    const route = resolveSlashCommand(trimmed, slashCommands, commandSources);
+    if (route.kind === "error") return toast.error(route.error);
+    if (route.kind !== "native" && route.kind !== "message")
+      return toast.error("请在输入框中直接操作该命令");
+    if (route.kind === "native" && existingAttachments.length)
+      return toast.error("Codex 原生命令仅支持文本，请移除附件后发送");
     let composedMessage = trimmed;
     try {
       const composed = await composeTurnPayload(trimmed, []);
@@ -3736,7 +3823,7 @@ export function Workspace() {
       longPressTimer.current = null;
     }, 550);
   };
-  const forkSessionFrom = async (messageId?: string, sourceId = sessionId) => {
+  const forkSessionFrom = async (messageId?: string, sourceId = sessionId, draft = "") => {
     if (!sourceId) return;
     try {
       const target = await api<Session>(`/api/sessions/${sourceId}/fork`, {
@@ -3744,8 +3831,10 @@ export function Workspace() {
         body: JSON.stringify(messageId ? { messageId } : {})
       });
       await qc.invalidateQueries({ queryKey: ["sessions", target.projectId] });
+      if (draft) continuedDraft.current = { sessionId: target.id, value: { text: draft, attachments: [] } };
       openWorkspace(target.projectId || projectId, target.id, false, "chat");
       toast.success("已创建分叉会话");
+      return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "分叉失败");
     }
@@ -3821,15 +3910,25 @@ export function Workspace() {
     resubscribeSession(sessionId);
     toast.message("正在重新加载会话");
   };
+  const pauseGoal = async () => {
+    try {
+      const result = await api<{ threadGoal: ThreadGoal | null }>(`/api/sessions/${sessionId}/pause-goal`, { method: "POST" });
+      qc.setQueryData<SessionDetailPage>(["session", sessionId], (current) =>
+        current ? { ...current, threadGoal: result.threadGoal } : current
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "暂停失败");
+    }
+  };
   const clearThreadGoal = async () => {
     if (!sessionId) return;
     if (runState?.status === "running") {
-      toast.error("请先停止当前任务，再清除卡住的目标");
+      toast.error("请先停止当前任务，再清除目标");
       return;
     }
     if (
       !window.confirm(
-        "清除后当前对话才能继续执行。不会删除聊天记录，只移除 Codex 线程目标额度限制。确定清除？"
+        "确定清除当前 Codex 目标和预算记录？对话历史会保留。"
       )
     )
       return;
@@ -3839,7 +3938,7 @@ export function Workspace() {
       qc.setQueryData<SessionDetailPage>(["session", sessionId], (current) =>
         current ? { ...current, threadGoal: null } : current
       );
-      toast.success("已清除目标额度限制，可以继续发送请求");
+      toast.success("已清除目标");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "清除失败");
     } finally {
@@ -4075,17 +4174,20 @@ export function Workspace() {
     },
     [sessionId, socket, omniKernel, setEvents, setSendNotice]
   );
-  const cancelTurn = () => {
-    if (socket.current?.readyState === WebSocket.OPEN) {
-      socket.current.send(
-        JSON.stringify({
-          type: "turn.cancel",
-          sessionId,
-          turnId: "active"
-        })
-      );
-    } else {
-      setSendNotice("连接恢复后再停止任务");
+  const cancelTurn = async () => {
+    if (!sessionId) return;
+    try {
+      // HTTP acknowledges the stop even while the live socket is reconnecting.
+      const { ok } = await cancelRun(sessionId, runState?.runId);
+      if (currentSessionId.current !== sessionId) return;
+      if (!ok || socket.current?.readyState !== WebSocket.OPEN) {
+        resubscribeSession(sessionId);
+        void qc.invalidateQueries({ queryKey: ["session", sessionId] });
+        void qc.invalidateQueries({ queryKey: ["active-runs"] });
+      }
+    } catch (error) {
+      if (currentSessionId.current === sessionId)
+        toast.error(error instanceof Error ? error.message : "停止任务失败");
     }
   };
   useEffect(() => {
@@ -4459,6 +4561,8 @@ export function Workspace() {
                             loadFullMessage={loadFullMessage}
                             threadGoal={detail.data?.threadGoal ?? null}
                             clearingGoal={clearingGoal}
+                            onPauseThreadGoal={() => void pauseGoal()}
+                            onResumeThreadGoal={() => void submitMessage("/goal resume")}
                             onClearThreadGoal={() => void clearThreadGoal()}
                             outlineItems={mergedOutlineItems}
                             onJumpOutline={(id) => void jumpToOutlineMessage(id)}

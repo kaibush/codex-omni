@@ -48,7 +48,7 @@ import {
   shouldPauseLiveFollowFromWheel
 } from "@/lib/live-follow";
 import { formatCompactDateTime, isScrolledToBottom } from "@/lib/utils";
-import { isThreadGoalLocked, type ThreadGoal } from "@/lib/thread-goal";
+import type { ThreadGoal } from "@/lib/thread-goal";
 import type { Session, SessionOutlineItem, TimelineItem } from "@/types";
 import { EventCard } from "./EventCard";
 import { ThreadGoalBanner } from "./ThreadGoalBanner";
@@ -187,6 +187,8 @@ export function WorkspaceTimeline({
   loadFullMessage,
   threadGoal,
   clearingGoal,
+  onPauseThreadGoal,
+  onResumeThreadGoal,
   onClearThreadGoal,
   outlineItems,
   onJumpOutline,
@@ -257,6 +259,8 @@ export function WorkspaceTimeline({
   loadFullMessage: (item: TimelineItem) => void;
   threadGoal?: ThreadGoal | null;
   clearingGoal?: boolean;
+  onPauseThreadGoal?: (() => void) | undefined;
+  onResumeThreadGoal?: (() => void) | undefined;
   onClearThreadGoal?: () => void;
   outlineItems: SessionOutlineItem[];
   onJumpOutline: (id: string) => void;
@@ -503,11 +507,13 @@ export function WorkspaceTimeline({
         onJump={(id) => outline.jump(id, onJumpOutline)}
         onClose={() => outline.setOutlineOpen(false)}
       />
-      {isThreadGoalLocked(threadGoal) && threadGoal && onClearThreadGoal ? (
+      {threadGoal && threadGoal.status !== "complete" && onClearThreadGoal ? (
         <ThreadGoalBanner
           goal={threadGoal}
           busy={Boolean(clearingGoal)}
           disabled={runState?.status === "running"}
+          onPause={onPauseThreadGoal}
+          onResume={onResumeThreadGoal}
           onClear={onClearThreadGoal}
           onFork={() => {
             void forkSessionFrom();

@@ -7,6 +7,7 @@ import { findRolloutFile } from "@codex-omni/codex-runtime";
 import { SqliteDatabase as Database } from "@codex-omni/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunManager } from "./run-manager.js";
+import { readThreadGoal } from "./thread-goal.js";
 
 let dir: string | undefined;
 let server: Server | undefined;
@@ -28,7 +29,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-type Reply = { text: string } | { command: string };
+type Reply = { text: string } | { command: string } | { completeGoal: true } | { wait: true };
 
 // Only the upstream is scripted. The server state machine, SQLite, Bridge
 // subprocess, installed SDK, CLI resume and actual tool execution are real.
@@ -51,8 +52,18 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
       requests.push({ url: req.url, body: body ? JSON.parse(body) : {} });
       const index = requests.length - 1;
       const response = reply(index);
+      if ("wait" in response) return;
       const item =
-        "command" in response
+        "completeGoal" in response
+          ? {
+              type: "function_call",
+              id: `fc-${index}`,
+              call_id: `call-${index}`,
+              namespace: "goals",
+              name: "update_goal",
+              arguments: JSON.stringify({ status: "complete" })
+            }
+          : "command" in response
           ? {
               type: "function_call",
               id: `fc-${index}`,
@@ -81,11 +92,11 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
         type: "response.output_item.added",
         output_index: 0,
         item:
-          "command" in response
+          "arguments" in item
             ? { ...item, arguments: "" }
             : { ...item, status: "in_progress", content: [] }
       });
-      if ("command" in response) {
+      if (!("text" in response)) {
         emit({
           type: "response.function_call_arguments.delta",
           item_id: item.id,
@@ -151,8 +162,83 @@ describe.skipIf(process.platform === "win32")("RunManager with real Responses tr
         },
         socket
       );
-    return { requests, session, run, sent };
+    return { requests, session, run, sent, socket };
   }
+
+  it("keeps native goal turns together and resumes a limited goal before queued work", async () => {
+    const { requests, session, run, sent, socket } = await fixture((index) =>
+      index === 2 ? { completeGoal: true } : { text: `已完成第 ${index + 1} 步。` }
+    );
+    const home = path.join(dir!, "runtime", "clients", "codex");
+    const enqueue = (message: string, autoStart: boolean) => manager!.handle({
+      type: "turn.enqueue", projectId: session.projectId, sessionId: session.id, message, autoStart
+    }, socket);
+    await enqueue("排队消息", false);
+    store!.upsertProjectNote({ projectId: session.projectId, title: "语言", content: "用中文回复" });
+    await run("/goal --budget 40 完成测试");
+    const threadId = store!.getSession(session.id)!.threadId;
+    expect(readThreadGoal(home, threadId)).toMatchObject({
+      status: "budget_limited", objective: "完成测试", tokenBudget: 40, tokensUsed: 50
+    });
+    expect(requests).toHaveLength(2);
+    expect(JSON.stringify(requests[0]?.body.input)).toContain("用中文回复");
+    expect(sent.filter((event) => event.type === "turn.completed")).toHaveLength(1);
+    expect(store!.listQueuedTurns(session.id)).toHaveLength(1);
+    await enqueue("/goal resume --budget 200", true);
+    await vi.waitFor(() => expect(sent.filter((event) => event.type === "turn.completed")).toHaveLength(3), { timeout: 12000 });
+    expect(readThreadGoal(home, threadId)).toMatchObject({ status: "complete", tokenBudget: 200 });
+    expect(store!.listQueuedTurns(session.id)).toHaveLength(0);
+    expect(JSON.stringify(requests.at(-1)?.body.input)).toContain("排队消息");
+    expect(requests).toHaveLength(5);
+  }, 25_000);
+
+  it("stops once and accepts an immediate goal resume before the worker exits", async () => {
+    let firstId = "";
+    let staleCancel: boolean | undefined;
+    const { requests, session, run, sent, socket } = await fixture((index) => {
+      if (!index) return { wait: true };
+      if (index === 1) {
+        staleCancel = manager!.cancel(session.id, firstId);
+        return { completeGoal: true };
+      }
+      return { text: "检查完成。" };
+    });
+    const initial = run("/goal 持续检查");
+    await vi.waitFor(() => expect(requests).toHaveLength(1), { timeout: 10000 });
+    const first = store!.getLatestRun(session.id)!;
+    firstId = first.id;
+    expect(manager!.cancel(session.id, first.id)).toBe(true);
+    expect(manager!.cancel(session.id)).toBe(false);
+    expect(sent.filter((event) => event.type === "run.cancelled")).toHaveLength(1);
+    expect(sent.some((event) => event.type === "thread.goal.updated")).toBe(true);
+    await manager!.handle({
+      type: "turn.enqueue", projectId: session.projectId, sessionId: session.id,
+      message: "/goal resume", autoStart: true
+    }, socket);
+    await initial;
+    await vi.waitFor(() => expect(store!.getLatestRun(session.id)?.status).toBe("completed"), { timeout: 10000 });
+    const second = store!.getLatestRun(session.id)!;
+    expect(second.id).not.toBe(first.id);
+    expect(staleCancel).toBe(false);
+    expect(second.threadId).toBe(first.threadId);
+    expect(store!.listQueuedTurns(session.id)).toHaveLength(0);
+    expect(sent.some((event) => event.type === "run.failed")).toBe(false);
+  }, 25_000);
+
+  it("pauses a live goal during a model request and resumes on the same thread", async () => {
+    const { requests, session, run } = await fixture((index) => index ? { text: "已完成检查。" } : { wait: true });
+    const running = run("/goal 持续检查");
+    await vi.waitFor(() => expect(requests).toHaveLength(1), { timeout: 10000 });
+    const paused = manager!.pauseGoal(session.id);
+    await running;
+    expect(paused).toMatchObject({ status: "paused", objective: "持续检查" });
+    await run("/goal resume --budget 20");
+    const home = path.join(dir!, "runtime", "clients", "codex");
+    expect(readThreadGoal(home, paused!.threadId)).toMatchObject({
+      goalId: paused!.goalId, status: "budget_limited", objective: "持续检查"
+    });
+    expect(requests).toHaveLength(2);
+  }, 25_000);
 
   it("resumes a plan-only turn, preserves its context, and really executes a read tool", async () => {
     const { requests, session, run, sent } = await fixture((index) =>

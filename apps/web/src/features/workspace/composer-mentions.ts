@@ -1,3 +1,4 @@
+import type { CodexCommand } from "@codex-omni/protocol";
 import type { PaletteAction } from "./command-palette";
 
 export const SLASH_COMMANDS = [
@@ -27,7 +28,9 @@ export type SlashCommand = {
   name: string;
   title: string;
   source?: string;
-  codexCommand?: "compact" | "review";
+  codexCommand?: CodexCommand;
+  pluginId?: string;
+  terminal?: boolean;
   prompt?: string;
   codexPrompt?: boolean;
   invocation?: string;
@@ -42,6 +45,12 @@ export type SlashCommand = {
     | "agents"
     | "help"
     | "rename"
+    | "archive"
+    | "delete"
+    | "pwd"
+    | "rollout"
+    | "side"
+    | "presets"
     | "fork"
     | "copy"
     | "rewind"

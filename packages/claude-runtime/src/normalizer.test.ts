@@ -23,6 +23,15 @@ const message = (value: Record<string, unknown>) => ({
 });
 
 describe("Claude SDK event normalization", () => {
+  it("tracks the SDK goal checks and the final clear on the same item", () => {
+    const normalizer = createClaudeNormalizer(request);
+    const goal = { condition: "完成检查", iterations: 2, last_reason: "仍有待办" };
+    const update = normalizer.normalize(message({ type: "active_goal", value: goal })).at(-1);
+    expect(update?.payload).toMatchObject({ output: expect.stringContaining("仍有待办"), status: "in_progress" });
+    const clear = normalizer.normalize(message({ type: "active_goal", value: null })).at(-1);
+    expect(clear?.payload).toMatchObject({ itemId: "claude:active-goal", status: "completed" });
+  });
+
   it("forwards refreshed command details with terminal exclusions from initialization", () => {
     const normalizer = createClaudeNormalizer(request);
     normalizer.normalize(message({

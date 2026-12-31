@@ -22,11 +22,13 @@ import {
   applyTextPatch,
   clientName,
   clientType,
+  codexCommands,
   codexReasoningEffortSchema,
   compactStreamEvent,
   defaultFailureRetrySettings,
   firstUsefulFailureMessage,
   isGenericCodexExecError,
+  parseCodexCommand,
   sanitizeCodexExecError,
   turnOptionsSchema,
   truncateToolText,
@@ -62,6 +64,7 @@ import {
 } from "./failure-retry.js";
 import {
   isThreadGoalLocked,
+  pauseThreadGoal,
   readThreadGoal,
   threadGoalNotice,
   type ThreadGoal
@@ -132,12 +135,6 @@ function isContinuationExecutionEvent(event: { type: string; payload?: unknown }
 
 function queuedAttachments(options: Record<string, any>): TurnAttachment[] {
   return turnOptionsSchema.shape.attachments.parse(options.attachments) ?? [];
-}
-
-function codexSlashCommand(message: string): BridgeRequest["codexCommand"] {
-  if (message.trim() === "/compact") return "compact";
-  if (/^\/review(?:\s|$)/.test(message)) return "review";
-  return undefined;
 }
 
 type TurnStartCommand = Extract<RunCommand, { type: "turn.start" | "run.retry" }> & {
@@ -306,6 +303,7 @@ export class RunManager {
   private pendingDeltas = new Map<string, PendingDeltaMessage>();
   private steeringQueuedTurns = new Map<string, { queueId: string; pending: Promise<void> }>();
   private failureRetryAborters = new Map<string, () => void>();
+  private pendingQueueStarts = new Map<string, { preferredId?: string }>();
   private rewindingSessions = new Set<string>();
   private runtimeMonitor: NodeJS.Timeout;
   readonly serviceInstanceId = process.env.CODEX_OMNI_INSTANCE?.trim() || nanoid();
@@ -372,6 +370,7 @@ export class RunManager {
     this.flushAllPendingDeltas();
     for (const abort of this.failureRetryAborters.values()) abort();
     this.failureRetryAborters.clear();
+    this.pendingQueueStarts.clear();
     for (const active of this.activeRuns.values()) {
       clearTimeout(active.timeout);
       this.finishRun(active.sessionId, "interrupted", { reason: "server-shutdown" });
@@ -421,14 +420,30 @@ export class RunManager {
     }
   }
 
-  cancel(sessionId: string) {
-    this.abortFailureRetryWait(sessionId);
+  cancel(sessionId: string, expectedRunId?: string) {
     const active = this.activeRuns.get(sessionId);
-    if (!active && !this.worker.isActive(sessionId)) return false;
-    this.cancelling.add(sessionId);
+    // A worker can still be draining after its terminal event. Never overwrite
+    // that result or apply a delayed stop to the next run in the same session.
+    if (!active || (expectedRunId && active.runId !== expectedRunId)) return false;
+    this.abortFailureRetryWait(sessionId);
     this.finishRun(sessionId, "cancelled", { reason: "manual-cancel" });
     this.worker.cancel(sessionId);
     return true;
+  }
+
+  pauseGoal(sessionId: string) {
+    const goal = this.sessionThreadGoal(sessionId);
+    if (goal?.status === "paused") return goal;
+    if (goal?.status !== "active") throw Object.assign(new Error("当前没有执行中的目标"), { statusCode: 409 });
+    if (this.activeRuns.get(sessionId)?.codexCommand === "goal") {
+      this.cancel(sessionId);
+    } else if (this.store.getSession(sessionId)?.status === "running") {
+      throw Object.assign(new Error("当前正在运行其他任务，请先停止任务"), { statusCode: 409 });
+    } else {
+      pauseThreadGoal(clientRuntimeHome("codex", this.runtimeRoot), goal);
+      this.notifyThreadGoal(sessionId, this.sessionThreadGoal(sessionId));
+    }
+    return this.sessionThreadGoal(sessionId);
   }
 
   async rewindSession(
@@ -931,6 +946,17 @@ export class RunManager {
     if (status === "cancelled") this.cancelling.add(sessionId);
     const active = this.activeRuns.get(sessionId);
     if (active) clearTimeout(active.timeout);
+    if (status !== "completed" && active?.codexCommand === "goal") {
+      const goal = this.sessionThreadGoal(sessionId);
+      if (goal?.status === "active") {
+        try {
+          pauseThreadGoal(clientRuntimeHome("codex", this.runtimeRoot), goal);
+          this.notifyThreadGoal(sessionId, this.sessionThreadGoal(sessionId));
+        } catch {
+          this.broadcast(sessionId, { type: "server.error", sessionId, payload: { message: "目标状态写入失败，请重新检查 /goal" } });
+        }
+      }
+    }
     const data = this.persistRun(sessionId, status, extra);
     this.store.updateSession(sessionId, { status: status === "completed" ? "idle" : status });
     this.store.resolvePendingApprovals(sessionId, status === "cancelled" ? "cancelled" : "expired");
@@ -1375,6 +1401,8 @@ export class RunManager {
   }
 
   private updateRuntime(runId: string, runtime: WorkerRuntimeInfo) {
+    const pending = !runtime.alive && this.pendingQueueStarts.get(runId);
+    if (pending) this.pendingQueueStarts.delete(runId);
     const run = this.store.getRun(runId);
     if (!run) return;
     this.store.updateRun(runId, {
@@ -1383,6 +1411,11 @@ export class RunManager {
       workerStartedAt: runtime.startedAt,
       heartbeatAt: Date.now()
     });
+    if (pending) {
+      const item = pending.preferredId ? this.store.getQueuedTurn(pending.preferredId) : undefined;
+      if (item) void this.startNextQueued(run.sessionId, item);
+      else if (!pending.preferredId) void this.startNextQueued(run.sessionId);
+    }
   }
 
   private refreshRuntimeRecords() {
@@ -1469,7 +1502,7 @@ export class RunManager {
     const needsNewTurn =
       !agentTarget &&
       ((command.mode === "plan" && /^\/plan\s/.test(command.message)) ||
-        (session.clientType === "codex" && Boolean(codexSlashCommand(command.message))));
+        (session.clientType === "codex" && Boolean(parseCodexCommand(command.message))));
     if (!active || active.codexCommand || needsNewTurn || !this.worker.isActive(command.sessionId)) {
       if (requireActive) throw new Error("当前任务暂时无法插入消息，请稍后重试");
       this.queueCommand({
@@ -1595,7 +1628,10 @@ export class RunManager {
     this.acknowledgeQueue(command.sessionId, queued.id, "queued");
     this.sendQueueSnapshot(command.sessionId);
     if (command.autoStart === true) {
-      void this.startNextQueued(command.sessionId);
+      // Resume the paused goal before draining the work that was waiting on it.
+      const parsed = session.clientType === "codex" && parseCodexCommand(queued.message);
+      const resume = parsed && "goal" in parsed && parsed.goal.action === "resume";
+      void this.startNextQueued(command.sessionId, resume ? queued : undefined);
     }
     return queued;
   }
@@ -1628,10 +1664,19 @@ export class RunManager {
     };
   }
 
-  private async startNextQueued(sessionId: string) {
+  private async startNextQueued(sessionId: string, preferred?: QueuedTurnRow) {
     if (this.steeringQueuedTurns.has(sessionId)) return;
-    if (this.activeRuns.has(sessionId) || this.worker.isActive(sessionId)) return;
-    const item = this.store.listQueuedTurns(sessionId)[0];
+    if (this.activeRuns.has(sessionId)) return;
+    // Stop is acknowledged before the child closes. Remember explicit new
+    // sends during that gap, but never drain old queued work on stop alone.
+    const closingRunId = this.worker.runtimeInfo(sessionId)?.requestId;
+    if (closingRunId) {
+      if (preferred || !this.pendingQueueStarts.has(closingRunId)) {
+        this.pendingQueueStarts.set(closingRunId, preferred ? { preferredId: preferred.id } : {});
+      }
+      return;
+    }
+    const item = preferred ?? this.store.listQueuedTurns(sessionId)[0];
     if (!item) return;
     try {
       await this.startTurn(this.queuedToCommand(item), item.id);
@@ -1766,10 +1811,10 @@ export class RunManager {
     const failureRetryAttempt = command.failureRetryAttempt ?? 0;
     const selectedModel = command.model ?? session.model ?? provider.model;
     const nativeCodex = session.clientType === "codex" && !selectedModel?.startsWith("omni:");
-    const codexCommand =
-      nativeCodex && !continuationRetry && !attachments.length
-        ? codexSlashCommand(command.message)
-        : undefined;
+    const parsed = nativeCodex && !continuationRetry ? parseCodexCommand(command.message) : undefined;
+    const codexCommand = parsed?.name;
+    const goal = parsed && "goal" in parsed ? parsed.goal : undefined;
+    const review = parsed && "instructions" in parsed ? parsed : undefined;
     const planMode = !continuationRetry && command.mode === "plan";
     const task = planMode ? command.message.replace(/^\/plan\s+/, "") : command.message;
     const userMessageText = continuationRetry
@@ -1803,9 +1848,10 @@ export class RunManager {
     // Parse the review arguments before prefixing rules or imported conversation history.
     // An empty review prompt selects the native uncommittedChanges target.
     let runtimeTask = userMessageText;
-    if (codexCommand === "review") {
-      runtimeTask = userMessageText.slice("/review".length).trim();
-      if (!runtimeTask && (projectRules || portableContext)) {
+    if (goal) runtimeTask = goal.action === "start" ? goal.objective : "";
+    if (review) {
+      runtimeTask = review.instructions;
+      if (!review.target && !runtimeTask && (projectRules || portableContext)) {
         runtimeTask = "请审查当前工作区中所有未提交的变更，包括已暂存、未暂存和未跟踪的文件。";
       }
     }
@@ -1819,6 +1865,7 @@ export class RunManager {
       : portableContext
         ? `${portableContext}\n\nContinue from that context and answer this new user request:\n\n${runtimeBody}`
         : runtimeBody;
+    const nativeContext = goal || review?.target ? [portableContext, projectRules].filter(Boolean).join("\n\n") : "";
     this.cancelling.delete(session.id);
     this.reconnecting.delete(session.id);
     const startedAt = Date.now();
@@ -1957,6 +2004,10 @@ export class RunManager {
         completionEvent = event;
         return;
       }
+      if (event.type === "thread.goal.updated") {
+        this.notifyThreadGoal(session.id, this.sessionThreadGoal(session.id));
+        return;
+      }
       if (event.type === "subagent.delta") {
         this.broadcast(session.id, event);
         return;
@@ -2062,8 +2113,29 @@ export class RunManager {
     };
     let lockedGoal: ThreadGoal | null = null;
     try {
+      if (parsed && "error" in parsed) throw new Error(parsed.error);
+      if (codexCommand && command.displayMessage && command.displayMessage.trim() !== command.message.trim())
+        throw new Error(`请直接输入 /${codexCommand}，原生命令必须与发送内容一致`);
+      if (nativeCodex && !command.message.trim().includes("\n") && command.message.trim().startsWith("/")) {
+        const name = command.message.trim().slice(1).split(/\s/, 1)[0]!;
+        if (Object.hasOwn(codexCommands.terminal, name) || codexCommands.internal.includes(name))
+          throw new Error(`/${name} 需要在支持该命令的 Codex 终端运行`);
+      }
+      if (codexCommand && command.attachments?.length)
+        throw new Error(`Codex /${codexCommand} 仅支持文本，请移除附件后发送`);
       if (codexCommand === "compact" && !session.threadId)
         throw new Error("当前对话还没有可压缩的 Codex 上下文");
+      if (goal) {
+        if (goal.action !== "start" && goal.action !== "resume") throw new Error("请在工作台直接操作目标状态");
+        if (planMode) throw new Error("请切换到执行模式后再启动目标");
+        if (goal.action === "resume") {
+          const current = this.sessionThreadGoal(session.id);
+          if (!current) throw new Error("当前对话没有可恢复的目标");
+          const budget = goal.tokenBudget ?? current.tokenBudget;
+          if (budget != null && budget <= current.tokensUsed)
+            throw new Error(`请用 /goal resume --budget 设置大于 ${current.tokensUsed} 的总预算`);
+        }
+      }
       if (failureRetry && failureRetryAttempt > 0) {
         const delayMs = failureRetryDelayMs(
           failureRetryAttempt,
@@ -2174,7 +2246,11 @@ export class RunManager {
               : {}),
             ...(claudeOptions && portableContext ? { conversationContext: portableContext } : {}),
             mode: turnOptions.mode,
+            supportsThreadGoalEvents: true,
             ...(codexCommand ? { codexCommand } : {}),
+            ...(goal?.action === "start" || goal?.action === "resume" ? { goal } : {}),
+            ...(review?.target ? { reviewTarget: review.target } : {}),
+            ...(nativeContext ? { conversationContext: nativeContext } : {}),
             message: runtimeMessage,
             ...(selectedModel ? { model: selectedModel } : {}),
             ...(command.subagentModel ? { subagentModel: command.subagentModel } : {}),
@@ -2328,7 +2404,7 @@ export class RunManager {
       }
       this.broadcast(session.id, this.persistEvent(session.id, provider.id, terminal));
       this.finishRun(session.id, "completed", { ...terminalPayload, startedAt }, false);
-      completed = true;
+      completed = !lockedGoal && (!goal || terminalPayload.goalStatus === "complete");
       if (lockedGoal) {
         try {
           this.persistThreadGoalNotice(session.id, provider.id, requestId, lockedGoal);

@@ -19,8 +19,20 @@ test("opens local controls and resolves a project skill shortcut before the firs
   const composer = page.getByPlaceholder(/询问 Codex/);
   await composer.fill("/");
   await expect(page.getByRole("option", { name: /\/compact/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /\/goal\b/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /\/audit/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /\/terminal\b/ })).toBeVisible();
+  await composer.fill("/goal");
+  await composer.press("Enter");
+  await expect(page.getByText("当前对话还没有目标")).toBeVisible();
+  await expect(composer).toHaveValue("");
+  await composer.fill("/goal --budget 0 无效目标");
+  await composer.press("Enter");
+  await expect(page.getByText(/请填写正整数 token 预算/)).toBeVisible();
+  await composer.fill("/keymap");
+  await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  await expect(page.getByText("/keymap 需要在客户端终端运行")).toBeVisible();
+  await expect(composer).toHaveValue("/keymap");
   await composer.fill("/style-w");
   await composer.press("Tab");
   await expect(composer).toHaveValue("/style-workspace ");
@@ -65,6 +77,7 @@ test("discovers Claude project commands and refreshes them before the first mess
   await composer.fill("/");
   await expect(page.getByRole("option", { name: /\/team:ship/ })).toBeVisible();
   await expect(page.getByRole("option", { name: /\/usage\b/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /\/goal\b/ })).toBeVisible();
   await unlink(path.join(commands, "ship.md"));
   await writeFile(path.join(commands, "publish.md"), "---\ndescription: Publish code\n---\nPublish $ARGUMENTS");
   await composer.fill("/reload-skills");
@@ -91,6 +104,36 @@ test("sends a message, streams the fake reply, and keeps it after reload", async
   await expect(page.getByText("已收到：hello stream")).toBeVisible();
   await page.reload();
   await expect(page.getByText("已收到：hello stream")).toBeVisible();
+});
+
+test("stops the displayed run and ignores a delayed stop after sending again", async ({ page }) => {
+  await ensureWorkspace(page);
+  const { project, session, csrf } = await createChatSession(page);
+  await page.goto(`/projects/${project.id}/sessions/${session.id}`);
+  const composer = page.getByPlaceholder(/询问 Codex/);
+  const send = page.getByRole("button", { name: "发送消息", exact: true });
+  const stop = page.getByRole("button", { name: "停止当前任务", exact: true });
+  const url = `/api/runs/${session.id}/cancel`;
+  await composer.fill("first ".repeat(1000));
+  await send.click();
+  await page.getByRole("button", { name: "使用该模型发送" }).click();
+  const response = page.waitForResponse((res) => res.url().endsWith(url));
+  await stop.click();
+  const cancelled = await response;
+  expect(await cancelled.json()).toEqual({ ok: true });
+  const data = cancelled.request().postDataJSON();
+  expect(data.runId).toBeTruthy();
+  await expect(stop).toBeHidden();
+  await page.reload();
+  await composer.fill("second ".repeat(1000));
+  await send.click();
+  await expect(stop).toBeVisible();
+  expect(await apiJson(page.request, url, { method: "POST", csrf, data })).toEqual({ ok: false });
+  await stop.click();
+  await expect(stop).toBeHidden();
+  const detail = await apiJson<SessionDetailPage>(page.request, `/api/sessions/${session.id}`);
+  expect(detail.session.status).toBe("cancelled");
+  expect(detail.messages.some((item) => item.eventType === "run.failed")).toBe(false);
 });
 
 test("starts queue mode while idle and automatically sends waiting messages after reload", async ({

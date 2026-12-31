@@ -13,14 +13,20 @@ export function formatTokenCount(value: number) {
 export function threadGoalBannerCopy(goal: ThreadGoal) {
   const used = formatTokenCount(goal.tokensUsed);
   const budget = goal.tokenBudget == null ? "未设置" : formatTokenCount(goal.tokenBudget);
-  const title = goal.status === "usage_limited" ? "目标用量已达上限" : "目标额度已用尽";
-  const detail =
-    goal.status === "usage_limited"
-      ? "Codex 不会继续执行新工作，只会收尾总结。"
-      : "继续发送也只会收到收尾总结，不会真正执行。";
+  const titles: Record<ThreadGoal["status"], string> = {
+    active: "正在执行目标",
+    paused: "目标已暂停",
+    complete: "目标已完成",
+    blocked: "目标受阻",
+    usage_limited: "目标用量已达上限",
+    budget_limited: "目标额度已用尽"
+  };
+  const detail = goal.status === "budget_limited"
+    ? "用 /goal resume --budget 新总额 继续，或清除目标。"
+    : goal.status === "usage_limited" ? "用量恢复后可继续，或清除目标。" : "";
   return {
-    title,
-    summary: `${detail}已用 ${used} / ${budget} tokens。清除该目标后，当前对话才能继续干活。`,
+    title: titles[goal.status],
+    summary: `已用 ${used} / ${budget} tokens。${detail}`,
     objective: goal.objective.trim()
   };
 }

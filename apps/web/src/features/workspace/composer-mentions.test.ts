@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { codexCommands, parseCodexCommand } from "@codex-omni/protocol";
 import {
   expandSlashCommand,
   extractMentions,
@@ -7,7 +8,7 @@ import {
   slashQuery,
   slashSuggestions
 } from "./composer-mentions";
-import { buildSlashCommands, requiresCommandTurn } from "./slash-commands";
+import { buildSlashCommands, requiresCommandTurn, resolveSlashCommand } from "./slash-commands";
 
 const skill = {
   name: "impeccable",
@@ -27,6 +28,46 @@ const sources = {
 };
 
 describe("composer mentions", () => {
+  it("routes every registered Codex command and keeps private debug commands out of the menu", () => {
+    const options = { ...sources, client: "codex" as const };
+    const commands = buildSlashCommands(options);
+    const resolve = (name: string) => resolveSlashCommand(`/${name}`, commands, options);
+    for (const name of codexCommands.workspace) expect(resolve(name).kind, name).toBe("action");
+    for (const name of codexCommands.prompts) expect(commands.find((cmd) => cmd.name === `/${name}`)?.prompt).toBeTruthy();
+    for (const name of Object.keys(codexCommands.terminal)) expect(resolve(name).kind, name).toBe("terminal");
+    for (const name of codexCommands.internal) {
+      expect(commands.find((cmd) => cmd.name === `/${name}`)).toBeUndefined();
+      expect(resolve(name).kind).toBe("error");
+    }
+    for (const name of Object.keys(codexCommands.native)) {
+      expect(resolve(name).kind).toBe(name === "goal" ? "control" : "native");
+      expect(requiresCommandTurn(`/${name}`, commands)).toBe(true);
+    }
+    expect(resolve("goal 完成测试")).toMatchObject({ kind: "native", native: { goal: { objective: "完成测试" } } });
+    expect(resolve("goal pause")).toEqual({ kind: "control", action: "pause" });
+    expect(resolve("goal clear")).toEqual({ kind: "control", action: "clear" });
+    expect(resolve("goal resume --budget 1234")).toMatchObject({ kind: "native", native: { goal: { action: "resume", tokenBudget: 1234 } } });
+    expect(resolve("review --base main")).toMatchObject({ native: { target: { type: "baseBranch", branch: "main" } } });
+    expect(resolve("review --commit abcd")).toMatchObject({ native: { target: { type: "commit", sha: "abcd" } } });
+    expect(resolve("goal/file").kind).toBe("message");
+    expect(resolve("goalkeeper").kind).toBe("message");
+  });
+
+  it.each(["/compact keep", "/review --commit", "/goal --budget 0 test", "/goal --budget 10", "/goal resume --budget -1", "/goal --budget 1000000000000000000 test"])("rejects invalid command %s", (input) => {
+    expect(parseCodexCommand(input)).toHaveProperty("error");
+  });
+
+  it("preserves client and plugin ownership when names overlap", () => {
+    const options = { ...sources, client: "claude-code" as const, capabilities: { commands: ["goal"], terminalCommands: ["doctor"] } };
+    const commands = buildSlashCommands(options);
+    expect(resolveSlashCommand("/goal pause", commands, options).kind).toBe("message");
+    expect(resolveSlashCommand("/doctor", commands, options).kind).toBe("terminal");
+    const custom = { ...options, client: "codex" as const, plugins: [{ pluginId: "test", slash: "goal" }], templates: [{ command: "/keymap", name: "keymap", content: "template" }] };
+    const catalog = buildSlashCommands(custom);
+    expect(resolveSlashCommand("/goal test", catalog, custom).kind).toBe("plugin");
+    expect(resolveSlashCommand("/keymap", catalog, custom).kind).toBe("message");
+  });
+
   it("expands Codex file prompts with quoted, named, and positional arguments", () => {
     const commands = buildSlashCommands({
       ...sources,

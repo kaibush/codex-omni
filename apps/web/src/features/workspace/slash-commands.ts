@@ -1,6 +1,6 @@
-import type { ClientType } from "@codex-omni/protocol";
+import { codexCommands, parseCodexCommand, type ClientType, type CodexCommand } from "@codex-omni/protocol";
 import type { PromptTemplate, SkillCatalogEntry } from "@/types";
-import { SLASH_COMMANDS, type SlashCommand } from "./composer-mentions";
+import { findSlashCommand, SLASH_COMMANDS, type SlashCommand } from "./composer-mentions";
 
 export type ComposerSheet = "none" | "model" | "effort" | "tools";
 
@@ -19,6 +19,10 @@ const workspaceCommands: SlashCommand[] = [
   { name: "/resume", title: "最近对话", action: { type: "open-recent-sessions" } },
   { name: "/fork", title: "从当前对话创建分叉", action: "fork" },
   { name: "/rename", title: "重命名当前对话，可附带新标题", action: "rename" },
+  { name: "/archive", title: "归档当前对话", action: "archive" },
+  { name: "/delete", title: "确认删除当前对话", action: "delete" },
+  { name: "/pwd", title: "查看当前项目目录", action: "pwd" },
+  { name: "/presets", title: "管理自定义提示词", action: "presets" },
   { name: "/copy", title: "复制最近一条助手回复", action: "copy" },
   { name: "/rewind", title: "选择如何回退到上一次提问", action: "rewind" },
   { name: "/export", title: "导出当前对话，支持 Markdown 或 JSON", action: "export" },
@@ -39,13 +43,20 @@ const workspaceCommands: SlashCommand[] = [
   { name: "/help", title: "打开工作台命令面板", action: "help" }
 ];
 
-const codexCommands: SlashCommand[] = [
-  { name: "/compact", title: "压缩当前对话的上下文", source: "Codex", codexCommand: "compact" },
+const codexShortcuts: SlashCommand[] = [
+  { name: "/side", title: "分叉当前对话，可附带问题作为草稿", source: "工作台", action: "side" },
+  { name: "/btw", title: "分叉当前对话，可附带问题作为草稿", source: "工作台", action: "side" },
+  { name: "/rollout", title: "显示当前 Codex 会话记录路径", source: "工作台", action: "rollout" },
+  { name: "/cwd", title: "查看当前项目目录", source: "工作台", action: "pwd" },
+  { name: "/subagents", title: "查看子代理", source: "工作台", action: "agents" },
+  { name: "/config", title: "打开工作台设置", source: "工作台", action: { type: "open-settings" } },
+  { name: "/memories", title: "管理项目知识与规则", source: "工作台", action: { type: "open-knowledge" } },
+  { name: "/usage", title: "查看会话用量", source: "工作台", action: "live" },
   {
-    name: "/review",
-    title: "审查未提交的变更，或指定审查范围",
-    source: "Codex",
-    codexCommand: "review"
+    name: "/recap",
+    title: "回顾当前对话与待办事项",
+    source: "快捷提示词",
+    prompt: "请根据当前对话简要回顾目标、已经完成的工作、关键决定和仍待处理的事项。"
   },
   {
     name: "/init",
@@ -67,6 +78,7 @@ const codexCommands: SlashCommand[] = [
 
 // Available before Claude sends the first system/init for this session.
 const claudeDescriptions: Record<string, string> = {
+  goal: "设置或查看 Claude Code 的持续目标",
   compact: "压缩对话，可指定要保留的内容",
   context: "查看上下文占用",
   usage: "查看用量",
@@ -122,6 +134,7 @@ type CommandSources = {
 
 const bare = (name: string) => name.replace(/^\//, "");
 const validName = (name: string) => /^[\p{L}\p{N}][\p{L}\p{N}_.:-]*$/u.test(name);
+const claudeTerminal = ["doctor", "color", "focus", "reload-plugins"];
 
 function capabilityNames(values: unknown, fallback: string[] = []) {
   if (!Array.isArray(values)) return fallback;
@@ -149,6 +162,7 @@ export function buildSlashCommands({
     if (plugin.slash)
       add({
         name: `/${bare(plugin.slash)}`,
+        pluginId: plugin.pluginId,
         title: plugin.title || plugin.pluginId,
         source: "插件"
       });
@@ -157,15 +171,16 @@ export function buildSlashCommands({
   const claude = client === "claude-code";
   const unavailable = new Set(
     claude
-      ? capabilityNames(capabilities?.terminalCommands, [
-          "doctor",
-          "color",
-          "focus",
-          "reload-plugins"
-        ])
+      ? capabilityNames(capabilities?.terminalCommands, claudeTerminal)
       : resources.filter((entry) => entry.enabled === false).map((entry) => entry.name)
   );
   if (!claude) {
+    if (!pluginModel) {
+      for (const [name, title] of Object.entries(codexCommands.native)) {
+        // The same-named skill remains available with its $ invocation.
+        add({ name: `/${name}`, title, source: "Codex", codexCommand: name as CodexCommand });
+      }
+    }
     for (const resource of resources) {
       if (resource.enabled === true) unavailable.delete(resource.name);
     }
@@ -224,7 +239,7 @@ export function buildSlashCommands({
   }
 
   if (!pluginModel && !claude) {
-    codexCommands.forEach(add);
+    codexShortcuts.forEach(add);
     for (const resource of resources) {
       if (resource.enabled === false || !validName(resource.name) || unavailable.has(resource.name))
         continue;
@@ -294,10 +309,45 @@ export function buildSlashCommands({
     }
   }
   // Keep frequent controls visible even with a large installed skill catalog.
-  const top = ["/model", "/plan", "/skills", "/compact", "/review"];
+  if (!pluginModel && !claude) {
+    for (const [name, title] of Object.entries(codexCommands.terminal)) {
+      add({ name: `/${name}`, title, source: "终端专用", terminal: true });
+    }
+  }
+  const top = ["/model", "/plan", "/skills", "/compact", "/review", "/goal"];
   return [...commands.values()].sort(
     (a, b) => Number(top.includes(b.name)) - Number(top.includes(a.name))
   );
+}
+
+// Use the same resolution for pasted input, menu selections and queue edits.
+// Only the winning command can claim an invocation, including terminal fallbacks.
+export function resolveSlashCommand(input: string, commands: SlashCommand[], sources: CommandSources) {
+  const text = input.trim();
+  const command = findSlashCommand(text, commands);
+  const args = command ? text.slice(command.name.length).trim() : "";
+  if (command?.pluginId) return { kind: "plugin", command } as const;
+  if (command?.action && !(command.action === "plan" && args))
+    return { kind: "action", command, args } as const;
+  if (command?.codexCommand) {
+    const native = parseCodexCommand(text)!;
+    if ("error" in native) return { kind: "error", error: native.error } as const;
+    if (native.name === "goal") {
+      const action = native.goal.action;
+      if (action === "status" || action === "pause" || action === "clear")
+        return { kind: "control", action } as const;
+    }
+    return { kind: "native", native } as const;
+  }
+  if (text.startsWith("/") && !sources.pluginModel) {
+    const name = text.slice(1).split(/\s/, 1)[0]!;
+    const claude = sources.client === "claude-code";
+    if (command?.terminal || (!command && claude && capabilityNames(sources.capabilities?.terminalCommands, claudeTerminal).includes(name)))
+      return { kind: "terminal", name: `/${name}` } as const;
+    if (!command && ((!claude && codexCommands.internal.includes(name)) || name === "goal"))
+      return { kind: "error", error: `当前客户端未提供 /${name} 命令` } as const;
+  }
+  return { kind: "message", plan: command?.action === "plan" } as const;
 }
 
 export function requiresCommandTurn(input: string, commands: SlashCommand[]) {

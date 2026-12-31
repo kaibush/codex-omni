@@ -39,7 +39,7 @@ import {
   updateSkillInputSchema,
   wsCommandSchema
 } from "@codex-omni/protocol";
-import { parseCodexProviderConfig } from "@codex-omni/codex-runtime";
+import { findRolloutFile, parseCodexProviderConfig } from "@codex-omni/codex-runtime";
 import {
   authenticate,
   createInitialAdmin,
@@ -2334,6 +2334,17 @@ app.post("/api/sessions/:id/clear-runs", { preHandler: auth }, async (req, reply
   }
   return store.clearSessionRunRecords(id);
 });
+app.get("/api/sessions/:id/rollout-path", { preHandler: auth }, async (req) => {
+  const session = store.getSession(routeId(req));
+  if (!session) throw httpError(404, "Session not found");
+  const file = session.clientType === "codex" && session.threadId &&
+    findRolloutFile(clientRuntimeHome("codex", runtimeRoot), session.threadId);
+  if (!file) throw httpError(404, "当前会话还没有 Codex 记录文件");
+  return { path: file };
+});
+app.post("/api/sessions/:id/pause-goal", { preHandler: auth }, async (req) => {
+  return { threadGoal: runs.pauseGoal(routeId(req)) };
+});
 app.post("/api/sessions/:id/clear-goal", { preHandler: auth }, async (req, reply) => {
   const id = routeId(req);
   const session = store.getSession(id);
@@ -2342,7 +2353,7 @@ app.post("/api/sessions/:id/clear-goal", { preHandler: auth }, async (req, reply
     return reply.code(400).send({ error: "当前会话还没有 Codex 线程，没有可清除的目标" });
   }
   if (session.status === "running") {
-    return reply.code(409).send({ error: "请先停止当前任务，再清除卡住的目标" });
+    return reply.code(409).send({ error: "请先停止当前任务，再清除目标" });
   }
   const project = store.getProject(session.projectId);
   const provider = store.getProvider(session.providerId ?? project?.providerId ?? "");
@@ -2981,7 +2992,8 @@ app.delete("/api/schedules/:id", { preHandler: auth }, async (req, reply) => {
 app.post("/api/runs/:sessionId/cancel", { preHandler: auth }, async (req, reply) => {
   const sessionId = routeParam(req, "sessionId");
   if (!store.getSession(sessionId)) return reply.code(404).send({ error: "Session not found" });
-  return { ok: runs.cancel(sessionId) };
+  const { runId } = z.object({ runId: z.string().min(1).optional() }).parse(req.body ?? {});
+  return { ok: runs.cancel(sessionId, runId) };
 });
 app.get("/api/projects/:id/terminals", { preHandler: auth }, async (req, reply) => {
   const projectId = routeId(req);

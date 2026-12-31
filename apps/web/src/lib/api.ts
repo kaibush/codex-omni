@@ -25,6 +25,13 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   return requestJson<T>(nodeApiUrl(url), init);
 }
 
+export function cancelRun(sessionId: string, runId?: string) {
+  return api<{ ok: boolean }>(`/api/runs/${encodeURIComponent(sessionId)}/cancel`, {
+    method: "POST",
+    body: JSON.stringify({ runId })
+  });
+}
+
 export async function hubApi<T>(url: string, init: RequestInit = {}): Promise<T> {
   return requestJson<T>(appApiUrl(url), init);
 }

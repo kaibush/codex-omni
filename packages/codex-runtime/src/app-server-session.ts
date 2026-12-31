@@ -375,6 +375,29 @@ export async function runCodexAppServerSession(
   const streamedMessageText = new Map<string, string>();
   const streamedReasoningText = new Map<string, string>();
   const streamedReasoningSource = new Map<string, "summary" | "raw">();
+  const beginSegment = () => {
+    collabTailer.beginSegment();
+    segmentHasFinalResponse = false;
+    reviewResult = undefined;
+    turnUserMessageCount = 0;
+    uncountedReconnects = 0;
+    streamedMessageText.clear();
+    streamedReasoningText.clear();
+    streamedReasoningSource.clear();
+    activeTurnId = "";
+  };
+
+  // thread/goal/set owns the whole sequence of turns. A completed turn can
+  // precede either a new turn or the final goal notification in the same read.
+  let goalStatus = "";
+  let goalWait: NodeJS.Timeout | undefined;
+  const waitForGoalTurn = () => {
+    clearTimeout(goalWait);
+    goalWait = setTimeout(() => {
+      currentTurnSettler?.reject(new Error("Codex 未启动目标回合，请检查目标状态后再恢复"));
+    }, HANDSHAKE_TIMEOUT_MS);
+    goalWait.unref();
+  };
 
   const writeRpc = (payload: unknown) => {
     if (closed || child.stdin.destroyed || !child.stdin.writable) return;
@@ -814,7 +837,27 @@ export async function runCodexAppServerSession(
       return;
     }
 
+    if (method === "thread/goal/updated" || method === "thread/goal/cleared") {
+      const goal = asRecord(params.goal);
+      goalStatus = asString(goal?.status) || "cleared";
+      // A running server may spawn a newer worker during an in-place build.
+      // Older protocol-v1 readers reject unknown event types and kill the run.
+      if (request.supportsThreadGoalEvents) controls.send(envelope("thread.goal.updated", { goal }));
+      if (goalWait && segment > 0 && goalStatus !== "active") {
+        clearTimeout(goalWait);
+        goalWait = undefined;
+        currentTurnSettler?.resolve({ status: "completed" });
+        currentTurnSettler = null;
+      }
+      return;
+    }
+
     if (method === "turn/started") {
+      if (goalWait) {
+        clearTimeout(goalWait);
+        goalWait = undefined;
+        if (segment > 0) beginSegment();
+      }
       const turn = asRecord(params.turn);
       const id = asString(turn?.id);
       if (id) activeTurnId = id;
@@ -997,6 +1040,12 @@ export async function runCodexAppServerSession(
         .filter(Boolean)
         .join(" ");
       if (errMessage) lastFailureMessage = errMessage;
+      if (request.codexCommand === "goal" && status === "completed" && goalStatus === "active") {
+        segment += 1;
+        activeTurnId = "";
+        waitForGoalTurn();
+        return;
+      }
       if (currentTurnSettler) {
         const settler = currentTurnSettler;
         currentTurnSettler = null;
@@ -1102,21 +1151,22 @@ export async function runCodexAppServerSession(
     }
     emitThreadStartedOnce(resolvedThreadId);
 
+    // Native review targets and goals have no turn/start input. Preserve
+    // imported history and workspace rules as user context, outside the goal.
+    if ((request.goal || request.reviewTarget) && request.conversationContext) {
+      await callRpc("thread/inject_items", {
+        threadId: activeThreadId,
+        items: [{ type: "message", role: "user", content: [{ type: "input_text", text: request.conversationContext }] }]
+      });
+    }
+
     const sandboxPolicy = buildSandboxPolicy(request);
     let nextInput: AppServerUserInput[] = initialInput;
 
     while (true) {
-      collabTailer.beginSegment();
-      segmentHasFinalResponse = false;
-      reviewResult = undefined;
-      turnUserMessageCount = 0;
+      beginSegment();
       const command = segment === 0 ? request.codexCommand : undefined;
       liveSteerBlockedForTurn = Boolean(command);
-      uncountedReconnects = 0;
-      streamedMessageText.clear();
-      streamedReasoningText.clear();
-      streamedReasoningSource.clear();
-      activeTurnId = "";
 
       const turnSettled = new Promise<{ status: string; errorMessage?: string }>(
         (resolve, reject) => {
@@ -1147,8 +1197,25 @@ export async function runCodexAppServerSession(
         const instructions = request.message.trim();
         start = callRpc("review/start", {
           threadId: activeThreadId,
-          target: instructions ? { type: "custom", instructions } : { type: "uncommittedChanges" },
+          target: request.reviewTarget ?? (instructions ? { type: "custom", instructions } : { type: "uncommittedChanges" }),
           delivery: "inline"
+        });
+      } else if (command === "goal") {
+        const goal = request.goal;
+        if (!goal || (goal.action === "resume" && !request.threadId)) throw new Error("缺少有效的 Codex 目标");
+        goalStatus = "active";
+        waitForGoalTurn();
+        start = callRpc("thread/goal/set", {
+          threadId: activeThreadId,
+          origin: "user",
+          status: "active",
+          ...(goal.action === "start" ? { objective: goal.objective, tokenBudget: goal.tokenBudget ?? null }
+            : { tokenBudget: goal.tokenBudget })
+        }).then((result) => {
+          const status = asString(asRecord(result.goal)?.status);
+          if (status && status !== "active" && goalWait && !segment)
+            throw new Error(`Codex 目标未激活（${status}），请检查额度和目标状态`);
+          return result;
         });
       } else {
         start = callRpc("turn/start", turnParams);
@@ -1205,6 +1272,7 @@ export async function runCodexAppServerSession(
       controls.send(
         envelope("turn.completed", {
           usage: mergedUsage,
+          ...(command === "goal" ? { goalStatus } : {}),
           status: "completed",
           hasFinalResponse,
           startedAt,
@@ -1220,6 +1288,7 @@ export async function runCodexAppServerSession(
     }
     return { failed: true, exitCode: 1 };
   } finally {
+    clearTimeout(goalWait);
     unsubscribeSteer?.();
     clearInterval(agentTimer);
     clearInterval(collabTimer);

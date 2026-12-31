@@ -299,8 +299,13 @@ export function WorkspaceComposer({
       const start = completionCaret - query.length;
       const suffix = input.slice(completionCaret).match(/^[\p{L}\p{N}_.:-]*/u)?.[0] ?? "";
       const end = completionCaret + suffix.length;
+      if (!insertOnly && entry.item.codexCommand === "goal" && input === entry.item.name) {
+        send();
+        return;
+      }
       if (entry.item.action && !insertOnly && start === 0 && end === input.length &&
           entry.item.action !== "plan" && entry.item.action !== "execute" &&
+          entry.item.action !== "archive" && entry.item.action !== "delete" && entry.item.action !== "side" &&
           entry.item.action !== "stop" && entry.item.action !== "fork") {
         onSlashAction(entry.item);
         return;

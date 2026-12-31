@@ -3127,6 +3127,17 @@ button.user-attachment-path {
 .thread-goal-banner p {
   margin: 0;
 }
+.thread-goal-banner[data-locked="false"] {
+  align-items: center;
+  border-color: var(--border);
+  background: var(--card);
+}
+@media (max-width: 520px) {
+  .thread-goal-banner[data-locked="true"] > div:last-child {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
 .chat-pane:has(.thread-goal-banner) .chat-scroll {
   padding-top: 6.75rem;
 }

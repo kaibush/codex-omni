@@ -106,6 +106,31 @@ function fixture(endsAfter: "turn/start" | "thread/fork", missingCompletion = fa
 }
 
 describe("app-server JSONL input", () => {
+  it.each([false, true])("only forwards goal notifications to compatible servers (enabled=%s)", async (enabled) => {
+    mockAppServer((rpc, stdout) => {
+      const messages = rpc.method === "thread/resume"
+        ? [
+            { id: rpc.id, result: { thread: { id: "source" } } },
+            { method: "thread/goal/updated", params: { threadId: "source", goal: { status: "paused" } } }
+          ]
+        : [
+            { id: rpc.id, result: { turn: { id: "turn" } } },
+            { method: "thread/goal/cleared", params: { threadId: "source" } },
+            { method: "turn/completed", params: { turn: { status: "completed" } } }
+          ];
+      stdout.write(messages.map((message) => JSON.stringify(message)).join("\n") + "\n");
+    });
+    const events: BridgeEvent[] = [];
+    const result = await runSession({
+      ...(await request()),
+      threadId: "source",
+      ...(enabled ? { supportsThreadGoalEvents: true } : {})
+    }, events);
+    expect(result.failed).toBe(false);
+    expect(events.filter((event) => event.type === "thread.goal.updated")).toHaveLength(enabled ? 2 : 0);
+    expect(events.at(-1)?.type).toBe("turn.completed");
+  });
+
   it.each([
     ["compact", "thread/compact/start", "/compact"],
     ["review", "review/start", ""],

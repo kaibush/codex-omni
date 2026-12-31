@@ -111,6 +111,22 @@ export function readThreadGoal(codexHome: string, threadId: string | null | unde
   }
 }
 
+// Stopping a worker terminates its app-server as well. Only pause the goal
+// observed for that worker, never a replacement or an already completed goal.
+export function pauseThreadGoal(codexHome: string, goal: ThreadGoal) {
+  const file = findGoalsDatabase(codexHome);
+  if (!file || goal.status !== "active") return;
+  const db = openGoalsDatabase(file, false);
+  try {
+    db.prepare(
+      `UPDATE thread_goals SET status = 'paused', updated_at_ms = ?
+       WHERE thread_id = ? AND goal_id = ? AND status = 'active'`
+    ).run(Date.now(), goal.threadId, goal.goalId);
+  } finally {
+    db.close();
+  }
+}
+
 export function clearThreadGoal(codexHome: string, threadId: string) {
   const id = threadId.trim();
   const file = findGoalsDatabase(codexHome);
@@ -154,7 +170,9 @@ export function threadGoalNotice(goal: ThreadGoal) {
     reason,
     objective ? `目标：${objective}` : "",
     `已用 ${used} / ${budget} tokens。`,
-    "清除该目标后，当前对话才能继续干活。"
+    goal.status === "budget_limited"
+      ? "用 /goal resume --budget 新总额 提高预算并继续，或清除目标。"
+      : "用量恢复后可用 /goal resume 继续，或清除目标。"
   ]
     .filter(Boolean)
     .join("\n");

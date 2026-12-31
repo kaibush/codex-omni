@@ -1,0 +1,49 @@
+{
+  "native": {
+    "goal": "设置持续目标，支持 --budget 数量、status、pause、resume、clear",
+    "compact": "压缩当前对话的上下文",
+    "review": "审查未提交的变更，支持 --base 分支、--commit 提交或审查要求"
+  },
+  "workspace": [
+    "model", "presets", "permissions", "memories", "skills", "rename", "new", "archive",
+    "delete", "resume", "fork", "config", "plan", "agents", "copy", "export", "diff",
+    "mention", "status", "pwd", "cwd", "usage", "theme", "mcp", "plugins", "ps", "stop",
+    "clear", "subagents", "rollout", "side", "btw"
+  ],
+  "prompts": ["init", "recap"],
+  "terminal": {
+    "daybreak": "切换 Daybreak 模式",
+    "ide": "关联编辑器上下文",
+    "keymap": "设置终端快捷键",
+    "vim": "切换 Vim 输入模式",
+    "setup-default-sandbox": "设置系统沙箱",
+    "experimental": "管理实验功能",
+    "approve": "批准自动审查后的重试",
+    "import": "从 Claude Code 导入设置和对话",
+    "hooks": "管理客户端钩子",
+    "worktree": "在新工作树中继续对话",
+    "app": "在桌面应用中继续",
+    "voice": "管理语音模式",
+    "persistent": "启用持久模式",
+    "dot": "打开 Dot 对话",
+    "raw": "切换终端原始输出",
+    "tui": "选择终端界面模式",
+    "daemon": "管理本地后台服务",
+    "rc": "管理远程控制",
+    "remote": "管理远程控制",
+    "warnings": "查看客户端诊断信息",
+    "cd": "切换终端工作目录",
+    "debug-config": "检查配置来源",
+    "title": "设置终端标题栏",
+    "statusline": "配置终端状态栏",
+    "pets": "设置终端宠物",
+    "pet": "设置终端宠物",
+    "apps": "管理客户端应用",
+    "logout": "退出客户端账号",
+    "quit": "退出客户端",
+    "exit": "退出客户端",
+    "feedback": "提交反馈",
+    "clean": "停止后台终端"
+  },
+  "internal": ["test-approval", "debug-m-drop", "debug-m-update"]
+}

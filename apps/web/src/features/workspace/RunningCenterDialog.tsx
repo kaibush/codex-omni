@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { api } from "@/lib/api";
+import { api, cancelRun } from "@/lib/api";
 import { useRealtimeWsConnected } from "@/lib/realtime-ws";
 import { formatDateTime } from "@/lib/utils";
 import type { ActiveRun, RecentRun, RunStats } from "@/types";
@@ -73,10 +73,10 @@ export function RunningCenterDialog({
   const queryClient = useQueryClient();
   const stop = async (run: ActiveRun) => {
     try {
-      await api(`/api/runs/${run.sessionId}/cancel`, { method: "POST" });
+      const { ok } = await cancelRun(run.sessionId, run.id);
       await queryClient.invalidateQueries({ queryKey: ["active-runs"] });
       await queryClient.invalidateQueries({ queryKey: ["sessions", run.projectId] });
-      toast.success("已发送停止指令");
+      toast.message(ok ? "已停止任务" : "该任务已结束");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "停止任务失败");
     }

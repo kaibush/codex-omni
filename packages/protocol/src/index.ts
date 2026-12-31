@@ -6,6 +6,8 @@ import {
   codexReasoningEffortSchema
 } from "./clients.js";
 import { runtimeSkillsConfigSchema } from "./skills.js";
+import { codexCommandSchema, goalRequestSchema, reviewTargetSchema } from "./codex-commands.js";
+export * from "./codex-commands.js";
 export * from "./clients.js";
 export * from "./codex-config.js";
 export * from "./failure-retry.js";
@@ -264,6 +266,7 @@ export const eventSchema = z.object({
   type: z.enum([
     "run.started",
     "thread.started",
+    "thread.goal.updated",
     "turn.started",
     "user.message",
     "reasoning.delta",
@@ -490,7 +493,10 @@ export const bridgeRequestSchema = z
     cwd: z.string(),
     runtimeKey: z.string(),
     runtimeHome: z.string(),
-    codexCommand: z.enum(["compact", "review"]).optional(),
+    codexCommand: codexCommandSchema.optional(),
+    supportsThreadGoalEvents: z.boolean().optional(),
+    goal: goalRequestSchema.optional(),
+    reviewTarget: reviewTargetSchema.optional(),
     settingsJson: z.string().optional(),
     mcpServersJson: z.string().optional(),
     homeMode: providerHomeModeSchema.optional(),
