@@ -34,5 +34,5 @@
     "typescript-eslint": "^8.39.0"
   },
   "type": "module",
-  "version": "0.2.8"
+  "version": "0.2.9"
 }

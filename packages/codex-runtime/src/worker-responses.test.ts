@@ -471,6 +471,34 @@ describe.skipIf(process.platform === "win32")(
       expect(JSON.stringify(requests[1]?.body.input)).toContain("fixture completed");
     }, 30_000);
 
+    it("sends skill descriptions as user context and only real tool outputs with call IDs", async () => {
+      const { request, requests } = await fixture(false, false, true);
+      const hints = JSON.stringify({ skill: "fixture-skill", description: "检查图片" });
+      request.skills = { mode: "all", implicitSkillContext: hints };
+      const first: BridgeEvent[] = [];
+      await worker!.run(request, (event) => first.push(event));
+      const threadId = first.find((event) => event.type === "thread.started")?.threadId;
+      expect(threadId).toBeTruthy();
+      await worker!.run({ ...request, requestId: "resume", threadId, message: "继续" }, () => {});
+
+      expect(requests).toHaveLength(3);
+      for (const [index, { body }] of requests.entries()) {
+        const input = body.input as Array<{
+          type: string;
+          role?: string;
+          content?: Array<{ text?: string }>;
+          call_id?: string;
+        }>;
+        const outputs = input.filter((item) => item.type === "function_call_output");
+        expect(outputs.map((item) => item.call_id)).toEqual(index === 0 ? [] : ["call-fixture"]);
+        const userTexts = input
+          .filter((item) => item.role === "user")
+          .flatMap((item) => item.content?.map((part) => part.text) ?? []);
+        expect(userTexts).toContain(request.message);
+        expect(userTexts.filter((text) => text?.includes(hints))).toHaveLength(1);
+      }
+    }, 30_000);
+
     it("does not treat commentary before an image tool as a final answer", async () => {
       const { request, requests } = await fixture(false, true, true);
       const events: BridgeEvent[] = [];

@@ -287,6 +287,9 @@ export async function runCodexAppServerSession(
 
   const configOverrides = [
     ...(launch.configOverrides ?? []),
+    // The CLI otherwise encodes untrusted skill hints as a function_call_output
+    // with no corresponding call_id, which strict Responses providers reject.
+    ...(request.skills?.implicitSkillContext ? ["features.untrusted_as_tool_output=false"] : []),
     ...(request.subagentModel
       ? [`agents.default_subagent_model=${JSON.stringify(request.subagentModel)}`]
       : []),
